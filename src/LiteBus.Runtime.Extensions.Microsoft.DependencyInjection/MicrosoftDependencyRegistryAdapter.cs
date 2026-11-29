@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
 using LiteBus.Runtime.Dependencies;
@@ -154,6 +155,11 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
     private void RegisterCore(DependencyDescriptor descriptor, bool enforceSingleRegistration)
     {
         if (!_tracker.TryTrack(descriptor, enforceSingleRegistration))
+        {
+            return;
+        }
+
+        if (descriptor.IsLiteBusDefault && _services.Any(service => service.ServiceType == descriptor.DependencyType))
         {
             return;
         }

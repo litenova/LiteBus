@@ -142,11 +142,8 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
             typeof(ITransactionalOutbox),
             serviceProvider =>
             {
-                var participant = (SqliteTransactionalOutboxParticipant) (serviceProvider.GetService(typeof(SqliteTransactionalOutboxParticipant)) ?? throw new LiteBusDependencyResolutionException(typeof(SqliteTransactionalOutboxParticipant)));
-
-                return new StoreBoundTransactionalOutbox(
-                    participant.ResolveStore(),
-                    (IOutboxEnvelopeFactory) (serviceProvider.GetService(typeof(IOutboxEnvelopeFactory)) ?? throw new LiteBusDependencyResolutionException(typeof(IOutboxEnvelopeFactory))));
+                _ = (IOutboxEnvelopeFactory) (serviceProvider.GetService(typeof(IOutboxEnvelopeFactory)) ?? throw new LiteBusDependencyResolutionException(typeof(IOutboxEnvelopeFactory)));
+                return (SqliteTransactionalOutboxParticipant) (serviceProvider.GetService(typeof(SqliteTransactionalOutboxParticipant)) ?? throw new LiteBusDependencyResolutionException(typeof(SqliteTransactionalOutboxParticipant)));
             },
             InstanceLifetime.Scoped));
     }

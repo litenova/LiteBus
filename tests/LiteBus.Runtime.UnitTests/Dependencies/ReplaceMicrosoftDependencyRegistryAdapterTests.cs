@@ -53,4 +53,18 @@ public sealed class ReplaceMicrosoftDependencyRegistryAdapterTests
         act.Should().Throw<LiteBusConfigurationException>()
             .WithMessage("*ITestService*");
     }
+
+    [Fact]
+    public void Register_DefaultPortAfterPreExistingServiceRegistration_ShouldPreserveExistingRegistration()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ITestService, TestServiceB>();
+        var adapter = new MicrosoftDependencyRegistryAdapter(services);
+
+        adapter.Register(DependencyDescriptor.ForDefaultPort(typeof(ITestService), typeof(TestServiceA)));
+
+        services.Count(service => service.ServiceType == typeof(ITestService)).Should().Be(1);
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<ITestService>().Should().BeOfType<TestServiceB>();
+    }
 }
