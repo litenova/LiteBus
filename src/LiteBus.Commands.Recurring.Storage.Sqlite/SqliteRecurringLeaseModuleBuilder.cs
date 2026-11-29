@@ -1,0 +1,120 @@
+using System;
+using LiteBus.Storage.Sqlite;
+using Microsoft.Data.Sqlite;
+
+namespace LiteBus.Commands.Recurring.Storage.Sqlite;
+
+/// <summary>
+///     Configures the SQLite recurring command lease module.
+/// </summary>
+public sealed class SqliteRecurringLeaseModuleBuilder
+{
+    /// <summary>
+    ///     Gets the configured SQLite connection factory.
+    /// </summary>
+    internal SqliteConnectionFactory? ConnectionFactory { get; private set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether this builder created the connection factory and owns disposal.
+    /// </summary>
+    internal bool OwnsConnectionFactory { get; private set; }
+
+    /// <summary>
+    ///     Gets the recurring lease options.
+    /// </summary>
+    public SqliteRecurringLeaseOptions Options { get; private set; } = new();
+
+    /// <summary>
+    ///     Gets a value indicating whether schema initialization is registered.
+    /// </summary>
+    internal bool IsSchemaInitializationEnabled { get; private set; } = true;
+
+    /// <summary>
+    ///     Uses an existing application-owned <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
+    /// </summary>
+    /// <param name="connectionFactory">The SQLite connection factory.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
+    public SqliteRecurringLeaseModuleBuilder UseConnectionFactory(SqliteConnectionFactory connectionFactory)
+    {
+        ArgumentNullException.ThrowIfNull(connectionFactory);
+        ConnectionFactory = connectionFactory;
+        OwnsConnectionFactory = false;
+        return this;
+    }
+
+    /// <summary>
+    ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from a SQLite connection string.
+    /// </summary>
+    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException"><paramref name="connectionString" /> is null, empty, or whitespace.</exception>
+    public SqliteRecurringLeaseModuleBuilder UseConnectionString(
+        string connectionString,
+        SqlitePragmaOptions? pragmaOptions = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        ConnectionFactory = new SqliteConnectionFactory(connectionString, pragmaOptions);
+        OwnsConnectionFactory = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from explicit connection options.
+    /// </summary>
+    /// <param name="options">The SQLite connection and pragma options.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    public SqliteRecurringLeaseModuleBuilder UseConnectionOptions(SqliteConnectionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ConnectionFactory = new SqliteConnectionFactory(options);
+        OwnsConnectionFactory = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> around an existing open SQLite connection.
+    /// </summary>
+    /// <param name="connection">The open SQLite connection borrowed without taking ownership.</param>
+    /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>
+    public SqliteRecurringLeaseModuleBuilder UseExistingConnection(
+        SqliteConnection connection,
+        SqlitePragmaOptions? pragmaOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ConnectionFactory = new SqliteConnectionFactory(new SqliteConnectionOptions
+        {
+            ExistingConnection = connection,
+            PragmaOptions = pragmaOptions ?? new SqlitePragmaOptions()
+        });
+        OwnsConnectionFactory = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Replaces the default recurring lease options.
+    /// </summary>
+    /// <param name="options">The recurring lease options.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    public SqliteRecurringLeaseModuleBuilder UseOptions(SqliteRecurringLeaseOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Options = options;
+        return this;
+    }
+
+    /// <summary>
+    ///     Disables automatic schema initialization on host startup.
+    /// </summary>
+    /// <returns>The current builder.</returns>
+    public SqliteRecurringLeaseModuleBuilder DisableSchemaInitialization()
+    {
+        IsSchemaInitializationEnabled = false;
+        return this;
+    }
+}

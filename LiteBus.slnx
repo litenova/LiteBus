@@ -35,6 +35,8 @@
         <Project Path="src/LiteBus.Saga/LiteBus.Saga.csproj"/>
         <Project Path="src/LiteBus.Saga.InboxIntegration/LiteBus.Saga.InboxIntegration.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.PostgreSql/LiteBus.Saga.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Saga.Storage.Sqlite/LiteBus.Saga.Storage.Sqlite.csproj"/>
+        <Project Path="src/LiteBus.Saga.Storage.EntityFrameworkCore/LiteBus.Saga.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.Marten/LiteBus.Saga.Storage.Marten.csproj"/>
         <Project Path="src/LiteBus.Extensions.AspNetCore/LiteBus.Extensions.AspNetCore.csproj"/>
         <Project Path="src/LiteBus.Extensions.AspNetCore.OpenApi/LiteBus.Extensions.AspNetCore.OpenApi.csproj"/>
@@ -47,10 +49,13 @@
                 Path="src/LiteBus.Commands.Extensions.Microsoft.DependencyInjection/LiteBus.Commands.Extensions.Microsoft.DependencyInjection.csproj"/>
         <Project Path="src/LiteBus.Commands.Recurring/LiteBus.Commands.Recurring.csproj"/>
         <Project Path="src/LiteBus.Commands.Recurring.Storage.PostgreSql/LiteBus.Commands.Recurring.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Commands.Recurring.Storage.Sqlite/LiteBus.Commands.Recurring.Storage.Sqlite.csproj"/>
+        <Project Path="src/LiteBus.Commands.Recurring.Storage.EntityFrameworkCore/LiteBus.Commands.Recurring.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Auditing/LiteBus.Auditing.csproj"/>
         <Project Path="src/LiteBus.Auditing.Abstractions/LiteBus.Auditing.Abstractions.csproj"/>
         <Project Path="src/LiteBus.Auditing.Storage.Marten/LiteBus.Auditing.Storage.Marten.csproj"/>
         <Project Path="src/LiteBus.Auditing.Storage.PostgreSql/LiteBus.Auditing.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Auditing.Storage.Sqlite/LiteBus.Auditing.Storage.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Auditing.Storage.EntityFrameworkCore/LiteBus.Auditing.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Auditing.Anchors.S3/LiteBus.Auditing.Anchors.S3.csproj"/>
         <Project Path="src/LiteBus.Auditing.Anchors.AzureBlob/LiteBus.Auditing.Anchors.AzureBlob.csproj"/>
@@ -60,6 +65,8 @@
         <Project Path="src/LiteBus.Commands.Recurring.Schedules.Cron/LiteBus.Commands.Recurring.Schedules.Cron.csproj"/>
         <Project Path="src/LiteBus.Commands.Storage.Marten/LiteBus.Commands.Storage.Marten.csproj"/>
         <Project Path="src/LiteBus.Commands.Storage.PostgreSql/LiteBus.Commands.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Commands.Storage.Sqlite/LiteBus.Commands.Storage.Sqlite.csproj"/>
+        <Project Path="src/LiteBus.Commands.Storage.EntityFrameworkCore/LiteBus.Commands.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Commands/LiteBus.Commands.csproj"/>
         <Project Path="src/LiteBus.Events.Abstractions/LiteBus.Events.Abstractions.csproj"/>
         <Project Path="src/LiteBus.Events.Extensions.Autofac/LiteBus.Events.Extensions.Autofac.csproj"/>
@@ -93,6 +100,7 @@
         <Project Path="src/LiteBus.Inbox.Storage.EntityFrameworkCore/LiteBus.Inbox.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Inbox.Storage.InMemory/LiteBus.Inbox.Storage.InMemory.csproj"/>
         <Project Path="src/LiteBus.Inbox.Storage.PostgreSql/LiteBus.Inbox.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Inbox.Storage.Sqlite/LiteBus.Inbox.Storage.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Inbox/LiteBus.Inbox.csproj"/>
         <Project Path="src/LiteBus.Messaging.Abstractions/LiteBus.Messaging.Abstractions.csproj"/>
         <Project Path="src/LiteBus.Messaging.Extensions.Autofac/LiteBus.Messaging.Extensions.Autofac.csproj"/>
@@ -113,6 +121,7 @@
         <Project Path="src/LiteBus.Outbox.Storage.InMemory/LiteBus.Outbox.Storage.InMemory.csproj"/>
         <Project Path="src/LiteBus.Outbox.Storage.Marten/LiteBus.Outbox.Storage.Marten.csproj"/>
         <Project Path="src/LiteBus.Outbox.Storage.PostgreSql/LiteBus.Outbox.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Outbox.Storage.Sqlite/LiteBus.Outbox.Storage.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Outbox/LiteBus.Outbox.csproj"/>
         <Project Path="src/LiteBus.Queries.Abstractions/LiteBus.Queries.Abstractions.csproj"/>
         <Project Path="src/LiteBus.Queries.Extensions.Autofac/LiteBus.Queries.Extensions.Autofac.csproj"/>
@@ -130,6 +139,7 @@
                 Path="src/LiteBus.Runtime.Extensions.Microsoft.Hosting/LiteBus.Runtime.Extensions.Microsoft.Hosting.csproj"/>
         <Project Path="src/LiteBus.Runtime/LiteBus.Runtime.csproj"/>
         <Project Path="src/LiteBus.Storage.PostgreSql/LiteBus.Storage.PostgreSql.csproj"/>
+        <Project Path="src/LiteBus.Storage.Sqlite/LiteBus.Storage.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Storage.EntityFrameworkCore/LiteBus.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Testing.DurableMessaging/LiteBus.Testing.DurableMessaging.csproj"/>
         <Project Path="src/LiteBus.Testing.Hosting/LiteBus.Testing.Hosting.csproj"/>

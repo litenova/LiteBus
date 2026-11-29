@@ -20,6 +20,7 @@
     <ItemGroup>
         <InternalsVisibleTo Include="LiteBus.Auditing.Storage.Marten, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Auditing.Storage.PostgreSql, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Include="LiteBus.Auditing.Storage.Sqlite, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Auditing.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Auditing.Anchors.S3, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Auditing.Anchors.AzureBlob, PublicKey=$(LiteBusPublicKey)"/>

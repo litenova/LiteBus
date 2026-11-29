@@ -1674,32 +1674,126 @@ public sealed class EfCoreOutboxStore :
     }
 
     /// <summary>
-    ///     Leases SQLite rows inside a serializable transaction so separate processes cannot select the same candidate set.
+    ///     Leases SQLite rows atomically inside a <c>BEGIN IMMEDIATE</c> transaction with a single
+    ///     <c>UPDATE ... RETURNING</c> statement.
     /// </summary>
     /// <param name="dbContext">The SQLite database context.</param>
     /// <param name="context">The LiteBus outbox context.</param>
     /// <param name="request">The lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The rows claimed by this transaction.</returns>
-    private static async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingSqliteAsync(
+    private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingSqliteAsync(
         DbContext dbContext,
         IOutboxDbContext context,
         OutboxLeaseRequest request,
         CancellationToken cancellationToken)
     {
-        var transaction = await dbContext.Database
-            .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
-            .ConfigureAwait(false);
+        _ = context;
+
+        var leaseExpiresAt = request.Now.Add(request.LeaseDuration);
+        var staleCutoff = request.Now.Add(-request.LeaseDuration);
+        var tenantId = request.TenantId is null
+            ? null
+            : EfCoreIdempotencyResolution.NormalizeTenantId(request.TenantId);
+        var qualifiedTableName = EfCoreRelationalTableQualifier.Qualify(
+            EfCoreStorageProvider.Sqlite,
+            _options.SchemaName,
+            _options.TableName);
+        var sql = EfCoreSqliteLeaseSql.BuildLeasePending(
+            EfCoreLeaseComponent.Outbox,
+            qualifiedTableName,
+            tenantId is not null,
+            request.MaxPerTenant is not null);
+
+        var usesTicks = dbContext.Model
+            .FindEntityType(typeof(OutboxMessageEntity))?
+            .FindProperty(nameof(OutboxMessageEntity.CreatedAt))?
+            .GetValueConverter()?
+            .ProviderClrType == typeof(long);
+
+        object nowValue = usesTicks ? request.Now.UtcTicks : request.Now;
+        object expiresAtValue = usesTicks ? leaseExpiresAt.UtcTicks : leaseExpiresAt;
+        object staleCutoffValue = usesTicks ? staleCutoff.UtcTicks : staleCutoff;
+
+        List<object> parameters =
+        [
+            (int) OutboxStatus.Pending,
+            (int) OutboxStatus.Failed,
+            nowValue,
+            (int) OutboxStatus.Publishing,
+            request.BatchSize,
+            request.LeaseOwner,
+            expiresAtValue,
+            staleCutoffValue
+        ];
+
+        if (tenantId is not null)
+        {
+            parameters.Add(tenantId);
+        }
+
+        if (request.MaxPerTenant is { } maxPerTenant)
+        {
+            parameters.Add(maxPerTenant);
+        }
+
+        var connection = dbContext.Database.GetDbConnection();
+        var shouldClose = connection.State == ConnectionState.Closed;
+
+        if (shouldClose)
+        {
+            await dbContext.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var startedTransaction = false;
 
         try
         {
-            var leased = await LeasePendingInMemoryCoreAsync(context, request, cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return leased;
+            if (dbContext.Database.CurrentTransaction is null)
+            {
+                using var beginCommand = connection.CreateCommand();
+                beginCommand.CommandText = "BEGIN IMMEDIATE;";
+                await beginCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                startedTransaction = true;
+            }
+
+            var entities = await dbContext.Set<OutboxMessageEntity>()
+                .FromSqlRaw(sql, [.. parameters])
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (startedTransaction)
+            {
+                using var commitCommand = connection.CreateCommand();
+                commitCommand.CommandText = "COMMIT;";
+                await commitCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                startedTransaction = false;
+            }
+
+            return entities
+                .OrderBy(entity => entity.CreatedAt)
+                .ThenBy(entity => entity.Id)
+                .Select(ToEnvelope)
+                .ToArray();
+        }
+        catch
+        {
+            if (startedTransaction)
+            {
+                using var rollbackCommand = connection.CreateCommand();
+                rollbackCommand.CommandText = "ROLLBACK;";
+                await rollbackCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw;
         }
         finally
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            if (shouldClose)
+            {
+                await dbContext.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -1848,32 +1942,132 @@ public sealed class EfCoreOutboxStore :
     }
 
     /// <summary>
-    ///     Leases listed SQLite rows inside a serializable transaction so separate processes cannot select the same candidate set.
+    ///     Leases listed SQLite rows atomically inside a <c>BEGIN IMMEDIATE</c> transaction with a single
+    ///     <c>UPDATE ... WHERE message_id IN (...) RETURNING</c> statement.
     /// </summary>
     /// <param name="dbContext">The SQLite database context.</param>
     /// <param name="context">The LiteBus outbox context.</param>
     /// <param name="request">The targeted lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The rows claimed by this transaction.</returns>
-    private static async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdSqliteAsync(
+    private async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdSqliteAsync(
         DbContext dbContext,
         IOutboxDbContext context,
         OutboxTargetedLeaseRequest request,
         CancellationToken cancellationToken)
     {
-        var transaction = await dbContext.Database
-            .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
-            .ConfigureAwait(false);
+        _ = context;
+
+        var targetIds = request.MessageIds.Distinct().ToArray();
+
+        if (targetIds.Length == 0)
+        {
+            return [];
+        }
+
+        var leaseExpiresAt = request.Now.Add(request.LeaseDuration);
+        var staleCutoff = request.Now.Add(-request.LeaseDuration);
+        var tenantId = request.TenantId is null
+            ? null
+            : EfCoreIdempotencyResolution.NormalizeTenantId(request.TenantId);
+        var qualifiedTableName = EfCoreRelationalTableQualifier.Qualify(
+            EfCoreStorageProvider.Sqlite,
+            _options.SchemaName,
+            _options.TableName);
+        var sql = EfCoreSqliteLeaseSql.BuildLeaseById(
+            EfCoreLeaseComponent.Outbox,
+            qualifiedTableName,
+            tenantId is not null,
+            targetIds.Length);
+
+        var usesTicks = dbContext.Model
+            .FindEntityType(typeof(OutboxMessageEntity))?
+            .FindProperty(nameof(OutboxMessageEntity.CreatedAt))?
+            .GetValueConverter()?
+            .ProviderClrType == typeof(long);
+
+        object nowValue = usesTicks ? request.Now.UtcTicks : request.Now;
+        object expiresAtValue = usesTicks ? leaseExpiresAt.UtcTicks : leaseExpiresAt;
+        object staleCutoffValue = usesTicks ? staleCutoff.UtcTicks : staleCutoff;
+
+        var parameters = new List<object>(8 + targetIds.Length)
+        {
+            (int) OutboxStatus.Pending,
+            (int) OutboxStatus.Failed,
+            nowValue,
+            (int) OutboxStatus.Publishing,
+            request.LeaseOwner,
+            expiresAtValue,
+            staleCutoffValue
+        };
+
+        if (tenantId is not null)
+        {
+            parameters.Add(tenantId);
+        }
+
+        foreach (var targetId in targetIds)
+        {
+            parameters.Add(targetId);
+        }
+
+        var connection = dbContext.Database.GetDbConnection();
+        var shouldClose = connection.State == ConnectionState.Closed;
+
+        if (shouldClose)
+        {
+            await dbContext.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var startedTransaction = false;
 
         try
         {
-            var leased = await LeaseByIdInMemoryCoreAsync(context, request, cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return leased;
+            if (dbContext.Database.CurrentTransaction is null)
+            {
+                using var beginCommand = connection.CreateCommand();
+                beginCommand.CommandText = "BEGIN IMMEDIATE;";
+                await beginCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                startedTransaction = true;
+            }
+
+            var entities = await dbContext.Set<OutboxMessageEntity>()
+                .FromSqlRaw(sql, [.. parameters])
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (startedTransaction)
+            {
+                using var commitCommand = connection.CreateCommand();
+                commitCommand.CommandText = "COMMIT;";
+                await commitCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                startedTransaction = false;
+            }
+
+            return entities
+                .OrderBy(entity => entity.CreatedAt)
+                .ThenBy(entity => entity.Id)
+                .Select(ToEnvelope)
+                .ToArray();
+        }
+        catch
+        {
+            if (startedTransaction)
+            {
+                using var rollbackCommand = connection.CreateCommand();
+                rollbackCommand.CommandText = "ROLLBACK;";
+                await rollbackCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw;
         }
         finally
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            if (shouldClose)
+            {
+                await dbContext.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
         }
     }
 

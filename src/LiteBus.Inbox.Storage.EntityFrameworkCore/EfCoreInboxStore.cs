@@ -1333,32 +1333,120 @@ public sealed class EfCoreInboxStore :
     }
 
     /// <summary>
-    ///     Leases SQLite rows inside a serializable transaction so separate processes cannot select the same candidate set.
+    ///     Leases SQLite rows atomically inside a <c>BEGIN IMMEDIATE</c> transaction with a single
+    ///     <c>UPDATE ... RETURNING</c> statement.
     /// </summary>
     /// <param name="dbContext">The SQLite database context.</param>
     /// <param name="context">The LiteBus inbox context.</param>
     /// <param name="request">The lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The rows claimed by this transaction.</returns>
-    private static async Task<IReadOnlyList<InboxEnvelope>> LeasePendingSqliteAsync(
+    private async Task<IReadOnlyList<InboxEnvelope>> LeasePendingSqliteAsync(
         DbContext dbContext,
         IInboxDbContext context,
         InboxLeaseRequest request,
         CancellationToken cancellationToken)
     {
-        var transaction = await dbContext.Database
-            .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
-            .ConfigureAwait(false);
+        _ = context;
+
+        var leaseExpiresAt = request.Now.Add(request.LeaseDuration);
+        var staleCutoff = request.Now.Add(-request.LeaseDuration);
+        var tenantId = request.TenantId is null
+            ? null
+            : EfCoreIdempotencyResolution.NormalizeTenantId(request.TenantId);
+        var qualifiedTableName = EfCoreRelationalTableQualifier.Qualify(
+            EfCoreStorageProvider.Sqlite,
+            _options.SchemaName,
+            _options.TableName);
+        var sql = EfCoreSqliteLeaseSql.BuildLeasePending(
+            EfCoreLeaseComponent.Inbox,
+            qualifiedTableName,
+            tenantId is not null);
+
+        var usesTicks = dbContext.Model
+            .FindEntityType(typeof(InboxMessageEntity))?
+            .FindProperty(nameof(InboxMessageEntity.CreatedAt))?
+            .GetValueConverter()?
+            .ProviderClrType == typeof(long);
+
+        object nowValue = usesTicks ? request.Now.UtcTicks : request.Now;
+        object expiresAtValue = usesTicks ? leaseExpiresAt.UtcTicks : leaseExpiresAt;
+        object staleCutoffValue = usesTicks ? staleCutoff.UtcTicks : staleCutoff;
+
+        List<object> parameters =
+        [
+            (int) InboxStatus.Pending,
+            (int) InboxStatus.Failed,
+            nowValue,
+            (int) InboxStatus.Processing,
+            request.BatchSize,
+            request.LeaseOwner,
+            expiresAtValue,
+            staleCutoffValue
+        ];
+
+        if (tenantId is not null)
+        {
+            parameters.Add(tenantId);
+        }
+
+        var connection = dbContext.Database.GetDbConnection();
+        var shouldClose = connection.State == ConnectionState.Closed;
+
+        if (shouldClose)
+        {
+            await dbContext.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var startedTransaction = false;
 
         try
         {
-            var leased = await LeasePendingInMemoryCoreAsync(context, request, cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return leased;
+            if (dbContext.Database.CurrentTransaction is null)
+            {
+                using var beginCommand = connection.CreateCommand();
+                beginCommand.CommandText = "BEGIN IMMEDIATE;";
+                await beginCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                startedTransaction = true;
+            }
+
+            var entities = await dbContext.Set<InboxMessageEntity>()
+                .FromSqlRaw(sql, [.. parameters])
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (startedTransaction)
+            {
+                using var commitCommand = connection.CreateCommand();
+                commitCommand.CommandText = "COMMIT;";
+                await commitCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                startedTransaction = false;
+            }
+
+            return entities
+                .OrderBy(entity => entity.CreatedAt)
+                .ThenBy(entity => entity.Id)
+                .Select(ToEnvelope)
+                .ToArray();
+        }
+        catch
+        {
+            if (startedTransaction)
+            {
+                using var rollbackCommand = connection.CreateCommand();
+                rollbackCommand.CommandText = "ROLLBACK;";
+                await rollbackCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw;
         }
         finally
         {
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            if (shouldClose)
+            {
+                await dbContext.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
         }
     }
 

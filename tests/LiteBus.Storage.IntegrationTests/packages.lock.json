@@ -40,6 +40,17 @@
           "Microsoft.Extensions.Logging": "10.0.14"
         }
       },
+      "Microsoft.EntityFrameworkCore.InMemory": {
+        "type": "Direct",
+        "requested": "[10.0.14, )",
+        "resolved": "10.0.14",
+        "contentHash": "g70gixwkCTNuM6lMfElDzU9mtYVX6CYZ6ZhFbxZlvQv7Y9fRHmypflGHj3ivFARSlLgYuGmeEY9ebctOcHqp1w==",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "10.0.14",
+          "Microsoft.Extensions.Caching.Memory": "10.0.14",
+          "Microsoft.Extensions.Logging": "10.0.14"
+        }
+      },
       "Microsoft.EntityFrameworkCore.Sqlite": {
         "type": "Direct",
         "requested": "[10.0.14, )",
@@ -456,6 +467,16 @@
         "type": "Transitive",
         "resolved": "6.0.3",
         "contentHash": "kt2JDsmcFGzeanCo6hJNalMcjEvgtYoxSQjqh00Nm1xXmahHzuR48TxjS1nq/lpnYh+g+wLqD5D9WSz8xsybhw=="
+      },
+      "Microsoft.Data.Sqlite": {
+        "type": "Transitive",
+        "resolved": "10.0.14",
+        "contentHash": "muyroan6rKrf0omZL8UF7Kw5uOGp/yBg1L/XWvkFN3WhKaNtK2IWqRZw93nIwVqjhTVDO0l4CEGhHIh+mb+sKg==",
+        "dependencies": {
+          "Microsoft.Data.Sqlite.Core": "10.0.14",
+          "SQLitePCLRaw.bundle_e_sqlite3": "2.1.13",
+          "SQLitePCLRaw.core": "2.1.13"
+        }
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
@@ -1194,6 +1215,18 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.auditing.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Auditing": "[8.0.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
+        }
+      },
       "litebus.commands": {
         "type": "Project",
         "dependencies": {
@@ -1226,6 +1259,18 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
+      "litebus.commands.recurring.storage.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Commands.Recurring": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.14, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
+        }
+      },
       "litebus.commands.recurring.storage.postgresql": {
         "type": "Project",
         "dependencies": {
@@ -1235,6 +1280,28 @@
           "LiteBus.Storage.PostgreSql": "[8.0.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )",
           "Npgsql": "[9.0.5, )"
+        }
+      },
+      "litebus.commands.recurring.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Commands.Recurring": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
+        }
+      },
+      "litebus.commands.storage.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.14, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )"
         }
       },
       "litebus.commands.storage.marten": {
@@ -1255,6 +1322,16 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "LiteBus.Storage.PostgreSql": "[8.0.0, )",
           "Npgsql": "[9.0.5, )"
+        }
+      },
+      "litebus.commands.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
       "litebus.durablemessaging.abstractions": {
@@ -1395,6 +1472,16 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.inbox.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Inbox": "[8.0.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )"
+        }
+      },
       "litebus.messaging": {
         "type": "Project",
         "dependencies": {
@@ -1499,6 +1586,16 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.outbox.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Outbox": "[8.0.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )"
+        }
+      },
       "litebus.queries": {
         "type": "Project",
         "dependencies": {
@@ -1580,6 +1677,18 @@
           "LiteBus.Saga": "[8.0.0, )"
         }
       },
+      "litebus.saga.storage.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.14, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )"
+        }
+      },
       "litebus.saga.storage.marten": {
         "type": "Project",
         "dependencies": {
@@ -1602,6 +1711,17 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.saga.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )"
+        }
+      },
       "litebus.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
@@ -1619,15 +1739,25 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[10.0.14, )"
+        }
+      },
       "litebus.storage.testing": {
         "type": "Project",
         "dependencies": {
           "AwesomeAssertions": "[9.6.0, )",
           "LiteBus.Auditing": "[8.0.0, )",
           "LiteBus.Auditing.Abstractions": "[8.0.0, )",
+          "LiteBus.Commands.Recurring": "[8.0.0, )",
           "LiteBus.Inbox.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Outbox.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
           "Xunit.SkippableFact": "[1.5.85, )",
           "xunit": "[2.9.3, )"
         }
@@ -1766,6 +1896,17 @@
         "dependencies": {
           "Microsoft.EntityFrameworkCore.Abstractions": "[11.0.0, 12.0.0-a)",
           "Microsoft.EntityFrameworkCore.Analyzers": "[11.0.0, 12.0.0-a)",
+          "Microsoft.Extensions.Caching.Memory": "11.0.0",
+          "Microsoft.Extensions.Logging": "11.0.0"
+        }
+      },
+      "Microsoft.EntityFrameworkCore.InMemory": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "5S6FD3sP3sJuiUy4iBUvhwEv5xdpj5If/kh/kns/1hIbtUeDQZFB3McZaRU+YToVwoFPy2k7pcU4Bg5+8QEO9Q==",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "[11.0.0, 12.0.0-a)",
           "Microsoft.Extensions.Caching.Memory": "11.0.0",
           "Microsoft.Extensions.Logging": "11.0.0"
         }
@@ -2171,6 +2312,16 @@
         "type": "Transitive",
         "resolved": "7.1.0",
         "contentHash": "rWunOb6Dby0lcI82PohARcRbF+4x4wNKxnKRSHXhuwZMu8/cCS68DCfhceq4bv1gUEfoL5dWXHYnfxVvLQUN+Q=="
+      },
+      "Microsoft.Data.Sqlite": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "K3hceHG5pxWJ+mytesLiGxmJ988YFrKnMGml0xbq//UWsM79KD8nQ5sBwTSLKgWecT6Saict/jIB8O6lDL0M2g==",
+        "dependencies": {
+          "Microsoft.Data.Sqlite.Core": "[11.0.0, 12.0.0-a)",
+          "SQLitePCLRaw.bundle_e_sqlite3": "3.0.5",
+          "SQLitePCLRaw.core": "3.0.5"
+        }
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
@@ -2791,6 +2942,17 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.auditing.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Auditing": "[8.0.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
+        }
+      },
       "litebus.commands": {
         "type": "Project",
         "dependencies": {
@@ -2822,6 +2984,17 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
       },
+      "litebus.commands.recurring.storage.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Commands.Recurring": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.0, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )"
+        }
+      },
       "litebus.commands.recurring.storage.postgresql": {
         "type": "Project",
         "dependencies": {
@@ -2830,6 +3003,27 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "LiteBus.Storage.PostgreSql": "[8.0.0, )",
           "Npgsql": "[9.0.5, )"
+        }
+      },
+      "litebus.commands.recurring.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Commands.Recurring": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
+        }
+      },
+      "litebus.commands.storage.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.0, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )"
         }
       },
       "litebus.commands.storage.marten": {
@@ -2850,6 +3044,16 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "LiteBus.Storage.PostgreSql": "[8.0.0, )",
           "Npgsql": "[9.0.5, )"
+        }
+      },
+      "litebus.commands.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Commands": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
         }
       },
       "litebus.durablemessaging.abstractions": {
@@ -2987,6 +3191,16 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.inbox.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Inbox": "[8.0.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
+        }
+      },
       "litebus.messaging": {
         "type": "Project",
         "dependencies": {
@@ -3089,6 +3303,16 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.outbox.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Outbox": "[8.0.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
+        }
+      },
       "litebus.queries": {
         "type": "Project",
         "dependencies": {
@@ -3166,6 +3390,18 @@
           "LiteBus.Saga": "[8.0.0, )"
         }
       },
+      "litebus.saga.storage.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.0.0, )",
+          "Microsoft.EntityFrameworkCore": "[11.0.0, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )"
+        }
+      },
       "litebus.saga.storage.marten": {
         "type": "Project",
         "dependencies": {
@@ -3188,6 +3424,17 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.saga.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "LiteBus.Storage.Sqlite": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
+        }
+      },
       "litebus.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
@@ -3205,15 +3452,25 @@
           "Npgsql": "[9.0.5, )"
         }
       },
+      "litebus.storage.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )"
+        }
+      },
       "litebus.storage.testing": {
         "type": "Project",
         "dependencies": {
           "AwesomeAssertions": "[9.6.0, )",
           "LiteBus.Auditing": "[8.0.0, )",
           "LiteBus.Auditing.Abstractions": "[8.0.0, )",
+          "LiteBus.Commands.Recurring": "[8.0.0, )",
           "LiteBus.Inbox.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Outbox.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
           "Xunit.SkippableFact": "[1.5.85, )",
           "xunit": "[2.9.3, )"
         }
