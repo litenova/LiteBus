@@ -26,7 +26,7 @@ public sealed class SqliteCommandsOptionsAndEdgeTests
 
         Action parameterless = () => builder.UseSqliteUnitOfWork();
         Action connectionString = () => builder.UseSqliteUnitOfWork("Data Source=unused.db");
-        Action factory = () => builder.UseSqliteUnitOfWork((SqliteConnectionFactory)null!);
+        Action factory = () => builder.UseSqliteUnitOfWork((SqliteConnectionFactory) null!);
         Action configure = () => builder.UseSqliteUnitOfWork(static _ => { });
 
         parameterless.Should().Throw<ArgumentNullException>();
@@ -72,7 +72,7 @@ public sealed class SqliteCommandsOptionsAndEdgeTests
     [Fact]
     public void UseSqliteUnitOfWork_WithNullFactory_ShouldThrowArgumentNullException()
     {
-        Action act = () => new CommandModuleBuilder().UseSqliteUnitOfWork((SqliteConnectionFactory)null!);
+        Action act = () => new CommandModuleBuilder().UseSqliteUnitOfWork((SqliteConnectionFactory) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -83,7 +83,7 @@ public sealed class SqliteCommandsOptionsAndEdgeTests
     [Fact]
     public void UseSqliteUnitOfWork_WithNullConfigure_ShouldThrowArgumentNullException()
     {
-        Action act = () => new CommandModuleBuilder().UseSqliteUnitOfWork((Action<SqliteUnitOfWorkModuleBuilder>)null!);
+        Action act = () => new CommandModuleBuilder().UseSqliteUnitOfWork((Action<SqliteUnitOfWorkModuleBuilder>) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -110,7 +110,7 @@ public sealed class SqliteCommandsOptionsAndEdgeTests
     [Fact]
     public void UseSqliteIdempotencyStore_WithNullConfigure_ShouldThrowArgumentNullException()
     {
-        Action act = () => new CommandModuleBuilder().UseSqliteIdempotencyStore((Action<SqliteIdempotencyModuleBuilder>)null!);
+        Action act = () => new CommandModuleBuilder().UseSqliteIdempotencyStore((Action<SqliteIdempotencyModuleBuilder>) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }

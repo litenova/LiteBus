@@ -267,7 +267,7 @@ public sealed class SqliteOutboxOptionsAndEdgeTests : IClassFixture<SqliteOutbox
     {
         var builder = new OutboxModuleBuilder();
 
-        Assert.Throws<ArgumentNullException>(() => builder.UseSqliteStorage((Action<SqliteOutboxModuleBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => builder.UseSqliteStorage((Action<SqliteOutboxModuleBuilder>) null!));
     }
 
     /// <summary>
@@ -358,7 +358,7 @@ public sealed class SqliteOutboxOptionsAndEdgeTests : IClassFixture<SqliteOutbox
     {
         var builder = new OutboxModuleBuilder();
 
-        Assert.Throws<ArgumentNullException>(() => builder.UseSqliteStorage((SqliteConnectionFactory)null!));
+        Assert.Throws<ArgumentNullException>(() => builder.UseSqliteStorage((SqliteConnectionFactory) null!));
     }
 
     /// <summary>
@@ -2501,7 +2501,7 @@ public sealed class SqliteOutboxOptionsAndEdgeTests : IClassFixture<SqliteOutbox
         public T GetContext<T>()
             where T : class
         {
-            return (T)Contexts[typeof(T)];
+            return (T) Contexts[typeof(T)];
         }
 
         /// <inheritdoc />
@@ -2518,7 +2518,7 @@ public sealed class SqliteOutboxOptionsAndEdgeTests : IClassFixture<SqliteOutbox
         {
             if (Contexts.TryGetValue(typeof(T), out var value))
             {
-                context = (T)value;
+                context = (T) value;
                 return true;
             }
 
@@ -2537,7 +2537,7 @@ public sealed class SqliteOutboxOptionsAndEdgeTests : IClassFixture<SqliteOutbox
                 Contexts[typeof(T)] = value;
             }
 
-            return (T)value;
+            return (T) value;
         }
     }
 }

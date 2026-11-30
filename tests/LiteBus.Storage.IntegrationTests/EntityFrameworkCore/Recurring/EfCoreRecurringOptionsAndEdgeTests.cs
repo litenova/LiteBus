@@ -554,7 +554,7 @@ public sealed class EfCoreRecurringOptionsAndEdgeTests : IClassFixture<Recurring
     public void RecurringLease_WithNullDbContextFactory_ShouldThrowArgumentNullException()
     {
         Action act = () => _ = new EfCoreRecurringCommandLease<IntegrationRecurringDbContext>(
-            (IDbContextFactory<IntegrationRecurringDbContext>)null!);
+            (IDbContextFactory<IntegrationRecurringDbContext>) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -566,7 +566,7 @@ public sealed class EfCoreRecurringOptionsAndEdgeTests : IClassFixture<Recurring
     public void RecurringLease_WithNullContextFunc_ShouldThrowArgumentNullException()
     {
         Action act = () => _ = new EfCoreRecurringCommandLease<IntegrationRecurringDbContext>(
-            (Func<CancellationToken, Task<IntegrationRecurringDbContext>>)null!);
+            (Func<CancellationToken, Task<IntegrationRecurringDbContext>>) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -866,7 +866,7 @@ public sealed class EfCoreRecurringOptionsAndEdgeTests : IClassFixture<Recurring
     public void OccurrenceStore_WithNullDbContextFactory_ShouldThrowArgumentNullException()
     {
         Action act = () => _ = new EfCoreRecurringOccurrenceStore<IntegrationRecurringDbContext>(
-            (IDbContextFactory<IntegrationRecurringDbContext>)null!);
+            (IDbContextFactory<IntegrationRecurringDbContext>) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -878,7 +878,7 @@ public sealed class EfCoreRecurringOptionsAndEdgeTests : IClassFixture<Recurring
     public void OccurrenceStore_WithNullContextFunc_ShouldThrowArgumentNullException()
     {
         Action act = () => _ = new EfCoreRecurringOccurrenceStore<IntegrationRecurringDbContext>(
-            (Func<CancellationToken, Task<IntegrationRecurringDbContext>>)null!);
+            (Func<CancellationToken, Task<IntegrationRecurringDbContext>>) null!);
 
         act.Should().Throw<ArgumentNullException>();
     }
@@ -1437,7 +1437,7 @@ public sealed class EfCoreRecurringOptionsAndEdgeTests : IClassFixture<Recurring
         {
             if (_contexts.TryGetValue(typeof(T), out var context))
             {
-                return (T)context;
+                return (T) context;
             }
 
             throw new LiteBusConfigurationException($"Context of type '{typeof(T).Name}' was not found.");
@@ -1454,7 +1454,7 @@ public sealed class EfCoreRecurringOptionsAndEdgeTests : IClassFixture<Recurring
         {
             if (_contexts.TryGetValue(typeof(T), out var stored))
             {
-                context = (T)stored;
+                context = (T) stored;
 
                 return true;
             }

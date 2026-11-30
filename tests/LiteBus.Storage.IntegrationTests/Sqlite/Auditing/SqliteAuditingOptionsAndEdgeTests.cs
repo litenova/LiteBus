@@ -415,7 +415,7 @@ public sealed class SqliteAuditingOptionsAndEdgeTests
     [Fact]
     public async Task UseSqliteStore_ShouldThrowWhenBuilderIsNull()
     {
-        var act = () => ((AuditingModuleBuilder)null!).UseSqliteStore(_ => { });
+        var act = () => ((AuditingModuleBuilder) null!).UseSqliteStore(_ => { });
 
         act.Should().Throw<ArgumentNullException>();
 

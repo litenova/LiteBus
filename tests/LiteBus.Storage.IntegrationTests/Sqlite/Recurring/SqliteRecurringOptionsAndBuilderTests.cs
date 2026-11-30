@@ -549,7 +549,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
     [Fact]
     public async Task UseSqliteRecurringLease_Parameterless_ShouldThrowWhenBuilderIsNull()
     {
-        var act = () => ((CommandModuleBuilder)null!).UseSqliteRecurringLease();
+        var act = () => ((CommandModuleBuilder) null!).UseSqliteRecurringLease();
 
         act.Should().Throw<ArgumentNullException>();
 
@@ -578,7 +578,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
     [Fact]
     public async Task UseSqliteRecurringLease_ConnectionString_ShouldThrowWhenBuilderIsNull()
     {
-        var act = () => ((CommandModuleBuilder)null!).UseSqliteRecurringLease("Data Source=:memory:");
+        var act = () => ((CommandModuleBuilder) null!).UseSqliteRecurringLease("Data Source=:memory:");
 
         act.Should().Throw<ArgumentNullException>();
 
@@ -635,7 +635,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
             var factory = database.CreateFactory();
             await using (factory.ConfigureAwait(false))
             {
-                var act = () => ((CommandModuleBuilder)null!).UseSqliteRecurringLease(factory);
+                var act = () => ((CommandModuleBuilder) null!).UseSqliteRecurringLease(factory);
 
                 act.Should().Throw<ArgumentNullException>();
             }
@@ -650,7 +650,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
     public async Task UseSqliteRecurringLease_Factory_ShouldThrowWhenFactoryIsNull()
     {
         var builder = new CommandModuleBuilder();
-        var act = () => builder.UseSqliteRecurringLease((SqliteConnectionFactory)null!);
+        var act = () => builder.UseSqliteRecurringLease((SqliteConnectionFactory) null!);
 
         act.Should().Throw<ArgumentNullException>();
 
@@ -685,7 +685,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
     [Fact]
     public async Task UseSqliteRecurringLease_Configure_ShouldThrowWhenBuilderIsNull()
     {
-        var act = () => ((CommandModuleBuilder)null!).UseSqliteRecurringLease(_ => { });
+        var act = () => ((CommandModuleBuilder) null!).UseSqliteRecurringLease(_ => { });
 
         act.Should().Throw<ArgumentNullException>();
 
@@ -700,7 +700,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
     public async Task UseSqliteRecurringLease_Configure_ShouldThrowWhenConfigureIsNull()
     {
         var builder = new CommandModuleBuilder();
-        var act = () => builder.UseSqliteRecurringLease((Action<SqliteRecurringLeaseModuleBuilder>)null!);
+        var act = () => builder.UseSqliteRecurringLease((Action<SqliteRecurringLeaseModuleBuilder>) null!);
 
         act.Should().Throw<ArgumentNullException>();
 
@@ -2288,7 +2288,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
         public T GetContext<T>()
             where T : class
         {
-            return (T)_contexts[typeof(T)];
+            return (T) _contexts[typeof(T)];
         }
 
         /// <inheritdoc />
@@ -2304,7 +2304,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
         {
             if (_contexts.TryGetValue(typeof(T), out var stored))
             {
-                context = (T)stored;
+                context = (T) stored;
                 return true;
             }
 
@@ -2318,7 +2318,7 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
         {
             if (_contexts.TryGetValue(typeof(T), out var stored))
             {
-                return (T)stored;
+                return (T) stored;
             }
 
             var created = factory();

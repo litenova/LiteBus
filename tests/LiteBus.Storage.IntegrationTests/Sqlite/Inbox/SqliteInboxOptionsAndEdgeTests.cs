@@ -221,7 +221,7 @@ public sealed class SqliteInboxOptionsAndEdgeTests : IClassFixture<SqliteInboxTe
     [Fact]
     public async Task UseSqliteStorage_ShouldThrowWhenBuilderIsNull()
     {
-        var act = () => ((InboxModuleBuilder)null!).UseSqliteStorage(_ => { });
+        var act = () => ((InboxModuleBuilder) null!).UseSqliteStorage(_ => { });
 
         act.Should().Throw<ArgumentNullException>();
 
@@ -715,7 +715,7 @@ public sealed class SqliteInboxOptionsAndEdgeTests : IClassFixture<SqliteInboxTe
 
         var nullAdd = async () => await store.AddAsync(null!).ConfigureAwait(false);
         var nullBatch = async () => await store.AddBatchAsync(null!).ConfigureAwait(false);
-        var nullRequeue = async () => await store.RequeueAsync((IReadOnlyList<Guid>)null!).ConfigureAwait(false);
+        var nullRequeue = async () => await store.RequeueAsync((IReadOnlyList<Guid>) null!).ConfigureAwait(false);
         var nullQueryFilter = async () => await store.QueryAsync(null!, new InboxMessagePageRequest()).ConfigureAwait(false);
         var nullQueryPage = async () => await store.QueryAsync(new InboxMessageFilter(), null!).ConfigureAwait(false);
         var nullPurge = async () => await store.PurgeAsync(null!).ConfigureAwait(false);

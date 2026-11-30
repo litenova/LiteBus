@@ -2,7 +2,7 @@
 
 This file records the notable changes in each LiteBus release.
 
-## v8.0.0-preview.11
+## v8.0.0-preview.12
 
 Changes since [v8.0.0-preview.9](https://github.com/litenova/LiteBus/releases/tag/v8.0.0-preview.9). The [v8.0.0](#v800) section describes the whole 8.0.0 line. Previews of one line carry no compatibility promise between each other, so this section lists what changed without upgrade steps.
 
