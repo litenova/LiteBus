@@ -107,6 +107,55 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
         var mapping = AuditMappingScope.Resolve(record, _serviceProvider);
         var succeeded = record.Outcome == AuditOutcome.Succeeded;
         var provider = _serviceProvider?.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider;
+        var hasOwnTx = provider is not null && provider.TryGetCurrent(out _, out _);
+        var outerAmbient = !hasOwnTx ? SqliteAmbientTransaction.Current : null;
+
+        if (outerAmbient is not null)
+        {
+            if (succeeded)
+            {
+                var (_, outerSegment) = await outerAmbient.RunExclusiveAsync(
+                    async (outerConnection, outerTransaction, ct) =>
+                    {
+                        var ambientProvider = new FixedTransactionProvider(outerConnection, outerTransaction);
+                        return await _store.MapAndStageAsync(
+                            ambientProvider,
+                            (connection, transaction) =>
+                            {
+                                mapping.Features.Set(connection);
+
+                                if (transaction is not null)
+                                {
+                                    mapping.Features.Set(transaction);
+                                }
+
+                                return _mapper.MapAsync(record, mapping, ct);
+                            },
+                            document => SegmentOf(record, document),
+                            ct).ConfigureAwait(false);
+                    },
+                    cancellationToken).ConfigureAwait(false);
+
+                var outerStagedSegments = outerAmbient.ScopeServices?.GetService(typeof(AuditStagedSegments)) as AuditStagedSegments;
+                outerStagedSegments?.Add(outerSegment);
+                return;
+            }
+
+            if (record.Outcome is not AuditOutcome.Intent)
+            {
+                var document = await outerAmbient.RunExclusiveAsync(
+                    (outerConnection, outerTransaction, ct) =>
+                    {
+                        mapping.Features.Set(outerConnection);
+                        mapping.Features.Set(outerTransaction);
+                        return _mapper.MapAsync(record, mapping, ct).AsTask();
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                var deferredSegment = SegmentOf(record, document);
+                outerAmbient.OnAfterCompletion(ct => _store.StageOutOfBandAsync(deferredSegment, document, ct).AsTask());
+                return;
+            }
+        }
 
         // Terminal non-success outcomes cannot ride the ambient business transaction. If an ambient unit-of-work
         // boundary still holds a SQLite writer lock/lease, roll it back before opening an independent connection so
@@ -114,7 +163,7 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
         if (!succeeded &&
             record.Outcome is not AuditOutcome.Intent &&
             provider is IUnitOfWorkBoundary boundary &&
-            provider.TryGetCurrent(out _, out _))
+            hasOwnTx)
         {
             await boundary.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -161,5 +210,42 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
         }
 
         return segment;
+    }
+
+    /// <summary>
+    ///     Supplies a fixed outer SQLite connection and transaction so nested operations enlist without re-acquiring a writer lock.
+    /// </summary>
+    private sealed class FixedTransactionProvider : ISqliteTransactionProvider
+    {
+        /// <summary>
+        ///     The outer connection to supply.
+        /// </summary>
+        private readonly SqliteConnection _connection;
+
+        /// <summary>
+        ///     The outer transaction to supply.
+        /// </summary>
+        private readonly SqliteTransaction _transaction;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="FixedTransactionProvider" /> class.
+        /// </summary>
+        /// <param name="connection">The outer SQLite connection.</param>
+        /// <param name="transaction">The outer SQLite transaction.</param>
+        public FixedTransactionProvider(SqliteConnection connection, SqliteTransaction transaction)
+        {
+            _connection = connection;
+            _transaction = transaction;
+        }
+
+        /// <inheritdoc />
+        public bool TryGetCurrent(
+            [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SqliteConnection? connection,
+            [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SqliteTransaction? transaction)
+        {
+            connection = _connection;
+            transaction = _transaction;
+            return true;
+        }
     }
 }

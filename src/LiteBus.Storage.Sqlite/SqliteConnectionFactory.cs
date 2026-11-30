@@ -133,6 +133,51 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     public SqlitePragmaOptions PragmaOptions => _options.PragmaOptions;
 
     /// <summary>
+    ///     Asynchronously acquires the shared per-database in-process write gate, or returns
+    ///     <see langword="null" /> when <see cref="SqlitePragmaOptions.EnableInProcessWriteGate" /> is disabled.
+    /// </summary>
+    /// <param name="cancellationToken">A token used to cancel waiting on the write gate.</param>
+    /// <returns>
+    ///     A disposable lease that releases the write gate when disposed, or <see langword="null" /> when in-process
+    ///     write gating is disabled.
+    /// </returns>
+    public async Task<IDisposable?> AcquireWriteGateAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (!_options.PragmaOptions.EnableInProcessWriteGate)
+        {
+            return null;
+        }
+
+        var writeGate = ProcessWriteGates.GetOrAdd(_gateKey, static _ => new SemaphoreSlim(1, 1));
+        await writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return new WriteGateLease(writeGate);
+    }
+
+    /// <summary>
+    ///     Synchronously acquires the shared per-database in-process write gate, or returns
+    ///     <see langword="null" /> when <see cref="SqlitePragmaOptions.EnableInProcessWriteGate" /> is disabled.
+    /// </summary>
+    /// <returns>
+    ///     A disposable lease that releases the write gate when disposed, or <see langword="null" /> when in-process
+    ///     write gating is disabled.
+    /// </returns>
+    public IDisposable? AcquireWriteGate()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (!_options.PragmaOptions.EnableInProcessWriteGate)
+        {
+            return null;
+        }
+
+        var writeGate = ProcessWriteGates.GetOrAdd(_gateKey, static _ => new SemaphoreSlim(1, 1));
+        writeGate.Wait();
+        return new WriteGateLease(writeGate);
+    }
+
+    /// <summary>
     ///     Opens a configured <see cref="SqliteConnection" /> wrapped in a lease that disposes owned connections and
     ///     releases single-connection locks cleanly.
     /// </summary>
@@ -373,5 +418,31 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         var foreignKeys = pragmas.ForeignKeys ? "ON" : "OFF";
 
         return $"PRAGMA journal_mode = {journal}; PRAGMA synchronous = {synchronous}; PRAGMA busy_timeout = {busyTimeout}; PRAGMA foreign_keys = {foreignKeys};";
+    }
+
+    /// <summary>
+    ///     Releases the acquired per-database write gate once on disposal.
+    /// </summary>
+    private sealed class WriteGateLease : IDisposable
+    {
+        /// <summary>
+        ///     The semaphore held until disposal.
+        /// </summary>
+        private SemaphoreSlim? _gate;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="WriteGateLease" /> class.
+        /// </summary>
+        /// <param name="gate">The acquired write-gate semaphore.</param>
+        public WriteGateLease(SemaphoreSlim gate)
+        {
+            _gate = gate;
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _gate, null)?.Release();
+        }
     }
 }

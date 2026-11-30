@@ -31,6 +31,21 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     private readonly SqliteConnectionFactory _connectionFactory;
 
     /// <summary>
+    ///     The optional DI scope services exposed to nested operations joining the ambient transaction.
+    /// </summary>
+    private readonly IServiceProvider? _serviceProvider;
+
+    /// <summary>
+    ///     The active per-database write gate lease held for the duration of the unit-of-work transaction.
+    /// </summary>
+    private IDisposable? _writeGate;
+
+    /// <summary>
+    ///     The active ambient SQLite transaction scope pushed for nested child scopes.
+    /// </summary>
+    private SqliteAmbientTransactionScope? _ambientScope;
+
+    /// <summary>
     ///     The active connection lease opened by <see cref="BeginAsync" />.
     /// </summary>
     private SqliteConnectionLease? _lease;
@@ -49,10 +64,12 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     ///     Initializes a new instance of the <see cref="SqliteUnitOfWork" /> class.
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
-    public SqliteUnitOfWork(SqliteConnectionFactory connectionFactory)
+    /// <param name="serviceProvider">Optional DI scope services for the unit-of-work scope.</param>
+    public SqliteUnitOfWork(SqliteConnectionFactory connectionFactory, IServiceProvider? serviceProvider = null)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
         _connectionFactory = connectionFactory;
+        _serviceProvider = serviceProvider;
     }
 
     /// <summary>
@@ -83,27 +100,41 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     }
 
     /// <inheritdoc />
-    public async Task BeginAsync(CancellationToken cancellationToken = default)
+    public Task BeginAsync(CancellationToken cancellationToken = default)
     {
         if (_transaction is not null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _completed = false;
-        _lease = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        SqliteAmbientTransaction.EnsureFlowSlot();
+        return BeginCoreAsync(cancellationToken);
+    }
 
+    /// <summary>
+    ///     Asynchronously acquires the SQLite write gate, opens the connection, starts <c>BEGIN IMMEDIATE</c>, and
+    ///     publishes the ambient transaction scope.
+    /// </summary>
+    /// <param name="cancellationToken">A token used to cancel opening the unit-of-work transaction.</param>
+    /// <returns>A task that completes when the transaction has begun.</returns>
+    private async Task BeginCoreAsync(CancellationToken cancellationToken)
+    {
+        _completed = false;
+        _writeGate = await _connectionFactory.AcquireWriteGateAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _lease = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             _transaction = await SqliteRetryExecutor.ExecuteAsync(
                 _ => Task.FromResult(_lease.Connection.BeginTransaction(IsolationLevel.Serializable, deferred: false)),
                 _connectionFactory.PragmaOptions,
                 cancellationToken).ConfigureAwait(false);
+            _ambientScope = SqliteAmbientTransaction.Push(_lease.Connection, _transaction, _serviceProvider);
         }
         catch
         {
-            await _lease.DisposeAsync().ConfigureAwait(false);
-            _lease = null;
+            var scope = DetachAmbientScope();
+            scope?.Dispose();
+            await CleanupAsync().ConfigureAwait(false);
             throw;
         }
     }
@@ -118,7 +149,19 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
 
         await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         _completed = true;
-        await CleanupAsync().ConfigureAwait(false);
+        var scope = DetachAmbientScope();
+        try
+        {
+            await CleanupAsync().ConfigureAwait(false);
+            if (scope is not null)
+            {
+                await scope.RunDeferredAfterCompletionAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
     }
 
     /// <inheritdoc />
@@ -126,10 +169,24 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     {
         if (_transaction is null || _completed)
         {
-            await CleanupAsync().ConfigureAwait(false);
+            var idleScope = DetachAmbientScope();
+            try
+            {
+                await CleanupAsync().ConfigureAwait(false);
+                if (idleScope is not null)
+                {
+                    await idleScope.RunDeferredAfterCompletionAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                idleScope?.Dispose();
+            }
+
             return;
         }
 
+        SqliteAmbientTransactionScope? scope = null;
         try
         {
             await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
@@ -137,19 +194,44 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
         finally
         {
             _completed = true;
-            await CleanupAsync().ConfigureAwait(false);
+            scope = DetachAmbientScope();
+            try
+            {
+                await CleanupAsync().ConfigureAwait(false);
+                if (scope is not null)
+                {
+                    await scope.RunDeferredAfterCompletionAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                scope?.Dispose();
+            }
         }
     }
 
     /// <inheritdoc />
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        return new ValueTask(CleanupAsync());
+        var scope = DetachAmbientScope();
+        try
+        {
+            await CleanupAsync().ConfigureAwait(false);
+            if (scope is not null)
+            {
+                await scope.RunDeferredAfterCompletionAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            scope?.Dispose();
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
+        var scope = DetachAmbientScope();
         if (_transaction is not null)
         {
             _transaction.Dispose();
@@ -161,24 +243,59 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
             _lease.Dispose();
             _lease = null;
         }
+
+        _writeGate?.Dispose();
+        _writeGate = null;
+
+        if (scope is not null)
+        {
+            try
+            {
+                scope.RunDeferredAfterCompletionAsync(CancellationToken.None).GetAwaiter().GetResult();
+            }
+            finally
+            {
+                scope.Dispose();
+            }
+        }
     }
 
     /// <summary>
-    ///     Disposes the transaction and connection lease held by this unit of work.
+    ///     Detaches and deactivates the active ambient transaction scope before releasing SQLite locks.
+    /// </summary>
+    /// <returns>The detached ambient transaction scope, or <see langword="null" /> when none was active.</returns>
+    private SqliteAmbientTransactionScope? DetachAmbientScope()
+    {
+        var scope = _ambientScope;
+        _ambientScope = null;
+        scope?.Deactivate();
+        return scope;
+    }
+
+    /// <summary>
+    ///     Disposes the transaction, connection lease, and write gate held by this unit of work.
     /// </summary>
     /// <returns>A task that completes when cleanup finishes.</returns>
     private async Task CleanupAsync()
     {
-        if (_transaction is not null)
+        try
         {
-            await _transaction.DisposeAsync().ConfigureAwait(false);
-            _transaction = null;
-        }
+            if (_transaction is not null)
+            {
+                await _transaction.DisposeAsync().ConfigureAwait(false);
+                _transaction = null;
+            }
 
-        if (_lease is not null)
+            if (_lease is not null)
+            {
+                await _lease.DisposeAsync().ConfigureAwait(false);
+                _lease = null;
+            }
+        }
+        finally
         {
-            await _lease.DisposeAsync().ConfigureAwait(false);
-            _lease = null;
+            _writeGate?.Dispose();
+            _writeGate = null;
         }
     }
 }
