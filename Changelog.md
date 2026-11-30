@@ -329,6 +329,7 @@ This release makes identity and tenancy part of the pipeline, adds composable au
 - LB1018 and LB1020 accept a declaration contributed through a declaration source.
 - `RecurringCommandHostOptions.IsConcurrencyOrDatabaseConflict` uses the shared `MediationExceptionFilters.IsConcurrencyConflict` classification, so recurring loops also treat Marten existence races as conflicts.
 - A refusal code with no catalog entry is logged when it is answered from the default (a denied code at warning, an invalid code at debug) instead of silently.
+- LiteBus has a new logo in the Litenova family: the frame and the L with the exchange sign ⇌. The packages carry it as their icon, and `assets/logo` holds the marks, lockups, icons and favicon, with the social images in `assets/social`.
 
 ### Breaking
 

@@ -24,7 +24,7 @@
 
     <ItemGroup>
         <None Include="README.md" Pack="true" PackagePath="README.md" />
-        <None Include="..\..\assets\logo\icon.png" Pack="true" PackagePath="icon.png" />
+        <None Include="..\..\assets\logo\png\icon-128.png" Pack="true" PackagePath="icon.png" />
         <PackageReference Include="Xunit.SkippableFact" />
         <PackageReference Include="xunit" />
     </ItemGroup>

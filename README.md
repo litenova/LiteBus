@@ -1,6 +1,6 @@
 # LiteBus
 
-![LiteBus logo](https://raw.githubusercontent.com/litenova/LiteBus/main/assets/logo/icon.png)
+![LiteBus logo](https://raw.githubusercontent.com/litenova/LiteBus/main/assets/logo/png/icon-128.png)
 
 [![CI status](https://github.com/litenova/LiteBus/actions/workflows/ci.yml/badge.svg)](https://github.com/litenova/LiteBus/actions/workflows/ci.yml)
 [![NuGet version](https://img.shields.io/nuget/v/LiteBus.svg)](https://www.nuget.org/packages/LiteBus)

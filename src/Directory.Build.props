@@ -127,7 +127,7 @@
         <Description>Connects saga state to the inbox processor through a processor envelope hook.</Description>
     </PropertyGroup>
     <ItemGroup>
-        <None Include="..\..\assets\logo\icon.png" Pack="true" PackagePath=""/>
+        <None Include="..\..\assets\logo\png\icon-128.png" Pack="true" PackagePath="icon.png"/>
         <None Include="..\..\README.md" Pack="true" PackagePath=""/>
         <InternalsVisibleTo Include="LiteBus.Mediator.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Transport.UnitTests, PublicKey=$(LiteBusPublicKey)"/>

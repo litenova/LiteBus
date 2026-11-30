@@ -24,9 +24,9 @@
 
 @layer base {
 /* Palette: warm neutrals ending in charcoal #3e3643, a brand ramp around the
-   LiteBus route yellow #fdbf00 from public/logo.svg, and three muted support
-   hues at the same lightness and low chroma. The logo keeps the LiteBus colors
-   and only the mark uses them.
+   LiteBus yellow #fdbf00, and three muted support hues at the same lightness
+   and low chroma. The mark uses the Litenova family colors --brand-navy,
+   --brand-paper and --brand-saffron, and only the mark uses them.
 
    Text roles, in both schemes: --fg for body text and headings, --fg-2 for
    secondary prose, --muted-fg for labels, navigation and meta text (at least
@@ -58,7 +58,7 @@
   --warn-bg: var(--clay-50); --warn-bd: var(--clay-200); --warn-fg: var(--clay-700);
   /* Listing body #f7f5f2 on page #ffffff 1.09:1: a faint tint, the frame carries it. */
   --code-bg: var(--ink-50);
-  --mark-ink: var(--ink-700); --mark-symbol: var(--brand-300);
+  --mark-ink: var(--brand-navy); --mark-symbol: var(--brand-saffron);
 
   /* Spacing: one 4px scale, and the roles every component uses. A padding,
      margin or gap names a role when one fits and a step otherwise, never a raw
@@ -102,7 +102,7 @@
     --warn-bg: #d0866814; --warn-bd: #d0866840; --warn-fg: #e2a58f;
     /* Listing body #1e1a21 on page #151217 1.08:1: a faint tint, the frame carries it. */
     --code-bg: var(--muted);
-    --mark-ink: #e6e3ea;
+    --mark-ink: var(--brand-paper);
     color-scheme: dark;
   }
 }
@@ -119,7 +119,7 @@
   --warn-bg: #d0866814; --warn-bd: #d0866840; --warn-fg: #e2a58f;
   /* Listing body #1e1a21 on page #151217 1.08:1: a faint tint, the frame carries it. */
   --code-bg: var(--muted);
-  --mark-ink: #e6e3ea;
+  --mark-ink: var(--brand-paper);
   color-scheme: dark;
 }
 

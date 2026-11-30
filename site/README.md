@@ -92,7 +92,7 @@ Config files live at the top of `site/`. Source code lives under `src/lib/`, `sr
 | `src/components/Search.astro` | The Pagefind search trigger and dialog. |
 | `src/components/ThemeSwitcher.astro` | The theme override button. |
 | `src/components/Icon.astro` | One inline icon from `src/lib/icons.ts`. |
-| `src/components/Mark.astro` | The LiteBus logo, drawn inline from `public/logo.svg`. |
+| `src/components/Mark.astro` | The LiteBus mark, drawn inline from the paths in `assets/logo`, with the heavier cut at 48px and below. |
 | `src/components/HomeStepper.astro` | The three-step install walkthrough on the home page, present only while that interaction is kept. |
 | `src/pages/index.astro` | The home page route. |
 | `src/pages/docs/[...slug].astro` | One HTML page per documentation page, including `/docs` itself. |
@@ -112,10 +112,10 @@ Config files live at the top of `site/`. Source code lives under `src/lib/`, `sr
 | `public/site.webmanifest` | The application manifest: name, description, start URL, theme colors, and icons. |
 | `public/_headers` | Security headers, cache rules, Markdown content types, and the `llms.txt` alternate link. |
 | `public/_redirects` | Every redirect the site keeps working: the agent index aliases, the legacy version prefixes, and the moved pages. |
-| `public/favicon.svg`, `public/favicon-32.png`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png` | The browser icon, the touch and app icons, derived from `icon.svg` and `icon.png`. |
-| `public/logo.svg`, `public/icon.svg`, `public/icon.png` | The LiteBus logo and mark. |
+| `public/favicon.svg`, `public/favicon-32.png`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png` | The browser icon and the touch and app icons, copied from `assets/logo`: `icon-rounded-small.svg` and its 32px render, `png/icon-180.png`, `png/icon-192.png`, and `png/icon-512.png`. |
+| `public/logo.svg`, `public/icon.svg` | The LiteBus lockup and app icon, copied from `assets/logo/lockup-on-light.svg` and `assets/logo/icon.svg`. |
 | `public/litenova-mark.svg` | The LiteNova Solutions mark for the footer. |
-| `public/og.png` | The share image. |
+| `public/og.png` | The share image, a copy of `assets/social/github-social-preview-1280x640.png`. |
 | `public/fonts/` | The Geist Latin variable fonts with `OFL.txt` under the SIL Open Font License. |
 | `public/.well-known/security.txt` | The security contact (RFC 9116). |
 | `scripts/check-site.mjs` | The built-site gate, run by `pnpm check` against `dist/`. |
