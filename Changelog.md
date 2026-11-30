@@ -2,6 +2,20 @@
 
 This file records the notable changes in each LiteBus release.
 
+## v8.0.0-preview.10
+
+Changes since [v8.0.0-preview.9](https://github.com/litenova/LiteBus/releases/tag/v8.0.0-preview.9). The [v8.0.0](#v800) section describes the whole 8.0.0 line. Previews of one line carry no compatibility promise between each other, so this section lists what changed without upgrade steps.
+
+### Added
+
+- Seven native ADO.NET SQLite storage packages (`LiteBus.Auditing.Storage.Sqlite`, `LiteBus.Commands.Storage.Sqlite`, `LiteBus.Idempotency.Storage.Sqlite`, `LiteBus.Inbox.Storage.Sqlite`, `LiteBus.Outbox.Storage.Sqlite`, `LiteBus.Recurring.Storage.Sqlite`, and `LiteBus.Sagas.Storage.Sqlite`) targeting `net11.0`, with WAL mode, `busy_timeout`, and coordinated write-gate support.
+- Completed Entity Framework Core storage packages across auditing, commands, idempotency, inbox, outbox, recurring, and sagas with shared storage contract test coverage.
+
+### Fixed
+
+- Deferred SQLite ambient outbox resolution so pre-registered default ports are preserved and coordinated ambient SQLite transactions across nested scopes.
+- Deferred SQLite idempotency claim release until after ambient transaction rollback so rolled-back commands do not strand claimed keys.
+
 ## v8.0.0-preview.9
 
 Changes since [v8.0.0-preview.8](https://github.com/litenova/LiteBus/releases/tag/v8.0.0-preview.8). The [v8.0.0](#v800) section describes the whole 8.0.0 line. Previews of one line carry no compatibility promise between each other, so this section lists what changed without upgrade steps.
