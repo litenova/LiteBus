@@ -164,6 +164,22 @@ public sealed class SqliteTransactionalIdempotencyStore : IIdempotencyStore
 
         if (_transactionProvider?.TryGetCurrent(out var connection, out var transaction) == true)
         {
+            if (_writeMode == SqliteTransactionalWriteMode.AllowImmediateCommit
+                && _connectionFactory is not null
+                && SqliteAmbientTransaction.Current is { } ambient)
+            {
+                ambient.OnAfterCompletion(ct => _connectionFactory.ExecuteWriteAsync(
+                    (conn, tx, token) => SqliteIdempotencyStoreCore.ReleaseAsync(
+                        conn,
+                        tx,
+                        _tableName,
+                        key,
+                        claimToken,
+                        token),
+                    ct));
+                return Task.CompletedTask;
+            }
+
             return SqliteIdempotencyStoreCore.ReleaseAsync(
                 connection,
                 transaction,
@@ -171,6 +187,22 @@ public sealed class SqliteTransactionalIdempotencyStore : IIdempotencyStore
                 key,
                 claimToken,
                 cancellationToken);
+        }
+
+        if (_writeMode == SqliteTransactionalWriteMode.AllowImmediateCommit
+            && _connectionFactory is not null
+            && SqliteAmbientTransaction.Current is { } outerAmbient)
+        {
+            outerAmbient.OnAfterCompletion(ct => _connectionFactory.ExecuteWriteAsync(
+                (conn, tx, token) => SqliteIdempotencyStoreCore.ReleaseAsync(
+                    conn,
+                    tx,
+                    _tableName,
+                    key,
+                    claimToken,
+                    token),
+                ct));
+            return Task.CompletedTask;
         }
 
         return RequireConnectionFactoryForFallback().ExecuteWriteAsync(

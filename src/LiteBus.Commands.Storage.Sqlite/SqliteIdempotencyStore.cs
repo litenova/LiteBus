@@ -126,6 +126,20 @@ public sealed class SqliteIdempotencyStore : ISeparatelyCommittedIdempotencyStor
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(claimToken);
 
+        if (SqliteAmbientTransaction.Current is { } ambient)
+        {
+            ambient.OnAfterCompletion(ct => _connectionFactory.ExecuteWriteAsync(
+                (connection, transaction, token) => SqliteIdempotencyStoreCore.ReleaseAsync(
+                    connection,
+                    transaction,
+                    _tableName,
+                    key,
+                    claimToken,
+                    token),
+                ct));
+            return Task.CompletedTask;
+        }
+
         return _connectionFactory.ExecuteWriteAsync(
             (connection, transaction, ct) => SqliteIdempotencyStoreCore.ReleaseAsync(
                 connection,
