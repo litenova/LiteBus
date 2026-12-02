@@ -162,6 +162,12 @@ Do not use implicit conversions from the message body to `*Item`. Do not add wri
 
 Abstractions packages own the public value-object types. Adapters map them. They do not define alternate option bags for the same concern. `ICommandBatchMediator`, `CommandBatchSettings`, `CommandBatchResult`, `CommandBatchOutcome`, and `CommandBatchEntryResult` live in `LiteBus.Commands.Abstractions`.
 
+## Naming and Semantic Clarity
+
+Name every public and internal API, type, interface, and builder method after what it does or represents. Use a concrete verb or mechanism: `StageSubscribedDomainEvents` states the staging it enables, `RegisterTranslatorsFromAssembly` states the scan it runs, `UseSqliteDefaults` states the defaults it installs, and `IRecurringCommandRunner` states the work it runs. Do not introduce vague framework-jargon names ending in `*Contributor`, `*Decision`, `*Helper`, `*Manager`, `*Coordinator`, or `*ProcessorHelper` when such a verb or mechanism exists.
+
+Derive new API behavior from facts LiteBus already holds before adding a wrapper type. The message registry already lists every registered handler, the execution context already carries the mediation identity and cause, and the refusal reader already resolves catalog codes, so prefer reading those facts over introducing a separate interface that only relocates registration lines. For example, subscribed staging reads the registry to decide whether an event has a handler, instead of asking the application to name subscribed events a second time.
+
 ## Durable Messaging Exemplar
 
 ### Accept (Inbox)

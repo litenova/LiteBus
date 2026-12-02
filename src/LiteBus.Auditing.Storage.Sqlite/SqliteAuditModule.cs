@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
 using LiteBus.Storage.Sqlite;
@@ -46,39 +47,102 @@ public sealed class SqliteAuditModule : IModule
         var moduleBuilder = new SqliteAuditModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.ConnectionFactory is null)
+        if (moduleBuilder.ConnectionFactory is not null)
         {
-            throw new DurableStorageConfigurationException(
-                "A SQLite audit connection must be configured. " +
-                "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
-                "UseConnection(SqliteConnection), or UseConnectionOptions(SqliteConnectionOptions).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.ConnectionFactory,
+                moduleBuilder.OwnsConnectionFactory,
+                moduleBuilder.IsSchemaInitializationEnabled);
+            return;
         }
 
+        if (configuration.TryGetContext<SqliteStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<SqliteStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new DurableStorageConfigurationException(
+                    "A SQLite audit connection must be configured. " +
+                    "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
+                    "UseConnection(SqliteConnection), or UseConnectionOptions(SqliteConnectionOptions), " +
+                    "or register shared defaults with liteBus.UseSqliteDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the audit store from the shared SQLite defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite audit module builder.</param>
+    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        SqliteAuditModuleBuilder moduleBuilder,
+        SqliteStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.ConnectionFactory,
+            ownsConnectionFactory: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
+    }
+
+    /// <summary>
+    ///     Registers the SQLite audit store and its hosting entries from a resolved connection factory.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite audit module builder.</param>
+    /// <param name="connectionFactory">The connection factory the store uses.</param>
+    /// <param name="ownsConnectionFactory">
+    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        SqliteAuditModuleBuilder moduleBuilder,
+        SqliteConnectionFactory connectionFactory,
+        bool ownsConnectionFactory,
+        bool enableSchemaInitialization)
+    {
         moduleBuilder.Options.Validate();
 
         var databaseOwner = new SqliteDatabaseOwner<SqliteAuditModule>(
-            moduleBuilder.ConnectionFactory,
-            moduleBuilder.OwnsConnectionFactory);
+            connectionFactory,
+            ownsConnectionFactory);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteDatabaseOwner<SqliteAuditModule>),
             _ => databaseOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsConnectionFactory)
+        if (ownsConnectionFactory && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(SqliteConnectionFactory)))
         {
             configuration.DependencyRegistry.Register(CreateOwnedRegistration(
                 typeof(SqliteConnectionFactory),
-                moduleBuilder.ConnectionFactory));
+                connectionFactory));
         }
 
-        var registration = new SqliteAuditStoreRegistration(moduleBuilder.ConnectionFactory, moduleBuilder.Options);
+        var registration = new SqliteAuditStoreRegistration(connectionFactory, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(
             typeof(SqliteAuditStoreRegistration),
             registration));
 
-        if (moduleBuilder.IsSchemaInitializationEnabled)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteAuditSchemaInitializer),

@@ -57,6 +57,19 @@ Each registration runs as its own `IBackgroundService` through the host manifest
 
 `AddRecurring` composes through `CommandModuleBuilder.RegisterChildModule`, the seam feature packages use to register inside `AddCommands` rather than as a second top-level module. Child modules are declared during `DeclareChildren` and built in dependency order. `LiteBus.Commands.Recurring` is the worked example of this pattern.
 
+## Firing Due Work on Demand
+
+`IRecurringCommandRunner` fires every due recurring command once against the current clock, without starting background timers. Resolve it in tests and development tools that advance a manual clock, then call `RunDueOnceAsync`:
+
+```csharp
+var runner = provider.GetRequiredService<IRecurringCommandRunner>();
+
+fakeClock.Advance(TimeSpan.FromMinutes(5));
+await runner.RunDueOnceAsync(cancellationToken);
+```
+
+Interval registrations run once immediately after their startup delay, matching the background loops, and become due again after their intervals. Scheduled registrations become due at the occurrences the clock reports. Registrations run sequentially in registration order, and a registration that reports more work still runs only once per call. An exception propagates to the caller and leaves that registration due for a later call. A command that is not yet due never fires.
+
 ## Options
 
 | Option | Default | Behavior |

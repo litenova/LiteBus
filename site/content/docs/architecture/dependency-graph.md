@@ -210,9 +210,9 @@ The Direct project references and Direct package references columns repeat [Gene
 | `LiteBus.Auditing.Extensions.OpenTelemetry` | Host adapter | `LiteBus.Auditing` | `OpenTelemetry` |
 | `LiteBus.Transport.Extensions.OpenTelemetry` | Host adapter | `LiteBus.Transport` | `OpenTelemetry` |
 | `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` | Host adapter | `LiteBus.Transport.Amqp` | `OpenTelemetry` |
-| `LiteBus.Storage.PostgreSql` | Technology adapter | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Messaging.Abstractions` | `Npgsql` |
+| `LiteBus.Storage.PostgreSql` | Technology adapter | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Messaging.Abstractions`, `LiteBus.Runtime.Abstractions` | `Npgsql` |
 | `LiteBus.Storage.EntityFrameworkCore` | Technology adapter | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Messaging.Abstractions` | `Microsoft.EntityFrameworkCore`, `Microsoft.EntityFrameworkCore.Relational` |
-| `LiteBus.Storage.Sqlite` | Technology adapter | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Messaging.Abstractions` | `Microsoft.Data.Sqlite` |
+| `LiteBus.Storage.Sqlite` | Technology adapter | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Messaging.Abstractions`, `LiteBus.Runtime.Abstractions` | `Microsoft.Data.Sqlite` |
 | `LiteBus.Analyzers` | Consumer tooling | none | `Microsoft.CodeAnalysis.Analyzers (private)`, `Microsoft.CodeAnalysis.CSharp (private)`, `System.Collections.Immutable (private)` |
 | `LiteBus.Runtime.Extensions.Hosting` | Host adapter | `LiteBus.Runtime.Abstractions` | `Microsoft.Extensions.Hosting.Abstractions` |
 | `LiteBus.Runtime.Extensions.Microsoft.Hosting` | Host adapter | `LiteBus.Messaging.Abstractions`, `LiteBus.Runtime.Extensions.Hosting` | `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Hosting.Abstractions` |
@@ -302,6 +302,8 @@ Additional rules:
 | `UseAwsSqsDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.AwsSqs` |
 | `UseKafkaDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.Kafka` |
 | `UseInMemoryDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.InMemory` |
+| `UseSqliteDefaults(...)` | `LiteBus.Storage.Sqlite` |
+| `UsePostgreSqlDefaults(...)` | `LiteBus.Storage.PostgreSql` |
 
 ### Core Mediators (`ILiteBusBuilder`)
 
@@ -381,6 +383,28 @@ builder.Services.AddLiteBus(builder =>
 ```
 
 `AddAmqpTransport` owns the horizontal transport at the root. Dispatch and ingress modules require that root module and share its `ITransportPublisher` and `IMessageConsumer`. The same rule applies to Kafka, AWS SQS, Azure Service Bus, and in-memory transport modules.
+
+### Shared Storage Defaults
+
+`UseSqliteDefaults` and `UsePostgreSqlDefaults` register one shared defaults module at the root composition boundary. Every SQLite and PostgreSQL storage bridge (auditing, commands, recurring leases, outbox, inbox, saga) builds from those defaults whenever the caller sets none of its own:
+
+```csharp
+builder.Services.AddLiteBus(builder =>
+{
+    builder.UseSqliteDefaults("Data Source=orders.db");
+    builder.UsePostgreSqlDefaults(postgres => postgres.UseConnectionString(connectionString));
+
+    builder.AddOutbox(outbox =>
+    {
+        // No connection configured: the outbox bridge uses the shared defaults.
+        outbox.UseSqliteStorage(_ => { });
+    });
+});
+```
+
+A bridge without its own connection, data source, schema policy, or ambient mode inherits the shared value. A bridge with its own explicit value keeps it. Registration order does not matter: defaults registered after the bridges still apply. Without shared defaults, every bridge keeps its previous default, so existing compositions behave unchanged.
+
+The `Runtime.Abstractions` project reference on both shared packages exists for the module, configuration, and builder contracts the defaults modules compose through. Two neighboring shared helpers live alongside the defaults: `EfCoreConcurrencyRefusalClassifier` in `LiteBus.Storage.EntityFrameworkCore`, which maps optimistic concurrency failures to the shared conflict refusal (see [Fault Refusal Classification](../catalog/mediator/fault-refusal-classification.md)), and `OutboxModuleBuilder.HarvestEfCoreDomainEvents<TContext>()`, the one-call Entity Framework Core outbox storage, interceptor, and domain-event harvester registration (see [Outbox Entity Framework Core Storage](../integrations/outbox-ef-core-storage.md)).
 
 ## Test Dependencies
 

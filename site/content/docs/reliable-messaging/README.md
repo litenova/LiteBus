@@ -84,4 +84,5 @@ Every durable message needs a stable contract name and version registered on its
 - [Durable Messaging Walkthrough](walkthrough.md)
 - [Inbox](inbox.md)
 - [Outbox](outbox.md)
+- [Projections](projections.md)
 - [Saga](saga.md)

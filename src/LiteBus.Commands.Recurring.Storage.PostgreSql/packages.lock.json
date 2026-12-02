@@ -124,6 +124,7 @@
         "dependencies": {
           "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "Npgsql": "[9.0.5, )"
         }
       },
@@ -249,6 +250,7 @@
         "dependencies": {
           "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "Npgsql": "[9.0.5, )"
         }
       }

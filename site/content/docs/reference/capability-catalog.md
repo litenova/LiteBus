@@ -59,7 +59,7 @@ LiteBus capability axes
 |
 +-- Platform foundation
 |     runtime (module graph, registry, mediator engine, contracts, serialization)
-|     analyzers (compile-time LB1001-LB1024 rules)
+|     analyzers (compile-time LB1001-LB1031 rules)
 |
 +-- In-process mediation
 |     mediator (commands, queries, events, pipeline, registration)
@@ -355,7 +355,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 
 ### [Analyzers](../catalog/analyzers/README.md) (21 capabilities)
 
-This axis ships compile-time Roslyn rules (LB1001 through LB1024; LB1002 and LB1006 are reserved and never shipped) that guard handler registration, durable contracts, inbox accept semantics, EF transactional wiring, processor and dispatcher coupling, audit and required declarations, shortcut contracts, handler priority, and command handler discipline. It has no runtime dependency on LiteBus libraries.
+This axis ships compile-time Roslyn rules (LB1001 through LB1031; LB1002 and LB1006 are reserved and never shipped) that guard handler registration, durable contracts, inbox accept semantics, EF transactional wiring, processor and dispatcher coupling, audit and required declarations, shortcut contracts, handler priority, command handler discipline, and domain-event outbox decisions. It has no runtime dependency on LiteBus libraries.
 
 Application projects reference `LiteBus.Analyzers`, and the protected axes (mediator, durable core, dispatch, storage) must be part of the composition for the rules to apply.
 
@@ -503,7 +503,7 @@ Write one covered use case block per test method:
 | Hosting | [catalog/hosting/README.md](../catalog/hosting/README.md) | `Runtime`, `Extensions`, OpenTelemetry integration tests |
 | Saga | [catalog/saga/README.md](../catalog/saga/README.md) | `LiteBus.Saga.UnitTests`, `LiteBus.Saga.Storage.PostgreSql.UnitTests`, `LiteBus.Storage.IntegrationTests`, `LiteBus.Runtime.UnitTests` |
 | Runtime | [catalog/runtime/README.md](../catalog/runtime/README.md) | `LiteBus.Runtime*`, `Messaging` unit tests |
-| Analyzers | [catalog/analyzers/README.md](../catalog/analyzers/README.md) | `LiteBus.Analyzers.UnitTests` (LB1001-LB1024) |
+| Analyzers | [catalog/analyzers/README.md](../catalog/analyzers/README.md) | `LiteBus.Analyzers.UnitTests` (LB1001-LB1031) |
 
 ---
 

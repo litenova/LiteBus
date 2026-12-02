@@ -350,6 +350,8 @@ Between harvest and stage, the staging handler decides what each drained event d
 | Stage unchanged | `StageDomainEvent<TEvent>()` | Stages the event as it is, for an event whose domain shape is the published contract. The event needs a contract registration like any staged message. |
 | Ignore | `IgnoreDomainEvent<TEvent>()` | Drops the event without staging it. Ignored events need no contract registration. |
 | Publish in process | `PublishDomainEventInProcess<TEvent>()` | Publishes the event through `IEventMediator` after the commit, as a root mediation with a cause. |
+| Subscribed staging | `StageSubscribedDomainEvents()` | Stages a drained event unchanged when the message registry holds a subscribed main handler for it, directly or through a base type or interface, and no translator is registered for it. |
+| Translator scan | `RegisterTranslatorsFromAssembly(assembly)` | Registers every concrete `IDomainEventTranslator<TEvent>` in the assembly, like one explicit translator registration per translator. |
 | Undecided policy | `RequireDomainEventDecision()` | Fails staging before the commit when a drained event has no registered decision. |
 
 The outbox composition section lists every decided event type with its decision kind (`Translate`, `Ignore`, `PublishInProcess` or `Stage`) and the undecided policy, so a composition check or a reviewer reads which events leave the process and how.
@@ -369,6 +371,8 @@ builder.AddOutbox(outbox => outbox
 Translation runs inside the staging completion handler, before the unit of work commits and inside the transaction scope. A translator receives a `DomainEventTranslationContext` with the mediated message type, the dispatch-scope provider, and the ambient correlation, causation, and tenant values, so a translator that loads data observes the same uncommitted writes the handlers produced.
 
 A domain event type declares one decision. An identical repeat is a no-op. A different decision for the same event type fails composition with `LiteBusConfigurationException` naming both. Two translation functions are identical only when they are the same delegate instance. A type with no decision follows `UndecidedDomainEventPolicy`: `StageAsIs` stages the event unchanged (the default), `Ignore` drops it, and `Throw` (set by `RequireDomainEventDecision()`) fails staging before the commit. The staging handler throws because harvested types are known only at run time, so a composition check cannot enumerate them.
+
+An event counts as subscribed when the registry holds a main handler for it, directly or through a base type or interface. A projected event counts too, because projection handlers register as event handlers. Pre-stage, post, error, and completion handlers do not subscribe an event. A subscribed event stages unchanged without an explicit `StageDomainEvent<TEvent>()` call once `StageSubscribedDomainEvents()` is set, even under `RequireDomainEventDecision()`; an unsubscribed event still needs `IgnoreDomainEvent<TEvent>()`. At runtime a translator wins over a subscription: when both a translator and a subscription exist for one event, the event translates. Ignoring an event that a handler or projection subscribes to fails composition and names the event, because the ignore and the subscription declare different decisions for the same type. The scan skips abstract classes and open generic definitions because dependency injection cannot construct them, and follows the same conflict rule: an identical repeat is a no-op and a conflicting repeat fails composition naming both decisions.
 
 A decision fault is a configuration fault, never a user refusal. It raises `MessageFaultException` before the commit with a stable code from `DomainEventFaultCodes`, the mediation reports `MediationOutcome.Failed`, and the business write never commits without its declared consequences:
 
@@ -628,4 +632,5 @@ Batch enqueue expands items through `IOutboxEnvelopeFactory.CreateManyAsync` in 
 - Registration to processed message: [Durable Messaging Walkthrough](walkthrough.md)
 - Atomic domain plus outbox: [Transactional messaging writes](transactional-writes.md)
 - Domain events: [Domain events and unit of work](domain-events-and-unit-of-work.md)
+- Read models: [Projections](projections.md)
 - Custom storage: [Custom stores and dispatchers](../extending/custom-stores-and-dispatchers.md)

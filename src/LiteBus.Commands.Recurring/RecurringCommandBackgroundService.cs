@@ -40,7 +40,7 @@ namespace LiteBus.Commands.Recurring;
 ///         cancellation stops with the pass.
 ///     </para>
 /// </remarks>
-public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundService
+public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundService, IRecurringCommandRun
     where TCommand : notnull
 {
     /// <summary>
@@ -74,6 +74,11 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
+    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
+    /// </summary>
+    private readonly RecurringCommandDueRun _dueRun;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringCommandBackgroundService{TCommand}" /> class.
     /// </summary>
     /// <param name="declaration">The registered declaration carrying the factory and the host options.</param>
@@ -96,6 +101,12 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _logger = logger ?? NullLogger<RecurringCommandBackgroundService<TCommand>>.Instance;
+        _dueRun = new RecurringCommandDueRun(
+            _options,
+            _timeProvider,
+            _logger,
+            typeof(TCommand).Name,
+            typeof(TCommand).FullName ?? typeof(TCommand).Name);
     }
 
     /// <inheritdoc />
@@ -110,6 +121,21 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
             typeof(TCommand).FullName ?? typeof(TCommand).Name);
 
         return loop.RunAsync(CreatePass, stoppingToken);
+    }
+
+    /// <inheritdoc />
+    async Task IRecurringCommandRun.RunDueOnceAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var runScope = _scopeFactory.CreateScope();
+        await using var configuredRunScope = runScope.ConfigureAwait(false);
+        var passAsync = CreatePass(runScope.ServiceProvider);
+
+        await _dueRun.RunAsync(
+                runScope.ServiceProvider,
+                now,
+                async token => await passAsync(token).ConfigureAwait(false),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

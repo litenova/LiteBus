@@ -11,7 +11,7 @@ public sealed class ProjectionAssertionsTests
     public async Task AssertIdempotent_WithPureStatelessProjection_ShouldPass()
     {
         await ProjectionAssertions.AssertIdempotent<CustomerRow, string, CustomerRenamed>(
-            new CustomerProjection(),
+            new AssertionCustomerProjection(),
             new CustomerRenamed("c1", "North", 1)).ConfigureAwait(false);
     }
 
@@ -29,7 +29,7 @@ public sealed class ProjectionAssertionsTests
     public async Task AssertIdempotent_WithStatefulProjection_ShouldPassOnRedelivery()
     {
         await ProjectionAssertions.AssertIdempotent<CounterRow, string, OrderPlaced>(
-            new OrderCountProjection(),
+            new AssertionOrderCountProjection(),
             new OrderPlaced("o1", 2)).ConfigureAwait(false);
     }
 
@@ -37,7 +37,7 @@ public sealed class ProjectionAssertionsTests
     public async Task AssertOutOfOrderSafe_WithVersionGuardedProjection_ShouldPass()
     {
         await ProjectionAssertions.AssertOutOfOrderSafe<CustomerRow, string, CustomerRenamed>(
-            new VersionedCustomerProjection(),
+            new AssertionVersionedCustomerProjection(),
             new CustomerRenamed("c1", "New", 2),
             new CustomerRenamed("c1", "Old", 1)).ConfigureAwait(false);
     }
@@ -46,7 +46,7 @@ public sealed class ProjectionAssertionsTests
     public async Task AssertOutOfOrderSafe_WithUnconditionalProjection_ShouldFail()
     {
         var act = () => ProjectionAssertions.AssertOutOfOrderSafe<CustomerRow, string, CustomerRenamed>(
-            new CustomerProjection(),
+            new AssertionCustomerProjection(),
             new CustomerRenamed("c1", "New", 2),
             new CustomerRenamed("c1", "Old", 1));
 
@@ -57,7 +57,7 @@ public sealed class ProjectionAssertionsTests
     public async Task AssertOutOfOrderSafe_WithVersionedStatefulProjection_ShouldPass()
     {
         await ProjectionAssertions.AssertOutOfOrderSafe<VersionedCounter, string, CountedEvent>(
-            new VersionedCountProjection(),
+            new AssertionVersionedCountProjection(),
             new CountedEvent("k", 10, 2),
             new CountedEvent("k", 1, 1)).ConfigureAwait(false);
     }
@@ -73,7 +73,7 @@ public sealed class ProjectionAssertionsTests
         };
 
         await ProjectionAssertions.AssertLiveMatchesRebuilt<CounterRow, string, OrderPlaced>(
-            new OrderCountProjection(),
+            new AssertionOrderCountProjection(),
             events).ConfigureAwait(false);
     }
 
@@ -105,7 +105,7 @@ public sealed class ProjectionAssertionsTests
 
     private sealed record CountedEvent(string Key, int Amount, long Version) : IEvent;
 
-    private sealed class CustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class AssertionCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
     {
         public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
         {
@@ -113,7 +113,7 @@ public sealed class ProjectionAssertionsTests
         }
     }
 
-    private sealed class VersionedCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class AssertionVersionedCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
     {
         public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
         {
@@ -129,7 +129,7 @@ public sealed class ProjectionAssertionsTests
         }
     }
 
-    private sealed class OrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
+    private sealed class AssertionOrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
     {
         public IReadOnlyList<string> KeysFor(OrderPlaced message)
         {
@@ -157,7 +157,7 @@ public sealed class ProjectionAssertionsTests
         }
     }
 
-    private sealed class VersionedCountProjection : IStatefulProjection<VersionedCounter, string, CountedEvent>
+    private sealed class AssertionVersionedCountProjection : IStatefulProjection<VersionedCounter, string, CountedEvent>
     {
         public IReadOnlyList<string> KeysFor(CountedEvent message)
         {

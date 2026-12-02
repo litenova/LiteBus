@@ -30,12 +30,12 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
     /// <summary>
     ///     The in-memory read-model storage that backs projection transactions.
     /// </summary>
-    private readonly InMemoryProjectionStore store;
+    private readonly InMemoryProjectionStore _store;
 
     /// <summary>
     ///     The execution behavior such as optimistic concurrency retry limits.
     /// </summary>
-    private readonly ProjectionOptions options;
+    private readonly ProjectionOptions _options;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="InMemoryProjectionRunner" /> class.
@@ -58,8 +58,8 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         options ??= new ProjectionOptions();
         options.Validate();
 
-        this.store = store;
-        this.options = options;
+        _store = store;
+        _options = options;
     }
 
     /// <inheritdoc />
@@ -76,9 +76,9 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
         ArgumentNullException.ThrowIfNull(writes);
 
-        lock (this.store.SyncRoot)
+        lock (_store.SyncRoot)
         {
-            if (!this.store.TryMarkProcessed(projectionName, eventId))
+            if (!_store.TryMarkProcessed(projectionName, eventId))
             {
                 return Task.CompletedTask;
             }
@@ -91,19 +91,23 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
                 {
                     case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
                         ArgumentNullException.ThrowIfNull(upsert.Value);
-                        this.store.Upsert(upsert.Key, upsert.Value);
+                        _store.Upsert(upsert.Key, upsert.Value);
+                        break;
+                    case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertAbsent:
+                        ArgumentNullException.ThrowIfNull(insertAbsent.Value);
+                        _store.TryInsertIfAbsent(insertAbsent.Key, insertAbsent.Value);
                         break;
                     case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
                         ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
-                        this.store.TryUpsertIfNewer(upsertIfNewer.Key, upsertIfNewer.Value, upsertIfNewer.SourceVersion);
+                        _store.TryUpsertIfNewer(upsertIfNewer.Key, upsertIfNewer.Value, upsertIfNewer.SourceVersion);
                         break;
                     case ProjectionWrite<TReadModel, TKey>.Delete delete:
-                        this.store.Remove<TReadModel, TKey>(delete.Key);
+                        _store.Remove<TReadModel, TKey>(delete.Key);
                         break;
                     case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
                         ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
                         var compiled = deleteWhere.Predicate.Compile();
-                        this.store.RemoveWhere<TReadModel, TKey>(compiled);
+                        _store.RemoveWhere<TReadModel, TKey>(compiled);
                         break;
                     default:
                         throw new InvalidOperationException(
@@ -131,13 +135,13 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(message);
 
-        var attempts = Math.Max(1, this.options.MaxConcurrencyRetries + 1);
+        var attempts = Math.Max(1, _options.MaxConcurrencyRetries + 1);
 
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                this.ApplyStateful(projectionName, eventId, projection, message);
+                ApplyStateful(projectionName, eventId, projection, message);
                 return Task.CompletedTask;
             }
             catch (ProjectionConcurrencyException) when (attempt < attempts - 1)
@@ -166,9 +170,9 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         where TKey : notnull
         where TEvent : IEvent
     {
-        lock (this.store.SyncRoot)
+        lock (_store.SyncRoot)
         {
-            if (this.store.IsProcessed(projectionName, eventId))
+            if (_store.IsProcessed(projectionName, eventId))
             {
                 return;
             }
@@ -185,14 +189,14 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
             {
                 ArgumentNullException.ThrowIfNull(key);
 
-                var current = this.store.Load<TReadModel, TKey>(key);
+                var current = _store.Load<TReadModel, TKey>(key);
                 var next = projection.Apply(key, current, message);
 
                 if (next is null)
                 {
                     if (current is not null)
                     {
-                        this.store.Remove<TReadModel, TKey>(key);
+                        _store.Remove<TReadModel, TKey>(key);
                     }
 
                     continue;
@@ -207,15 +211,15 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
 
                 if (next is IVersionedReadModel stamped)
                 {
-                    this.store.UpsertVersioned(key, next, stamped.SourceVersion);
+                    _store.UpsertVersioned(key, next, stamped.SourceVersion);
                 }
                 else
                 {
-                    this.store.Upsert(key, next);
+                    _store.Upsert(key, next);
                 }
             }
 
-            this.store.TryMarkProcessed(projectionName, eventId);
+            _store.TryMarkProcessed(projectionName, eventId);
         }
     }
 }

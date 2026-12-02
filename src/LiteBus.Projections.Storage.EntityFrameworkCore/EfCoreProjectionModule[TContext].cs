@@ -4,6 +4,7 @@ using LiteBus.Projections.Abstractions;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 
@@ -45,14 +46,21 @@ public sealed class EfCoreProjectionModule<TContext> : IProjectionStorageModule
             typeof(IProjectionTransactionRunner),
             serviceProvider =>
             {
-                var factory = serviceProvider.GetService(typeof(IDbContextFactory<TContext>)) as IDbContextFactory<TContext>
-                    ?? throw new LiteBusDependencyResolutionException(typeof(IDbContextFactory<TContext>));
-
                 var projectionOptions = serviceProvider.GetService(typeof(ProjectionOptions)) as ProjectionOptions;
 
                 var clock = serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider;
 
-                return new EfCoreProjectionTransactionRunner<TContext>(factory, options, projectionOptions, clock);
+                if (serviceProvider.GetService(typeof(IDbContextFactory<TContext>)) is IDbContextFactory<TContext> factory)
+                {
+                    return new EfCoreProjectionTransactionRunner<TContext>(factory, options, projectionOptions, clock);
+                }
+
+                if (serviceProvider.GetService(typeof(IServiceScopeFactory)) is IServiceScopeFactory scopeFactory)
+                {
+                    return new EfCoreProjectionTransactionRunner<TContext>(scopeFactory, options, projectionOptions, clock);
+                }
+
+                throw new LiteBusDependencyResolutionException(typeof(IDbContextFactory<TContext>));
             },
             InstanceLifetime.Singleton));
     }

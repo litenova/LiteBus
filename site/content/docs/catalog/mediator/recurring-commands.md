@@ -70,6 +70,7 @@ With `RequireLease`, `RecurringLeaseScope` chooses what one lease covers on a sw
 | `IRecurringOccurrenceKey.CreateKey` | Builds the stable key for one scheduled occurrence; default `DefaultRecurringOccurrenceKey` |
 | `RecurringOccurrence` | One recorded occurrence: loop name, tenant, key, scheduled and recorded instants |
 | `RecurringLeaseScope` | `Loop` (default): one lease per pass; `Tenant`: one lease per tenant; `TenantOccurrence`: one lease per scheduled occurrence of one tenant |
+| `IRecurringCommandRunner.RunDueOnceAsync(CancellationToken)` | Fires every due recurring command once against the current clock, without starting background timers; sequential in registration order, at most once per registration, leaving a failed registration due |
 | `IRecurringCommandLease.TryAcquireAsync` | Named single-flight acquisition. Returns a releasing handle that signals loss, or `null` when the lease is held |
 | `IRecurringCommandLeaseHandle.LeaseLost` | Token cancelled when the held lease is taken by another holder or renewals fail |
 | `CommandModuleBuilder.UsePostgreSqlRecurringLease` | Registers the renewable PostgreSQL lease-row single-flight and the durable occurrence store from `LiteBus.Commands.Recurring.Storage.PostgreSql` |

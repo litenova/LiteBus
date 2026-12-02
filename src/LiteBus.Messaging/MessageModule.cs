@@ -404,9 +404,18 @@ public sealed class MessageModule : IModule
         RegisterMessageSerializer(configuration, messageSerializer, messageSerializerLifetime, serializerOptionsProvider);
         RegisterMessageSampleFactory(configuration, messageSampleFactory, messageSamples, sampleProviders);
 
-        configuration.DependencyRegistry.Register(new DependencyDescriptor(
-            typeof(TimeProvider),
-            timeProvider ?? TimeProvider.System));
+        if (timeProvider is null)
+        {
+            configuration.DependencyRegistry.Register(DependencyDescriptor.ForDefaultPort(
+                typeof(TimeProvider),
+                TimeProvider.System));
+        }
+        else
+        {
+            configuration.DependencyRegistry.Register(new DependencyDescriptor(
+                typeof(TimeProvider),
+                timeProvider));
+        }
 
         // The execution context of the mediation in flight, so a handler can take it as an ordinary constructor
         // dependency instead of reaching for the AsyncLocal static. The mediator opens the ambient scope before it

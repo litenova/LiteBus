@@ -172,6 +172,8 @@ registry.AddOutbox(outbox => outbox
         static e => [new OrderSubmittedIntegrationEvent(e.OrderId)])
     .StageDomainEvent<OrderShippedEvent>()
     .IgnoreDomainEvent<LineTotalRecalculatedDomainEvent>()
+    .StageSubscribedDomainEvents()
+    .RegisterTranslatorsFromAssembly(typeof(OrderPlacedTranslator).Assembly)
     .RequireDomainEventDecision());
 ```
 
@@ -186,7 +188,7 @@ registry.AddOutbox(outbox => outbox
     .TranslateDomainEvent<DiagnosisRecordedDomainEvent, DiagnosisRecordedTranslator>());
 ```
 
-`PublishDomainEventInProcess` publishes an event through `IEventMediator` after the commit instead of staging it, as a root mediation with a cause. See [Decide and Translate Before Staging](outbox.md#decide-and-translate-before-staging) for every decision, the one-decision-per-type conflict rule, the undecided policies, and the fault codes.
+`PublishDomainEventInProcess` publishes an event through `IEventMediator` after the commit instead of staging it, as a root mediation with a cause. `StageSubscribedDomainEvents` stages a drained event unchanged when the message registry holds a subscribed main handler for it, directly or through a base type or interface, and no translator is registered for it, so events with a reaction need no explicit `StageDomainEvent<TEvent>()` call even under `RequireDomainEventDecision()`. `RegisterTranslatorsFromAssembly` registers every concrete `IDomainEventTranslator<TEvent>` in the assembly, skipping abstract classes and open generic definitions. Ignoring an event that a handler or projection subscribes to fails composition and names the event. See [Decide and Translate Before Staging](outbox.md#decide-and-translate-before-staging) for every decision, the one-decision-per-type conflict rule, the undecided policies, and the fault codes.
 
 ## Command Pipeline Boundary
 

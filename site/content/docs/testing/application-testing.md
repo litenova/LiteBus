@@ -587,7 +587,7 @@ services.AddLiteBus(builder =>
 timeProvider.Advance(TimeSpan.FromMinutes(2));
 ```
 
-Registering the clock directly with `services.AddSingleton<TimeProvider>(timeProvider)` does not work. Module composition registers its own `TimeProvider` binding, so a directly registered clock never reaches writers or lease checks. `InboxOutboxTestHost.Create` applies this builder pattern for its `timeProvider` argument.
+The messaging default clock is a default port, so a host registration of `TimeProvider` wins over it: `services.AddSingleton<TimeProvider>(timeProvider)` reaches writers and lease checks unless `UseTimeProvider` overrides it. The builder pattern above still pins every axis in one place, and `InboxOutboxTestHost.Create` applies it for its `timeProvider` argument.
 
 See [Testing](README.md) for InMemory processor recipes and quick CI filters. For the complete integration test map (projects, Docker setup, scenario matrices), see [Integration Tests](integration-tests.md).
 

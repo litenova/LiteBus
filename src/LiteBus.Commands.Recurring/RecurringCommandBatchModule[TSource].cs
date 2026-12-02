@@ -70,6 +70,7 @@ public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<Co
             typeof(RecurringCommandBatchBackgroundService<TSource>),
             typeof(RecurringCommandBatchBackgroundService<TSource>)));
 
+        RecurringCommandRunnerRegistration.Register<RecurringCommandBatchBackgroundService<TSource>>(configuration);
         configuration.RegisterBackgroundService(typeof(RecurringCommandBatchBackgroundService<TSource>));
     }
 

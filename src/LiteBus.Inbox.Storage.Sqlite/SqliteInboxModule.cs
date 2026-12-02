@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Inbox;
 using LiteBus.Inbox.Abstractions;
 using LiteBus.Inbox.Storage.Sqlite.Exceptions;
@@ -37,31 +38,100 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
         var moduleBuilder = new SqliteInboxModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.ConnectionFactory is null)
+        if (moduleBuilder.ConnectionFactory is not null)
         {
-            throw new InboxSqliteStorageConfigurationException(
-                "A SQLite inbox connection factory must be configured. " +
-                "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), or UseExistingConnection(SqliteConnection).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.ConnectionFactory,
+                moduleBuilder.OwnsConnectionFactory,
+                moduleBuilder.EnableSchemaInitialization,
+                moduleBuilder.TransactionalWriteMode);
+            return;
         }
 
+        if (configuration.TryGetContext<SqliteStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<SqliteStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new InboxSqliteStorageConfigurationException(
+                    "A SQLite inbox connection factory must be configured. " +
+                    "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), or UseExistingConnection(SqliteConnection), " +
+                    "or register shared defaults with liteBus.UseSqliteDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the inbox store from the shared SQLite defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite inbox module builder.</param>
+    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        SqliteInboxModuleBuilder moduleBuilder,
+        SqliteStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.ConnectionFactory,
+            ownsConnectionFactory: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.EnableSchemaInitialization),
+            moduleBuilder.AmbientTransactionModeConfigured
+                ? moduleBuilder.TransactionalWriteMode
+                : sharedDefaults.AmbientTransactionMode);
+    }
+
+    /// <summary>
+    ///     Registers the SQLite inbox store and its hosting entries from a resolved connection factory.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite inbox module builder.</param>
+    /// <param name="connectionFactory">The connection factory the store uses.</param>
+    /// <param name="ownsConnectionFactory">
+    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        SqliteInboxModuleBuilder moduleBuilder,
+        SqliteConnectionFactory connectionFactory,
+        bool ownsConnectionFactory,
+        bool enableSchemaInitialization,
+        SqliteTransactionalWriteMode ambientTransactionMode)
+    {
         var databaseOwner = new SqliteDatabaseOwner<SqliteInboxModule>(
-            moduleBuilder.ConnectionFactory,
-            moduleBuilder.OwnsConnectionFactory);
+            connectionFactory,
+            ownsConnectionFactory);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteDatabaseOwner<SqliteInboxModule>),
             _ => databaseOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsConnectionFactory)
+        if (ownsConnectionFactory && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(SqliteConnectionFactory)))
         {
             configuration.DependencyRegistry.Register(
-                CreateOwnedRegistration(typeof(SqliteConnectionFactory), moduleBuilder.ConnectionFactory));
+                CreateOwnedRegistration(typeof(SqliteConnectionFactory), connectionFactory));
         }
 
         var sqliteWorkSignal = moduleBuilder.Options.UseWorkSignal ? new SqliteInboxWorkSignal() : null;
-        var store = new SqliteInboxStore(moduleBuilder.ConnectionFactory, moduleBuilder.Options, sqliteWorkSignal);
-        var registration = new SqliteInboxStoreRegistration(moduleBuilder.ConnectionFactory, moduleBuilder.Options, sqliteWorkSignal);
+        var store = new SqliteInboxStore(connectionFactory, moduleBuilder.Options, sqliteWorkSignal);
+        var registration = new SqliteInboxStoreRegistration(connectionFactory, moduleBuilder.Options, sqliteWorkSignal);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteInboxStoreRegistration),
@@ -80,7 +150,7 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxProcessingStore), store));
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxOperationsStore), store));
 
-        if (moduleBuilder.EnableSchemaInitialization)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteInboxSchemaInitializer),
@@ -117,7 +187,7 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
 
         if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
         {
-            RegisterAmbientTransactionalInbox(configuration, moduleBuilder);
+            RegisterAmbientTransactionalInbox(configuration, ambientTransactionMode);
         }
     }
 
@@ -125,10 +195,10 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
     ///     Registers scoped transactional inbox services resolved through the ambient SQLite transaction provider.
     /// </summary>
     /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite inbox module builder.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalInbox(
         IModuleConfiguration configuration,
-        SqliteInboxModuleBuilder moduleBuilder)
+        SqliteTransactionalWriteMode ambientTransactionMode)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteTransactionalInboxParticipant),
@@ -136,7 +206,7 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
                 (SqliteInboxStoreRegistration) (serviceProvider.GetService(typeof(SqliteInboxStoreRegistration)) ?? throw new LiteBusDependencyResolutionException(typeof(SqliteInboxStoreRegistration))),
                 (IInboxStore) (serviceProvider.GetService(typeof(IInboxStore)) ?? throw new LiteBusDependencyResolutionException(typeof(IInboxStore))),
                 serviceProvider.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider,
-                moduleBuilder.TransactionalWriteMode),
+                ambientTransactionMode),
             InstanceLifetime.Scoped));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(

@@ -65,6 +65,7 @@ public sealed class RecurringCommandModule<TCommand> : IModule, IRequires<Comman
             typeof(RecurringCommandBackgroundService<TCommand>),
             typeof(RecurringCommandBackgroundService<TCommand>)));
 
+        RecurringCommandRunnerRegistration.Register<RecurringCommandBackgroundService<TCommand>>(configuration);
         configuration.RegisterBackgroundService(typeof(RecurringCommandBackgroundService<TCommand>));
     }
 

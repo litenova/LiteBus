@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteBus.Messaging.Abstractions;
@@ -71,6 +72,49 @@ internal sealed record DomainEventTranslatorRegistration(
     }
 
     /// <summary>
+    ///     Creates a registration that translates through a translator resolved from the dispatch scope, for an event
+    ///     type and a translator type known only at run time.
+    /// </summary>
+    /// <param name="eventType">The closed domain event type this registration translates.</param>
+    /// <param name="translatorType">The closed translator type resolved from the dispatch scope.</param>
+    /// <returns>The registration stored on the decisions.</returns>
+    internal static DomainEventTranslatorRegistration ForTranslator(Type eventType, Type translatorType)
+    {
+        ArgumentNullException.ThrowIfNull(eventType);
+        ArgumentNullException.ThrowIfNull(translatorType);
+
+        eventType = ThrowIfOpenEventType(eventType);
+
+        if (translatorType is not { IsClass: true, IsAbstract: false } || translatorType.ContainsGenericParameters)
+        {
+            throw new ArgumentException(
+                "Domain event translators must use a closed, constructible translator type. " +
+                "Register each closed translator shape explicitly.",
+                nameof(translatorType));
+        }
+
+        var translatorContract = typeof(IDomainEventTranslator<>).MakeGenericType(eventType);
+
+        if (!translatorContract.IsAssignableFrom(translatorType))
+        {
+            throw new ArgumentException(
+                $"Translator type '{translatorType.FullName}' does not translate domain event '{eventType.FullName}'.",
+                nameof(translatorType));
+        }
+
+        var translate = TranslateWithMethod
+            .MakeGenericMethod(eventType, translatorType)
+            .CreateDelegate<Func<object, DomainEventTranslationContext, CancellationToken, ValueTask<IReadOnlyList<object>>>>();
+
+        return new DomainEventTranslatorRegistration(
+            eventType,
+            translatorType,
+            null,
+            $"TranslateDomainEvent<{eventType.FullName}, {translatorType.FullName}>",
+            translate);
+    }
+
+    /// <summary>
     ///     Rejects an open generic domain event type, which can never match a collected instance.
     /// </summary>
     /// <param name="eventType">The domain event type one builder call registers.</param>
@@ -88,6 +132,13 @@ internal sealed record DomainEventTranslatorRegistration(
 
         return eventType;
     }
+
+    /// <summary>
+    ///     The open generic translation method closed over each run-time translator pair.
+    /// </summary>
+    private static readonly MethodInfo TranslateWithMethod = typeof(DomainEventTranslatorRegistration)
+        .GetMethod(nameof(TranslateWith), BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException($"Could not resolve {nameof(TranslateWith)}.");
 
     /// <summary>
     ///     Resolves the translator from the dispatch scope and translates one domain event.

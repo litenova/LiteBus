@@ -27,6 +27,13 @@ public abstract record ProjectionWrite<TReadModel, TKey>
     public sealed record Upsert(TKey Key, TReadModel Value) : ProjectionWrite<TReadModel, TKey>;
 
     /// <summary>
+    ///     Inserts the read model at <paramref name="Key" /> only when no row exists at that key, so a redelivered event never overwrites a later state.
+    /// </summary>
+    /// <param name="Key">The key of the row to insert.</param>
+    /// <param name="Value">The read-model value to store when the key is free.</param>
+    public sealed record InsertIfAbsent(TKey Key, TReadModel Value) : ProjectionWrite<TReadModel, TKey>;
+
+    /// <summary>
     ///     Inserts or replaces the read model at <paramref name="Key" /> only when <paramref name="SourceVersion" /> is strictly newer than the stored version.
     /// </summary>
     /// <param name="Key">The key of the row to conditionally upsert.</param>

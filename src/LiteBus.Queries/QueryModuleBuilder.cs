@@ -130,6 +130,21 @@ public sealed class QueryModuleBuilder
     }
 
     /// <summary>
+    ///     Registers the built-in unit of work whose commit performs no storage operation.
+    /// </summary>
+    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
+    /// <exception cref="LiteBusConfigurationException">A unit of work was already registered on this builder.</exception>
+    /// <remarks>
+    ///     Use this when a query pipeline requires an <see cref="IUnitOfWork" /> registration but the query handlers
+    ///     only read or commit through another axis. The normal query completion stage still runs and calls
+    ///     <see cref="NoOpUnitOfWork.CommitAsync" />, which completes without changing state.
+    /// </remarks>
+    public QueryModuleBuilder UseNoOpUnitOfWork()
+    {
+        return UseUnitOfWork<NoOpUnitOfWork>();
+    }
+
+    /// <summary>
     ///     Registers a query type for the message registry.
     /// </summary>
     /// <typeparam name="T">The query or query handler type to register.</typeparam>

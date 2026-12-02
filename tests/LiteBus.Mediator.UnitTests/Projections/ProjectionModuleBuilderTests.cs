@@ -16,7 +16,7 @@ public sealed class ProjectionModuleBuilderTests
         var configuration = BuildConfiguration(target =>
         {
             target.UseInMemoryStorage();
-            target.RegisterStateless<CustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
+            target.RegisterStateless<BuilderCustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
         });
 
         var registry = configuration.Registry.Descriptors
@@ -29,8 +29,11 @@ public sealed class ProjectionModuleBuilderTests
             typeof(CustomerRow),
             typeof(string),
             typeof(CustomerRenamed),
-            typeof(CustomerProjection),
-            isStateful: false));
+            typeof(BuilderCustomerProjection),
+            isStateful: false,
+            "customers",
+            dispatchImmediately: false,
+            eventIdSelector: null));
     }
 
     [Fact]
@@ -39,7 +42,7 @@ public sealed class ProjectionModuleBuilderTests
         var configuration = BuildConfiguration(target =>
         {
             target.UseInMemoryStorage();
-            target.RegisterStateful<OrderCountProjection, CounterRow, string, OrderPlaced>("orders");
+            target.RegisterStateful<BuilderOrderCountProjection, CounterRow, string, OrderPlaced>("orders");
         });
 
         var registry = configuration.Registry.Descriptors
@@ -96,7 +99,7 @@ public sealed class ProjectionModuleBuilderTests
     {
         var builder = new ProjectionModuleBuilder();
         builder.UseInMemoryStorage();
-        builder.RegisterStateless<CustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
+        builder.RegisterStateless<BuilderCustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
 
         var act = () => builder.RegisterStateless<OtherCustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
 
@@ -142,7 +145,7 @@ public sealed class ProjectionModuleBuilderTests
 
     private sealed record OrderPlaced(string OrderId, int Quantity) : IEvent;
 
-    private sealed class CustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class BuilderCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
     {
         public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
         {
@@ -158,7 +161,7 @@ public sealed class ProjectionModuleBuilderTests
         }
     }
 
-    private sealed class OrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
+    private sealed class BuilderOrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
     {
         public IReadOnlyList<string> KeysFor(OrderPlaced message)
         {

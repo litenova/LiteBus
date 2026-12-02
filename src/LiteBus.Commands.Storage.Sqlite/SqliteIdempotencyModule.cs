@@ -41,21 +41,59 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
         var moduleBuilder = new SqliteIdempotencyModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.ConnectionFactory is null && !moduleBuilder.EnableAmbientTransactionProviderRegistration)
+        configuration.TryGetContext<SqliteStorageDefaults>(out var availableDefaults);
+
+        if (moduleBuilder.ConnectionFactory is not null
+            || moduleBuilder.EnableAmbientTransactionProviderRegistration
+            || availableDefaults is not null)
         {
-            throw new DurableStorageConfigurationException(
-                "A SQLite idempotency connection must be configured. " +
-                "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
-                "UseConnectionOptions(SqliteConnectionOptions), or UseExistingConnection(SqliteConnection).");
+            BuildCore(configuration, moduleBuilder, availableDefaults);
+            return;
         }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<SqliteStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new DurableStorageConfigurationException(
+                    "A SQLite idempotency connection must be configured. " +
+                    "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
+                    "UseConnectionOptions(SqliteConnectionOptions), or UseExistingConnection(SqliteConnection), " +
+                    "or register shared defaults with liteBus.UseSqliteDefaults(...).");
+            }
+
+            BuildCore(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Registers the SQLite idempotency store and its hosting entries from the builder and the shared defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite idempotency module builder.</param>
+    /// <param name="sharedDefaults">
+    ///     The shared SQLite defaults when the bridge uses them; otherwise <see langword="null" />.
+    /// </param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        SqliteIdempotencyModuleBuilder moduleBuilder,
+        SqliteStorageDefaults? sharedDefaults)
+    {
+        var connectionFactory = moduleBuilder.ConnectionFactory ?? sharedDefaults?.ConnectionFactory;
+        var ownsConnectionFactory = moduleBuilder.ConnectionFactory is not null && moduleBuilder.OwnsConnectionFactory;
+        var enableSchemaInitialization = sharedDefaults?.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled)
+            ?? moduleBuilder.IsSchemaInitializationEnabled;
+        var ambientTransactionMode = moduleBuilder.AmbientTransactionModeConfigured
+            ? moduleBuilder.TransactionalWriteMode
+            : sharedDefaults?.AmbientTransactionMode ?? moduleBuilder.TransactionalWriteMode;
 
         moduleBuilder.Options.Validate();
 
-        if (moduleBuilder.ConnectionFactory is not null)
+        if (connectionFactory is not null)
         {
             var owner = new SqliteDatabaseOwner<SqliteIdempotencyModule>(
-                moduleBuilder.ConnectionFactory,
-                moduleBuilder.OwnsConnectionFactory);
+                connectionFactory,
+                ownsConnectionFactory);
 
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteDatabaseOwner<SqliteIdempotencyModule>),
@@ -92,7 +130,7 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
                 typeof(IIdempotencyStore),
                 services =>
                 {
-                    var requireFactory = moduleBuilder.TransactionalWriteMode == SqliteTransactionalWriteMode.AllowImmediateCommit;
+                    var requireFactory = ambientTransactionMode == SqliteTransactionalWriteMode.AllowImmediateCommit;
                     var factory = ResolveConnectionFactory(services, moduleBuilder.ConnectionFactory, required: requireFactory);
                     var transactionProvider = services.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider;
                     var timeProvider = services.GetService(typeof(TimeProvider)) as TimeProvider;
@@ -101,7 +139,7 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
                         factory,
                         transactionProvider,
                         moduleBuilder.Options,
-                        moduleBuilder.TransactionalWriteMode,
+                        ambientTransactionMode,
                         timeProvider);
                 },
                 InstanceLifetime.Scoped));
@@ -119,7 +157,7 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
                 InstanceLifetime.Singleton));
         }
 
-        if (moduleBuilder.IsSchemaInitializationEnabled)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteIdempotencySchemaInitializer),

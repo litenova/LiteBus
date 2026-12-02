@@ -13,7 +13,8 @@ namespace LiteBus.Outbox.DomainEvents;
 ///         the composition export names every decided event type with its kind and the policy an undecided type
 ///         follows. A staged event type is reported with the <see cref="DomainEventDecisionKind.Stage" /> kind,
 ///         distinct from the <see cref="UndecidedDomainEventPolicy.StageAsIs" /> policy that stages an undecided
-///         type unchanged by default.
+///         type unchanged by default. It also reports whether subscribed events stage automatically, so the export
+///         shows the implicit staging rule beside the explicit decisions.
 ///     </para>
 ///     <para>
 ///         The value <see cref="GetData" /> returns holds ordinal string keys, lists, and primitives, so the
@@ -33,6 +34,11 @@ public sealed class OutboxDomainEventCompositionSection : ICompositionSectionCon
     private readonly UndecidedDomainEventPolicy _undecidedPolicy;
 
     /// <summary>
+    ///     Whether a collected event with a subscribed main handler and no translator stages automatically. Snapshot at construction.
+    /// </summary>
+    private readonly bool _stageSubscribedEvents;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="OutboxDomainEventCompositionSection" /> class.
     /// </summary>
     /// <param name="decisions">The per-type domain event decisions collected from the outbox builder.</param>
@@ -42,6 +48,7 @@ public sealed class OutboxDomainEventCompositionSection : ICompositionSectionCon
 
         _decisions = decisions.DescribeDecisions();
         _undecidedPolicy = decisions.UndecidedPolicy;
+        _stageSubscribedEvents = decisions.StageSubscribedEvents;
     }
 
     /// <summary>
@@ -53,6 +60,11 @@ public sealed class OutboxDomainEventCompositionSection : ICompositionSectionCon
     ///     Gets what the staging handler does with a domain event type that has no registered decision.
     /// </summary>
     public UndecidedDomainEventPolicy UndecidedPolicy => _undecidedPolicy;
+
+    /// <summary>
+    ///     Gets a value indicating whether a collected event with a subscribed main handler and no translator stages automatically.
+    /// </summary>
+    public bool StageSubscribedEvents => _stageSubscribedEvents;
 
     /// <inheritdoc />
     public string SectionName => "outbox-domain-events";
@@ -74,6 +86,7 @@ public sealed class OutboxDomainEventCompositionSection : ICompositionSectionCon
         return new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["decisions"] = decisions,
+            ["stageSubscribedEvents"] = _stageSubscribedEvents,
             ["undecidedPolicy"] = _undecidedPolicy.ToString(),
         };
     }

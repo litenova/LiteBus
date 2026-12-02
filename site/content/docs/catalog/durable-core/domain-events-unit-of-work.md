@@ -58,6 +58,8 @@ The Marten harvester reads the pending inserts, updates, and deletions of the sc
 | `ITransactionalOutbox<TContext>` | Stages envelopes through an existing EF Core context |
 | `IDomainEventCollector` | Scoped per mediation. `Collect` records a domain event, and `Drain` returns every collected event destructively |
 | `OutboxModuleBuilder.StageCollectedEvents()` | Registers the collector and the staging completion handler at `HandlerPriorities.Persistence` |
+| `OutboxModuleBuilder.StageSubscribedDomainEvents()` | Stages a drained event unchanged when the registry holds a subscribed main handler for it and no translator is registered for it |
+| `OutboxModuleBuilder.RegisterTranslatorsFromAssembly(Assembly)` | Registers every concrete `IDomainEventTranslator<TEvent>` in the assembly, skipping abstract classes and open generic definitions |
 | `IDomainEventHarvester` | Moves the domain events of tracked entities into the collector through `HarvestInto` |
 | `IHasDomainEvents` | Optional entity contract harvested by default: `DomainEvents` plus `ClearDomainEvents` |
 | `OutboxModuleBuilder.HarvestDomainEvents<TAggregate>` | Configures the read and clear accessors for one aggregate type with its own event storage |
@@ -87,6 +89,7 @@ The Marten harvester reads the pending inserts, updates, and deletions of the sc
 - The outbox row must join the same transaction as the aggregate write when atomicity is required.
 - Drained events are cleared once they have been staged in the current unit of work.
 - Harvesters run before the drain on success only. Harvested events stage with the same unit of work as collected events.
+- A translator wins over a subscription at runtime. Ignoring an event that a handler or projection subscribes to fails composition and names the event.
 - A harvester clears the events it moved from each entity, so each event stages once per unit of work.
 - A configured accessor wins over the `IHasDomainEvents` default for its aggregate type.
 - Outbox publication is asynchronous and at-least-once, so downstream handlers must be idempotent.

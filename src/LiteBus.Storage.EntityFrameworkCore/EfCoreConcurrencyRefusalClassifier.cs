@@ -4,17 +4,26 @@ using System.Data.Common;
 using LiteBus.Messaging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
-namespace LiteBus.Commands.Storage.EntityFrameworkCore;
+namespace LiteBus.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Turns an Entity Framework Core optimistic concurrency or database serialization conflict into a denial refusal.
+///     Turns an Entity Framework Core optimistic concurrency failure, or a database serialization conflict between
+///     concurrent writers, into a denial refusal carrying the shared concurrency conflict code.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         An entity changed by another writer after a handler read it fails <c>SaveChangesAsync</c> with
-///         <see cref="DbUpdateConcurrencyException" />, or fails commit with a provider serialization or deadlock error.
-///         Registered through <c>MessageModuleBuilder.UseFaultRefusalClassifier</c>, this classifier ends the mediation as
-///         a <see cref="Refusal" /> denial carrying <see cref="ConcurrencyConflictCode" /> so callers can reload and retry.
+///         An entity changed by another writer after the handler read it fails <c>SaveChangesAsync</c> with
+///         <see cref="DbUpdateConcurrencyException" />, long after the guards ran, so without a classifier the loser
+///         sees a storage exception every application maps by hand at its boundary. Registered through
+///         <c>MessageModuleBuilder.UseFaultRefusalClassifier</c>, this classifier ends the mediation as a
+///         <see cref="Refusal" /> denial carrying <see cref="ConcurrencyConflictCode" /> instead, so a
+///         <c>TrySendAsync</c> call reports it as a value.
+///     </para>
+///     <para>
+///         The conflict is a denial rather than invalid input: the message was well-formed, but the state it was
+///         computed from is no longer current. The caller reloads and retries. Only
+///         <see cref="DbUpdateConcurrencyException" /> failures are recognized; every other fault passes through
+///         untouched.
 ///     </para>
 /// </remarks>
 public sealed class EfCoreConcurrencyRefusalClassifier : IFaultRefusalClassifier
@@ -31,6 +40,9 @@ public sealed class EfCoreConcurrencyRefusalClassifier : IFaultRefusalClassifier
 
         refusal = default;
 
+        // A commit fault usually arrives wrapped: the store, the session, or the unit of work adds its own layer
+        // around the concurrency exception, and a batched commit can aggregate several, so every reachable exception
+        // is checked rather than just the top one.
         foreach (var current in EnumerateExceptions(exception))
         {
             if (current is DbUpdateConcurrencyException)
@@ -59,6 +71,11 @@ public sealed class EfCoreConcurrencyRefusalClassifier : IFaultRefusalClassifier
     /// </summary>
     /// <param name="exception">The exception to start from.</param>
     /// <returns>Every exception reachable from <paramref name="exception" />.</returns>
+    /// <remarks>
+    ///     A batched commit can report several failures in one <see cref="AggregateException" />, and its
+    ///     <see cref="Exception.InnerException" /> is only the first of them, so walking that chain alone can miss
+    ///     the storage error that matters.
+    /// </remarks>
     private static IEnumerable<Exception> EnumerateExceptions(Exception exception)
     {
         var pending = new Stack<Exception>();

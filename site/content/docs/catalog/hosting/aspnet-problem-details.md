@@ -87,15 +87,40 @@ Every problem response carries the refusal code as a `code` extension when the r
 - `LiteBusExceptionHandler` (`IExceptionHandler` implementation)
 - `IServiceCollection AddLiteBusExceptionHandler(this IServiceCollection services, Action<LiteBusExceptionHandlerOptions>? configure = null)`
 
-The handler resolves the refusal code through the catalog read from request services with `RefusalProblemCatalog.Default` as the fallback, and writes through `IProblemDetailsService` when the host registered it with `AddProblemDetails`; otherwise it writes the same shape directly. Every exception other than the two mediation refusal exceptions and `MessageFaultException` returns `false` without writing, leaving it for the next handler. For an invalid exception the reason joins every failure message and the code is the single failure code when there is exactly one failure, otherwise no code, which selects the outcome default while the `errors` extension still carries every failure.
+The handler resolves the refusal code through the catalog read from request services with `RefusalProblemCatalog.Default` as the fallback, and writes through `IProblemDetailsService` when the host registered it with `AddProblemDetails`; otherwise it writes the same shape directly. For an invalid exception the reason joins every failure message and the code is the single failure code when there is exactly one failure, otherwise no code, which selects the outcome default while the `errors` extension still carries every failure.
+
+### Binding and Unhandled Failures
+
+Two opt-in switches extend the handler past mediation exceptions. Both stay off by default, leaving other exceptions for the next handler.
+
+- `LiteBusExceptionHandlerOptions.HandleRequestBindingFailures` (default `false`): answers a `BadHttpRequestException` or a `JsonException` as a `400 Bad Request` invalid problem through `RefusalProblemDetailsFactory`. The binding answer runs before the unhandled answer, so a binding failure keeps its invalid outcome when both switches are on.
+- `LiteBusExceptionHandlerOptions.RequestBindingFailureCode` (default `"validation.invalid-input"`): the refusal code the binding answer carries.
+- `LiteBusExceptionHandlerOptions.HandleUnhandledExceptions` (default `false`): answers any other exception as a `500 Internal Server Error` failed problem.
+- `LiteBusExceptionHandlerOptions.UnhandledExceptionCode` (default `"internal-error"`): the fault code the unhandled answer carries.
+- `LiteBusExceptionHandlerOptions.IncludeUnhandledExceptionDetails` (default `false`): writes the exception message as the problem detail when `true`; writes the generic server-error detail instead when `false`, so internals never leak to callers.
+
+Both answers route through the same catalog, validation-errors writer, problem-details enricher, and problem-details service as mediation refusals, so one rendering path serves every problem the handler writes.
 
 ### Pipeline Exception Conversion
 
 - `ValueTask<Refusal?> TranslateAsync(Exception exception, CancellationToken cancellationToken)` on `IRefusalExceptionTranslator`
 - `MessageModuleBuilder UseRefusalExceptionTranslator<TTranslator>()`
 - `MessageModuleBuilder UseRefusalExceptionTranslatorInstance(IRefusalExceptionTranslator translator)`
+- `MessageModuleBuilder UseRefusalExceptionTranslator<TException>(Func<TException, IRefusalReader, Refusal?>)` (delegate overload)
 
 Translators are scoped and asynchronous, resolved from the dispatch scope in registration order when a handler throws, and the first translation wins. They run after the synchronous fault refusal classifiers. Cancellation, an exception that already carries a refusal, and a `MessageFaultException` are never offered. The HTTP catalog maps refusal codes only and has no exception-mapping member.
+
+The delegate overload covers a translation that needs no scoped services beyond the refusal catalog. It receives the matching exception and the transport-neutral `IRefusalReader`, and returns the refusal or `null` when the exception does not match:
+
+```csharp
+registry.AddMessaging(messaging =>
+{
+    messaging.UseRefusalExceptionTranslator<OrderLimitExceededException>(
+        (exception, refusals) => Refusal.Denied(exception.Message, "shop.order-limit"));
+});
+```
+
+The delegate registers as a pre-created instance, so keep it stateless. A non-matching exception passes through untouched, so the next translator is consulted.
 
 ### Configuration
 
@@ -133,7 +158,7 @@ Translators are scoped and asynchronous, resolved from the dispatch scope in reg
 - The enricher runs after every built-in member is written, so it can replace or project any of them.
 - `TreatAsServerError` answers `500 Internal Server Error` with the `about:blank` problem type and the `Internal server error` title. The refusal detail and the `code` extension stay on the response.
 - A `MessageFaultException` is never translated, classified, or rewritten into a refusal, and answers `500 Internal Server Error` on both paths.
-- The HTTP layer maps refusal codes only. Domain exceptions become refusals through `IRefusalExceptionTranslator` in the pipeline, so every transport observes the same refusal.
+- The HTTP layer maps refusal codes only. Domain exceptions become refusals through `IRefusalExceptionTranslator` in the pipeline, so every transport observes the same refusal. Binding failures and unhandled exceptions are opt-in answers with their own configured codes, not catalog mappings.
 - `RefusalProblemCatalog.Default` is shared by the process. Mapping on it changes answers process-wide, so an application maps on a catalog built by `CreateDefault` and registers that instance.
 
 ## Non-Goals

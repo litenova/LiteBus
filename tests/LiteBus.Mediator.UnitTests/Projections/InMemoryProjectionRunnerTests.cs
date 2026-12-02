@@ -11,7 +11,7 @@ public sealed class InMemoryProjectionRunnerTests
     {
         var store = new InMemoryProjectionStore();
         var runner = new InMemoryProjectionRunner(store);
-        var projection = new CustomerProjection();
+        var projection = new RunnerCustomerProjection();
 
         var writes = projection.Project(new CustomerRenamed("c1", "North", 1));
         await runner.RunStatelessAsync<CustomerRow, string, CustomerRenamed>("customers", "e1", writes).ConfigureAwait(false);
@@ -87,11 +87,38 @@ public sealed class InMemoryProjectionRunnerTests
     }
 
     [Fact]
+    public async Task RunStatelessAsync_WithInsertIfAbsentMissingKey_ShouldInsertRow()
+    {
+        var store = new InMemoryProjectionStore();
+        var runner = new InMemoryProjectionRunner(store);
+
+        var writes = new ProjectionWrite<CustomerRow, string>[] { new ProjectionWrite<CustomerRow, string>.InsertIfAbsent("c1", new CustomerRow("North", 1)) };
+
+        await runner.RunStatelessAsync<CustomerRow, string, CustomerRenamed>("customers", "e1", writes).ConfigureAwait(false);
+
+        store.Load<CustomerRow, string>("c1").Should().Be(new CustomerRow("North", 1));
+    }
+
+    [Fact]
+    public async Task RunStatelessAsync_WithInsertIfAbsentExistingKey_ShouldLeaveRowUntouched()
+    {
+        var store = new InMemoryProjectionStore();
+        var runner = new InMemoryProjectionRunner(store);
+        store.Upsert<CustomerRow, string>("c1", new CustomerRow("South", 5));
+
+        var writes = new ProjectionWrite<CustomerRow, string>[] { new ProjectionWrite<CustomerRow, string>.InsertIfAbsent("c1", new CustomerRow("North", 1)) };
+
+        await runner.RunStatelessAsync<CustomerRow, string, CustomerRenamed>("customers", "e1", writes).ConfigureAwait(false);
+
+        store.Load<CustomerRow, string>("c1").Should().Be(new CustomerRow("South", 5));
+    }
+
+    [Fact]
     public async Task RunStatefulAsync_WithSumProjection_ShouldAccumulateAcrossEvents()
     {
         var store = new InMemoryProjectionStore();
         var runner = new InMemoryProjectionRunner(store);
-        var projection = new OrderCountProjection();
+        var projection = new RunnerOrderCountProjection();
 
         await runner.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", projection, new OrderPlaced("o1", 2)).ConfigureAwait(false);
         await runner.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e2", projection, new OrderPlaced("o1", 3)).ConfigureAwait(false);
@@ -104,7 +131,7 @@ public sealed class InMemoryProjectionRunnerTests
     {
         var store = new InMemoryProjectionStore();
         var runner = new InMemoryProjectionRunner(store);
-        var projection = new OrderCountProjection();
+        var projection = new RunnerOrderCountProjection();
 
         await runner.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", projection, new OrderPlaced("o1", 2)).ConfigureAwait(false);
         await runner.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", projection, new OrderPlaced("o1", 2)).ConfigureAwait(false);
@@ -116,10 +143,11 @@ public sealed class InMemoryProjectionRunnerTests
     public async Task RunStatefulAsync_WithNullApplyResult_ShouldDeleteExistingRow()
     {
         var store = new InMemoryProjectionStore();
-        var runner = new InMemoryProjectionRunner(store);
+        var cancelling = new RunnerCancellingProjection();
+        var transactor = new InMemoryProjectionRunner(store);
         store.Upsert<CounterRow, string>("o1", new CounterRow(2));
 
-        await runner.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", new CancellingProjection(), new OrderPlaced("o1", 0)).ConfigureAwait(false);
+        await transactor.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", cancelling, new OrderPlaced("o1", 0)).ConfigureAwait(false);
 
         store.Load<CounterRow, string>("o1").Should().BeNull();
     }
@@ -129,7 +157,7 @@ public sealed class InMemoryProjectionRunnerTests
     {
         var store = new InMemoryProjectionStore();
         var runner = new InMemoryProjectionRunner(store);
-        var projection = new VersionedCountProjection();
+        var projection = new RunnerVersionedCountProjection();
 
         await runner.RunStatefulAsync<VersionedCounter, string, CountedEvent>("counters", "e-new", projection, new CountedEvent("k", 10, 2)).ConfigureAwait(false);
         await runner.RunStatefulAsync<VersionedCounter, string, CountedEvent>("counters", "e-old", projection, new CountedEvent("k", 1, 1)).ConfigureAwait(false);
@@ -142,7 +170,7 @@ public sealed class InMemoryProjectionRunnerTests
     {
         var store = new ConflictingStore();
         var runner = new InMemoryProjectionRunner(store, new ProjectionOptions { MaxConcurrencyRetries = 3 });
-        var projection = new OrderCountProjection();
+        var projection = new RunnerOrderCountProjection();
 
         await runner.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", projection, new OrderPlaced("o1", 2)).ConfigureAwait(false);
 
@@ -170,7 +198,7 @@ public sealed class InMemoryProjectionRunnerTests
 
     private sealed record CountedEvent(string Key, int Amount, long Version) : IEvent;
 
-    private sealed class CustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class RunnerCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
     {
         public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
         {
@@ -182,7 +210,7 @@ public sealed class InMemoryProjectionRunnerTests
         }
     }
 
-    private sealed class OrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
+    private sealed class RunnerOrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
     {
         public int ApplyCalls { get; private set; }
 
@@ -198,7 +226,7 @@ public sealed class InMemoryProjectionRunnerTests
         }
     }
 
-    private sealed class CancellingProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
+    private sealed class RunnerCancellingProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
     {
         public IReadOnlyList<string> KeysFor(OrderPlaced message)
         {
@@ -211,7 +239,7 @@ public sealed class InMemoryProjectionRunnerTests
         }
     }
 
-    private sealed class VersionedCountProjection : IStatefulProjection<VersionedCounter, string, CountedEvent>
+    private sealed class RunnerVersionedCountProjection : IStatefulProjection<VersionedCounter, string, CountedEvent>
     {
         public IReadOnlyList<string> KeysFor(CountedEvent message)
         {

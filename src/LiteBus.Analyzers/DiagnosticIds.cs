@@ -145,4 +145,9 @@ internal static class DiagnosticIds
     ///     A contract registration's name or version disagrees with the message type's <c>[MessageContract]</c>.
     /// </summary>
     internal const string ContractRegistrationMismatch = "LB1030";
+
+    /// <summary>
+    ///     A domain event type states no outbox decision while required decisions are on.
+    /// </summary>
+    internal const string UndecidedDomainEvent = "LB1031";
 }

@@ -29,28 +29,28 @@ public class InMemoryProjectionStore
     /// <summary>
     ///     Guards rows, versions, and processed-event tracking so one transaction commits atomically.
     /// </summary>
-    private readonly object sync = new();
+    private readonly object _sync = new();
 
     /// <summary>
     ///     The read-model rows keyed by read-model type and primary key.
     /// </summary>
-    private readonly Dictionary<RowKey, object?> rows = new();
+    private readonly Dictionary<RowKey, object?> _rows = new();
 
     /// <summary>
     ///     The last applied monotonic source version per read-model row.
     /// </summary>
-    private readonly Dictionary<RowKey, long> versions = new();
+    private readonly Dictionary<RowKey, long> _versions = new();
 
     /// <summary>
     ///     The processed events keyed by projection name and event identifier.
     /// </summary>
-    private readonly HashSet<ProcessedKey> processed = new();
+    private readonly HashSet<ProcessedKey> _processed = new();
 
     /// <summary>
     ///     Gets the lock that makes one projection transaction atomic.
     /// </summary>
     /// <value>The monitor that guards rows, versions, and processed-event tracking.</value>
-    internal object SyncRoot => this.sync;
+    internal object SyncRoot => _sync;
 
     /// <summary>
     ///     Determines whether an event has already been processed by a projection.
@@ -63,9 +63,9 @@ public class InMemoryProjectionStore
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
 
-        lock (this.sync)
+        lock (_sync)
         {
-            return this.processed.Contains(new ProcessedKey(projectionName, eventId));
+            return _processed.Contains(new ProcessedKey(projectionName, eventId));
         }
     }
 
@@ -80,9 +80,9 @@ public class InMemoryProjectionStore
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
 
-        lock (this.sync)
+        lock (_sync)
         {
-            return this.processed.Add(new ProcessedKey(projectionName, eventId));
+            return _processed.Add(new ProcessedKey(projectionName, eventId));
         }
     }
 
@@ -99,9 +99,9 @@ public class InMemoryProjectionStore
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        lock (this.sync)
+        lock (_sync)
         {
-            return this.rows.TryGetValue(new RowKey(typeof(TReadModel), key), out var value) ? (TReadModel?)value : null;
+            return _rows.TryGetValue(new RowKey(typeof(TReadModel), key), out var value) ? (TReadModel?)value : null;
         }
     }
 
@@ -119,9 +119,38 @@ public class InMemoryProjectionStore
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        lock (this.sync)
+        lock (_sync)
         {
-            this.rows[new RowKey(typeof(TReadModel), key)] = value;
+            _rows[new RowKey(typeof(TReadModel), key)] = value;
+        }
+    }
+
+    /// <summary>
+    ///     Inserts one read-model row only when no row exists at the key, so a redelivered event never overwrites later state.
+    /// </summary>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <param name="key">The key of the row to insert.</param>
+    /// <param name="value">The read-model value to store when the key is free.</param>
+    /// <returns><see langword="true" /> when the row was inserted; <see langword="false" /> when a row already exists.</returns>
+    public virtual bool TryInsertIfAbsent<TReadModel, TKey>(TKey key, TReadModel value)
+        where TReadModel : class
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        lock (_sync)
+        {
+            var rowKey = new RowKey(typeof(TReadModel), key);
+
+            if (_rows.ContainsKey(rowKey))
+            {
+                return false;
+            }
+
+            _rows[rowKey] = value;
+            return true;
         }
     }
 
@@ -140,11 +169,11 @@ public class InMemoryProjectionStore
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        lock (this.sync)
+        lock (_sync)
         {
             var rowKey = new RowKey(typeof(TReadModel), key);
-            this.rows[rowKey] = value;
-            this.versions[rowKey] = sourceVersion;
+            _rows[rowKey] = value;
+            _versions[rowKey] = sourceVersion;
         }
     }
 
@@ -164,17 +193,17 @@ public class InMemoryProjectionStore
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        lock (this.sync)
+        lock (_sync)
         {
             var rowKey = new RowKey(typeof(TReadModel), key);
 
-            if (this.versions.TryGetValue(rowKey, out var stored) && stored >= sourceVersion)
+            if (_versions.TryGetValue(rowKey, out var stored) && stored >= sourceVersion)
             {
                 return false;
             }
 
-            this.rows[rowKey] = value;
-            this.versions[rowKey] = sourceVersion;
+            _rows[rowKey] = value;
+            _versions[rowKey] = sourceVersion;
             return true;
         }
     }
@@ -193,9 +222,9 @@ public class InMemoryProjectionStore
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        lock (this.sync)
+        lock (_sync)
         {
-            return this.versions.TryGetValue(new RowKey(typeof(TReadModel), key), out sourceVersion);
+            return _versions.TryGetValue(new RowKey(typeof(TReadModel), key), out sourceVersion);
         }
     }
 
@@ -212,11 +241,11 @@ public class InMemoryProjectionStore
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        lock (this.sync)
+        lock (_sync)
         {
             var rowKey = new RowKey(typeof(TReadModel), key);
-            this.versions.Remove(rowKey);
-            return this.rows.Remove(rowKey);
+            _versions.Remove(rowKey);
+            return _rows.Remove(rowKey);
         }
     }
 
@@ -233,17 +262,17 @@ public class InMemoryProjectionStore
     {
         ArgumentNullException.ThrowIfNull(predicate);
 
-        lock (this.sync)
+        lock (_sync)
         {
-            var matches = this.rows
+            var matches = _rows
                 .Where(pair => pair.Key.ReadModelType == typeof(TReadModel) && pair.Value is TReadModel value && predicate(value))
                 .Select(pair => pair.Key)
                 .ToArray();
 
             foreach (var match in matches)
             {
-                this.rows.Remove(match);
-                this.versions.Remove(match);
+                _rows.Remove(match);
+                _versions.Remove(match);
             }
 
             return matches.Length;
@@ -260,9 +289,9 @@ public class InMemoryProjectionStore
         where TReadModel : class
         where TKey : notnull
     {
-        lock (this.sync)
+        lock (_sync)
         {
-            return this.rows
+            return _rows
                 .Where(pair => pair.Key.ReadModelType == typeof(TReadModel) && pair.Value is TReadModel)
                 .Select(pair => new KeyValuePair<TKey, TReadModel>((TKey)pair.Key.Key, (TReadModel)pair.Value!))
                 .ToArray();

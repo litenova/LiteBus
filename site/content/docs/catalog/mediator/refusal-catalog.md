@@ -22,6 +22,20 @@ registry.AddMessaging(messaging =>
 
 A code ending in `.*` is a prefix pattern covering every code under that prefix. Resolution is the exact code, then the longest prefix, then nothing: the catalog reports whether a mapping matches and leaves defaulting to the transport, so there is one defaulting story per transport instead of a neutral default competing with it. The ASP.NET Core adapter reads the registry into problem details (see [ASP.NET Core Problem Details](../../integrations/aspnetcore-problem-details.md)); any other transport reads `IRefusalCatalog` from its container the same way.
 
+An exception type can declare the refusal it maps to beside the failure it describes, with `[RefusalMapping]`. The kind travels as its name, because an attribute argument cannot carry a `RefusalKind` record; prefer `nameof(RefusalKind.Invalid)` over a literal so a rename breaks the build instead of the host. `AddFromAssembly` registers every attributed exception type in the assembly during module configuration:
+
+```csharp
+[RefusalMapping("shop.order-limit", nameof(RefusalKind.Invalid), "Order limit exceeded")]
+public sealed class OrderLimitExceededException : InvalidOperationException;
+
+registry.AddMessaging(messaging =>
+{
+    messaging.Refusals.AddFromAssembly(typeof(OrderLimitExceededException).Assembly, "shop");
+});
+```
+
+The attribute on a type that does not derive from `Exception` fails composition instead of being skipped, as does an attribute naming an unknown kind, so a misplaced mapping cannot lose a refusal silently. An identical repeat is a no-op and a conflicting repeat fails composition naming both sources, following the registry conflict rule.
+
 A message can also declare the codes it produces beside the message itself, through a definition class, an attribute, a family default, a convention, or a multi-message declaration source. At composition, every message's declarations are harvested into the same catalog, so a declaration-fed mapping and a builder mapping for one pattern follow the same conflict rule:
 
 ```csharp
@@ -43,6 +57,7 @@ Each harvested entry is owned by the definition or attribute type that declared 
 IRefusalWriter Map(string code, RefusalKind kind, string title, bool retryable, string? owner = null);
 IRefusalWriter Replace(string code, RefusalKind kind, string title, bool retryable, string? owner = null);
 bool TryResolve(string? code, out RefusalEntry? entry);
+IRefusalWriter AddFromAssembly(Assembly assembly, string owner);
 ```
 
 | API | Role |
@@ -50,6 +65,8 @@ bool TryResolve(string? code, out RefusalEntry? entry);
 | `MessageModuleBuilder.Refusals` | Registers refusal code meanings at composition time |
 | `IRefusalWriter.Map(code, kind, title, retryable, owner?)` | Maps a code or prefix pattern; an identical repeat is a no-op and a conflicting repeat fails composition naming both sources |
 | `IRefusalWriter.Replace(code, kind, title, retryable, owner?)` | Deliberately overrides a mapping |
+| `[RefusalMapping(code, kind, title, retryable?)]` | Declares the transport-neutral refusal one exception type maps to, beside the failure it describes |
+| `IRefusalWriter.AddFromAssembly(assembly, owner)` | Registers one refusal per attributed exception type in the assembly; skips unattributed, abstract, and open generic types |
 | `IRefusalReader.TryResolve(code, out entry)` | Resolves the exact, then longest-prefix, mapping; reports whether one matches |
 | `IRefusalReader.Entries` | Lists every mapping with its owner, ordered by pattern |
 | `IRefusalCatalog` | Extends the writer and the reader; the dependency injection singleton key |

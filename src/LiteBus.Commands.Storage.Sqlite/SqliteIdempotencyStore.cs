@@ -24,7 +24,8 @@ namespace LiteBus.Commands.Storage.Sqlite;
 ///         This store commits its own writes on its own connection from <see cref="SqliteConnectionFactory" />, so it
 ///         implements <see cref="ISeparatelyCommittedIdempotencyStore" /> and LiteBus settles its keys after the unit
 ///         of work commits. For atomic completion inside an active <see cref="SqliteUnitOfWork" /> transaction, enable
-///         ambient transaction enlistment through <see cref="SqliteIdempotencyModuleBuilder.EnableAmbientTransactionProvider" />,
+///         ambient transaction enlistment through
+///         <see cref="SqliteIdempotencyModuleBuilder.EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" />,
 ///         which registers <see cref="SqliteTransactionalIdempotencyStore" /> instead.
 ///     </para>
 /// </remarks>

@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using LiteBus.Messaging.Abstractions;
 
 using LiteBus.Messaging.Registry;
@@ -1234,7 +1236,7 @@ public sealed class MessageModuleBuilder
     /// <remarks>
     ///     The name says the lifetime, because a pre-created instance can only be a singleton. This is the overload
     ///     for a translator that is configured rather than injected. Use
-    ///     <see cref="UseRefusalExceptionTranslator{TTranslator}" /> whenever the translator has dependencies.
+    ///     <see cref="UseRefusalExceptionTranslator{TTranslator}()" /> whenever the translator has dependencies.
     /// </remarks>
     public MessageModuleBuilder UseRefusalExceptionTranslatorInstance(IRefusalExceptionTranslator translator)
     {
@@ -1242,6 +1244,87 @@ public sealed class MessageModuleBuilder
         _refusalExceptionTranslators.Add(translator);
         EnsureRefusalExceptionTranslatorRegistration();
         return this;
+    }
+
+    /// <summary>
+    ///     Registers a delegate that turns a recognized domain exception into the refusal the mediation ends as.
+    /// </summary>
+    /// <typeparam name="TException">The exception type the delegate recognizes. Every other exception passes through untouched.</typeparam>
+    /// <param name="translate">
+    ///     Receives the matching exception and the transport-neutral refusal reader; returns the refusal the
+    ///     mediation ends as, or <see langword="null" /> when the exception carries no refusal after all.
+    /// </param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="translate" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The simple overload over <see cref="UseRefusalExceptionTranslator{TTranslator}()" /> for a translation
+    ///         that needs no scoped services beyond the refusal catalog: the delegate runs wherever the pipeline
+    ///         runs, reading shared catalog state the same way every transport does.
+    ///     </para>
+    ///     <para>
+    ///         The delegate is registered as a pre-created instance, so one delegate serves every mediation for the
+    ///         life of the process: keep it stateless. Translators are consulted in registration order and the first
+    ///         match wins, so register the most specific exception type first. A fault the fault refusal classifiers
+    ///         already recognized never reaches this delegate, and neither do cancellation, an exception that already
+    ///         carries a refusal, or a <see cref="MessageFaultException" />.
+    ///     </para>
+    /// </remarks>
+    public MessageModuleBuilder UseRefusalExceptionTranslator<TException>(Func<TException, IRefusalReader, Refusal?> translate)
+        where TException : Exception
+    {
+        ArgumentNullException.ThrowIfNull(translate);
+        _refusalExceptionTranslators.Add(new DelegateRefusalExceptionTranslator<TException>(translate, (IRefusalReader)Refusals));
+        EnsureRefusalExceptionTranslatorRegistration();
+        return this;
+    }
+
+    /// <summary>
+    ///     Adapts a configured delegate to the translator contract.
+    /// </summary>
+    /// <typeparam name="TException">The exception type the delegate recognizes.</typeparam>
+    /// <remarks>
+    ///     Registered as a pre-created instance, so one delegate serves every mediation for the life of the process.
+    /// </remarks>
+    private sealed class DelegateRefusalExceptionTranslator<TException> : IRefusalExceptionTranslator
+        where TException : Exception
+    {
+        /// <summary>
+        ///     The configured mapping from a recognized exception to its refusal.
+        /// </summary>
+        private readonly Func<TException, IRefusalReader, Refusal?> _translate;
+
+        /// <summary>
+        ///     The transport-neutral refusal catalog the delegate reads.
+        /// </summary>
+        private readonly IRefusalReader _refusals;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="DelegateRefusalExceptionTranslator{TException}" /> class.
+        /// </summary>
+        /// <param name="translate">The configured mapping from a recognized exception to its refusal.</param>
+        /// <param name="refusals">The transport-neutral refusal catalog the delegate reads.</param>
+        public DelegateRefusalExceptionTranslator(Func<TException, IRefusalReader, Refusal?> translate, IRefusalReader refusals)
+        {
+            ArgumentNullException.ThrowIfNull(translate);
+            ArgumentNullException.ThrowIfNull(refusals);
+
+            _translate = translate;
+            _refusals = refusals;
+        }
+
+        /// <inheritdoc />
+        public ValueTask<Refusal?> TranslateAsync(Exception exception, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+
+            if (exception is TException recognized)
+            {
+                return new ValueTask<Refusal?>(_translate(recognized, _refusals));
+            }
+
+            return new ValueTask<Refusal?>((Refusal?)null);
+        }
     }
 
     /// <summary>

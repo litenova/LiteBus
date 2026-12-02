@@ -64,6 +64,16 @@ builder.AddOutbox(outbox =>
 
 The harvester reads the `ChangeTracker` entries of the scoped context in every state: a loaded aggregate that raises an event without touching a mapped property stays `Unchanged`, and its events still harvest. Entities implementing `IHasDomainEvents` harvest by default; entities with their own event storage configure accessor pairs with `OutboxModuleBuilder.HarvestDomainEvents<TAggregate>`. The harvester clears the events it moved from each entity, so each event stages once. Harvesters run only when the mediation completed with `MediationOutcome.Succeeded`. See [Domain Events and Unit of Work](../reliable-messaging/domain-events-and-unit-of-work.md) for the harvesting contract.
 
+When the outbox should collect domain events from tracked aggregates without further storage tuning, `HarvestEfCoreDomainEvents<TContext>()` registers storage, the save-changes interceptor, and the harvester in one call:
+
+```csharp
+builder.AddOutbox(outbox => outbox
+    .StageCollectedEvents()
+    .HarvestEfCoreDomainEvents<AppDbContext>());
+```
+
+The call configures `TContext` as the outbox context, enables the save-changes interceptor, and registers `EfCoreDomainEventHarvester<TContext>`. Register `IDbContextFactory<TContext>` with the application container; the outbox store creates and disposes one context per operation through that factory.
+
 ## Default Table and Columns
 
 | Setting | Default |

@@ -39,9 +39,10 @@ namespace LiteBus.Outbox;
 ///         Each drained event is matched by exact runtime type against the registered per-type decisions: translate
 ///         through a registered translator, drop without staging, publish in process after the commit, or stage
 ///         unchanged. Translated messages are published messages and stage directly without a further decision. An
-///         event type with no decision follows the configured <see cref="UndecidedDomainEventPolicy" />. Every
-///         decision fault throws before the commit, so the business write never commits without its declared
-///         consequences.
+///         event type with no decision follows the configured <see cref="UndecidedDomainEventPolicy" />. When the
+///         outbox stages subscribed events, an undecided event with a subscribed main handler and no translator
+///         stages unchanged instead of following the policy. Every decision fault throws before the commit, so the
+///         business write never commits without its declared consequences.
 ///     </para>
 ///     <para>
 ///         Events that publish in process are recorded for the commit listener when a commit will notify one, which is
@@ -183,6 +184,12 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
                     toStage.Add(message);
                 }
 
+                continue;
+            }
+
+            if (decisions is not null && decisions.StageSubscribedEvents && IsSubscribed(eventType))
+            {
+                toStage.Add(domainEvent);
                 continue;
             }
 
@@ -348,6 +355,21 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     Tests whether one collected domain event type counts as subscribed through the message registry.
+    /// </summary>
+    /// <param name="eventType">The runtime type of the drained domain event.</param>
+    /// <returns><see langword="true" /> when a main handler subscribes to the event type; otherwise, <see langword="false" />.</returns>
+    /// <remarks>
+    ///     A missing registry reads as unsubscribed, so a composition without message registration keeps the
+    ///     configured undecided policy instead of failing on a lookup.
+    /// </remarks>
+    private bool IsSubscribed(Type eventType)
+    {
+        return _serviceProvider.GetService(typeof(IMessageRegistry)) is IMessageReader reader
+            && DomainEventSubscription.IsSubscribed(reader, eventType);
     }
 
     /// <summary>

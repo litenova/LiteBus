@@ -59,21 +59,56 @@ public sealed class SqliteRecurringLeaseModule : IModule
         var moduleBuilder = new SqliteRecurringLeaseModuleBuilder();
         _builder?.Invoke(moduleBuilder);
 
-        if (moduleBuilder.ConnectionFactory is null && !_allowDiConnectionFactoryFallback)
+        configuration.TryGetContext<SqliteStorageDefaults>(out var availableDefaults);
+
+        if (moduleBuilder.ConnectionFactory is not null
+            || _allowDiConnectionFactoryFallback
+            || availableDefaults is not null)
         {
-            throw new DurableStorageConfigurationException(
-                "A SQLite recurring lease connection must be configured. " +
-                "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
-                "UseConnectionOptions(SqliteConnectionOptions), or UseExistingConnection(SqliteConnection).");
+            BuildCore(configuration, moduleBuilder, availableDefaults);
+            return;
         }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<SqliteStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new DurableStorageConfigurationException(
+                    "A SQLite recurring lease connection must be configured. " +
+                    "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
+                    "UseConnectionOptions(SqliteConnectionOptions), or UseExistingConnection(SqliteConnection), " +
+                    "or register shared defaults with liteBus.UseSqliteDefaults(...).");
+            }
+
+            BuildCore(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Registers the SQLite recurring lease stores and their hosting entries from the builder and the shared defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite recurring lease module builder.</param>
+    /// <param name="sharedDefaults">
+    ///     The shared SQLite defaults when the bridge uses them; otherwise <see langword="null" />.
+    /// </param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        SqliteRecurringLeaseModuleBuilder moduleBuilder,
+        SqliteStorageDefaults? sharedDefaults)
+    {
+        var connectionFactory = moduleBuilder.ConnectionFactory ?? sharedDefaults?.ConnectionFactory;
+        var ownsConnectionFactory = moduleBuilder.ConnectionFactory is not null && moduleBuilder.OwnsConnectionFactory;
+        var enableSchemaInitialization = sharedDefaults?.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled)
+            ?? moduleBuilder.IsSchemaInitializationEnabled;
 
         moduleBuilder.Options.Validate();
 
-        if (moduleBuilder.ConnectionFactory is not null)
+        if (connectionFactory is not null)
         {
             var owner = new SqliteDatabaseOwner<SqliteRecurringLeaseModule>(
-                moduleBuilder.ConnectionFactory,
-                moduleBuilder.OwnsConnectionFactory);
+                connectionFactory,
+                ownsConnectionFactory);
 
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteDatabaseOwner<SqliteRecurringLeaseModule>),
@@ -128,7 +163,7 @@ public sealed class SqliteRecurringLeaseModule : IModule
             },
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.IsSchemaInitializationEnabled)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteRecurringLeaseSchemaInitializer),

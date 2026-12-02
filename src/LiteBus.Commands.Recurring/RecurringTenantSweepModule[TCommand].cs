@@ -77,6 +77,7 @@ public sealed class RecurringTenantSweepModule<TCommand> : IModule, IRequires<Co
             typeof(RecurringTenantSweepBackgroundService<TCommand>),
             typeof(RecurringTenantSweepBackgroundService<TCommand>)));
 
+        RecurringCommandRunnerRegistration.Register<RecurringTenantSweepBackgroundService<TCommand>>(configuration);
         configuration.RegisterBackgroundService(typeof(RecurringTenantSweepBackgroundService<TCommand>));
     }
 

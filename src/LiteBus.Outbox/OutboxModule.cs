@@ -137,6 +137,14 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
             configuration.RegisterCompositionValidation(() => ValidateImmediateDispatchHandlerAttributes(messageRegistry));
         }
 
+        if (_builder.IsSubscribedEventStagingEnabled)
+        {
+            var messageRegistry = configuration.GetContext<IMessageRegistry>();
+            var ignoredEvents = _builder.CollectIgnoredDomainEvents();
+
+            configuration.RegisterCompositionValidation(() => ValidateIgnoredEventsAreUnsubscribed(messageRegistry, ignoredEvents));
+        }
+
         if (_builder.IsOutboxProcessorEnabled)
         {
             _builder.ProcessorHostOptions.Validate();
@@ -403,6 +411,47 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
             string.Join(", ", attributed.Select(static name => $"'{name}'")) +
             ". Call EnablePerHandlerDelivery() inside AddOutboxModule(...) so each handler gets its own envelope, " +
             "or move [DispatchImmediately] to the event type for event-level immediacy.");
+    }
+
+    /// <summary>
+    ///     Throws when an ignored domain event type is subscribed by a main handler while subscribed events stage automatically.
+    /// </summary>
+    /// <param name="reader">The registry holding every registered message descriptor.</param>
+    /// <param name="ignoredEvents">The domain event types dropped without staging.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     An ignored domain event type is subscribed by a main handler while subscribed events stage automatically.
+    /// </exception>
+    /// <remarks>
+    ///     Runs as a composition validation rather than during <see cref="Build" /> because the modules that
+    ///     register event handlers build after the outbox module, so their handlers are not visible yet while this
+    ///     module builds. Every violation is reported in one failure, so adopting subscribed staging across many
+    ///     events does not take one composition run per mistake.
+    /// </remarks>
+    private static void ValidateIgnoredEventsAreUnsubscribed(IMessageReader reader, IReadOnlyCollection<Type> ignoredEvents)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(ignoredEvents);
+
+        List<string> violations = [];
+
+        foreach (var eventType in ignoredEvents.OrderBy(static type => type.FullName ?? type.Name, StringComparer.Ordinal))
+        {
+            if (DomainEventSubscription.IsSubscribed(reader, eventType))
+            {
+                violations.Add($"'{eventType.FullName ?? eventType.Name}'");
+            }
+        }
+
+        if (violations.Count == 0)
+        {
+            return;
+        }
+
+        throw new LiteBusConfigurationException(
+            "StageSubscribedDomainEvents stages a subscribed domain event automatically, but the following ignored " +
+            "domain event types are subscribed by a main handler: " +
+            string.Join(", ", violations) +
+            ". Remove the IgnoreDomainEvent<T>() call or the handler subscription so each event declares one decision.");
     }
 
     /// <summary>

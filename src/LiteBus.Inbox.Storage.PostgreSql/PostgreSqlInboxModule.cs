@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Inbox;
 using LiteBus.Inbox.Abstractions;
 using LiteBus.Inbox.Storage.PostgreSql.Exceptions;
@@ -37,27 +38,96 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
         var moduleBuilder = new PostgreSqlInboxModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.DataSource is null)
+        if (moduleBuilder.DataSource is not null)
         {
-            throw new InboxPostgreSqlStorageConfigurationException(
-                "A PostgreSQL inbox data source must be configured. " +
-                "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.DataSource,
+                moduleBuilder.OwnsDataSource,
+                moduleBuilder.EnableSchemaInitialization,
+                moduleBuilder.TransactionalWriteMode);
+            return;
         }
 
-        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlInboxModule>(moduleBuilder.DataSource, moduleBuilder.OwnsDataSource);
+        if (configuration.TryGetContext<PostgreSqlStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<PostgreSqlStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new InboxPostgreSqlStorageConfigurationException(
+                    "A PostgreSQL inbox data source must be configured. " +
+                    "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string), " +
+                    "or register shared defaults with liteBus.UsePostgreSqlDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the inbox store from the shared PostgreSQL defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
+    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        PostgreSqlInboxModuleBuilder moduleBuilder,
+        PostgreSqlStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.DataSource,
+            ownsDataSource: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.EnableSchemaInitialization),
+            moduleBuilder.AmbientTransactionModeConfigured
+                ? moduleBuilder.TransactionalWriteMode
+                : sharedDefaults.AmbientTransactionMode);
+    }
+
+    /// <summary>
+    ///     Registers the PostgreSQL inbox store and its hosting entries from a resolved data source.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
+    /// <param name="dataSource">The data source the store uses.</param>
+    /// <param name="ownsDataSource">
+    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        PostgreSqlInboxModuleBuilder moduleBuilder,
+        NpgsqlDataSource dataSource,
+        bool ownsDataSource,
+        bool enableSchemaInitialization,
+        TransactionalWriteMode ambientTransactionMode)
+    {
+        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlInboxModule>(dataSource, ownsDataSource);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlDataSourceOwner<PostgreSqlInboxModule>),
             _ => dataSourceOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsDataSource)
+        if (ownsDataSource && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(NpgsqlDataSource)))
         {
-            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), moduleBuilder.DataSource));
+            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), dataSource));
         }
 
-        var store = new PostgreSqlInboxStore(moduleBuilder.DataSource, moduleBuilder.Options);
-        var registration = new PostgreSqlInboxStoreRegistration(moduleBuilder.DataSource, moduleBuilder.Options);
+        var store = new PostgreSqlInboxStore(dataSource, moduleBuilder.Options);
+        var registration = new PostgreSqlInboxStoreRegistration(dataSource, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlInboxStoreRegistration),
@@ -83,7 +153,7 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxOperationsStore), store));
 
-        if (moduleBuilder.EnableSchemaInitialization)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(PostgreSqlInboxSchemaInitializer),
@@ -93,7 +163,7 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
         }
 
         var workSignal = moduleBuilder.Options.UseListenNotify
-            ? (IInboxWorkSignal) new PostgreSqlInboxWorkSignal(moduleBuilder.DataSource)
+            ? (IInboxWorkSignal) new PostgreSqlInboxWorkSignal(dataSource)
             : new InboxPollingWorkSignal();
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxWorkSignal), workSignal));
@@ -107,7 +177,7 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
 
         if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
         {
-            RegisterAmbientTransactionalInbox(configuration, moduleBuilder, store);
+            RegisterAmbientTransactionalInbox(configuration, moduleBuilder, store, ambientTransactionMode);
         }
     }
 
@@ -117,10 +187,12 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
     /// <param name="configuration">The module configuration receiving service registrations.</param>
     /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
     /// <param name="store">The singleton inbox store registered for processors and auto-commit acceptance.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalInbox(
         IModuleConfiguration configuration,
         PostgreSqlInboxModuleBuilder moduleBuilder,
-        PostgreSqlInboxStore store)
+        PostgreSqlInboxStore store,
+        TransactionalWriteMode ambientTransactionMode)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlTransactionalInboxParticipant),
@@ -128,7 +200,7 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
                 (PostgreSqlInboxStoreRegistration) (serviceProvider.GetService(typeof(PostgreSqlInboxStoreRegistration)) ?? throw new LiteBusDependencyResolutionException(typeof(PostgreSqlInboxStoreRegistration))),
                 (IInboxStore) (serviceProvider.GetService(typeof(IInboxStore)) ?? throw new LiteBusDependencyResolutionException(typeof(IInboxStore))),
                 serviceProvider.GetService(typeof(IPostgreSqlTransactionProvider)) as IPostgreSqlTransactionProvider,
-                moduleBuilder.TransactionalWriteMode),
+                ambientTransactionMode),
             InstanceLifetime.Scoped));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(

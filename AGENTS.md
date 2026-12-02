@@ -196,6 +196,11 @@ The root `.editorconfig` sets `resharper_*_highlighting = warning` for redundant
 
 After editing a batch of files, call `ReadLints` on the paths you touched and fix the ReSharper warnings reported at warning severity.
 
+### Naming and Semantic Clarity
+
+- Name every public and internal API, type, interface, and builder method literally after what it does or represents, and ban vague suffixes such as `*Contributor`, `*Decision`, `*Helper`, `*Manager`, `*Coordinator`, and `*ProcessorHelper` when a concrete verb or mechanism exists. For example, use `IRecurringCommandRunner` or `RegisterTranslatorsFromAssembly`, not `RecurringCommandManager` or `TranslatorRegistrationHelper`.
+- Derive new API behavior from facts LiteBus already holds, including `IMessageRegistry`, `IExecutionContext`, and `IRefusalReader`, before adding wrapper interfaces that only relocate registration lines. For example, read registered handlers from `IMessageRegistry` rather than introducing a separate handler-catalog interface for the same registrations.
+
 ## Architecture principles
 
 ### Feature design rules

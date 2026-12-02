@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Outbox.Abstractions;
 using LiteBus.Outbox.Storage.Sqlite.Exceptions;
@@ -37,31 +38,100 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
         var moduleBuilder = new SqliteOutboxModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.ConnectionFactory is null)
+        if (moduleBuilder.ConnectionFactory is not null)
         {
-            throw new OutboxSqliteStorageConfigurationException(
-                "A SQLite outbox connection factory or connection string must be configured. " +
-                "Call UseConnectionFactory(SqliteConnectionFactory) or UseConnectionString(string).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.ConnectionFactory,
+                moduleBuilder.OwnsConnectionFactory,
+                moduleBuilder.EnableSchemaInitialization,
+                moduleBuilder.TransactionalWriteMode);
+            return;
         }
 
+        if (configuration.TryGetContext<SqliteStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<SqliteStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new OutboxSqliteStorageConfigurationException(
+                    "A SQLite outbox connection factory or connection string must be configured. " +
+                    "Call UseConnectionFactory(SqliteConnectionFactory) or UseConnectionString(string), " +
+                    "or register shared defaults with liteBus.UseSqliteDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the outbox store from the shared SQLite defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite outbox module builder.</param>
+    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        SqliteOutboxModuleBuilder moduleBuilder,
+        SqliteStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.ConnectionFactory,
+            ownsConnectionFactory: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.EnableSchemaInitialization),
+            moduleBuilder.AmbientTransactionModeConfigured
+                ? moduleBuilder.TransactionalWriteMode
+                : sharedDefaults.AmbientTransactionMode);
+    }
+
+    /// <summary>
+    ///     Registers the SQLite outbox store and its hosting entries from a resolved connection factory.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite outbox module builder.</param>
+    /// <param name="connectionFactory">The connection factory the store uses.</param>
+    /// <param name="ownsConnectionFactory">
+    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        SqliteOutboxModuleBuilder moduleBuilder,
+        SqliteConnectionFactory connectionFactory,
+        bool ownsConnectionFactory,
+        bool enableSchemaInitialization,
+        SqliteTransactionalWriteMode ambientTransactionMode)
+    {
         var databaseOwner = new SqliteDatabaseOwner<SqliteOutboxModule>(
-            moduleBuilder.ConnectionFactory,
-            moduleBuilder.OwnsConnectionFactory);
+            connectionFactory,
+            ownsConnectionFactory);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteDatabaseOwner<SqliteOutboxModule>),
             _ => databaseOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsConnectionFactory)
+        if (ownsConnectionFactory && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(SqliteConnectionFactory)))
         {
             configuration.DependencyRegistry.Register(
-                CreateOwnedRegistration(typeof(SqliteConnectionFactory), moduleBuilder.ConnectionFactory));
+                CreateOwnedRegistration(typeof(SqliteConnectionFactory), connectionFactory));
         }
 
         var workSignal = new SqliteOutboxWorkSignal();
-        var store = new SqliteOutboxStore(moduleBuilder.ConnectionFactory, moduleBuilder.Options, workSignal);
-        var registration = new SqliteOutboxStoreRegistration(moduleBuilder.ConnectionFactory, moduleBuilder.Options, workSignal);
+        var store = new SqliteOutboxStore(connectionFactory, moduleBuilder.Options, workSignal);
+        var registration = new SqliteOutboxStoreRegistration(connectionFactory, moduleBuilder.Options, workSignal);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteOutboxStoreRegistration),
@@ -97,7 +167,7 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
             typeof(IUnitOfWorkCommitListener),
             workSignal));
 
-        if (moduleBuilder.EnableSchemaInitialization)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteOutboxSchemaInitializer),
@@ -115,7 +185,7 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
 
         if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
         {
-            RegisterAmbientTransactionalOutbox(configuration, moduleBuilder);
+            RegisterAmbientTransactionalOutbox(configuration, ambientTransactionMode);
         }
     }
 
@@ -123,10 +193,10 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
     ///     Registers scoped transactional outbox services resolved through the ambient SQLite transaction provider.
     /// </summary>
     /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite outbox module builder.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalOutbox(
         IModuleConfiguration configuration,
-        SqliteOutboxModuleBuilder moduleBuilder)
+        SqliteTransactionalWriteMode ambientTransactionMode)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteTransactionalOutboxParticipant),
@@ -134,7 +204,7 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
                 (SqliteOutboxStoreRegistration) (serviceProvider.GetService(typeof(SqliteOutboxStoreRegistration)) ?? throw new LiteBusDependencyResolutionException(typeof(SqliteOutboxStoreRegistration))),
                 (IOutboxStore) (serviceProvider.GetService(typeof(IOutboxStore)) ?? throw new LiteBusDependencyResolutionException(typeof(IOutboxStore))),
                 serviceProvider.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider,
-                moduleBuilder.TransactionalWriteMode,
+                ambientTransactionMode,
                 serviceProvider.GetService(typeof(IOutboxEnvelopeFactory)) as IOutboxEnvelopeFactory),
             InstanceLifetime.Scoped));
 

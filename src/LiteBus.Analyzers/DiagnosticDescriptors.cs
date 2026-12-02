@@ -357,4 +357,17 @@ public static class DiagnosticDescriptors
         DiagnosticSeverity.Warning,
         true,
         description: "When an explicit registration and [MessageContract] disagree, the runtime rejects the registration with MessageContractMismatchException while the host composes, so only a running host finds the mistake. Make the two agree so the mismatch is caught at build time.");
+
+    /// <summary>
+    ///     Reports a domain event type with no outbox decision while required decisions are on.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor UndecidedDomainEvent = new(
+        DiagnosticIds.UndecidedDomainEvent,
+        "Domain event states no outbox decision",
+        "Domain event type '{0}' states no outbox decision while RequireDomainEventDecision is set. Translate it, ignore it, publish it in process, stage it, or subscribe a handler or a projection for it.",
+        "LiteBus.Outbox",
+        DiagnosticSeverity.Warning,
+        true,
+        description: "The runtime counterpart is OutboxModuleBuilder.RequireDomainEventDecision, which throws before the commit for a drained event with no decision. A handler or a projection implementation counts as a subscription, the same evidence the subscribed staging rule relies on.",
+        customTags: WellKnownDiagnosticTags.CompilationEnd);
 }

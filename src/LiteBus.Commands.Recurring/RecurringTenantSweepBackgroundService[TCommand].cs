@@ -72,7 +72,7 @@ namespace LiteBus.Commands.Recurring;
 ///         observes cancellation stops with the pass.
 ///     </para>
 /// </remarks>
-public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroundService
+public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroundService, IRecurringCommandRun
     where TCommand : notnull
 {
     /// <summary>
@@ -183,6 +183,11 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
     private readonly ILogger<RecurringTenantSweepBackgroundService<TCommand>> _logger;
 
     /// <summary>
+    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
+    /// </summary>
+    private readonly RecurringCommandDueRun _dueRun;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringTenantSweepBackgroundService{TCommand}" /> class.
     /// </summary>
     /// <param name="declaration">The registered declaration carrying the factory, the tenant source, and the options.</param>
@@ -215,6 +220,19 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _logger = logger ?? NullLogger<RecurringTenantSweepBackgroundService<TCommand>>.Instance;
+
+        var tenantSchedule = _tenantSchedule;
+        var perTenantLeasing = _options.RequireLease && _leaseScope != RecurringLeaseScope.Loop;
+        _dueRun = new RecurringCommandDueRun(
+            _options,
+            _timeProvider,
+            _logger,
+            typeof(TCommand).Name,
+            _loopName,
+            occurrenceProvider: tenantSchedule is null
+                ? null
+                : (basis, cancellationToken) => ComputeNextSweepOccurrenceAsync(tenantSchedule, basis, cancellationToken),
+            perTenantLeasing: perTenantLeasing);
     }
 
     /// <inheritdoc />
@@ -236,6 +254,21 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
             perTenantLeasing: perTenantLeasing);
 
         return loop.RunAsync(CreatePass, stoppingToken);
+    }
+
+    /// <inheritdoc />
+    async Task IRecurringCommandRun.RunDueOnceAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var runScope = _scopeFactory.CreateScope();
+        await using var configuredRunScope = runScope.ConfigureAwait(false);
+        var passAsync = CreatePass(runScope.ServiceProvider);
+
+        await _dueRun.RunAsync(
+                runScope.ServiceProvider,
+                now,
+                async token => await passAsync(token).ConfigureAwait(false),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Abstractions.Processing;
 using LiteBus.Outbox.DomainEvents;
@@ -50,6 +51,11 @@ public sealed class OutboxModuleBuilder
     ///     The domain event types staged unchanged.
     /// </summary>
     private readonly HashSet<Type> _stagedDomainEvents = [];
+
+    /// <summary>
+    ///     Whether <see cref="StageSubscribedDomainEvents" /> was called.
+    /// </summary>
+    private bool _stageSubscribedEvents;
 
     /// <summary>
     ///     What the staging handler does with a domain event type that has no registered decision.
@@ -711,6 +717,80 @@ public sealed class OutboxModuleBuilder
     }
 
     /// <summary>
+    ///     Stages a collected domain event automatically when the message registry holds a subscribed main handler for
+    ///     its exact runtime type and no translator is registered for it.
+    /// </summary>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         An event with a registered <c>IEventHandler&lt;TEvent&gt;</c> counts as subscribed, and so does a
+    ///         projected event, because projection handlers register as event handlers. A subscribed event stages
+    ///         unchanged without an explicit <c>StageDomainEvent&lt;TEvent&gt;</c> call, even when
+    ///         <see cref="RequireDomainEventDecision" /> is set. An unsubscribed event still needs
+    ///         <see cref="IgnoreDomainEvent{TEvent}" /> under <see cref="RequireDomainEventDecision" />.
+    ///     </para>
+    ///     <para>
+    ///         Ignoring a subscribed event fails composition and names the event, because the ignore and the
+    ///         subscription declare different decisions for the same event type.
+    ///     </para>
+    /// </remarks>
+    public OutboxModuleBuilder StageSubscribedDomainEvents()
+    {
+        _stageSubscribedEvents = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers every concrete domain event translator found in the supplied assembly.
+    /// </summary>
+    /// <param name="assembly">The assembly scanned for translator implementations.</param>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         Every non-abstract class closing <c>IDomainEventTranslator&lt;TEvent&gt;</c> with a closed event type
+    ///         registers like an explicit <c>TranslateDomainEvent&lt;TEvent, TTranslator&gt;</c> call, so the same
+    ///         conflict rule applies: an identical repeat is a no-op and a conflicting repeat fails composition naming
+    ///         both decisions. Abstract classes and open generic definitions are skipped because dependency injection
+    ///         cannot construct them.
+    ///     </para>
+    /// </remarks>
+    public OutboxModuleBuilder RegisterTranslatorsFromAssembly(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+
+        foreach (var translatorType in AssemblyTypeScanner.GetLoadableTypes(assembly))
+        {
+            if (translatorType is not { IsClass: true, IsAbstract: false } || translatorType.ContainsGenericParameters)
+            {
+                continue;
+            }
+
+            foreach (var contract in translatorType.GetInterfaces())
+            {
+                if (!contract.IsGenericType || contract.GetGenericTypeDefinition() != typeof(IDomainEventTranslator<>))
+                {
+                    continue;
+                }
+
+                var eventType = contract.GetGenericArguments()[0];
+
+                if (eventType.ContainsGenericParameters)
+                {
+                    continue;
+                }
+
+                var registration = DomainEventTranslatorRegistration.ForTranslator(eventType, translatorType);
+
+                ThrowIfDomainEventDecided(eventType, registration.Description, translatorType);
+
+                _domainEventTranslators[eventType] = registration;
+            }
+        }
+
+        return this;
+    }
+
+    /// <summary>
     ///     Throws when one domain event type already declares a different decision.
     /// </summary>
     /// <param name="eventType">The closed domain event type one builder call registers.</param>
@@ -901,6 +981,11 @@ public sealed class OutboxModuleBuilder
     internal bool IsCollectedEventStagingEnabled => _stageCollectedEvents;
 
     /// <summary>
+    ///     Gets a value indicating whether <see cref="StageSubscribedDomainEvents" /> was called.
+    /// </summary>
+    internal bool IsSubscribedEventStagingEnabled => _stageSubscribedEvents;
+
+    /// <summary>
     ///     Gets a value indicating whether <see cref="AllowPerHandlerDeliveryWithTransportDispatch" /> was called.
     /// </summary>
     internal bool IsPerHandlerDeliveryWithTransportDispatchAllowed => _allowPerHandlerDeliveryWithTransportDispatch;
@@ -972,7 +1057,17 @@ public sealed class OutboxModuleBuilder
             new HashSet<Type>(_ignoredDomainEvents),
             new HashSet<Type>(_inProcessDomainEvents),
             new HashSet<Type>(_stagedDomainEvents),
-            _undecidedDomainEventPolicy);
+            _undecidedDomainEventPolicy,
+            _stageSubscribedEvents);
+    }
+
+    /// <summary>
+    ///     Collects the domain event types dropped without staging, declared on this builder.
+    /// </summary>
+    /// <returns>The ignored domain event types, in no particular order.</returns>
+    internal IReadOnlyCollection<Type> CollectIgnoredDomainEvents()
+    {
+        return [.. _ignoredDomainEvents];
     }
 
     /// <summary>

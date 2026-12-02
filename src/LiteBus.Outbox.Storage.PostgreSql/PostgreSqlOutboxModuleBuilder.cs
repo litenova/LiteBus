@@ -65,6 +65,12 @@ public sealed class PostgreSqlOutboxModuleBuilder
     public TransactionalWriteMode TransactionalWriteMode { get; private set; } = TransactionalWriteMode.RequireActiveTransaction;
 
     /// <summary>
+    ///     Gets a value indicating whether the caller named an explicit ambient transaction mode through
+    ///     <see cref="EnableAmbientTransactionProvider(TransactionalWriteMode)" />.
+    /// </summary>
+    internal bool AmbientTransactionModeConfigured { get; private set; }
+
+    /// <summary>
     ///     Gets or sets the factory used to register a custom scoped transactional outbox writer.
     /// </summary>
     /// <remarks>
@@ -165,9 +171,25 @@ public sealed class PostgreSqlOutboxModuleBuilder
     ///     Registers scoped <see cref="LiteBus.Outbox.Abstractions.ITransactionalOutbox" /> resolved through
     ///     <see cref="IPostgreSqlTransactionProvider" /> when the application supplies one in the current scope.
     /// </summary>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The ambient transaction mode follows the shared PostgreSQL defaults. Call
+    ///     <see cref="EnableAmbientTransactionProvider(TransactionalWriteMode)" /> to name an explicit mode that
+    ///     wins over the shared one.
+    /// </remarks>
+    public PostgreSqlOutboxModuleBuilder EnableAmbientTransactionProvider()
+    {
+        EnableAmbientTransactionProviderRegistration = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers scoped <see cref="LiteBus.Outbox.Abstractions.ITransactionalOutbox" /> resolved through
+    ///     <see cref="IPostgreSqlTransactionProvider" /> when the application supplies one in the current scope.
+    /// </summary>
     /// <param name="mode">
-    ///     Controls behavior when no ambient transaction is active. Defaults to
-    ///     <see cref="TransactionalWriteMode.RequireActiveTransaction" />.
+    ///     Controls behavior when no ambient transaction is active. An explicitly named mode wins over the shared
+    ///     PostgreSQL defaults. Defaults to <see cref="TransactionalWriteMode.RequireActiveTransaction" />.
     /// </param>
     /// <returns>The current builder.</returns>
     /// <remarks>
@@ -201,6 +223,7 @@ public sealed class PostgreSqlOutboxModuleBuilder
     {
         EnableAmbientTransactionProviderRegistration = true;
         TransactionalWriteMode = mode;
+        AmbientTransactionModeConfigured = true;
         return this;
     }
 }

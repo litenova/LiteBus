@@ -28,6 +28,12 @@ public sealed class EntityFrameworkCoreProjectionStoreOptions
     public EfCoreStorageProvider? Provider { get; set; }
 
     /// <summary>
+    ///     Gets the composite-key accessors used to decompose read-model keys into primary-key components.
+    /// </summary>
+    /// <value>The registry holding one accessor per key type that cannot be matched by member name.</value>
+    public ProjectionKeyAccessorRegistry KeyAccessors { get; } = new();
+
+    /// <summary>
     ///     Validates the configured options before use.
     /// </summary>
     public void Validate()

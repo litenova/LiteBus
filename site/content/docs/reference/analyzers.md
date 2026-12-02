@@ -12,7 +12,7 @@
 
 Analyzers have no runtime dependency on LiteBus libraries.
 
-## Rule Inventory (LB1001-LB1030)
+## Rule Inventory (LB1001-LB1031)
 
 | ID | Severity | Category | Summary |
 | --- | --- | --- | --- |
@@ -46,10 +46,11 @@ Analyzers have no runtime dependency on LiteBus libraries.
 | LB1028 | Info | Declarations | One definition class declares more than one metadata concern |
 | LB1029 | Warning | Contracts | Durable command or event in an assembly carrying `[assembly: MessageContractsRegisteredIn]` has no `[MessageContract]` |
 | LB1030 | Warning | Contracts | Explicit `Register<TMessage>(name, version)` name or version differs from the message type's `[MessageContract]` |
+| LB1031 | Warning | Outbox | Domain event states no outbox decision while required decisions are on |
 
 ## Build-Only Rules
 
-LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, LB1021, LB1026, LB1027, and LB1029 need facts from the whole compilation. A handler in one file satisfies a command declared in another, and a `Register` call in a module satisfies a contract declared elsewhere. These rules gather facts as each file is analyzed and report once at compilation end. Their descriptors carry the `CompilationEnd` tag.
+LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, LB1021, LB1026, LB1027, LB1029, and LB1031 need facts from the whole compilation. A handler in one file satisfies a command declared in another, and a `Register` call in a module satisfies a contract declared elsewhere. These rules gather facts as each file is analyzed and report once at compilation end. Their descriptors carry the `CompilationEnd` tag.
 
 `dotnet build` and CI report them as usual. Visual Studio and other hosts that analyze one open file at a time do not show them inline while you edit. They appear in the error list after a build, or with full solution analysis enabled. The remaining rules inspect one type or one invocation and report live while you type.
 
@@ -181,6 +182,10 @@ Open generic shortcuts are not reported. The message type is a type parameter, s
 Both rules treat `RegisterFromAssembly` / `AddFromAssembly` as satisfying explicit registration, except scans through the command, event, and query axis builders, which record message and handler types only. Both rules match a singular `Register` only when it is called on a contract writer surface, namely `IContractWriter`, `IMessageContractRegistry`, `MessageContractBuilder`, their implementers, or `Register` extensions on those. They ignore unrelated `Register<T>()` methods such as the message, command, event, and query axis builders or a same-shaped handler registry.
 
 Assembly scans satisfy the rules when the argument is `typeof(T)`, `typeof(T).Assembly`, a local initialized to either form, or `Assembly.GetExecutingAssembly()` / `Assembly.GetCallingAssembly()`. Any other shape, such as an `Assembly` parameter, property, or unresolved call result, does not satisfy the rules. Hoist the value into a `typeof`-based local at the call site.
+
+## Undecided Domain Event (LB1031)
+
+LB1031 reports a domain event type that states no outbox decision while `RequireDomainEventDecision()` is active. The candidate is a concrete `IEvent` implementation: a handler (`IEventHandler<TEvent>`) or a projection registered in the compilation counts as a subscription, and so does a translator implementation or one of the four decisions (`TranslateDomainEvent`, `IgnoreDomainEvent`, `StageDomainEvent`, `PublishDomainEventInProcess`). `RegisterTranslatorsFromAssembly` does not silence the rule, because the call cannot be resolved from the analyzed compilation; only translator implementations visible in the compilation count. The rule stays silent while required decisions are off, for non-events, and for abstract shapes. See [Decide and Translate Before Staging](../reliable-messaging/outbox.md#decide-and-translate-before-staging).
 
 ## Inbox Result Commands (LB1004)
 

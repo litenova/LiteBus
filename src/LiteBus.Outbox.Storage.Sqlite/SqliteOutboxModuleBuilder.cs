@@ -42,6 +42,12 @@ public sealed class SqliteOutboxModuleBuilder
     public SqliteTransactionalWriteMode TransactionalWriteMode { get; private set; } = SqliteTransactionalWriteMode.RequireActiveTransaction;
 
     /// <summary>
+    ///     Gets a value indicating whether the caller named an explicit ambient transaction mode through
+    ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" />.
+    /// </summary>
+    internal bool AmbientTransactionModeConfigured { get; private set; }
+
+    /// <summary>
     ///     Disables registration of outbox schema initialization startup work.
     /// </summary>
     /// <returns>The current builder.</returns>
@@ -139,6 +145,22 @@ public sealed class SqliteOutboxModuleBuilder
     ///     Registers scoped <see cref="LiteBus.Outbox.Abstractions.ITransactionalOutbox" /> resolved through
     ///     <see cref="ISqliteTransactionProvider" /> when the application supplies one in the current scope.
     /// </summary>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The ambient transaction mode follows the shared SQLite defaults. Call
+    ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" /> to name an explicit mode
+    ///     that wins over the shared one.
+    /// </remarks>
+    public SqliteOutboxModuleBuilder EnableAmbientTransactionProvider()
+    {
+        EnableAmbientTransactionProviderRegistration = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers scoped <see cref="LiteBus.Outbox.Abstractions.ITransactionalOutbox" /> resolved through
+    ///     <see cref="ISqliteTransactionProvider" /> when the application supplies one in the current scope.
+    /// </summary>
     /// <param name="mode">
     ///     Controls behavior when no ambient transaction is active. Defaults to
     ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
@@ -149,6 +171,7 @@ public sealed class SqliteOutboxModuleBuilder
     {
         EnableAmbientTransactionProviderRegistration = true;
         TransactionalWriteMode = mode;
+        AmbientTransactionModeConfigured = true;
         return this;
     }
 }

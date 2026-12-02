@@ -16,7 +16,7 @@ public sealed class ProjectionConcurrencyException : Exception
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
 
-        this.ProjectionName = projectionName;
+        ProjectionName = projectionName;
     }
 
     /// <summary>
@@ -30,7 +30,7 @@ public sealed class ProjectionConcurrencyException : Exception
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentNullException.ThrowIfNull(innerException);
 
-        this.ProjectionName = projectionName;
+        ProjectionName = projectionName;
     }
 
     /// <summary>

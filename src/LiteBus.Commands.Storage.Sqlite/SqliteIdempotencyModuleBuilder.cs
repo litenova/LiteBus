@@ -46,6 +46,12 @@ public sealed class SqliteIdempotencyModuleBuilder
         SqliteTransactionalWriteMode.RequireActiveTransaction;
 
     /// <summary>
+    ///     Gets a value indicating whether the caller named an explicit ambient transaction mode through
+    ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" />.
+    /// </summary>
+    internal bool AmbientTransactionModeConfigured { get; private set; }
+
+    /// <summary>
     ///     Uses an existing application-owned <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
@@ -122,9 +128,26 @@ public sealed class SqliteIdempotencyModuleBuilder
     ///     scoped <see cref="SqliteTransactionalIdempotencyStore" /> without
     ///     <see cref="LiteBus.Messaging.Abstractions.ISeparatelyCommittedIdempotencyStore" />.
     /// </summary>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The ambient transaction mode follows the shared SQLite defaults. Call
+    ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" /> to name an explicit mode
+    ///     that wins over the shared one.
+    /// </remarks>
+    public SqliteIdempotencyModuleBuilder EnableAmbientTransactionProvider()
+    {
+        EnableAmbientTransactionProviderRegistration = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Enables ambient transaction enlistment through <see cref="ISqliteTransactionProvider" />, registering the
+    ///     scoped <see cref="SqliteTransactionalIdempotencyStore" /> without
+    ///     <see cref="LiteBus.Messaging.Abstractions.ISeparatelyCommittedIdempotencyStore" />.
+    /// </summary>
     /// <param name="mode">
-    ///     Controls behavior when no ambient SQLite transaction is active. Defaults to
-    ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
+    ///     Controls behavior when no ambient SQLite transaction is active. An explicitly named mode wins over the
+    ///     shared SQLite defaults. Defaults to <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
     /// </param>
     /// <returns>The current builder.</returns>
     public SqliteIdempotencyModuleBuilder EnableAmbientTransactionProvider(
@@ -132,6 +155,7 @@ public sealed class SqliteIdempotencyModuleBuilder
     {
         EnableAmbientTransactionProviderRegistration = true;
         TransactionalWriteMode = mode;
+        AmbientTransactionModeConfigured = true;
         return this;
     }
 }

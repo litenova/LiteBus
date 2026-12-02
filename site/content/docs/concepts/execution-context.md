@@ -198,7 +198,7 @@ var started = _context.HandledAt;
 var ambientStarted = AmbientExecutionContext.Current.HandledAt;
 ```
 
-The default clock is `TimeProvider.System`. Register a test clock with `UseTimeProvider` to pin the instant:
+The default clock is `TimeProvider.System`, registered as a default port. A host registration of `TimeProvider` wins over that default, while an explicit `UseTimeProvider` call still overrides both. Register a test clock with `UseTimeProvider` to pin the instant:
 
 ```csharp
 registry.AddMessaging(messaging =>

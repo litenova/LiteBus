@@ -34,7 +34,7 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | [analyzers.nested-mediation-in-command-handler](nested-mediation-in-command-handler.md) | Command handler mediates another message inside its handle method | GA |
 | [analyzers.external-side-effect-in-command-handler](external-side-effect-in-command-handler.md) | Command handler injects an external side-effect type | GA |
 
-## Diagnostic Inventory (LB1001-LB1024)
+## Diagnostic Inventory (LB1001-LB1031)
 
 | ID | Severity | Category | Rule | Capability page |
 | --- | --- | --- | --- | --- |
@@ -62,6 +62,7 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | `LB1022` | Warning | `LiteBus.Handlers` | `[HandlerPriority]` value falls inside the range LiteBus reserves for its own handlers | [reserved-handler-priority.md](reserved-handler-priority.md) |
 | `LB1023` | Warning (reports only when `litebus_forbid_nested_commands` is `true`) | `LiteBus.Handlers` | Command handler sends or publishes another message inside its handle method | [nested-mediation-in-command-handler.md](nested-mediation-in-command-handler.md) |
 | `LB1024` | Warning (off by default) | `LiteBus.Handlers` | Command handler injects an external side-effect type through its constructor | [external-side-effect-in-command-handler.md](external-side-effect-in-command-handler.md) |
+| `LB1031` | Warning | `LiteBus.Outbox` | Domain event type states no outbox decision while required decisions are on | [domain-events-unit-of-work.md](../durable-core/domain-events-unit-of-work.md) |
 
 ## Suppression Policy
 

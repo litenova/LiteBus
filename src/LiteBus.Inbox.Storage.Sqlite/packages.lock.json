@@ -139,6 +139,7 @@
         "dependencies": {
           "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
@@ -302,6 +303,7 @@
         "dependencies": {
           "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "Microsoft.Data.Sqlite": "[11.0.0, )"
         }
       }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Outbox;
 using LiteBus.Outbox.Abstractions;
@@ -39,27 +40,96 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
         var moduleBuilder = new PostgreSqlOutboxModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.DataSource is null)
+        if (moduleBuilder.DataSource is not null)
         {
-            throw new OutboxPostgreSqlStorageConfigurationException(
-                "A PostgreSQL outbox data source must be configured. " +
-                "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.DataSource,
+                moduleBuilder.OwnsDataSource,
+                moduleBuilder.EnableSchemaInitialization,
+                moduleBuilder.TransactionalWriteMode);
+            return;
         }
 
-        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlOutboxModule>(moduleBuilder.DataSource, moduleBuilder.OwnsDataSource);
+        if (configuration.TryGetContext<PostgreSqlStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<PostgreSqlStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new OutboxPostgreSqlStorageConfigurationException(
+                    "A PostgreSQL outbox data source must be configured. " +
+                    "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string), " +
+                    "or register shared defaults with liteBus.UsePostgreSqlDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the outbox store from the shared PostgreSQL defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL outbox module builder.</param>
+    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        PostgreSqlOutboxModuleBuilder moduleBuilder,
+        PostgreSqlStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.DataSource,
+            ownsDataSource: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.EnableSchemaInitialization),
+            moduleBuilder.AmbientTransactionModeConfigured
+                ? moduleBuilder.TransactionalWriteMode
+                : sharedDefaults.AmbientTransactionMode);
+    }
+
+    /// <summary>
+    ///     Registers the PostgreSQL outbox store and its hosting entries from a resolved data source.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL outbox module builder.</param>
+    /// <param name="dataSource">The data source the store uses.</param>
+    /// <param name="ownsDataSource">
+    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        PostgreSqlOutboxModuleBuilder moduleBuilder,
+        NpgsqlDataSource dataSource,
+        bool ownsDataSource,
+        bool enableSchemaInitialization,
+        TransactionalWriteMode ambientTransactionMode)
+    {
+        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlOutboxModule>(dataSource, ownsDataSource);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlDataSourceOwner<PostgreSqlOutboxModule>),
             _ => dataSourceOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsDataSource)
+        if (ownsDataSource && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(NpgsqlDataSource)))
         {
-            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), moduleBuilder.DataSource));
+            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), dataSource));
         }
 
-        var store = new PostgreSqlOutboxStore(moduleBuilder.DataSource, moduleBuilder.Options);
-        var registration = new PostgreSqlOutboxStoreRegistration(moduleBuilder.DataSource, moduleBuilder.Options);
+        var store = new PostgreSqlOutboxStore(dataSource, moduleBuilder.Options);
+        var registration = new PostgreSqlOutboxStoreRegistration(dataSource, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlOutboxStoreRegistration),
@@ -88,12 +158,12 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxOperationsStore), store));
 
         var workSignal = moduleBuilder.Options.UseListenNotify
-            ? (IOutboxWorkSignal) new PostgreSqlOutboxWorkSignal(moduleBuilder.DataSource)
+            ? (IOutboxWorkSignal) new PostgreSqlOutboxWorkSignal(dataSource)
             : new OutboxPollingWorkSignal();
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxWorkSignal), workSignal));
 
-        if (moduleBuilder.EnableSchemaInitialization)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(PostgreSqlOutboxSchemaInitializer),
@@ -118,7 +188,7 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
 
         if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
         {
-            RegisterAmbientTransactionalOutbox(configuration, moduleBuilder, store);
+            RegisterAmbientTransactionalOutbox(configuration, moduleBuilder, store, ambientTransactionMode);
         }
 
         if (moduleBuilder.TransactionalOutboxFactory is { } transactionalOutboxFactory)
@@ -144,10 +214,12 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
     /// <param name="configuration">The module configuration receiving service registrations.</param>
     /// <param name="moduleBuilder">The configured PostgreSQL outbox module builder.</param>
     /// <param name="store">The singleton outbox store registered for processors and auto-commit enqueue.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalOutbox(
         IModuleConfiguration configuration,
         PostgreSqlOutboxModuleBuilder moduleBuilder,
-        PostgreSqlOutboxStore store)
+        PostgreSqlOutboxStore store,
+        TransactionalWriteMode ambientTransactionMode)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlTransactionalOutboxParticipant),
@@ -155,7 +227,7 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
                 (PostgreSqlOutboxStoreRegistration) (serviceProvider.GetService(typeof(PostgreSqlOutboxStoreRegistration)) ?? throw new LiteBusDependencyResolutionException(typeof(PostgreSqlOutboxStoreRegistration))),
                 (IOutboxStore) (serviceProvider.GetService(typeof(IOutboxStore)) ?? throw new LiteBusDependencyResolutionException(typeof(IOutboxStore))),
                 serviceProvider.GetService(typeof(IPostgreSqlTransactionProvider)) as IPostgreSqlTransactionProvider,
-                moduleBuilder.TransactionalWriteMode),
+                ambientTransactionMode),
             InstanceLifetime.Scoped));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(

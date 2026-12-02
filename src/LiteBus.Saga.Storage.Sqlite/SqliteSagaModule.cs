@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
@@ -35,31 +36,94 @@ public sealed class SqliteSagaModule : ISagaStorageModule
         var moduleBuilder = new SqliteSagaModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.ConnectionFactory is null)
+        if (moduleBuilder.ConnectionFactory is not null)
         {
-            throw new DurableStorageConfigurationException(
-                "A SQLite saga connection must be configured. " +
-                "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
-                "UseConnection(SqliteConnection), or UseConnectionOptions(SqliteConnectionOptions).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.ConnectionFactory,
+                moduleBuilder.OwnsConnectionFactory,
+                moduleBuilder.IsSchemaInitializationEnabled);
+            return;
         }
 
+        if (configuration.TryGetContext<SqliteStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<SqliteStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new DurableStorageConfigurationException(
+                    "A SQLite saga connection must be configured. " +
+                    "Call UseConnectionFactory(SqliteConnectionFactory), UseConnectionString(string), " +
+                    "UseConnection(SqliteConnection), or UseConnectionOptions(SqliteConnectionOptions), " +
+                    "or register shared defaults with liteBus.UseSqliteDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the saga store from the shared SQLite defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
+    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        SqliteSagaModuleBuilder moduleBuilder,
+        SqliteStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.ConnectionFactory,
+            ownsConnectionFactory: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
+    }
+
+    /// <summary>
+    ///     Registers the SQLite saga store and its hosting entries from a resolved connection factory.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
+    /// <param name="connectionFactory">The connection factory the store uses.</param>
+    /// <param name="ownsConnectionFactory">
+    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        SqliteSagaModuleBuilder moduleBuilder,
+        SqliteConnectionFactory connectionFactory,
+        bool ownsConnectionFactory,
+        bool enableSchemaInitialization)
+    {
         var databaseOwner = new SqliteDatabaseOwner<SqliteSagaModule>(
-            moduleBuilder.ConnectionFactory,
-            moduleBuilder.OwnsConnectionFactory);
+            connectionFactory,
+            ownsConnectionFactory);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteDatabaseOwner<SqliteSagaModule>),
             _ => databaseOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsConnectionFactory)
+        if (ownsConnectionFactory && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(SqliteConnectionFactory)))
         {
             configuration.DependencyRegistry.Register(CreateOwnedRegistration(
                 typeof(SqliteConnectionFactory),
-                moduleBuilder.ConnectionFactory));
+                connectionFactory));
         }
 
-        var registration = new SqliteSagaStoreRegistration(moduleBuilder.ConnectionFactory, moduleBuilder.Options);
+        var registration = new SqliteSagaStoreRegistration(connectionFactory, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(
             typeof(SqliteSagaStoreRegistration),
@@ -76,7 +140,7 @@ public sealed class SqliteSagaModule : ISagaStorageModule
                 services.GetService(typeof(TimeProvider)) as TimeProvider),
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.IsSchemaInitializationEnabled)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(SqliteSagaSchemaInitializer),

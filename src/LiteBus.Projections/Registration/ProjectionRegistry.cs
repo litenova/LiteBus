@@ -13,7 +13,7 @@ public sealed class ProjectionRegistry : IProjectionRegistry
     /// <summary>
     ///     The projection descriptors keyed by stable projection name.
     /// </summary>
-    private readonly Dictionary<string, ProjectionDescriptor> descriptors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProjectionDescriptor> _descriptors = new(StringComparer.Ordinal);
 
     /// <summary>
     ///     Registers one projection descriptor.
@@ -32,7 +32,7 @@ public sealed class ProjectionRegistry : IProjectionRegistry
     {
         ArgumentNullException.ThrowIfNull(descriptor);
 
-        if (this.descriptors.TryGetValue(descriptor.ProjectionName, out var existing))
+        if (_descriptors.TryGetValue(descriptor.ProjectionName, out var existing))
         {
             if (existing.Equals(descriptor))
             {
@@ -45,7 +45,7 @@ public sealed class ProjectionRegistry : IProjectionRegistry
                 $"'{descriptor.ProjectionType.FullName}' cannot use the same name; call Replace for a deliberate override.");
         }
 
-        this.descriptors[descriptor.ProjectionName] = descriptor;
+        _descriptors[descriptor.ProjectionName] = descriptor;
         return this;
     }
 
@@ -63,7 +63,7 @@ public sealed class ProjectionRegistry : IProjectionRegistry
     {
         ArgumentNullException.ThrowIfNull(descriptor);
 
-        this.descriptors[descriptor.ProjectionName] = descriptor;
+        _descriptors[descriptor.ProjectionName] = descriptor;
         return this;
     }
 
@@ -72,12 +72,12 @@ public sealed class ProjectionRegistry : IProjectionRegistry
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
 
-        return this.descriptors.TryGetValue(projectionName, out var descriptor) ? descriptor : null;
+        return _descriptors.TryGetValue(projectionName, out var descriptor) ? descriptor : null;
     }
 
     /// <inheritdoc />
     public IReadOnlyList<ProjectionDescriptor> List()
     {
-        return this.descriptors.Values.OrderBy(descriptor => descriptor.ProjectionName, StringComparer.Ordinal).ToArray();
+        return _descriptors.Values.OrderBy(descriptor => descriptor.ProjectionName, StringComparer.Ordinal).ToArray();
     }
 }

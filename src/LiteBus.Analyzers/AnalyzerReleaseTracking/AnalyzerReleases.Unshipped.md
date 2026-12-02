@@ -29,3 +29,4 @@
 | LB1027  | LiteBus.Outbox        | Warning  | Subscriber name reused
 | LB1028  | LiteBus.Declarations  | Info     | Definition mixes concerns
 | LB1030  | LiteBus.Contracts     | Warning  | Contract registration disagrees with [MessageContract]
+| LB1031  | LiteBus.Outbox        | Warning  | Domain event states no outbox decision

@@ -17,26 +17,36 @@ public sealed record ProjectionDescriptor
     /// <param name="eventType">The event type projected by this registration.</param>
     /// <param name="projectionType">The projection implementation type.</param>
     /// <param name="isStateful">The value indicating whether the projection loads current state before applying an event.</param>
+    /// <param name="subscriberName">The stable subscriber name declared for the projection.</param>
+    /// <param name="dispatchImmediately">The value indicating whether the projection type carries <see cref="LiteBus.Messaging.Abstractions.DispatchImmediatelyAttribute" />.</param>
+    /// <param name="eventIdSelector">The optional selector that extracts the durable event identifier from an event, or <see langword="null" /> to read it from the execution context.</param>
     public ProjectionDescriptor(
         string projectionName,
         Type readModelType,
         Type keyType,
         Type eventType,
         Type projectionType,
-        bool isStateful)
+        bool isStateful,
+        string subscriberName,
+        bool dispatchImmediately,
+        Func<object, string>? eventIdSelector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentNullException.ThrowIfNull(readModelType);
         ArgumentNullException.ThrowIfNull(keyType);
         ArgumentNullException.ThrowIfNull(eventType);
         ArgumentNullException.ThrowIfNull(projectionType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriberName);
 
-        this.ProjectionName = projectionName;
-        this.ReadModelType = readModelType;
-        this.KeyType = keyType;
-        this.EventType = eventType;
-        this.ProjectionType = projectionType;
-        this.IsStateful = isStateful;
+        ProjectionName = projectionName;
+        ReadModelType = readModelType;
+        KeyType = keyType;
+        EventType = eventType;
+        ProjectionType = projectionType;
+        IsStateful = isStateful;
+        SubscriberName = subscriberName;
+        DispatchImmediately = dispatchImmediately;
+        EventIdSelector = eventIdSelector;
     }
 
     /// <summary>
@@ -74,4 +84,30 @@ public sealed record ProjectionDescriptor
     /// </summary>
     /// <value><see langword="true" /> for stateful projections; otherwise, <see langword="false" />.</value>
     public bool IsStateful { get; init; }
+
+    /// <summary>
+    ///     Gets the stable subscriber name declared for this projection.
+    /// </summary>
+    /// <value>The name from <see cref="LiteBus.Messaging.Abstractions.SubscriberNameAttribute" /> on the projection type, or the registration name when the projection carries none.</value>
+    /// <remarks>
+    ///     Per-handler outbox envelopes address the projection's handler type; dispatch matches them by the
+    ///     handler's subscriber name or full type name.
+    /// </remarks>
+    public string SubscriberName { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the projection type carries <see cref="LiteBus.Messaging.Abstractions.DispatchImmediatelyAttribute" />.
+    /// </summary>
+    /// <value><see langword="true" /> when the projection type carries <see cref="LiteBus.Messaging.Abstractions.DispatchImmediatelyAttribute" />; otherwise, <see langword="false" />.</value>
+    public bool DispatchImmediately { get; init; }
+
+    /// <summary>
+    ///     Gets the optional selector that extracts the durable event identifier from an event.
+    /// </summary>
+    /// <value>
+    ///     The selector invoked with the event instance, or <see langword="null" /> when the handler reads the
+    ///     identifier from the execution context. Stored untyped because the descriptor is not generic; the handler
+    ///     invokes it only with the registered event type, so the cast cannot fail.
+    /// </value>
+    public Func<object, string>? EventIdSelector { get; init; }
 }

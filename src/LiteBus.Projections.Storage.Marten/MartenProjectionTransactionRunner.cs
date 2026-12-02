@@ -225,7 +225,28 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                             await this.SerializeRowAsync(upsert.Value, cancellationToken).ConfigureAwait(false),
                             null,
                             false,
+                            false,
                             false);
+                        break;
+                    case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertIfAbsent:
+                        ArgumentNullException.ThrowIfNull(insertIfAbsent.Value);
+                        var absentKeyText = KeyText(insertIfAbsent.Key);
+                        var absentId = MartenProjectionDocument.BuildId(readModelTypeName, absentKeyText);
+                        var stagedDelete = pending.TryGetValue(absentId, out var earlier) && earlier.Deleted;
+
+                        if (earlier is not null && !stagedDelete)
+                        {
+                            break;
+                        }
+
+                        // A staged delete followed by an insert behaves as an upsert; otherwise the row is insert-only.
+                        pending[absentId] = new PendingRow(
+                            absentKeyText,
+                            await this.SerializeRowAsync(insertIfAbsent.Value, cancellationToken).ConfigureAwait(false),
+                            null,
+                            false,
+                            false,
+                            !stagedDelete);
                         break;
                     case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
                         ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
@@ -243,6 +264,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                             await this.SerializeRowAsync(upsertIfNewer.Value, cancellationToken).ConfigureAwait(false),
                             upsertIfNewer.SourceVersion,
                             true,
+                            false,
                             false);
                         break;
                     case ProjectionWrite<TReadModel, TKey>.Delete delete:
@@ -252,7 +274,8 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                             null,
                             null,
                             false,
-                            true);
+                            true,
+                            false);
                         break;
                     case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
                         ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
@@ -290,7 +313,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                         UpdatedAt = now
                     });
                 }
-                else
+                else if (!entry.Value.InsertOnly)
                 {
                     current.DataJson = entry.Value.DataJson ?? string.Empty;
 
@@ -395,7 +418,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                     if (next is null)
                     {
                         chained[rowId] = null;
-                        pending[rowId] = new PendingRow(keyText, null, null, false, true);
+                        pending[rowId] = new PendingRow(keyText, null, null, false, true, false);
                         continue;
                     }
 
@@ -412,6 +435,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                         await this.SerializeRowAsync(next, cancellationToken).ConfigureAwait(false),
                         next is IVersionedReadModel stamped ? stamped.SourceVersion : null,
                         next is IVersionedReadModel,
+                        false,
                         false);
                 }
 
@@ -514,7 +538,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
 
             if (current is not null && compiled(current))
             {
-                pending[document.Id] = new PendingRow(document.KeyText, null, null, false, true);
+                pending[document.Id] = new PendingRow(document.KeyText, null, null, false, true, false);
             }
         }
 
@@ -532,7 +556,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
 
             if (staged is not null && compiled(staged))
             {
-                pending[entry.Key] = new PendingRow(entry.Value.KeyText, null, null, false, true);
+                pending[entry.Key] = new PendingRow(entry.Value.KeyText, null, null, false, true, false);
             }
         }
     }
@@ -734,12 +758,13 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     }
 
     /// <summary>
-    ///     One staged read-model row: its key text, serialized payload, version guard, and deletion marker.
+    ///     One staged read-model row: its key text, serialized payload, version guard, deletion marker, and insert-only marker.
     /// </summary>
     /// <param name="KeyText">The deterministic key text mapped from the read-model primary key.</param>
     /// <param name="DataJson">The serialized read-model payload, or <see langword="null" /> for a deletion.</param>
     /// <param name="SourceVersion">The staged monotonic source version, when a version-guarded write set one.</param>
     /// <param name="HasSourceVersion">The value indicating whether <paramref name="SourceVersion" /> replaces the stored guard.</param>
     /// <param name="Deleted">The value indicating whether the row is deleted by this attempt.</param>
-    private sealed record PendingRow(string KeyText, string? DataJson, long? SourceVersion, bool HasSourceVersion, bool Deleted);
+    /// <param name="InsertOnly">The value indicating whether an existing row is kept instead of replaced.</param>
+    private sealed record PendingRow(string KeyText, string? DataJson, long? SourceVersion, bool HasSourceVersion, bool Deleted, bool InsertOnly);
 }

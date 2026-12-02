@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Commands.Recurring;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
@@ -42,28 +43,91 @@ public sealed class PostgreSqlRecurringLeaseModule : IModule
         var moduleBuilder = new PostgreSqlRecurringLeaseModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.DataSource is null)
+        if (moduleBuilder.DataSource is not null)
         {
-            throw new DurableStorageConfigurationException(
-                "A PostgreSQL recurring lease data source must be configured. " +
-                "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.DataSource,
+                moduleBuilder.OwnsDataSource,
+                moduleBuilder.IsSchemaInitializationEnabled);
+            return;
         }
 
+        if (configuration.TryGetContext<PostgreSqlStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<PostgreSqlStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new DurableStorageConfigurationException(
+                    "A PostgreSQL recurring lease data source must be configured. " +
+                    "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string), " +
+                    "or register shared defaults with liteBus.UsePostgreSqlDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the recurring lease stores from the shared PostgreSQL defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL recurring lease module builder.</param>
+    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        PostgreSqlRecurringLeaseModuleBuilder moduleBuilder,
+        PostgreSqlStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.DataSource,
+            ownsDataSource: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
+    }
+
+    /// <summary>
+    ///     Registers the PostgreSQL recurring lease stores and their hosting entries from a resolved data source.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL recurring lease module builder.</param>
+    /// <param name="dataSource">The data source the stores use.</param>
+    /// <param name="ownsDataSource">
+    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        PostgreSqlRecurringLeaseModuleBuilder moduleBuilder,
+        NpgsqlDataSource dataSource,
+        bool ownsDataSource,
+        bool enableSchemaInitialization)
+    {
         moduleBuilder.Options.Validate();
 
-        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule>(moduleBuilder.DataSource, moduleBuilder.OwnsDataSource);
+        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule>(dataSource, ownsDataSource);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule>),
             _ => dataSourceOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsDataSource)
+        if (ownsDataSource && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(NpgsqlDataSource)))
         {
-            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), moduleBuilder.DataSource));
+            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), dataSource));
         }
 
-        var registration = new PostgreSqlRecurringLeaseRegistration(moduleBuilder.DataSource, moduleBuilder.Options);
+        var registration = new PostgreSqlRecurringLeaseRegistration(dataSource, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlRecurringLeaseRegistration),
@@ -91,7 +155,7 @@ public sealed class PostgreSqlRecurringLeaseModule : IModule
             },
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.IsSchemaInitializationEnabled)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(PostgreSqlRecurringLeaseSchemaInitializer),

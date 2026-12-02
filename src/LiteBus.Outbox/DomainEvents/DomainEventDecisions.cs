@@ -48,12 +48,14 @@ internal sealed class DomainEventDecisions
     /// <param name="ignored">The domain event types dropped without staging.</param>
     /// <param name="publishedInProcess">The domain event types published in process after the commit.</param>
     /// <param name="undecidedPolicy">What the staging handler does with a domain event type that has no registered decision.</param>
+    /// <param name="stageSubscribedEvents">Whether a collected event with a subscribed main handler and no translator stages automatically.</param>
     internal DomainEventDecisions(
         IReadOnlyDictionary<Type, DomainEventTranslatorRegistration> translators,
         IReadOnlyCollection<Type> ignored,
         IReadOnlyCollection<Type> publishedInProcess,
-        UndecidedDomainEventPolicy undecidedPolicy)
-        : this(translators, ignored, publishedInProcess, [], undecidedPolicy)
+        UndecidedDomainEventPolicy undecidedPolicy,
+        bool stageSubscribedEvents = false)
+        : this(translators, ignored, publishedInProcess, [], undecidedPolicy, stageSubscribedEvents)
     {
     }
 
@@ -65,12 +67,14 @@ internal sealed class DomainEventDecisions
     /// <param name="publishedInProcess">The domain event types published in process after the commit.</param>
     /// <param name="staged">The domain event types staged unchanged.</param>
     /// <param name="undecidedPolicy">What the staging handler does with a domain event type that has no registered decision.</param>
+    /// <param name="stageSubscribedEvents">Whether a collected event with a subscribed main handler and no translator stages automatically.</param>
     internal DomainEventDecisions(
         IReadOnlyDictionary<Type, DomainEventTranslatorRegistration> translators,
         IReadOnlyCollection<Type> ignored,
         IReadOnlyCollection<Type> publishedInProcess,
         IReadOnlyCollection<Type> staged,
-        UndecidedDomainEventPolicy undecidedPolicy)
+        UndecidedDomainEventPolicy undecidedPolicy,
+        bool stageSubscribedEvents = false)
     {
         ArgumentNullException.ThrowIfNull(translators);
         ArgumentNullException.ThrowIfNull(ignored);
@@ -90,12 +94,18 @@ internal sealed class DomainEventDecisions
         _publishedInProcess = new HashSet<Type>(publishedInProcess);
         _staged = new HashSet<Type>(staged);
         UndecidedPolicy = undecidedPolicy;
+        StageSubscribedEvents = stageSubscribedEvents;
     }
 
     /// <summary>
     ///     Gets what the staging handler does with a domain event type that has no registered decision.
     /// </summary>
     public UndecidedDomainEventPolicy UndecidedPolicy { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether a collected event with a subscribed main handler and no translator stages automatically.
+    /// </summary>
+    public bool StageSubscribedEvents { get; }
 
     /// <summary>
     ///     Finds the translator registration for one domain event type.

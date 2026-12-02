@@ -233,13 +233,57 @@ services.AddLiteBus(builder =>
 
 Translators are scoped and asynchronous, resolved from the dispatch scope in registration order when a handler throws, and the first translation wins. They run after the synchronous fault refusal classifiers: a fault the classifiers already recognize keeps the refusal it always had, and only what they leave unrecognized is offered here. Cancellation, an exception that already carries a refusal, and a `MessageFaultException` are never offered. A translator returns `null` for exceptions it does not recognize and must not throw: a fault it raises escapes the mediation in place of the exception it was offered.
 
+When the translation needs no scoped services beyond the refusal catalog, use the delegate overload instead of a translator class. It receives the matching exception and the transport-neutral `IRefusalReader`, and a non-matching exception passes through untouched so the next translator is consulted:
+
+```csharp
+services.AddLiteBus(builder =>
+{
+    builder.AddMessaging(messaging =>
+    {
+        messaging.UseRefusalExceptionTranslator<OrderLimitExceededException>(
+            (exception, refusals) => Refusal.Denied(exception.Message, "orders.limit-exceeded"));
+    });
+});
+```
+
+The delegate registers as a pre-created instance, so keep it stateless.
+
 ## Exception Handling
 
 `LiteBusExceptionHandler` handles `LiteBusMessageDeniedException` and `LiteBusMessageInvalidException` by resolving the refusal code through `IRefusalProblemCatalog` and writing the problem details `ToHttpResult` writes for the same refusal. Both paths build the status, title, detail, type, instance, trace identifier, refusal code, and validation errors extension in one shared mapping, so the two answers cannot drift. The handler reads the catalog from request services with `RefusalProblemCatalog.Default` as the fallback.
 
 For a denied exception the handler uses the exception reason and code. For an invalid exception it uses the carried failures: the reason joins every failure message, and the code is the single failure code when there is exactly one failure, otherwise no code, which selects the outcome default while the `errors` extension still carries every failure.
 
-The problem is written through `IProblemDetailsService` when the host registered it with `AddProblemDetails`; otherwise the handler writes the same shape directly. Every other exception returns `false` without writing, leaving it for the next handler.
+The problem is written through `IProblemDetailsService` when the host registered it with `AddProblemDetails`; otherwise the handler writes the same shape directly. Every other exception returns `false` without writing, leaving it for the next handler, unless one of the opt-ins below answers it.
+
+### Binding Failures
+
+Set `HandleRequestBindingFailures` to answer a `BadHttpRequestException` or a malformed-JSON `JsonException` as a `400 Bad Request` invalid problem through the same factory, writer, enricher, and problem-details service:
+
+```csharp
+services.AddLiteBusExceptionHandler(options =>
+{
+    options.HandleRequestBindingFailures = true;
+    options.RequestBindingFailureCode = "validation.invalid-input";
+});
+```
+
+The binding answer runs before the unhandled answer below, so a binding failure keeps its invalid outcome when both switches are on.
+
+### Unhandled Exceptions
+
+Set `HandleUnhandledExceptions` to answer any other exception as a `500 Internal Server Error` failed problem:
+
+```csharp
+services.AddLiteBusExceptionHandler(options =>
+{
+    options.HandleUnhandledExceptions = true;
+    options.UnhandledExceptionCode = "internal-error";
+    options.IncludeUnhandledExceptionDetails = false;
+});
+```
+
+With `IncludeUnhandledExceptionDetails` off, the problem carries the generic server-error detail so internals never leak to callers. With it on, the detail is the exception message, for hosts that log the full problem body.
 
 ## Faults
 
@@ -281,7 +325,7 @@ app.MapOpenApi();
 
 ## Limitations
 
-The HTTP layer maps mediation refusals and faults only: any other exception propagates through the remaining handlers. `TreatAsServerError` answers the generic `about:blank` problem type with the `Internal server error` title, so a client that branches on the problem type sees a server error rather than the code-derived type. The catalog maps refusals only, so extending the shared `RefusalProblemCatalog.Default` changes answers process-wide; map on a catalog built by `CreateDefault` and register that instance instead.
+The HTTP layer maps mediation refusals and faults only, plus opt-in binding failures and unhandled exceptions: any other exception propagates through the remaining handlers. `TreatAsServerError` answers the generic `about:blank` problem type with the `Internal server error` title, so a client that branches on the problem type sees a server error rather than the code-derived type. The catalog maps refusals only, so extending the shared `RefusalProblemCatalog.Default` changes answers process-wide; map on a catalog built by `CreateDefault` and register that instance instead.
 
 ## Related Docs
 

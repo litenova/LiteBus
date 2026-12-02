@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteBus.Messaging.Abstractions;
@@ -21,7 +22,11 @@ namespace LiteBus.Extensions.AspNetCore;
 ///         <see cref="MediationResultHttpExtensions" /> writes for the same refusal, through
 ///         <see cref="RefusalProblemDetailsFactory" /> so the two paths cannot drift. Handles
 ///         <see cref="MessageFaultException" /> as <c>500 Internal Server Error</c>, logged at error level. Every other
-///         exception is left for the next handler.
+///         exception is left for the next handler unless an opt-in on <see cref="LiteBusExceptionHandlerOptions" />
+///         takes it: <see cref="LiteBusExceptionHandlerOptions.HandleRequestBindingFailures" /> answers a
+///         <see cref="BadHttpRequestException" /> or a <see cref="JsonException" /> as an invalid refusal, and
+///         <see cref="LiteBusExceptionHandlerOptions.HandleUnhandledExceptions" /> answers anything else as a
+///         server error.
 ///     </para>
 ///     <para>
 ///         The catalog is read from request services with <see cref="RefusalProblemCatalog.Default" /> as the fallback.
@@ -89,7 +94,9 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(exception);
 
-        if (!TryDescribeRefusal(exception, out var outcome, out var reason, out var code, out var failures))
+        if (!TryDescribeRefusal(exception, out var outcome, out var reason, out var code, out var failures)
+            && !TryDescribeBindingFailure(exception, out outcome, out reason, out code, out failures)
+            && !TryDescribeUnhandledFailure(exception, out outcome, out reason, out code, out failures))
         {
             return false;
         }
@@ -183,6 +190,75 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
             outcome = MediationOutcome.Failed;
             reason = fault.Reason;
             code = fault.Code;
+            failures = [];
+
+            return true;
+        }
+
+        outcome = MediationOutcome.Failed;
+        reason = null;
+        code = null;
+        failures = [];
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Reads a request binding failure the opt-in answers as an invalid refusal.
+    /// </summary>
+    /// <param name="exception">The exception the pipeline raised.</param>
+    /// <param name="outcome">How the mediation ended.</param>
+    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
+    /// <param name="code">The machine-readable code the decision supplied.</param>
+    /// <param name="failures">The validation failures the validator stage collected.</param>
+    /// <returns><see langword="true" /> when binding handling is on and the exception is a binding failure.</returns>
+    private bool TryDescribeBindingFailure(
+        Exception exception,
+        out MediationOutcome outcome,
+        out string? reason,
+        out string? code,
+        out IReadOnlyList<ValidationFailure> failures)
+    {
+        if (_options.HandleRequestBindingFailures
+            && (exception is BadHttpRequestException || exception is JsonException))
+        {
+            outcome = MediationOutcome.Invalid;
+            reason = exception.Message;
+            code = _options.RequestBindingFailureCode;
+            failures = [];
+
+            return true;
+        }
+
+        outcome = MediationOutcome.Failed;
+        reason = null;
+        code = null;
+        failures = [];
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Reads any other exception the opt-in answers as a server error.
+    /// </summary>
+    /// <param name="exception">The exception the pipeline raised.</param>
+    /// <param name="outcome">How the mediation ended.</param>
+    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
+    /// <param name="code">The machine-readable code the decision supplied.</param>
+    /// <param name="failures">The validation failures the validator stage collected.</param>
+    /// <returns><see langword="true" /> when unhandled-exception handling is on.</returns>
+    private bool TryDescribeUnhandledFailure(
+        Exception exception,
+        out MediationOutcome outcome,
+        out string? reason,
+        out string? code,
+        out IReadOnlyList<ValidationFailure> failures)
+    {
+        if (_options.HandleUnhandledExceptions)
+        {
+            outcome = MediationOutcome.Failed;
+            reason = _options.IncludeUnhandledExceptionDetails ? exception.Message : null;
+            code = _options.UnhandledExceptionCode;
             failures = [];
 
             return true;
