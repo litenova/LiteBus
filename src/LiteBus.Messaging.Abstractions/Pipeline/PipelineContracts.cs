@@ -34,6 +34,7 @@ internal static class PipelineContracts
     [
         new(typeof(IMessageGuard<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeGuard), PreStage.Guard),
         new(typeof(IMessageValidator<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeValidator), PreStage.Validator, StageAggregation.CollectFailures),
+        new(typeof(IMessageParser<,>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeParser), PreStage.Validator, StageAggregation.CollectFailures),
         new(typeof(IMessageShortcut<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeShortcut), PreStage.Shortcut),
         new(typeof(IMessageShortcut<,>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeTypedShortcut), PreStage.Shortcut),
         new(typeof(IMessagePreHandler<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokePreHandler), PreStage.PreHandler),

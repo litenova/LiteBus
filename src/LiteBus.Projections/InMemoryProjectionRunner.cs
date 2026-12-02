@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using LiteBus.Events.Abstractions;
+using LiteBus.Projections.Abstractions;
+
+namespace LiteBus.Projections;
+
+/// <summary>
+///     In-memory <see cref="IProjectionTransactionRunner" /> that applies projections after the command commits.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The runner executes each projection in its own unit of work, separate from the business write, so a
+///         projection failure never rolls back the committed command. Deduplication keyed by
+///         <c>(EventId, ProjectionName)</c> and the read-model writes commit under <see cref="InMemoryProjectionStore" />,
+///         which is the in-memory equivalent of claiming the deduplication row inside the read-model transaction.
+///     </para>
+///     <para>
+///         Stateful projections retry on <see cref="ProjectionConcurrencyException" /> by reloading current state
+///         and re-running the pure <c>Apply</c> function, up to
+///         <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries. Monotonic version guards on
+///         <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" /> and on versioned stateful results keep
+///         out-of-order retries from regressing newer state.
+///     </para>
+/// </remarks>
+public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
+{
+    /// <summary>
+    ///     The in-memory read-model storage that backs projection transactions.
+    /// </summary>
+    private readonly InMemoryProjectionStore store;
+
+    /// <summary>
+    ///     The execution behavior such as optimistic concurrency retry limits.
+    /// </summary>
+    private readonly ProjectionOptions options;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="InMemoryProjectionRunner" /> class.
+    /// </summary>
+    /// <param name="store">The in-memory read-model storage that backs projection transactions.</param>
+    public InMemoryProjectionRunner(InMemoryProjectionStore store)
+        : this(store, new ProjectionOptions())
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="InMemoryProjectionRunner" /> class.
+    /// </summary>
+    /// <param name="store">The in-memory read-model storage that backs projection transactions.</param>
+    /// <param name="options">The execution behavior, or <see langword="null" /> for defaults.</param>
+    public InMemoryProjectionRunner(InMemoryProjectionStore store, ProjectionOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        options ??= new ProjectionOptions();
+        options.Validate();
+
+        this.store = store;
+        this.options = options;
+    }
+
+    /// <inheritdoc />
+    public Task RunStatelessAsync<TReadModel, TKey, TEvent>(
+        string projectionName,
+        string eventId,
+        IReadOnlyList<ProjectionWrite<TReadModel, TKey>> writes,
+        CancellationToken cancellationToken = default)
+        where TReadModel : class
+        where TKey : notnull
+        where TEvent : IEvent
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
+        ArgumentNullException.ThrowIfNull(writes);
+
+        lock (this.store.SyncRoot)
+        {
+            if (!this.store.TryMarkProcessed(projectionName, eventId))
+            {
+                return Task.CompletedTask;
+            }
+
+            foreach (var write in writes)
+            {
+                ArgumentNullException.ThrowIfNull(write);
+
+                switch (write)
+                {
+                    case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
+                        ArgumentNullException.ThrowIfNull(upsert.Value);
+                        this.store.Upsert(upsert.Key, upsert.Value);
+                        break;
+                    case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
+                        ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
+                        this.store.TryUpsertIfNewer(upsertIfNewer.Key, upsertIfNewer.Value, upsertIfNewer.SourceVersion);
+                        break;
+                    case ProjectionWrite<TReadModel, TKey>.Delete delete:
+                        this.store.Remove<TReadModel, TKey>(delete.Key);
+                        break;
+                    case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
+                        ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
+                        var compiled = deleteWhere.Predicate.Compile();
+                        this.store.RemoveWhere<TReadModel, TKey>(compiled);
+                        break;
+                    default:
+                        throw new InvalidOperationException(
+                            $"Projection '{projectionName}' emitted an unknown write of type '{write.GetType().FullName}'.");
+                }
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task RunStatefulAsync<TReadModel, TKey, TEvent>(
+        string projectionName,
+        string eventId,
+        IStatefulProjection<TReadModel, TKey, TEvent> projection,
+        TEvent message,
+        CancellationToken cancellationToken = default)
+        where TReadModel : class
+        where TKey : notnull
+        where TEvent : IEvent
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
+        ArgumentNullException.ThrowIfNull(projection);
+        ArgumentNullException.ThrowIfNull(message);
+
+        var attempts = Math.Max(1, this.options.MaxConcurrencyRetries + 1);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                this.ApplyStateful(projectionName, eventId, projection, message);
+                return Task.CompletedTask;
+            }
+            catch (ProjectionConcurrencyException) when (attempt < attempts - 1)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Applies one stateful projection attempt: claims the event, reloads current rows, and persists updates.
+    /// </summary>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <typeparam name="TEvent">The source event type.</typeparam>
+    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
+    /// <param name="eventId">The unique event identifier used for deduplication.</param>
+    /// <param name="projection">The pure stateful projection instance.</param>
+    /// <param name="message">The event to apply.</param>
+    /// <exception cref="ProjectionConcurrencyException">A concurrent writer changed a row under this attempt.</exception>
+    private void ApplyStateful<TReadModel, TKey, TEvent>(
+        string projectionName,
+        string eventId,
+        IStatefulProjection<TReadModel, TKey, TEvent> projection,
+        TEvent message)
+        where TReadModel : class
+        where TKey : notnull
+        where TEvent : IEvent
+    {
+        lock (this.store.SyncRoot)
+        {
+            if (this.store.IsProcessed(projectionName, eventId))
+            {
+                return;
+            }
+
+            var keys = projection.KeysFor(message);
+
+            if (keys is null)
+            {
+                throw new InvalidOperationException(
+                    $"Projection '{projectionName}' returned a null key list for event '{message.GetType().FullName}'. Return an empty list when no rows are affected.");
+            }
+
+            foreach (var key in keys)
+            {
+                ArgumentNullException.ThrowIfNull(key);
+
+                var current = this.store.Load<TReadModel, TKey>(key);
+                var next = projection.Apply(key, current, message);
+
+                if (next is null)
+                {
+                    if (current is not null)
+                    {
+                        this.store.Remove<TReadModel, TKey>(key);
+                    }
+
+                    continue;
+                }
+
+                if (next is IVersionedReadModel nextVersioned &&
+                    current is IVersionedReadModel currentVersioned &&
+                    nextVersioned.SourceVersion < currentVersioned.SourceVersion)
+                {
+                    continue;
+                }
+
+                if (next is IVersionedReadModel stamped)
+                {
+                    this.store.UpsertVersioned(key, next, stamped.SourceVersion);
+                }
+                else
+                {
+                    this.store.Upsert(key, next);
+                }
+            }
+
+            this.store.TryMarkProcessed(projectionName, eventId);
+        }
+    }
+}

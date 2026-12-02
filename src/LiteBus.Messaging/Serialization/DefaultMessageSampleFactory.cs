@@ -95,10 +95,17 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     private readonly IReadOnlyDictionary<Type, Func<object?>>? _samples;
 
     /// <summary>
+    ///     The ordered sample value providers registered through the message module builder, consulted at every
+    ///     member level after the per-type samples and before the built-in rules.
+    /// </summary>
+    private readonly IReadOnlyList<IMessageSampleValueProvider> _providers;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class.
     /// </summary>
     public DefaultMessageSampleFactory()
     {
+        _providers = [];
     }
 
     /// <summary>
@@ -106,10 +113,30 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// </summary>
     /// <param name="samples">The sample factories by sampled type.</param>
     internal DefaultMessageSampleFactory(IReadOnlyDictionary<Type, Func<object?>> samples)
+        : this(samples, [])
     {
-        ArgumentNullException.ThrowIfNull(samples);
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with ordered providers.
+    /// </summary>
+    /// <param name="providers">The ordered sample value providers consulted at every member level.</param>
+    internal DefaultMessageSampleFactory(IReadOnlyList<IMessageSampleValueProvider> providers)
+        : this(null, providers)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with registered samples and ordered providers.
+    /// </summary>
+    /// <param name="samples">The sample factories by sampled type, or <see langword="null" /> when none were registered.</param>
+    /// <param name="providers">The ordered sample value providers consulted at every member level.</param>
+    internal DefaultMessageSampleFactory(IReadOnlyDictionary<Type, Func<object?>>? samples, IReadOnlyList<IMessageSampleValueProvider> providers)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
 
         _samples = samples;
+        _providers = providers;
     }
 
     /// <inheritdoc />
@@ -150,12 +177,19 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     ///     only, which bounds sampling to one level of nested objects.
     /// </param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
+    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
     /// <returns>The sample value, or <see langword="null" /> when the type cannot be sampled.</returns>
-    private object? TryCreateSample(Type type, bool fillNested, SamplingContext context)
+    private object? TryCreateSample(Type type, bool fillNested, SamplingContext context, string? memberName = null, int depth = 0)
     {
         if (_samples is not null && _samples.TryGetValue(type, out var registered))
         {
             return TryCreateRegistered(type, registered, context);
+        }
+
+        if (TryCreateFromProviders(type, memberName, depth, context, out var provided))
+        {
+            return provided;
         }
 
         if (type.IsInterface)
@@ -167,7 +201,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         if (Nullable.GetUnderlyingType(type) is { } underlying)
         {
-            var value = TryCreateSample(underlying, fillNested, context);
+            var value = TryCreateSample(underlying, fillNested, context, memberName, depth);
 
             if (value is null)
             {
@@ -193,20 +227,20 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         if (type.IsArray)
         {
-            return TryCreateArray(type, context);
+            return TryCreateArray(type, context, depth);
         }
 
         if (TryGetDictionaryArguments(type, out var keyType, out var valueType))
         {
-            return TryCreateDictionary(keyType!, valueType!, context);
+            return TryCreateDictionary(keyType!, valueType!, context, depth);
         }
 
         if (TryGetEnumerableElementType(type, out var elementType))
         {
-            return TryCreateList(type, elementType!, context);
+            return TryCreateList(type, elementType!, context, depth);
         }
 
-        return TryCreateObject(type, fillNested, context);
+        return TryCreateObject(type, fillNested, context, memberName, depth);
     }
 
     /// <summary>
@@ -256,6 +290,133 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
 
         return value;
+    }
+#pragma warning restore CA1031
+
+    /// <summary>
+    ///     Builds a sample through the first ordered provider claiming the type.
+    /// </summary>
+    /// <param name="type">The sampled type.</param>
+    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
+    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
+    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="value">
+    ///     When this method returns <see langword="true" />, the provider answer, or <see langword="null" />
+    ///     when the claiming provider failed.
+    /// </param>
+    /// <returns><see langword="true" /> when a provider claimed the type; otherwise, <see langword="false" />.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         Providers run in registration order and the first provider whose <c>CanCreate</c> answers
+    ///         <see langword="true" /> owns the type: its failure ends sampling for that member rather than falling
+    ///         through to the next provider or the built-in rules, so the diagnosis names the provider that claimed
+    ///         the type. A <c>CanCreate</c> that throws is treated as a refusal so one misbehaving provider never
+    ///         breaks sampling for the families the other providers cover.
+    ///     </para>
+    ///     <para>
+    ///         The type joins the cycle guard while the provider runs, so a provider that delegates its own type
+    ///         back through <c>CreateNestedSample</c> reports a self-reference instead of recursing without bound.
+    ///     </para>
+    ///     <para>
+    ///         The catch stays broad because a provider is application code: it throws exception types the factory
+    ///         cannot enumerate, and a throwing provider must diagnose like any other sampling failure rather than
+    ///         crash validation with no member path.
+    ///     </para>
+    /// </remarks>
+#pragma warning disable CA1031 // A provider is application code; any failure becomes a diagnosis, as the remarks explain.
+    private bool TryCreateFromProviders(Type type, string? memberName, int depth, SamplingContext context, out object? value)
+    {
+        value = null;
+
+        if (_providers.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var provider in _providers)
+        {
+            bool claimed;
+
+            try
+            {
+                claimed = provider.CanCreate(type);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            if (!claimed)
+            {
+                continue;
+            }
+
+            if (!context.Active.Add(type))
+            {
+                context.ReportFailure(type, "the type refers to itself while sampling");
+                value = null;
+
+                return true;
+            }
+
+            try
+            {
+                var providerName = TypeName(provider.GetType());
+                MessageSampleContext providerContext = new(
+                    type,
+                    memberName,
+                    depth,
+                    nestedType =>
+                    {
+                        ArgumentNullException.ThrowIfNull(nestedType);
+
+                        return TryCreateSample(nestedType, false, context, null, depth + 1);
+                    });
+
+                object? created;
+
+                try
+                {
+                    created = provider.Create(type, providerContext);
+                }
+                catch (Exception exception)
+                {
+                    context.ReportFailure(
+                        type,
+                        $"the sample provider '{providerName}' threw '{TypeName(exception.GetType())}': {Truncate(exception.Message)}");
+
+                    return true;
+                }
+
+                if (created is null)
+                {
+                    context.ReportFailure(type, $"the sample provider '{providerName}' returned no value");
+
+                    return true;
+                }
+
+                if (!type.IsInstanceOfType(created))
+                {
+                    context.ReportFailure(
+                        type,
+                        $"the sample provider '{providerName}' returned '{TypeName(created.GetType())}', which is not assignable to '{TypeName(type)}'");
+
+                    return true;
+                }
+
+                value = created;
+
+                return true;
+            }
+            finally
+            {
+                context.Active.Remove(type);
+            }
+        }
+
+        value = null;
+
+        return false;
     }
 #pragma warning restore CA1031
 
@@ -385,8 +546,29 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// </summary>
     /// <param name="type">The type to test.</param>
     /// <returns><see langword="true" /> when the type samples without construction.</returns>
-    private static bool IsLeaf(Type type)
+    /// <remarks>
+    ///     A type a provider claims counts as a leaf so property fills one level down still consult the provider
+    ///     rather than skipping the member. The catch stays broad because a provider guard is application code:
+    ///     a throwing guard is treated as a refusal so one misbehaving provider never breaks sampling.
+    /// </remarks>
+#pragma warning disable CA1031 // A provider guard is application code; a throwing guard becomes a refusal, as the remarks explain.
+    private bool IsLeaf(Type type)
     {
+        foreach (var provider in _providers)
+        {
+            try
+            {
+                if (provider.CanCreate(type))
+                {
+                    return true;
+                }
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+        }
+
         if (Nullable.GetUnderlyingType(type) is { } underlying)
         {
             return IsLeaf(underlying);
@@ -394,14 +576,16 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         return TryCreateLeaf(type, out _);
     }
+#pragma warning restore CA1031
 
     /// <summary>
     ///     Builds a single-element array sample.
     /// </summary>
     /// <param name="type">The array type to sample.</param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="depth">The nesting depth of the array, used for provider sampling of its element.</param>
     /// <returns>The sample array, or <see langword="null" /> when the element type cannot be sampled.</returns>
-    private Array? TryCreateArray(Type type, SamplingContext context)
+    private Array? TryCreateArray(Type type, SamplingContext context, int depth)
     {
         if (type.GetArrayRank() != 1 || type.GetElementType() is not { } elementType)
         {
@@ -414,7 +598,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         try
         {
-            var element = TryCreateSample(elementType, false, context);
+            var element = TryCreateSample(elementType, false, context, null, depth + 1);
 
             if (element is null)
             {
@@ -483,8 +667,9 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// <param name="keyType">The dictionary key type.</param>
     /// <param name="valueType">The dictionary value type.</param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="depth">The nesting depth of the dictionary, used for provider sampling of its entries.</param>
     /// <returns>The sample dictionary, or <see langword="null" /> when the key or value cannot be sampled.</returns>
-    private object? TryCreateDictionary(Type keyType, Type valueType, SamplingContext context)
+    private object? TryCreateDictionary(Type keyType, Type valueType, SamplingContext context, int depth)
     {
         context.Path.Add("[key]");
 
@@ -492,7 +677,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         try
         {
-            key = TryCreateSample(keyType, false, context);
+            key = TryCreateSample(keyType, false, context, null, depth + 1);
         }
         finally
         {
@@ -512,7 +697,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         try
         {
-            value = TryCreateSample(valueType, false, context);
+            value = TryCreateSample(valueType, false, context, null, depth + 1);
         }
         finally
         {
@@ -588,8 +773,9 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// <param name="type">The list shape to sample.</param>
     /// <param name="elementType">The element type.</param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="depth">The nesting depth of the list, used for provider sampling of its element.</param>
     /// <returns>The sample list, or <see langword="null" /> when the element type cannot be sampled.</returns>
-    private object? TryCreateList(Type type, Type elementType, SamplingContext context)
+    private object? TryCreateList(Type type, Type elementType, SamplingContext context, int depth)
     {
         context.Path.Add("[0]");
 
@@ -597,7 +783,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         try
         {
-            element = TryCreateSample(elementType, false, context);
+            element = TryCreateSample(elementType, false, context, null, depth + 1);
         }
         finally
         {
@@ -694,8 +880,10 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     ///     only, which bounds sampling to one level of nested objects.
     /// </param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
+    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
     /// <returns>The sample instance, or <see langword="null" /> when the type cannot be constructed.</returns>
-    private object? TryCreateObject(Type type, bool fillNested, SamplingContext context)
+    private object? TryCreateObject(Type type, bool fillNested, SamplingContext context, string? memberName = null, int depth = 0)
     {
         if (!context.Active.Add(type))
         {
@@ -708,9 +896,9 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         {
             foreach (var factory in FindFactoryMethods(type))
             {
-                if (TryInvokeFactory(factory, type, context, out var produced) && produced is not null)
+                if (TryInvokeFactory(factory, type, context, depth, out var produced) && produced is not null)
                 {
-                    FillProperties(produced, produced.GetType(), fillNested, context);
+                    FillProperties(produced, produced.GetType(), fillNested, context, depth);
 
                     return produced;
                 }
@@ -721,9 +909,9 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
             foreach (var constructor in constructors)
             {
-                if (TryInvokeConstructor(constructor, context, out var candidate) && candidate is not null)
+                if (TryInvokeConstructor(constructor, context, depth, out var candidate) && candidate is not null)
                 {
-                    FillProperties(candidate, candidate.GetType(), fillNested, context);
+                    FillProperties(candidate, candidate.GetType(), fillNested, context, depth);
 
                     return candidate;
                 }
@@ -736,7 +924,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
                     return member;
                 }
 
-                if (TryCreateFromDerivedType(type, fillNested, context, out var derived) && derived is not null)
+                if (TryCreateFromDerivedType(type, fillNested, context, memberName, depth, out var derived) && derived is not null)
                 {
                     return derived;
                 }
@@ -749,7 +937,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
             if (type.IsValueType && constructors.Length == 0)
             {
                 var instance = Activator.CreateInstance(type)!;
-                FillProperties(instance, instance.GetType(), fillNested, context);
+                FillProperties(instance, instance.GetType(), fillNested, context, depth);
 
                 return instance;
             }
@@ -908,15 +1096,16 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// <param name="factory">The factory to invoke.</param>
     /// <param name="type">The type the factory must answer.</param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="depth">The nesting depth of the value being built, used for provider sampling of its arguments.</param>
     /// <param name="instance">When this method returns <see langword="true" />, the produced instance.</param>
     /// <returns><see langword="true" /> when the factory answered; otherwise, <see langword="false" />.</returns>
-    private bool TryInvokeFactory(MethodInfo factory, Type type, SamplingContext context, out object? instance)
+    private bool TryInvokeFactory(MethodInfo factory, Type type, SamplingContext context, int depth, out object? instance)
     {
         var parameters = factory.GetParameters();
 
         if (IsTryFactory(factory, type, out var outIndex))
         {
-            if (!TrySampleArguments(parameters, outIndex, context, out var arguments))
+            if (!TrySampleArguments(parameters, outIndex, context, depth, out var arguments))
             {
                 instance = null;
 
@@ -935,7 +1124,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
                 out instance);
         }
 
-        if (!TrySampleArguments(parameters, -1, context, out var plain))
+        if (!TrySampleArguments(parameters, -1, context, depth, out var plain))
         {
             instance = null;
 
@@ -954,13 +1143,14 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// </summary>
     /// <param name="constructor">The constructor to invoke.</param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="depth">The nesting depth of the value being built, used for provider sampling of its arguments.</param>
     /// <param name="instance">When this method returns <see langword="true" />, the constructed instance.</param>
     /// <returns><see langword="true" /> when the constructor ran; otherwise, <see langword="false" />.</returns>
-    private bool TryInvokeConstructor(ConstructorInfo constructor, SamplingContext context, out object? instance)
+    private bool TryInvokeConstructor(ConstructorInfo constructor, SamplingContext context, int depth, out object? instance)
     {
         var parameters = constructor.GetParameters();
 
-        if (!TrySampleArguments(parameters, -1, context, out var arguments))
+        if (!TrySampleArguments(parameters, -1, context, depth, out var arguments))
         {
             instance = null;
 
@@ -980,9 +1170,10 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// <param name="parameters">The parameters to fill.</param>
     /// <param name="outIndex">The <c>out</c> parameter index, or <c>-1</c> when no parameter is filled by the callee.</param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="depth">The nesting depth of the value being built, used for provider sampling of its arguments.</param>
     /// <param name="arguments">When this method returns <see langword="true" />, the sampled arguments.</param>
     /// <returns><see langword="true" /> when every parameter sampled; otherwise, <see langword="false" />.</returns>
-    private bool TrySampleArguments(ParameterInfo[] parameters, int outIndex, SamplingContext context, out object?[] arguments)
+    private bool TrySampleArguments(ParameterInfo[] parameters, int outIndex, SamplingContext context, int depth, out object?[] arguments)
     {
         arguments = new object?[parameters.Length];
 
@@ -998,7 +1189,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
             try
             {
-                var argument = TryCreateSample(parameter.ParameterType, false, context);
+                var argument = TryCreateSample(parameter.ParameterType, false, context, parameter.Name, depth + 1);
 
                 if (argument is null)
                 {
@@ -1204,9 +1395,11 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     ///     only, which bounds sampling to one level of nested objects.
     /// </param>
     /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
+    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
+    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
     /// <param name="instance">When this method returns <see langword="true" />, the sampled instance.</param>
     /// <returns><see langword="true" /> when a derived type sampled; otherwise, <see langword="false" />.</returns>
-    private bool TryCreateFromDerivedType(Type type, bool fillNested, SamplingContext context, out object? instance)
+    private bool TryCreateFromDerivedType(Type type, bool fillNested, SamplingContext context, string? memberName, int depth, out object? instance)
     {
         Type[] candidates;
 
@@ -1257,7 +1450,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
         foreach (var match in matches)
         {
-            var value = TryCreateSample(match, fillNested, context);
+            var value = TryCreateSample(match, fillNested, context, memberName, depth);
 
             if (value is not null)
             {
@@ -1316,12 +1509,13 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     ///     only, which bounds sampling to one level of nested objects.
     /// </param>
     /// <param name="context">The sampling context carrying cycle protection.</param>
+    /// <param name="depth">The nesting depth of the owning object, used for provider sampling of its properties.</param>
     /// <remarks>
     ///     A property fill is optional: a skipped property leaves its default rather than failing the sample.
     ///     Fills run in a detached context that shares cycle protection but discards diagnoses, so a skipped
     ///     property never misreports as the cause when construction fails elsewhere.
     /// </remarks>
-    private void FillProperties(object instance, Type type, bool fillNested, SamplingContext context)
+    private void FillProperties(object instance, Type type, bool fillNested, SamplingContext context, int depth)
     {
         var optional = context.ForProperty();
 
@@ -1337,7 +1531,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
                 continue;
             }
 
-            var value = TryCreateSample(property.PropertyType, false, optional);
+            var value = TryCreateSample(property.PropertyType, false, optional, property.Name, depth + 1);
 
             if (value is null)
             {

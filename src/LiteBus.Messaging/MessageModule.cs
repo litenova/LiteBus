@@ -5,6 +5,7 @@ using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Composition;
 using LiteBus.Messaging.Idempotency;
 using LiteBus.Messaging.Mediator;
+using LiteBus.Messaging.Parsing;
 using LiteBus.Messaging.Pipeline;
 using LiteBus.Messaging.Registry;
 using LiteBus.Runtime.Abstractions;
@@ -87,6 +88,7 @@ public sealed class MessageModule : IModule
             moduleBuilder.SerializerOptionsProvider,
             moduleBuilder.MessageSampleFactory,
             moduleBuilder.MessageSamples,
+            moduleBuilder.SampleProviders,
             moduleBuilder.FaultRefusalClassifiers);
         RegisterRefusalCatalog(configuration, refusalCatalog);
         ModuleRegistration.RegisterNewHandlers(configuration, messageRegistry, startIndex);
@@ -128,6 +130,9 @@ public sealed class MessageModule : IModule
             configuration.RegisterCompositionValidation(
                 () => RequiredDeclarationValidator.Validate(messageRegistry, required));
         }
+
+        configuration.RegisterCompositionValidation(
+            () => ParsedMessageCompositionValidator.Validate(messageRegistry));
 
         // Deferred for the same reason. The model is built once here and shared by every check, so ten checks
         // cost one traversal of the registry. It is built even when no check was registered, so a misregistered
@@ -328,6 +333,7 @@ public sealed class MessageModule : IModule
     /// <param name="serializerOptionsProvider">The options, provider instance, or provider type, or null for the built-in one.</param>
     /// <param name="messageSampleFactory">The sample factory instance or implementation type, or null for the built-in one.</param>
     /// <param name="messageSamples">The per-type samples registered for the built-in factory.</param>
+    /// <param name="sampleProviders">The ordered sample value providers registered for the built-in factory.</param>
     /// <param name="faultRefusalClassifiers">The classifier implementation types and instances, in registration order.</param>
     private static void RegisterMessagingServices(
         IModuleConfiguration configuration,
@@ -339,6 +345,7 @@ public sealed class MessageModule : IModule
         object? serializerOptionsProvider,
         object? messageSampleFactory,
         MessageSampleRegistry messageSamples,
+        IReadOnlyList<IMessageSampleValueProvider> sampleProviders,
         IReadOnlyList<object> faultRefusalClassifiers)
     {
         // Register message registry as singleton.
@@ -395,7 +402,7 @@ public sealed class MessageModule : IModule
             messageContractRegistry));
 
         RegisterMessageSerializer(configuration, messageSerializer, messageSerializerLifetime, serializerOptionsProvider);
-        RegisterMessageSampleFactory(configuration, messageSampleFactory, messageSamples);
+        RegisterMessageSampleFactory(configuration, messageSampleFactory, messageSamples, sampleProviders);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(TimeProvider),
@@ -409,6 +416,11 @@ public sealed class MessageModule : IModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IExecutionContext),
             static _ => AmbientExecutionContext.Current,
+            InstanceLifetime.Scoped));
+
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(IParsedMessage<>),
+            typeof(ParsedMessage<>),
             InstanceLifetime.Scoped));
 
         // The key resolver reads a declaration resolved once at registration, so it holds no state and a singleton is
@@ -611,12 +623,13 @@ public sealed class MessageModule : IModule
     /// <param name="configuration">The module configuration.</param>
     /// <param name="messageSampleFactory">The sample factory instance or implementation type, or null for the built-in one.</param>
     /// <param name="messageSamples">The per-type samples registered for the built-in factory.</param>
+    /// <param name="sampleProviders">The ordered sample value providers registered for the built-in factory.</param>
     /// <exception cref="LiteBusConfigurationException">
-    ///     The builder held a value that is not a sample factory, or held both per-type samples and a custom
-    ///     factory that would silently ignore them.
+    ///     The builder held a value that is not a sample factory, or held both per-type samples or providers and
+    ///     a custom factory that would silently ignore them.
     /// </exception>
     /// <remarks>
-    ///     A default factory fed with registered samples still registers through
+    ///     A default factory fed with registered samples or providers still registers through
     ///     <see cref="DependencyDescriptor.ForDefaultPort(Type, object)" />, so the composition model reports the
     ///     port as the default. The samples registry joins the composition sections only when samples exist, so
     ///     compositions without samples export no empty section.
@@ -624,24 +637,32 @@ public sealed class MessageModule : IModule
     private static void RegisterMessageSampleFactory(
         IModuleConfiguration configuration,
         object? messageSampleFactory,
-        MessageSampleRegistry messageSamples)
+        MessageSampleRegistry messageSamples,
+        IReadOnlyList<IMessageSampleValueProvider> sampleProviders)
     {
-        if (messageSampleFactory is not null && messageSamples.Count > 0)
+        if (messageSampleFactory is not null && (messageSamples.Count > 0 || sampleProviders.Count > 0))
         {
             throw new LiteBusConfigurationException(
-                "The composition registers per-type samples through 'RegisterSample' and replaces the message "
-                + "sample factory. A custom factory never consults the registered samples, so they would be "
-                + "silently ignored; move the samples into the custom factory or remove the replacement.");
+                "The composition registers per-type samples through 'RegisterSample' or providers through "
+                + "'AddSampleProvider' and replaces the message sample factory. A custom factory never consults "
+                + "the registered samples or providers, so they would be silently ignored; move the samples into "
+                + "the custom factory or remove the replacement.");
         }
 
-        if (messageSamples.Count > 0)
+        if (messageSamples.Count > 0 || sampleProviders.Count > 0)
         {
+            IReadOnlyList<IMessageSampleValueProvider> providers = [.. sampleProviders];
             configuration.DependencyRegistry.Register(DependencyDescriptor.ForDefaultPort(
                 typeof(IMessageSampleFactory),
-                new DefaultMessageSampleFactory(messageSamples.Snapshot())));
-            configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                typeof(ICompositionSectionContributor),
-                messageSamples));
+                new DefaultMessageSampleFactory(messageSamples.Snapshot(), providers)));
+
+            if (messageSamples.Count > 0)
+            {
+                configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
+                    typeof(ICompositionSectionContributor),
+                    messageSamples));
+            }
+
             return;
         }
 

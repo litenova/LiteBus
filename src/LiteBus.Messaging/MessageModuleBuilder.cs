@@ -30,6 +30,11 @@ public sealed class MessageModuleBuilder
     private readonly MessageSampleRegistry _messageSamples = new();
 
     /// <summary>
+    ///     The ordered sample value providers host validation round trips consult at every member level.
+    /// </summary>
+    private readonly List<IMessageSampleValueProvider> _sampleProviders = [];
+
+    /// <summary>
     ///     The application composition checks to run once every module has been built.
     /// </summary>
     private readonly List<Action<ICompositionModel>> _compositionChecks = [];
@@ -1013,6 +1018,117 @@ public sealed class MessageModuleBuilder
         ArgumentNullException.ThrowIfNull(sample);
 
         _messageSamples.Replace(messageType, sample, DescribeCaller(callerFile, callerLine));
+        return this;
+    }
+
+    /// <summary>
+    ///     Gets the ordered sample value providers registered through <see cref="AddSampleProvider{TProvider}" />,
+    ///     <see cref="AddSampleProvider(Type)" />, and <see cref="AddSampleProvider(IMessageSampleValueProvider)" />,
+    ///     in registration order.
+    /// </summary>
+    internal IReadOnlyList<IMessageSampleValueProvider> SampleProviders => _sampleProviders;
+
+    /// <summary>
+    ///     Registers a sample value provider host validation round trips consult at every member level.
+    /// </summary>
+    /// <typeparam name="TProvider">The provider implementation, created with its parameterless constructor.</typeparam>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         The overload to reach for for an open family of custom types, such as typed identifiers or closed
+    ///         sets, where one rule builds every member of the family. The default factory consults providers in
+    ///         registration order at every member level, after the per-type samples registered through
+    ///         <see cref="RegisterSample{TMessage}" /> and before the built-in rules, so register the most
+    ///         specific provider first. The first provider whose <c>CanCreate</c> answers
+    ///         <see langword="true" /> owns the type.
+    ///     </para>
+    ///     <para>
+    ///         Providers are additive: every registration joins the ordered list. Registering a provider together
+    ///         with a custom <see cref="IMessageSampleFactory" /> fails composition, because the custom factory
+    ///         would silently ignore the provider.
+    ///     </para>
+    /// </remarks>
+    public MessageModuleBuilder AddSampleProvider<TProvider>()
+        where TProvider : class, IMessageSampleValueProvider
+    {
+        return AddSampleProvider(typeof(TProvider));
+    }
+
+    /// <summary>
+    ///     Registers a sample value provider host validation round trips consult at every member level.
+    /// </summary>
+    /// <param name="provider">The provider instance, shared by every validation run for the life of the process.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="provider" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The overload to reach for for a provider that is configured rather than constructed, such as one
+    ///         built over a known-value map. The default factory consults providers in registration order at every
+    ///         member level, after the per-type samples registered through
+    ///         <see cref="RegisterSample{TMessage}" /> and before the built-in rules, so register the most
+    ///         specific provider first. The first provider whose <c>CanCreate</c> answers
+    ///         <see langword="true" /> owns the type.
+    ///     </para>
+    ///     <para>
+    ///         Providers are additive: every registration joins the ordered list. Registering a provider together
+    ///         with a custom <see cref="IMessageSampleFactory" /> fails composition, because the custom factory
+    ///         would silently ignore the provider.
+    ///     </para>
+    /// </remarks>
+    public MessageModuleBuilder AddSampleProvider(IMessageSampleValueProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+
+        _sampleProviders.Add(provider);
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers a sample value provider host validation round trips consult at every member level.
+    /// </summary>
+    /// <param name="providerType">The provider implementation type, created with its parameterless constructor.</param>
+    /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="providerType" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="providerType" /> does not implement <see cref="IMessageSampleValueProvider" />.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The generic overload is the one to reach for. This exists for composition code that registers
+    ///         providers from configuration, where the types are values rather than something the call site can
+    ///         name. The default factory consults providers in registration order at every member level, after the
+    ///         per-type samples registered through <see cref="RegisterSample{TMessage}" /> and before the
+    ///         built-in rules, so register the most specific provider first.
+    ///     </para>
+    ///     <para>
+    ///         Providers are additive: every registration joins the ordered list. Registering a provider together
+    ///         with a custom <see cref="IMessageSampleFactory" /> fails composition, because the custom factory
+    ///         would silently ignore the provider.
+    ///     </para>
+    /// </remarks>
+    public MessageModuleBuilder AddSampleProvider(Type providerType)
+    {
+        ArgumentNullException.ThrowIfNull(providerType);
+
+        if (!typeof(IMessageSampleValueProvider).IsAssignableFrom(providerType))
+        {
+            throw new ArgumentException(
+                $"The provider type '{providerType.FullName ?? providerType.Name}' does not implement '{nameof(IMessageSampleValueProvider)}'.",
+                nameof(providerType));
+        }
+
+        IMessageSampleValueProvider provider;
+
+        try
+        {
+            provider = (IMessageSampleValueProvider) Activator.CreateInstance(providerType)!;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or TargetInvocationException or MemberAccessException)
+        {
+            throw new LiteBusConfigurationException(
+                $"The sample provider type '{providerType.FullName ?? providerType.Name}' cannot be created with its parameterless constructor; register a pre-created instance instead.",
+                exception);
+        }
+
+        _sampleProviders.Add(provider);
         return this;
     }
 

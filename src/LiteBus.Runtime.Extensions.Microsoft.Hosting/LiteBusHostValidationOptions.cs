@@ -4,10 +4,11 @@ namespace LiteBus.Runtime.Extensions.Microsoft.Hosting;
 ///     Selects which checks host validation runs.
 /// </summary>
 /// <remarks>
-///     Every check is on by default. Switch one off by setting its flag to <see langword="false" />. A host that
-///     stages events only through explicit enqueue calls switches the event-consistency check off, and a host with
-///     message types no sample factory can build switches the round-trip check off or reports those contracts as
-///     not run through <see cref="FailOnMissingSample" />.
+///     Every check is on by default, except the domain-event completeness check, which is opt-in. Switch a default
+///     check off by setting its flag to <see langword="false" />. A host that stages events only through explicit
+///     enqueue calls switches the event-consistency check off, and a host with message types no sample factory can
+///     build switches the round-trip check off or reports those contracts as not run through
+///     <see cref="FailOnMissingSample" />.
 /// </remarks>
 public sealed record LiteBusHostValidationOptions
 {
@@ -30,6 +31,16 @@ public sealed record LiteBusHostValidationOptions
     /// </summary>
     /// <value><see langword="true" /> by default. Skipped silently when messaging was not composed.</value>
     public bool ValidateEventConsistency { get; init; } = true;
+
+    /// <summary>
+    ///     Gets a value indicating whether every decided domain event declares exactly one outbox decision with no
+    ///     duplicates and every non-ignored persisted event contract has a subscribed handler.
+    /// </summary>
+    /// <value>
+    ///     <see langword="false" /> by default. Switch on once every domain event declares its outbox decision.
+    ///     Skipped silently when messaging was not composed or the outbox stages no collected events.
+    /// </value>
+    public bool ValidateDomainEventCompleteness { get; init; }
 
     /// <summary>
     ///     Gets a value indicating whether a contract no sample factory can sample fails validation.

@@ -48,9 +48,9 @@ public static class LiteBusHostValidationExtensions
     ///         Development environment. The method does not build or dispose a provider.
     ///     </para>
     ///     <para>
-    ///         It makes no database or broker connection unless a service's constructor does. The contract round-trip
-    ///         and event-consistency checks read the composition model and the configured serializer from the provider
-    ///         and are skipped silently when messaging was not composed.
+    ///         It makes no database or broker connection unless a service's constructor does. The contract round-trip,
+    ///         event-consistency, and domain-event completeness checks read the composition model and the configured
+    ///         serializer from the provider and are skipped silently when messaging was not composed.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
@@ -99,9 +99,9 @@ public static class LiteBusHostValidationExtensions
     ///         Development environment. The method does not build or dispose a provider.
     ///     </para>
     ///     <para>
-    ///         It makes no database or broker connection unless a service's constructor does. The contract round-trip
-    ///         and event-consistency checks read the composition model and the configured serializer from the provider
-    ///         and are skipped silently when messaging was not composed.
+    ///         It makes no database or broker connection unless a service's constructor does. The contract round-trip,
+    ///         event-consistency, and domain-event completeness checks read the composition model and the configured
+    ///         serializer from the provider and are skipped silently when messaging was not composed.
     ///     </para>
     ///     <para>
     ///         The overload to reach for when missing samples do not fail validation: the skipped round trips are
@@ -133,7 +133,7 @@ public static class LiteBusHostValidationExtensions
 
         if (options.ValidateEventConsistency)
         {
-            DurableEventConsistencyCheck.Validate(services, failures);
+            DurableEventConsistencyCheck.Validate(services, options, failures);
         }
 
         return new LiteBusHostValidationResult(failures, skippedRoundTrips);

@@ -354,6 +354,25 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
       },
+      "litebus.projections": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Events": "[8.0.0, )",
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Projections.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+        }
+      },
+      "litebus.projections.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+        }
+      },
       "litebus.queries": {
         "type": "Project",
         "dependencies": {
@@ -420,6 +439,15 @@
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Queries.Abstractions": "[8.0.0, )",
           "LiteBus.Runtime": "[8.0.0, )"
+        }
+      },
+      "litebus.testing.projections": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Projections": "[8.0.0, )",
+          "LiteBus.Projections.Abstractions": "[8.0.0, )"
         }
       },
       "Cronos": {
@@ -744,6 +772,25 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
       },
+      "litebus.projections": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Events": "[8.0.0, )",
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Projections.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+        }
+      },
+      "litebus.projections.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+        }
+      },
       "litebus.queries": {
         "type": "Project",
         "dependencies": {
@@ -806,6 +853,15 @@
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Queries.Abstractions": "[8.0.0, )",
           "LiteBus.Runtime": "[8.0.0, )"
+        }
+      },
+      "litebus.testing.projections": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Projections": "[8.0.0, )",
+          "LiteBus.Projections.Abstractions": "[8.0.0, )"
         }
       },
       "Cronos": {
