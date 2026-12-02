@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using LiteBus.Events.Abstractions;
 
 namespace LiteBus.Projections.Abstractions;
 
@@ -12,7 +11,7 @@ namespace LiteBus.Projections.Abstractions;
 public interface IProjection<TReadModel, TKey, in TEvent>
     where TReadModel : class
     where TKey : notnull
-    where TEvent : IEvent
+    where TEvent : notnull
 {
     /// <summary>
     ///     Computes the read-model writes produced by <paramref name="message" /> without performing any I/O.

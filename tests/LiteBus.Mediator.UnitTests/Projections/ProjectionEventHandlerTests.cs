@@ -136,6 +136,37 @@ public sealed class ProjectionEventHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_WithPlainDomainEvent_ShouldRunStatefulProjection()
+    {
+        // A domain event from a model that takes no dependency on LiteBus is a plain record, exactly as an event handler accepts it.
+        var runner = new RecordingRunner();
+        var projection = new ShippedOrderProjection();
+        var message = new OrderShipped("o1");
+        var envelopeId = Guid.NewGuid();
+        var registry = new ProjectionRegistry().Register(new ProjectionDescriptor(
+            "shipped-orders",
+            typeof(CounterRow),
+            typeof(string),
+            typeof(OrderShipped),
+            typeof(ShippedOrderProjection),
+            isStateful: true,
+            "shipped-orders",
+            dispatchImmediately: false,
+            eventIdSelector: null));
+        var handler = new StatefulProjectionHandler<CounterRow, string, OrderShipped>(
+            projection,
+            runner,
+            ContextWithEnvelope(envelopeId),
+            registry);
+
+        await handler.HandleAsync(message).ConfigureAwait(false);
+
+        runner.StatefulCalls.Should().ContainSingle();
+        runner.StatefulCalls[0].EventId.Should().Be(envelopeId.ToString("D"));
+        runner.StatefulCalls[0].Message.Should().BeSameAs(message);
+    }
+
+    [Fact]
     public async Task Handler_WithUnregisteredProjection_ShouldThrow()
     {
         var act = () => new StatelessProjectionHandler<CustomerRow, string, CustomerRenamed>(
@@ -237,6 +268,21 @@ public sealed class ProjectionEventHandlerTests
         }
     }
 
+    private sealed record OrderShipped(string OrderId);
+
+    private sealed class ShippedOrderProjection : IStatefulProjection<CounterRow, string, OrderShipped>
+    {
+        public IReadOnlyList<string> KeysFor(OrderShipped message)
+        {
+            return [message.OrderId];
+        }
+
+        public CounterRow? Apply(string key, CounterRow? current, OrderShipped message)
+        {
+            return new CounterRow((current?.Count ?? 0) + 1);
+        }
+    }
+
     private sealed class HandlerOrderCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
     {
         public IReadOnlyList<string> KeysFor(OrderPlaced message)
@@ -292,7 +338,7 @@ public sealed class ProjectionEventHandlerTests
             CancellationToken cancellationToken = default)
             where TReadModel : class
             where TKey : notnull
-            where TEvent : IEvent
+            where TEvent : notnull
         {
             StatelessCalls.Add(new StatelessCall(projectionName, eventId, writes.Cast<object>().ToArray()));
             return Task.CompletedTask;
@@ -306,7 +352,7 @@ public sealed class ProjectionEventHandlerTests
             CancellationToken cancellationToken = default)
             where TReadModel : class
             where TKey : notnull
-            where TEvent : IEvent
+            where TEvent : notnull
         {
             StatefulCalls.Add(new StatefulCall(projectionName, eventId, projection, message!));
             return Task.CompletedTask;

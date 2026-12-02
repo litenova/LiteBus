@@ -33,7 +33,7 @@ namespace LiteBus.Projections;
 public sealed class StatefulProjectionHandler<TReadModel, TKey, TEvent> : IEventHandler<TEvent>
     where TReadModel : class
     where TKey : notnull
-    where TEvent : notnull, IEvent
+    where TEvent : notnull
 {
     /// <summary>
     ///     The pure stateful projection that computes updated read-model rows.

@@ -32,7 +32,7 @@ namespace LiteBus.Projections;
 public sealed class StatelessProjectionHandler<TReadModel, TKey, TEvent> : IEventHandler<TEvent>
     where TReadModel : class
     where TKey : notnull
-    where TEvent : notnull, IEvent
+    where TEvent : notnull
 {
     /// <summary>
     ///     The pure stateless projection that computes read-model writes.

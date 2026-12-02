@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using LiteBus.Events.Abstractions;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Projections.Abstractions;
@@ -66,7 +65,7 @@ public sealed class ProjectionModuleBuilder
         where TProjection : class, IProjection<TReadModel, TKey, TEvent>
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
 
@@ -109,7 +108,7 @@ public sealed class ProjectionModuleBuilder
         where TProjection : class, IStatefulProjection<TReadModel, TKey, TEvent>
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
 

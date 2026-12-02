@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using LiteBus.Events.Abstractions;
 using LiteBus.Projections.Abstractions;
 
 namespace LiteBus.Projections;
@@ -70,7 +69,7 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
@@ -128,7 +127,7 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
@@ -168,7 +167,7 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         TEvent message)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         lock (_store.SyncRoot)
         {

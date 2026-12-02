@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using LiteBus.Events.Abstractions;
 using LiteBus.Projections;
 using LiteBus.Projections.Abstractions;
 
@@ -49,7 +48,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(message);
@@ -105,7 +104,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(message);
@@ -152,7 +151,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(newer);
@@ -195,7 +194,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(newer);
@@ -235,7 +234,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(events);
@@ -274,7 +273,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(events);
@@ -308,7 +307,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         var store = new InMemoryProjectionStore();
         var runner = new InMemoryProjectionRunner(store);
@@ -343,7 +342,7 @@ public static class ProjectionAssertions
         CancellationToken cancellationToken)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         var store = new InMemoryProjectionStore();
         var runner = new InMemoryProjectionRunner(store);

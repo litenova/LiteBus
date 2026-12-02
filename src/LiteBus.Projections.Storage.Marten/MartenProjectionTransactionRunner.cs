@@ -7,7 +7,6 @@ using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using JasperFx;
-using LiteBus.Events.Abstractions;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Projections;
 using LiteBus.Projections.Abstractions;
@@ -120,7 +119,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
@@ -153,7 +152,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
@@ -194,7 +193,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         CancellationToken cancellationToken)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         var session = this.store.LightweightSession(IsolationLevel.ReadCommitted);
 
@@ -363,7 +362,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         CancellationToken cancellationToken)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         var session = this.store.LightweightSession(IsolationLevel.ReadCommitted);
 

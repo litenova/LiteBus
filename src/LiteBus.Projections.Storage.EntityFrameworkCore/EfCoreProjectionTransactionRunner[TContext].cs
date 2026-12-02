@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using LiteBus.Events.Abstractions;
 using LiteBus.Projections;
 using LiteBus.Projections.Abstractions;
 using LiteBus.Storage.EntityFrameworkCore;
@@ -113,7 +112,7 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
         IReadOnlyList<ProjectionWrite<TReadModel, TKey>> writes, CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
@@ -130,7 +129,7 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
         IStatefulProjection<TReadModel, TKey, TEvent> projection, TEvent message, CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using LiteBus.Events.Abstractions;
 
 namespace LiteBus.Projections.Abstractions;
 
@@ -28,7 +27,7 @@ public interface IProjectionTransactionRunner
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent;
+        where TEvent : notnull;
 
     /// <summary>
     ///     Executes a stateful projection transactionally with deduplication and optimistic concurrency retry.
@@ -50,5 +49,5 @@ public interface IProjectionTransactionRunner
         CancellationToken cancellationToken = default)
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent;
+        where TEvent : notnull;
 }

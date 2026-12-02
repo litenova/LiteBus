@@ -4,7 +4,6 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
-using LiteBus.Events.Abstractions;
 using LiteBus.Projections.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,7 +33,7 @@ internal static class EfCoreStatefulWriteApplier
         where TContext : DbContext
         where TReadModel : class
         where TKey : notnull
-        where TEvent : IEvent
+        where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(keyAccessors);
