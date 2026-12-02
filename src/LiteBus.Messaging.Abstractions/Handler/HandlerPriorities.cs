@@ -76,6 +76,11 @@ public static class HandlerPriorities
     public const int Observability = ReservedFloor + 200;
 
     /// <summary>
+    ///     The priority at which the pipeline hold pre-handler acquires declared holds before the main handler runs.
+    /// </summary>
+    public const int HoldAcquire = ReservedFloor + 300;
+
+    /// <summary>
     ///     The first priority above the range reserved for handlers shipped by LiteBus.
     /// </summary>
     /// <remarks>
@@ -117,4 +122,9 @@ public static class HandlerPriorities
     ///     </para>
     /// </remarks>
     public const int UnitOfWork = ReservedCeiling + 100;
+
+    /// <summary>
+    ///     The priority at which the pipeline hold completion handler releases holds strictly after the unit of work finishes.
+    /// </summary>
+    public const int HoldRelease = UnitOfWork + 100;
 }

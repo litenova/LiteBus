@@ -38,6 +38,12 @@
         <Project Path="src/LiteBus.Saga.Storage.Sqlite/LiteBus.Saga.Storage.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.EntityFrameworkCore/LiteBus.Saga.Storage.EntityFrameworkCore.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.Marten/LiteBus.Saga.Storage.Marten.csproj"/>
+        <Project Path="src/LiteBus.Projections.Abstractions/LiteBus.Projections.Abstractions.csproj"/>
+        <Project Path="src/LiteBus.Projections/LiteBus.Projections.csproj"/>
+        <Project Path="src/LiteBus.Projections.Storage.EntityFrameworkCore/LiteBus.Projections.Storage.EntityFrameworkCore.csproj"/>
+        <Project Path="src/LiteBus.Projections.Storage.Marten/LiteBus.Projections.Storage.Marten.csproj"/>
+        <Project Path="src/LiteBus.Testing.Projections/LiteBus.Testing.Projections.csproj"/>
+        <Project Path="src/LiteBus.Storage.EntityFrameworkCore.Sqlite/LiteBus.Storage.EntityFrameworkCore.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Extensions.AspNetCore/LiteBus.Extensions.AspNetCore.csproj"/>
         <Project Path="src/LiteBus.Extensions.AspNetCore.OpenApi/LiteBus.Extensions.AspNetCore.OpenApi.csproj"/>
         <Project

@@ -50,6 +50,11 @@
         <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.PostgreSql\LiteBus.Saga.Storage.PostgreSql.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.Sqlite\LiteBus.Saga.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Storage.EntityFrameworkCore\LiteBus.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Storage.EntityFrameworkCore.Sqlite\LiteBus.Storage.EntityFrameworkCore.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections\LiteBus.Projections.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Storage.EntityFrameworkCore\LiteBus.Projections.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Storage.Marten\LiteBus.Projections.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Storage.PostgreSql\LiteBus.Storage.PostgreSql.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Storage.Sqlite\LiteBus.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj"/>

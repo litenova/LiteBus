@@ -27,6 +27,9 @@
         <ProjectReference Include="..\..\src\LiteBus.Queries.Extensions.Microsoft.DependencyInjection\LiteBus.Queries.Extensions.Microsoft.DependencyInjection.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing.Mediation\LiteBus.Testing.Mediation.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections\LiteBus.Projections.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Testing.Projections\LiteBus.Testing.Projections.csproj"/>
     </ItemGroup>
 
 </Project>
