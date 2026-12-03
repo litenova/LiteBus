@@ -101,7 +101,7 @@ public sealed class ProjectionModuleBuilderTests
         builder.UseInMemoryStorage();
         builder.RegisterStateless<BuilderCustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
 
-        var act = () => builder.RegisterStateless<OtherCustomerProjection, CustomerRow, string, CustomerRenamed>("customers");
+        var act = () => builder.RegisterStateless<OtherCustomerProjection, OtherCustomerRow, string, CustomerRenamed>("customers");
 
         act.Should().Throw<LiteBusConfigurationException>();
     }
@@ -139,6 +139,8 @@ public sealed class ProjectionModuleBuilderTests
 
     private sealed record CustomerRow(string Name, long SourceVersion) : IVersionedReadModel;
 
+    private sealed record OtherCustomerRow(string Name, long SourceVersion) : IVersionedReadModel;
+
     private sealed record CounterRow(int Count);
 
     private sealed record CustomerRenamed(string CustomerId, string Name, long Version) : IEvent;
@@ -153,11 +155,11 @@ public sealed class ProjectionModuleBuilderTests
         }
     }
 
-    private sealed class OtherCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class OtherCustomerProjection : IProjection<OtherCustomerRow, string, CustomerRenamed>
     {
-        public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
+        public IReadOnlyList<ProjectionWrite<OtherCustomerRow, string>> Project(CustomerRenamed message)
         {
-            return [new ProjectionWrite<CustomerRow, string>.Upsert(message.CustomerId, new CustomerRow(message.Name, message.Version))];
+            return [new ProjectionWrite<OtherCustomerRow, string>.Upsert(message.CustomerId, new OtherCustomerRow(message.Name, message.Version))];
         }
     }
 

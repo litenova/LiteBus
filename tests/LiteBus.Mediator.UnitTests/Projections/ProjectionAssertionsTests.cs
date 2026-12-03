@@ -18,7 +18,7 @@ public sealed class ProjectionAssertionsTests
     [Fact]
     public async Task AssertIdempotent_WithImpureStatelessProjection_ShouldFail()
     {
-        var act = () => ProjectionAssertions.AssertIdempotent<CustomerRow, string, CustomerRenamed>(
+        var act = () => ProjectionAssertions.AssertIdempotent<ImpureCustomerRow, string, CustomerRenamed>(
             new ImpureCustomerProjection(),
             new CustomerRenamed("c1", "North", 1));
 
@@ -36,7 +36,7 @@ public sealed class ProjectionAssertionsTests
     [Fact]
     public async Task AssertOutOfOrderSafe_WithVersionGuardedProjection_ShouldPass()
     {
-        await ProjectionAssertions.AssertOutOfOrderSafe<CustomerRow, string, CustomerRenamed>(
+        await ProjectionAssertions.AssertOutOfOrderSafe<VersionedCustomerRow, string, CustomerRenamed>(
             new AssertionVersionedCustomerProjection(),
             new CustomerRenamed("c1", "New", 2),
             new CustomerRenamed("c1", "Old", 1)).ConfigureAwait(false);
@@ -86,7 +86,7 @@ public sealed class ProjectionAssertionsTests
             new("o1", 3),
         };
 
-        var act = () => ProjectionAssertions.AssertLiveMatchesRebuilt<CounterRow, string, OrderPlaced>(
+        var act = () => ProjectionAssertions.AssertLiveMatchesRebuilt<AmbientCounterRow, string, OrderPlaced>(
             new AmbientCountProjection(),
             events);
 
@@ -95,7 +95,13 @@ public sealed class ProjectionAssertionsTests
 
     private sealed record CustomerRow(string Name, long SourceVersion) : IVersionedReadModel;
 
+    private sealed record VersionedCustomerRow(string Name, long SourceVersion) : IVersionedReadModel;
+
+    private sealed record ImpureCustomerRow(string Name, long SourceVersion) : IVersionedReadModel;
+
     private sealed record CounterRow(int Count);
+
+    private sealed record AmbientCounterRow(int Count);
 
     private sealed record VersionedCounter(string Name, int Total, long SourceVersion) : IVersionedReadModel;
 
@@ -113,19 +119,19 @@ public sealed class ProjectionAssertionsTests
         }
     }
 
-    private sealed class AssertionVersionedCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class AssertionVersionedCustomerProjection : IProjection<VersionedCustomerRow, string, CustomerRenamed>
     {
-        public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
+        public IReadOnlyList<ProjectionWrite<VersionedCustomerRow, string>> Project(CustomerRenamed message)
         {
-            return [new ProjectionWrite<CustomerRow, string>.UpsertIfNewer(message.CustomerId, new CustomerRow(message.Name, message.Version), message.Version)];
+            return [new ProjectionWrite<VersionedCustomerRow, string>.UpsertIfNewer(message.CustomerId, new VersionedCustomerRow(message.Name, message.Version), message.Version)];
         }
     }
 
-    private sealed class ImpureCustomerProjection : IProjection<CustomerRow, string, CustomerRenamed>
+    private sealed class ImpureCustomerProjection : IProjection<ImpureCustomerRow, string, CustomerRenamed>
     {
-        public IReadOnlyList<ProjectionWrite<CustomerRow, string>> Project(CustomerRenamed message)
+        public IReadOnlyList<ProjectionWrite<ImpureCustomerRow, string>> Project(CustomerRenamed message)
         {
-            return [new ProjectionWrite<CustomerRow, string>.Upsert(message.CustomerId, new CustomerRow(message.Name + Guid.NewGuid(), message.Version))];
+            return [new ProjectionWrite<ImpureCustomerRow, string>.Upsert(message.CustomerId, new ImpureCustomerRow(message.Name + Guid.NewGuid(), message.Version))];
         }
     }
 
@@ -142,7 +148,7 @@ public sealed class ProjectionAssertionsTests
         }
     }
 
-    private sealed class AmbientCountProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
+    private sealed class AmbientCountProjection : IStatefulProjection<AmbientCounterRow, string, OrderPlaced>
     {
         private int _calls;
 
@@ -151,9 +157,9 @@ public sealed class ProjectionAssertionsTests
             return [message.OrderId];
         }
 
-        public CounterRow? Apply(string key, CounterRow? current, OrderPlaced message)
+        public AmbientCounterRow? Apply(string key, AmbientCounterRow? current, OrderPlaced message)
         {
-            return new CounterRow((current?.Count ?? 0) + message.Quantity + _calls++);
+            return new AmbientCounterRow((current?.Count ?? 0) + message.Quantity + _calls++);
         }
     }
 

@@ -37,7 +37,8 @@ internal sealed class ErrorHandlerDescriptorBuilder : IHandlerDescriptorBuilder
                 Priority = priority,
                 Tags = tags,
                 HandlerType = handlerType,
-                ContractType = @interface
+                ContractType = @interface,
+                SubscriberName = handlerType.GetSubscriberNameFromAttribute()
             };
         }
     }

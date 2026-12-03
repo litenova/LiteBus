@@ -425,8 +425,10 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
     /// <exception cref="NoHandlerFoundException">No main handler subscribes to the event.</exception>
     /// <remarks>
     ///     Direct and indirect main handlers both count: a handler registered for a base event type still runs when the
-    ///     event is published, so it still needs its own envelope. Descriptors are deduplicated by subscriber name
-    ///     because one handler class may implement several contracts for the same event.
+    ///     event is published, so it still needs its own envelope. Names come from the handler descriptors, so a
+    ///     projection adapter is recorded under its projection's subscriber name rather than the adapter's full type
+    ///     name. Descriptors are deduplicated by subscriber name because one handler class may implement several
+    ///     contracts for the same event.
     /// </remarks>
     private static IReadOnlyList<(string SubscriberName, Type HandlerType)> ResolveHandlerIdentities(
         IMessageReader messageReader,
@@ -439,12 +441,12 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         {
             foreach (var handler in descriptor.Handlers)
             {
-                identities.TryAdd(SubscriberNames.Resolve(handler.HandlerType), handler.HandlerType);
+                identities.TryAdd(SubscriberNames.Resolve(handler), handler.HandlerType);
             }
 
             foreach (var handler in descriptor.IndirectHandlers)
             {
-                identities.TryAdd(SubscriberNames.Resolve(handler.HandlerType), handler.HandlerType);
+                identities.TryAdd(SubscriberNames.Resolve(handler), handler.HandlerType);
             }
         }
 

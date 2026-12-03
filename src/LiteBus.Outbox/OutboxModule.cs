@@ -502,7 +502,9 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
     /// <remarks>
     ///     Direct and indirect main handlers are validated together because per-handler delivery writes one envelope
     ///     per handler in both sets. Handler types are deduplicated first because one handler class may implement
-    ///     several contracts for the same message, which must not read as a handler colliding with itself.
+    ///     several contracts for the same message, which must not read as a handler colliding with itself. Names are
+    ///     read from the handler descriptors, so an explicit registration name is validated the same way as an
+    ///     attribute name.
     /// </remarks>
     private static void ValidateDescriptorSubscriberNames(IMessageDescriptor descriptor, List<string> violations)
     {
@@ -510,17 +512,23 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
         ArgumentNullException.ThrowIfNull(violations);
 
         var messageName = descriptor.MessageType.FullName ?? descriptor.MessageType.Name;
-        var handlerTypes = descriptor.Handlers.Select(static handler => handler.HandlerType)
-            .Concat(descriptor.IndirectHandlers.Select(static handler => handler.HandlerType))
-            .Distinct()
-            .OrderBy(static type => type.FullName ?? type.Name, StringComparer.Ordinal)
+        var handlers = descriptor.Handlers
+            .Concat(descriptor.IndirectHandlers)
+            .GroupBy(static handler => handler.HandlerType)
+            .Select(static group => group.First())
+            .OrderBy(static handler => handler.HandlerType.FullName ?? handler.HandlerType.Name, StringComparer.Ordinal)
             .ToList();
 
-        foreach (var handlerType in handlerTypes)
+        foreach (var handler in handlers)
         {
+            if (handler.SubscriberName is null)
+            {
+                continue;
+            }
+
             try
             {
-                SubscriberNames.ThrowIfInvalid(handlerType);
+                SubscriberNames.ThrowIfInvalid(handler.HandlerType, handler.SubscriberName);
             }
             catch (LiteBusConfigurationException exception)
             {
@@ -530,9 +538,9 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
 
         var ownersByName = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
 
-        foreach (var handlerType in handlerTypes)
+        foreach (var handler in handlers)
         {
-            var name = SubscriberNames.Resolve(handlerType);
+            var name = handler.SubscriberName ?? handler.HandlerType.FullName ?? handler.HandlerType.Name;
 
             if (!ownersByName.TryGetValue(name, out var owners))
             {
@@ -540,7 +548,7 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
                 ownersByName[name] = owners;
             }
 
-            owners.Add(handlerType);
+            owners.Add(handler.HandlerType);
         }
 
         foreach (var entry in ownersByName.OrderBy(static entry => entry.Key, StringComparer.Ordinal))
@@ -557,19 +565,19 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
 
         var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
 
-        foreach (var handlerType in handlerTypes)
+        foreach (var handler in handlers)
         {
-            typesByFullName.TryAdd(handlerType.FullName ?? handlerType.Name, handlerType);
+            typesByFullName.TryAdd(handler.HandlerType.FullName ?? handler.HandlerType.Name, handler.HandlerType);
         }
 
-        foreach (var handlerType in handlerTypes)
+        foreach (var handler in handlers)
         {
-            var name = SubscriberNames.Resolve(handlerType);
+            var name = handler.SubscriberName ?? handler.HandlerType.FullName ?? handler.HandlerType.Name;
 
-            if (typesByFullName.TryGetValue(name, out var owner) && owner != handlerType)
+            if (typesByFullName.TryGetValue(name, out var owner) && owner != handler.HandlerType)
             {
                 violations.Add(
-                    $"  Subscriber name '{name}' on handler '{handlerType.FullName ?? handlerType.Name}' equals the " +
+                    $"  Subscriber name '{name}' on handler '{handler.HandlerType.FullName ?? handler.HandlerType.Name}' equals the " +
                     $"full type name of handler '{owner.FullName ?? owner.Name}' for message '{messageName}'.");
             }
         }

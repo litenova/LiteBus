@@ -133,7 +133,7 @@ public sealed class OrderKeyAccessor : IProjectionKeyAccessor<PackedOrderKey>
 
 ## Delivery Through the Outbox
 
-`ProjectionModule` registers one `StatelessProjectionHandler` or `StatefulProjectionHandler` per projection into the shared message registry, so a published event fans out to each projection through the normal event pipeline. When the event arrives through the outbox with per-handler delivery enabled, each projection gets its own envelope with its own retry, dead letter, and replay, addressed by the subscriber name the projection declared.
+`ProjectionModule` registers one `StatelessProjectionHandler` or `StatefulProjectionHandler` per projection into the shared message registry with the projection's subscriber name, so a published event fans out to each projection through the normal event pipeline. When the event arrives through the outbox with per-handler delivery enabled, each projection gets its own envelope with its own retry, dead letter, and replay, addressed by the subscriber name carried on the handler descriptor rather than the adapter's full type name.
 
 ## Next
 

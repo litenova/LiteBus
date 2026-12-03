@@ -90,8 +90,9 @@ public sealed record ProjectionDescriptor
     /// </summary>
     /// <value>The name from <see cref="LiteBus.Messaging.Abstractions.SubscriberNameAttribute" /> on the projection type, or the registration name when the projection carries none.</value>
     /// <remarks>
-    ///     Per-handler outbox envelopes address the projection's handler type; dispatch matches them by the
-    ///     handler's subscriber name or full type name.
+    ///     The projection module registers the projection's handler adapter with this name, so per-handler outbox
+    ///     envelopes record it and dispatch matches them by it; envelopes written before the name existed still match
+    ///     by the adapter's full type name.
     /// </remarks>
     public string SubscriberName { get; init; }
 

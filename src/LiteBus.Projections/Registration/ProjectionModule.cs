@@ -16,10 +16,12 @@ namespace LiteBus.Projections;
 ///     <para>
 ///         For every registered projection the module registers the closed
 ///         <c>StatelessProjectionHandler</c> or <c>StatefulProjectionHandler</c> type into the shared
-///         <see cref="IMessageRegistry" />, so the event mediator fans a published event out to each projection and
-///         the outbox dispatches and retries each projection with per-handler delivery. The handler types carry no
-///         per-projection attributes themselves; the projection's <c>SubscriberName</c> and immediate dispatch flags
-///         travel on its <see cref="ProjectionDescriptor" />.
+///         <see cref="IMessageRegistry" /> with the projection's <see cref="ProjectionDescriptor.SubscriberName" />,
+///         so the event mediator fans a published event out to each projection and the outbox dispatches and retries
+///         each projection with per-handler delivery under the projection's name rather than the adapter's full type
+///         name. The adapter types carry no per-projection attributes themselves; the handler descriptor carries the
+///         projection's <c>SubscriberName</c>, and the immediate dispatch flag travels on its
+///         <see cref="ProjectionDescriptor" />.
 ///     </para>
 ///     <para>
 ///         Handler types are registered in dependency injection by plain type, the same shape
@@ -140,7 +142,7 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
                 ? typeof(StatefulProjectionHandler<,,>)
                 : typeof(StatelessProjectionHandler<,,>)).MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
 
-            messageRegistry.Register(handlerType);
+            messageRegistry.Register(handlerType, descriptor.SubscriberName);
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 handlerType,
                 handlerType,

@@ -25,5 +25,8 @@ internal abstract class HandlerDescriptorBase : IHandlerDescriptor
     public required Type HandlerType { get; init; }
 
     /// <inheritdoc />
+    public string? SubscriberName { get; init; }
+
+    /// <inheritdoc />
     public required Type ContractType { get; init; }
 }

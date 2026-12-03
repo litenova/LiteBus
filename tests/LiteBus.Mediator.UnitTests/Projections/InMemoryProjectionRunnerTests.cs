@@ -145,11 +145,11 @@ public sealed class InMemoryProjectionRunnerTests
         var store = new InMemoryProjectionStore();
         var cancelling = new RunnerCancellingProjection();
         var transactor = new InMemoryProjectionRunner(store);
-        store.Upsert<CounterRow, string>("o1", new CounterRow(2));
+        store.Upsert<CancellingCounterRow, string>("o1", new CancellingCounterRow(2));
 
-        await transactor.RunStatefulAsync<CounterRow, string, OrderPlaced>("orders", "e1", cancelling, new OrderPlaced("o1", 0)).ConfigureAwait(false);
+        await transactor.RunStatefulAsync<CancellingCounterRow, string, OrderPlaced>("orders", "e1", cancelling, new OrderPlaced("o1", 0)).ConfigureAwait(false);
 
-        store.Load<CounterRow, string>("o1").Should().BeNull();
+        store.Load<CancellingCounterRow, string>("o1").Should().BeNull();
     }
 
     [Fact]
@@ -190,6 +190,8 @@ public sealed class InMemoryProjectionRunnerTests
 
     private sealed record CounterRow(int Count);
 
+    private sealed record CancellingCounterRow(int Count);
+
     private sealed record VersionedCounter(string Name, int Total, long SourceVersion) : IVersionedReadModel;
 
     private sealed record CustomerRenamed(string CustomerId, string Name, long Version) : IEvent;
@@ -226,14 +228,14 @@ public sealed class InMemoryProjectionRunnerTests
         }
     }
 
-    private sealed class RunnerCancellingProjection : IStatefulProjection<CounterRow, string, OrderPlaced>
+    private sealed class RunnerCancellingProjection : IStatefulProjection<CancellingCounterRow, string, OrderPlaced>
     {
         public IReadOnlyList<string> KeysFor(OrderPlaced message)
         {
             return [message.OrderId];
         }
 
-        public CounterRow? Apply(string key, CounterRow? current, OrderPlaced message)
+        public CancellingCounterRow? Apply(string key, CancellingCounterRow? current, OrderPlaced message)
         {
             return null;
         }

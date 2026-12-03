@@ -117,6 +117,16 @@ internal sealed class MessageRegistry : IMessageRegistry
     private readonly HashSet<Type> _explicitOpenGenericHandlers = [];
 
     /// <summary>
+    ///     The explicit subscriber names passed when handler types were registered, keyed by handler type.
+    /// </summary>
+    /// <remarks>
+    ///     Recorded so registering the same handler type twice with different names fails loudly instead of
+    ///     silently keeping the first name, and so an open generic handler closed later still carries the name
+    ///     its definition was registered with.
+    /// </remarks>
+    private readonly Dictionary<Type, string> _explicitSubscriberNames = new();
+
+    /// <summary>
     ///     Message descriptors discovered during the current registration pass before commit.
     /// </summary>
     private readonly List<MessageDescriptor> _pendingMessages = [];
@@ -259,12 +269,47 @@ internal sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
+    ///     Registers a handler type with an explicit subscriber name.
+    /// </summary>
+    /// <param name="type">The handler type to register.</param>
+    /// <param name="subscriberName">The stable subscriber name the built descriptors carry.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The name breaks the subscriber name rules, or the type was already registered with a different
+    ///     subscriber name.
+    /// </exception>
+    /// <remarks>
+    ///     Registering the same handler type twice with the same name is a no-op. A conflicting repeat and an
+    ///     explicit name for a type that was already registered without one both fail, because the committed
+    ///     descriptors cannot be renamed after they are linked.
+    /// </remarks>
+    [RequiresUnreferencedCode("Handler and message registration inspects CLR types via reflection.")]
+    public void Register(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicMethods
+            | DynamicallyAccessedMemberTypes.Interfaces)]
+        Type type,
+        string subscriberName)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(subscriberName);
+
+        SubscriberNames.ThrowIfInvalid(type, subscriberName);
+
+        RegisterCore(type, fromScan: false, explicitSubscriberName: subscriberName);
+    }
+
+    /// <summary>
     ///     Registers a type, recording where an open generic handler came from.
     /// </summary>
     /// <param name="type">The type to register.</param>
     /// <param name="fromScan">
     ///     <see langword="true" /> when an assembly scan produced the type, <see langword="false" /> when a
     ///     registration line named it.
+    /// </param>
+    /// <param name="explicitSubscriberName">
+    ///     The explicit subscriber name the built descriptors carry, or <see langword="null" /> when the
+    ///     handler type was registered without one.
     /// </param>
     /// <remarks>
     ///     The origin is recorded before the processed-types check rather than after it. A handler a scan reached
@@ -279,10 +324,16 @@ internal sealed class MessageRegistry : IMessageRegistry
             | DynamicallyAccessedMemberTypes.PublicMethods
             | DynamicallyAccessedMemberTypes.Interfaces)]
         Type type,
-        bool fromScan)
+        bool fromScan,
+        string? explicitSubscriberName = null)
     {
         lock (_lock)
         {
+            if (explicitSubscriberName is not null)
+            {
+                ThrowIfSubscriberNameConflicts(type, explicitSubscriberName);
+            }
+
             if (type.IsGenericTypeDefinition)
             {
                 var origin = fromScan ? _scannedOpenGenericHandlers : _explicitOpenGenericHandlers;
@@ -329,7 +380,7 @@ internal sealed class MessageRegistry : IMessageRegistry
             else
             {
                 // Type contains handlers - process them.
-                ProcessHandlerDescriptors(newDescriptors);
+                ProcessHandlerDescriptors(newDescriptors, explicitSubscriberName);
             }
 
             // Ensure pending messages are linked with all existing handlers.
@@ -344,11 +395,54 @@ internal sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
+    ///     Throws when an explicit subscriber name conflicts with how a handler type was already registered.
+    /// </summary>
+    /// <param name="type">The handler type being registered.</param>
+    /// <param name="explicitSubscriberName">The explicit subscriber name the registration passes.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The type was already registered with a different explicit name, or it was already registered without
+    ///     an explicit name, so the committed descriptors cannot take the new name.
+    /// </exception>
+    /// <remarks>
+    ///     An identical repeat is a no-op: the recorded name stays and the processed-types check below skips
+    ///     the rebuild.
+    /// </remarks>
+    private void ThrowIfSubscriberNameConflicts(Type type, string explicitSubscriberName)
+    {
+        if (_explicitSubscriberNames.TryGetValue(type, out var recordedName))
+        {
+            if (!string.Equals(recordedName, explicitSubscriberName, StringComparison.Ordinal))
+            {
+                throw new LiteBusConfigurationException(
+                    $"Handler '{type.FullName ?? type.Name}' was already registered with subscriber name " +
+                    $"'{recordedName}', so registering it again with '{explicitSubscriberName}' conflicts. " +
+                    "Register the handler type once with one subscriber name.");
+            }
+
+            return;
+        }
+
+        if (_processedTypes.Contains(type))
+        {
+            throw new LiteBusConfigurationException(
+                $"Handler '{type.FullName ?? type.Name}' was already registered without an explicit subscriber " +
+                $"name, so registering it again with '{explicitSubscriberName}' conflicts. Register the handler " +
+                "type once with one subscriber name.");
+        }
+
+        _explicitSubscriberNames[type] = explicitSubscriberName;
+    }
+
+    /// <summary>
     ///     Processes newly discovered handler descriptors by adding them to the handler collection
     ///     and linking them to existing message descriptors.
     /// </summary>
     /// <param name="newDescriptors">The handler descriptors to process.</param>
-    private void ProcessHandlerDescriptors(List<IHandlerDescriptor> newDescriptors)
+    /// <param name="explicitSubscriberName">
+    ///     The explicit subscriber name the committed descriptors carry, or <see langword="null" /> when the
+    ///     handler type was registered without one.
+    /// </param>
+    private void ProcessHandlerDescriptors(List<IHandlerDescriptor> newDescriptors, string? explicitSubscriberName)
     {
         var committedDescriptors = new List<IHandlerDescriptor>(newDescriptors.Count);
 
@@ -358,7 +452,10 @@ internal sealed class MessageRegistry : IMessageRegistry
             RegisterMessageType(descriptor.MessageType);
 
             // Add to ordered list for indexed access.
-            var committed = CommitHandlerDescriptor(descriptor);
+            var named = explicitSubscriberName is null
+                ? descriptor
+                : HandlerDescriptorRegistration.WithSubscriberName(descriptor, explicitSubscriberName);
+            var committed = CommitHandlerDescriptor(named);
             _handlerDescriptorsInOrder.Add(committed);
             committedDescriptors.Add(committed);
         }
@@ -805,12 +902,17 @@ internal sealed class MessageRegistry : IMessageRegistry
                 .SelectMany(b => b.Build(closedHandlerType))
                 .ToList();
 
+            _explicitSubscriberNames.TryGetValue(openGenericHandlerType, out var explicitSubscriberName);
+
             // Add to the ordered handler list for DI registration.
             var committedDescriptors = new List<IHandlerDescriptor>(closedDescriptors.Count);
 
             foreach (var descriptor in closedDescriptors)
             {
-                var committed = CommitHandlerDescriptor(descriptor);
+                var named = explicitSubscriberName is null
+                    ? descriptor
+                    : HandlerDescriptorRegistration.WithSubscriberName(descriptor, explicitSubscriberName);
+                var committed = CommitHandlerDescriptor(named);
                 committedDescriptors.Add(committed);
                 _handlerDescriptorsInOrder.Add(committed);
             }

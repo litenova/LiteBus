@@ -31,19 +31,63 @@ public interface IMessageWriter
         Type type);
 
     /// <summary>
+    ///     Registers a handler type with an explicit subscriber name.
+    /// </summary>
+    /// <param name="type">
+    ///     The handler type to register. Handler descriptors built from it carry <paramref name="subscriberName" />
+    ///     instead of the name declared by <see cref="SubscriberNameAttribute" /> on the type.
+    /// </param>
+    /// <param name="subscriberName">
+    ///     The stable subscriber name recorded for the handler in per-handler delivery and composition, such as
+    ///     the projection name a projection module registers its adapter with.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     Thrown when <paramref name="type" /> or <paramref name="subscriberName" /> is <see langword="null" />.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         Registering the same handler type twice with the same name is a no-op, while registering it twice
+    ///         with different names fails composition. The name follows the same rules as the attribute: it must
+    ///         be non-empty, at most 200 characters, and use only letters, digits, <c>.</c>, <c>-</c> and
+    ///         <c>_</c>.
+    ///     </para>
+    ///     <para>
+    ///         The default implementation throws. A writer that cannot record an explicit name must say so rather
+    ///         than accept the call and drop it, because a silently dropped projection name would address
+    ///         per-handler envelopes to the adapter's full type name instead of the projection.
+    ///     </para>
+    /// </remarks>
+    [RequiresUnreferencedCode("Handler and message registration inspects CLR types via reflection.")]
+    void Register(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicMethods
+            | DynamicallyAccessedMemberTypes.Interfaces)]
+        Type type,
+        string subscriberName)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(subscriberName);
+
+        throw new NotSupportedException(
+            $"This {nameof(IMessageWriter)} implementation does not record explicit subscriber names, so the name " +
+            $"'{subscriberName}' for '{type.Name}' would be dropped. Implement Register(Type, string).");
+    }
+
+    /// <summary>
     ///     Registers a type discovered by scanning an assembly rather than named by the composition code.
     /// </summary>
     /// <param name="type">The type to register.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="type" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
-    ///         Behaves exactly like <see cref="Register" /> and additionally records that nothing in the composition
+    ///         Behaves exactly like <see cref="Register(Type)" /> and additionally records that nothing in the composition
     ///         code named this type. That distinction only matters for an open generic pipeline handler, which inserts
     ///         a stage into every message it fits: <c>RequireExplicitOpenGenerics</c> uses it to fail composition for
     ///         one that arrived through a scan, and the composition summary reports the closure count either way.
     ///     </para>
     ///     <para>
-    ///         The default implementation delegates to <see cref="Register" />, so a custom writer or a test double
+    ///         The default implementation delegates to <see cref="Register(Type)" />, so a custom writer or a test double
     ///         compiles unchanged and simply cannot tell the two apart.
     ///     </para>
     /// </remarks>

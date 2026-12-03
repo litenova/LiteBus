@@ -493,7 +493,7 @@ builder.AddOutbox(outbox =>
 });
 ```
 
-Each envelope records the subscriber name of the handler it is addressed to in the `Handler` column, where `null` means broadcast. A main handler carrying `[SubscriberName("...")]` is recorded under that name; any other handler is recorded under its full type name. Dispatch publishes each envelope to the main handler whose subscriber name or full type name equals the recorded value, so an envelope written before the attribute was added still reaches the handler. Pipeline observers (pre-stage, post, error, and completion stages) still run on every targeted dispatch.
+Each envelope records the subscriber name of the handler it is addressed to in the `Handler` column, where `null` means broadcast. A main handler carrying `[SubscriberName("...")]` is recorded under that name; a handler registered with an explicit name, such as a projection adapter registered under its projection's name, is recorded under that name; any other handler is recorded under its full type name. Dispatch publishes each envelope to the main handler whose descriptor subscriber name or full type name equals the recorded value, so an envelope written before the attribute was added still reaches the handler. Pipeline observers (pre-stage, post, error, and completion stages) still run on every targeted dispatch.
 
 A subscriber name survives handler renames. Renaming a handler class or moving its namespace changes its full type name, so envelopes already written for the old name match no handler. When adopting subscriber names on existing handlers, add the attribute first, deploy, let the old envelopes drain, and only then rename the class.
 

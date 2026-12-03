@@ -991,34 +991,11 @@ internal sealed class CompositionModel : ICompositionModel
                 handlerType,
                 handlerType.Assembly.GetName().Name ?? handlerType.Assembly.FullName ?? string.Empty,
                 stage,
-                SubscriberNameOf(handlerType),
+                handler.SubscriberName,
                 handlerType.IsDefined(typeof(DispatchImmediatelyAttribute), inherit: true) ? "immediate" : "default",
                 handler.Priority,
                 indirect));
         }
-    }
-
-    /// <summary>
-    ///     Reads the subscriber name a handler type declares, without constructing the attribute.
-    /// </summary>
-    /// <param name="handlerType">The handler type.</param>
-    /// <returns>The declared name, or <see langword="null" /> when the type declares none.</returns>
-    /// <remarks>
-    ///     The attribute rejects a blank name in its constructor. Reading the attribute data instead keeps the handler
-    ///     list from failing composition before the subscriber name check reports the blank name with its context.
-    /// </remarks>
-    private static string? SubscriberNameOf(Type handlerType)
-    {
-        foreach (var attribute in handlerType.GetCustomAttributesData())
-        {
-            if (attribute.AttributeType == typeof(SubscriberNameAttribute) &&
-                attribute.ConstructorArguments.Count == 1)
-            {
-                return attribute.ConstructorArguments[0].Value as string;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

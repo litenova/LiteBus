@@ -14,8 +14,8 @@ namespace LiteBus.Messaging.Abstractions;
 ///     <c>post</c>, <c>completion</c> or <c>error</c>.
 /// </param>
 /// <param name="SubscriberName">
-///     The stable subscriber name from <see cref="SubscriberNameAttribute" />, or <see langword="null" /> when the handler
-///     declares none.
+///     The stable subscriber name carried on the handler descriptor, or <see langword="null" /> when the
+///     registration names none.
 /// </param>
 /// <param name="Delivery">
 ///     <c>immediate</c> when the handler carries <see cref="DispatchImmediatelyAttribute" />, otherwise <c>default</c>.
