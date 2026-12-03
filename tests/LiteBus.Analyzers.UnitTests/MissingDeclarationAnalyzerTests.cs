@@ -218,7 +218,7 @@ public sealed class MissingDeclarationAnalyzerTests
     {
         var source = Source("""
                             [DeclarationExempt(typeof(AuditDeclaration), "not a sensitive action")]
-                            public sealed record {|#0:BrowseStorefrontCommand|} : ICommand;
+                            public sealed record {|#0:BrowseStorefrontCommand|} : ICommand; public sealed class BrowseStorefrontCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<BrowseStorefrontCommand> { public System.Threading.Tasks.Task HandleAsync(BrowseStorefrontCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
                             """);
 
         return AnalyzerTest.VerifyWithEditorConfigAsync<MissingDeclarationAnalyzer>(
@@ -234,7 +234,7 @@ public sealed class MissingDeclarationAnalyzerTests
     [Fact]
     public Task UndeclaredCommand_ProducesDiagnostic()
     {
-        var source = Source("public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand;");
+        var source = Source("public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand; public sealed class CreateUserCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<CreateUserCommand> { public System.Threading.Tasks.Task HandleAsync(CreateUserCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }");
 
         return AnalyzerTest.VerifyWithEditorConfigAsync<MissingDeclarationAnalyzer>(
             source,
@@ -249,7 +249,7 @@ public sealed class MissingDeclarationAnalyzerTests
     [Fact]
     public Task UndeclaredQuery_ProducesDiagnostic()
     {
-        var source = Source("public sealed record {|#0:ReadUserQuery|} : IQuery<string>;");
+        var source = Source("public sealed record {|#0:ReadUserQuery|} : IQuery<string>; public sealed class ReadUserQueryHandler : LiteBus.Queries.Abstractions.IQueryHandler<ReadUserQuery, string> { public System.Threading.Tasks.Task<string> HandleAsync(ReadUserQuery query, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.FromResult<string>(default!); }");
 
         return AnalyzerTest.VerifyWithEditorConfigAsync<MissingDeclarationAnalyzer>(
             source,

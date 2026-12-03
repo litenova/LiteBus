@@ -32,10 +32,13 @@ Use the full metadata name of each value type. Separate several with commas or s
 
 `LB1020` reports a command, query, or stream query type when every condition below holds:
 
-- The type is declared in the analyzed assembly and is not abstract.
-- No definition class or catalog source declares the required value type for the type or for a base type or interface it implements, in either definition shape or through a `Describe` call.
+- The compilation declares a main handler for the type, whether the type itself is declared there or in a referenced assembly. A type with no main handler in the compilation is not reported there.
+- The type is not abstract.
+- No definition class or catalog source in the compilation declares the required value type for the type or for a base type or interface it implements, in either definition shape or through a `Describe` call.
 - The type carries no attribute annotated `[MessageDeclaration(typeof(TValue))]` for the required value type.
 - The type carries no `[DeclarationExempt(typeof(TValue), "rationale")]` for the required value type.
+
+A referenced message handled in the compilation is reported at its handler, because the message has no source location there.
 
 ## Analyzer and Composition Split
 

@@ -20,7 +20,8 @@ public sealed class DeclarationCompilationEndTests
     /// <returns>A task that completes when verification finishes.</returns>
     /// <remarks>
     ///     The body declares something other than the audit position. An unreadable body counts as declared, so the
-    ///     diagnostic proves the body in the other file was actually read.
+    ///     diagnostic proves the body in the other file was actually read. The message is handled in the compilation,
+    ///     so the handling assembly judges it.
     /// </remarks>
     [Fact]
     public Task AuditDeclaration_DiagnosticReportedAcrossTwoFiles()
@@ -28,9 +29,17 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> sources =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """,
             """
             using LiteBus.Commands.Abstractions;
@@ -64,9 +73,17 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> sources =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record CreateUserCommand(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """,
             """
             using LiteBus.Commands.Abstractions;
@@ -96,17 +113,33 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> plain =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record CreateUserCommand(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """
         ];
         IReadOnlyList<string> marked =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """
         ];
 
@@ -134,9 +167,17 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> sources =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record CreateUserCommand(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """,
             """
             using LiteBus.Commands.Abstractions;
@@ -181,9 +222,17 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> sources =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record CreateUserCommand(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """,
             """
             using LiteBus.Commands.Abstractions;
@@ -217,9 +266,17 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> sources =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record CreateUserCommand(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """,
             """
             namespace App
@@ -258,9 +315,17 @@ public sealed class DeclarationCompilationEndTests
         IReadOnlyList<string> sources =
         [
             """
+            using System.Threading;
+            using System.Threading.Tasks;
             using LiteBus.Commands.Abstractions;
 
             public sealed record CreateUserCommand(string Name) : ICommand;
+
+            public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+            {
+                public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                    => Task.CompletedTask;
+            }
             """,
             """
             namespace App

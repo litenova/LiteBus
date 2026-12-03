@@ -145,7 +145,7 @@ public sealed class MissingDeclarationCatalogSourceAnalyzerTests
         var source = Source("""
                             public sealed record ShipOrderCommand : ICommand;
 
-                            public sealed record {|#0:RefundCommand|} : ICommand;
+                            public sealed record {|#0:RefundCommand|} : ICommand; public sealed class RefundCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundCommand> { public System.Threading.Tasks.Task HandleAsync(RefundCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
 
                             public sealed class BillingDeclarations : IMultiMessageDefinition
                             {

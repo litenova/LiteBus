@@ -90,7 +90,7 @@ Only `Persistence` and `Observability` may be reordered between LiteBus releases
 
 ## Audit Declaration (LB1018)
 
-LB1018 requires every command and query to state an audit position, so the reason for not auditing sits beside the message instead of in a separate document that can fall out of date. The rule is disabled by default, because enabling it silently would break every existing compilation. It also reports nothing when the audit contracts are not referenced at all.
+LB1018 requires every handled command and query to state an audit position, so the reason for not auditing sits beside the message instead of in a separate document that can fall out of date. The rule is disabled by default, because enabling it silently would break every existing compilation. It also reports nothing when the audit contracts are not referenced at all. Each message is judged in the compilation that declares its main handler, whether the message is declared there or in a referenced contracts assembly. A message with no main handler in the compilation is not reported there, and a referenced message handled here is reported at its handler.
 
 Enable it once your codebase has declared its position.
 
@@ -113,7 +113,7 @@ litebus_required_declarations = App.Security.RequiredPermission, App.Compliance.
 dotnet_diagnostic.LB1020.severity = warning
 ```
 
-A message satisfies the rule with a definition class, with a catalog source describing it through `Describe`, with an attribute annotated `[MessageDeclaration(typeof(TValue))]`, or with `[DeclarationExempt(typeof(TValue), "rationale")]`. A declaration written for a base type or marker interface covers the messages that derive from it. With nothing configured the rule reports nothing.
+A message satisfies the rule with a definition class, with a catalog source describing it through `Describe`, with an attribute annotated `[MessageDeclaration(typeof(TValue))]`, or with `[DeclarationExempt(typeof(TValue), "rationale")]`. A declaration written for a base type or marker interface covers the messages that derive from it. With nothing configured the rule reports nothing. Each message is judged in the compilation that declares its main handler, whether the message is declared there or in a referenced contracts assembly. A message with no main handler in the compilation is not reported there, and a referenced message handled here is reported at its handler.
 
 The tenancy attributes (`[TenantRequired]`, `[CrossTenant]`, `[NoTenant]`) declare `TenancyDeclaration`, so the build check for a composition that calls `RequireDeclaration<TenancyDeclaration>()` is this configuration:
 

@@ -127,7 +127,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
 
-                              public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand;
+                              public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand; public sealed class CreateUserCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<CreateUserCommand> { public System.Threading.Tasks.Task HandleAsync(CreateUserCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
                               """;
 
         return AnalyzerTest.VerifyDiagnosticAsync<MissingAuditDeclarationAnalyzer>(
@@ -147,7 +147,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Queries.Abstractions;
 
-                              public sealed record {|#0:GetUserQuery|}(string Id) : IQuery<string>;
+                              public sealed record {|#0:GetUserQuery|}(string Id) : IQuery<string>; public sealed class GetUserQueryHandler : LiteBus.Queries.Abstractions.IQueryHandler<GetUserQuery, string> { public System.Threading.Tasks.Task<string> HandleAsync(GetUserQuery query, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.FromResult<string>(default!); }
                               """;
 
         return AnalyzerTest.VerifyDiagnosticAsync<MissingAuditDeclarationAnalyzer>(
@@ -303,7 +303,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
 
                               public sealed record RequiredPermission(string Name);
 
-                              public sealed record {|#0:RefundOrderCommand|} : ICommand;
+                              public sealed record {|#0:RefundOrderCommand|} : ICommand; public sealed class RefundOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundOrderCommand> { public System.Threading.Tasks.Task HandleAsync(RefundOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
 
                               public sealed class RefundOrderCommandDefinition : IMessageDefinition<RefundOrderCommand>
                               {

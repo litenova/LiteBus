@@ -51,9 +51,9 @@ internal static class DeclarationAnalysis
     /// <param name="collector">The collector holding the compilation's facts.</param>
     /// <param name="symbols">The resolved declaration symbols.</param>
     /// <remarks>
-    ///     Only types declared in the analyzed assembly are collected. A message from a referenced assembly cannot be
-    ///     annotated from here, so reporting it would produce a warning with no available fix. Nested types need no
-    ///     recursion: the symbol action fires for them too.
+    ///     Only types declared in the analyzed assembly are collected. Message candidates, definitions, declaring
+    ///     attributes, and main handlers all come from this compilation's sources. Referenced messages are judged
+    ///     through the handlers collected here. Nested types need no recursion: the symbol action fires for them too.
     /// </remarks>
     internal static void AnalyzeNamedType(
         SymbolAnalysisContext context,
@@ -69,6 +69,7 @@ internal static class DeclarationAnalysis
         CollectMessageCandidate(context, collector, symbols, type);
         CollectDefinitionFacts(collector, symbols, type);
         CollectDeclaringAttributeFact(collector, symbols, type);
+        CollectHandlerCandidate(context, collector, symbols, type);
     }
 
     /// <summary>
@@ -111,6 +112,113 @@ internal static class DeclarationAnalysis
                 Location.None);
             collector.Messages(kind).Add(new MessageTypeRegistration(messageType, location));
         }
+    }
+
+    /// <summary>
+    ///     Records the main handler position one source type implements.
+    /// </summary>
+    /// <param name="context">The symbol analysis context.</param>
+    /// <param name="collector">The collector holding the compilation's facts.</param>
+    /// <param name="symbols">The resolved declaration symbols.</param>
+    /// <param name="type">The candidate handler type.</param>
+    /// <remarks>
+    ///     Only main handlers settle whether a message is judged in this compilation. A handler for a base type or a
+    ///     marker interface covers the messages beneath it, the same way a definition written for a base type covers
+    ///     the family, so the compilation-end check tests assignability rather than exact equality.
+    /// </remarks>
+    private static void CollectHandlerCandidate(
+        SymbolAnalysisContext context,
+        DeclarationCollector collector,
+        DeclarationSymbols symbols,
+        INamedTypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Interface)
+        {
+            return;
+        }
+
+        foreach (var kind in DeclarableKinds)
+        {
+            var contracts = symbols.HandlersFor(kind);
+
+            if (contracts.IsEmpty)
+            {
+                continue;
+            }
+
+            var handled = false;
+            var generic = false;
+            ITypeSymbol? messageType = null;
+
+            foreach (var contract in contracts)
+            {
+                foreach (var candidate in type.AllInterfaces)
+                {
+                    if (!SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, contract) ||
+                        candidate.TypeArguments.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    handled = true;
+                    var argument = candidate.TypeArguments[0];
+
+                    if (HandlerAnalysis.IsGenericTypeDefinition(type) ||
+                        argument.TypeKind == TypeKind.TypeParameter ||
+                        HandlerAnalysis.IsGenericTypeDefinition(argument))
+                    {
+                        generic = true;
+                        break;
+                    }
+
+                    messageType ??= argument;
+                }
+
+                if (generic)
+                {
+                    break;
+                }
+            }
+
+            if (!handled)
+            {
+                continue;
+            }
+
+            if (generic)
+            {
+                collector.OpenGenericHandlers.Add((type, kind));
+                continue;
+            }
+
+            if (messageType is null)
+            {
+                continue;
+            }
+
+            var location = LiteBusSymbols.GetDiagnosticLocation(
+                context.Compilation,
+                type.Locations.FirstOrDefault(candidate => candidate.IsInSource) ??
+                type.Locations.FirstOrDefault() ??
+                Location.None);
+            collector.MainHandlers.Add(new HandlerRegistration(type, messageType, PipelineFor(kind), location));
+        }
+    }
+
+    /// <summary>
+    ///     Gets the handler pipeline name for one declarable message kind.
+    /// </summary>
+    /// <param name="kind">The message kind.</param>
+    /// <returns>The pipeline stage name used by handler registrations.</returns>
+    private static string PipelineFor(MessageKind kind)
+    {
+        return kind switch
+        {
+            MessageKind.Command => "command",
+            MessageKind.Query => "query",
+            MessageKind.StreamQuery => "stream query",
+            _ => "query"
+        };
     }
 
     /// <summary>
@@ -786,7 +894,7 @@ internal static class DeclarationAnalysis
     }
 
     /// <summary>
-    ///     Collects the message types in the analyzed assembly that state no position on the given value type.
+    ///     Collects the handled message types that state no position on the given value type.
     /// </summary>
     /// <param name="compilation">The compilation being analyzed.</param>
     /// <param name="collector">The collector holding the compilation's facts.</param>
@@ -795,8 +903,11 @@ internal static class DeclarationAnalysis
     /// <param name="cancellationToken">The analysis cancellation token.</param>
     /// <returns>The offending message registrations, in discovery order.</returns>
     /// <remarks>
-    ///     Only types declared in the analyzed assembly are reported. A message from a referenced assembly cannot be
-    ///     annotated from here, so reporting it would produce a warning with no available fix.
+    ///     Each message is judged where its handler is declared. A message declared in the analyzed assembly with no
+    ///     main handler there is not reported: the assembly that handles it judges it, and a message with no handler
+    ///     anywhere is not an analyzer concern. A referenced message handled here is reported at its handler, because
+    ///     the message has no source location in this compilation. Declarations count from this compilation's sources
+    ///     only, and <c>RequireDeclaration</c> covers at composition what no handler compilation judges.
     /// </remarks>
     internal static ImmutableArray<MessageTypeRegistration> CollectUndeclared(
         Compilation compilation,
@@ -813,12 +924,27 @@ internal static class DeclarationAnalysis
 
         foreach (var kind in DeclarableKinds)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var handlers = HandlersForKind(collector, kind);
+            var openHandlers = OpenHandlersForKind(collector, kind);
+
+            if (handlers.IsEmpty && openHandlers.IsEmpty)
+            {
+                continue;
+            }
+
             foreach (var message in OrderByDiscovery(compilation, collector.Messages(kind)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (message.MessageType.IsAbstract ||
                     !SymbolEqualityComparer.Default.Equals(message.MessageType.ContainingAssembly, compilation.Assembly))
+                {
+                    continue;
+                }
+
+                if (!MessageAnalysis.HasMainHandler(message.MessageType, handlers, openHandlers, compilation))
                 {
                     continue;
                 }
@@ -832,9 +958,165 @@ internal static class DeclarationAnalysis
 
                 builder.Add(message);
             }
+
+            foreach (var message in CollectReferencedMessages(compilation, symbols, kind, cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!MessageAnalysis.HasMainHandler(message, handlers, openHandlers, compilation))
+                {
+                    continue;
+                }
+
+                if (CoveredByDefinition(message, declaredByDefinition) ||
+                    HasDeclaringAttribute(message, declaringAttributes) ||
+                    HasExemption(message, valueType, symbols.DeclarationExempt))
+                {
+                    continue;
+                }
+
+                builder.Add(new MessageTypeRegistration(
+                    message,
+                    FindCoveringHandlerLocation(compilation, message, handlers, openHandlers)));
+            }
         }
 
         return builder.ToImmutable();
+    }
+
+    /// <summary>
+    ///     Gets the concrete main handlers for one message kind in discovery order.
+    /// </summary>
+    /// <param name="collector">The collector holding the compilation's facts.</param>
+    /// <param name="kind">The message kind.</param>
+    /// <returns>The concrete handlers for that kind, ordered by source location.</returns>
+    private static ImmutableArray<HandlerRegistration> HandlersForKind(DeclarationCollector collector, MessageKind kind)
+    {
+        var pipeline = PipelineFor(kind);
+
+        return [.. collector.MainHandlers
+            .Where(candidate => string.Equals(candidate.Pipeline, pipeline, StringComparison.Ordinal))
+            .OrderBy(candidate => candidate.Location.IsInSource ? candidate.Location.SourceSpan.Start : int.MaxValue)
+            .ThenBy(candidate => LiteBusSymbols.GetMetadataName(candidate.HandlerType), StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    ///     Gets the open generic main handlers for one message kind in source order.
+    /// </summary>
+    /// <param name="collector">The collector holding the compilation's facts.</param>
+    /// <param name="kind">The message kind.</param>
+    /// <returns>The open generic handlers for that kind, ordered by source location.</returns>
+    private static ImmutableArray<INamedTypeSymbol> OpenHandlersForKind(DeclarationCollector collector, MessageKind kind)
+    {
+        return [.. collector.OpenGenericHandlers
+            .Where(candidate => candidate.Kind == kind)
+            .OrderBy(candidate => candidate.HandlerType.Locations.FirstOrDefault(location => location.IsInSource)?.SourceSpan.Start ?? int.MaxValue)
+            .ThenBy(candidate => LiteBusSymbols.GetMetadataName(candidate.HandlerType), StringComparer.Ordinal)
+            .Select(candidate => candidate.HandlerType)];
+    }
+
+    /// <summary>
+    ///     Collects the referenced message types of one kind visible to the analyzed compilation.
+    /// </summary>
+    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The resolved declaration symbols.</param>
+    /// <param name="kind">The message kind to collect.</param>
+    /// <param name="cancellationToken">The analysis cancellation token.</param>
+    /// <returns>The referenced message types, ordered by assembly and metadata name.</returns>
+    /// <remarks>
+    ///     Framework and LiteBus assemblies cannot carry application messages, so the same eligibility filter the
+    ///     handler collectors use keeps the walk to application assemblies.
+    /// </remarks>
+    private static ImmutableArray<INamedTypeSymbol> CollectReferencedMessages(
+        Compilation compilation,
+        DeclarationSymbols symbols,
+        MessageKind kind,
+        CancellationToken cancellationToken)
+    {
+        List<INamedTypeSymbol> messages = [];
+
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols
+                     .OrderBy(candidate => candidate.Name, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!HandlerAnalysis.ShouldScanReferencedAssembly(assembly, compilation.Assembly))
+            {
+                continue;
+            }
+
+            foreach (var type in ContractRegistrationAnalysis.GetDeclaredTypes(assembly))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!MessageAnalysis.IsAnalyzableMessageType(type) ||
+                    !ImplementsAnyMarker(type, symbols.MarkersFor(kind)))
+                {
+                    continue;
+                }
+
+                if (kind == MessageKind.Query && ImplementsAnyMarker(type, symbols.StreamQueryMarkers))
+                {
+                    continue;
+                }
+
+                messages.Add(type);
+            }
+        }
+
+        return messages
+            .OrderBy(type => type.ContainingAssembly.Name, StringComparer.Ordinal)
+            .ThenBy(type => LiteBusSymbols.GetMetadataName(type), StringComparer.Ordinal)
+            .ToImmutableArray();
+    }
+
+    /// <summary>
+    ///     Finds the source location of the first handler covering a referenced message.
+    /// </summary>
+    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="message">The referenced message type.</param>
+    /// <param name="handlers">The concrete main handlers for the message kind.</param>
+    /// <param name="openHandlers">The open generic main handlers for the message kind.</param>
+    /// <returns>The covering handler location, or the first compilation location as a fallback.</returns>
+    /// <remarks>
+    ///     A referenced message has no source location in this compilation, so the diagnostic sits where the author
+    ///     can fix it: the handler that makes this compilation judge the message.
+    /// </remarks>
+    private static Location FindCoveringHandlerLocation(
+        Compilation compilation,
+        INamedTypeSymbol message,
+        ImmutableArray<HandlerRegistration> handlers,
+        ImmutableArray<INamedTypeSymbol> openHandlers)
+    {
+        foreach (var handler in handlers)
+        {
+            if (MessageAnalysis.HasMainHandler(
+                    message,
+                    ImmutableArray.Create(handler),
+                    ImmutableArray<INamedTypeSymbol>.Empty,
+                    compilation))
+            {
+                return LiteBusSymbols.GetDiagnosticLocation(compilation, handler.Location);
+            }
+        }
+
+        foreach (var openHandler in openHandlers)
+        {
+            if (MessageAnalysis.HasMainHandler(
+                    message,
+                    ImmutableArray<HandlerRegistration>.Empty,
+                    ImmutableArray.Create(openHandler),
+                    compilation))
+            {
+                var location = openHandler.Locations.FirstOrDefault(location => location.IsInSource) ??
+                    openHandler.Locations.FirstOrDefault() ??
+                    Location.None;
+
+                return LiteBusSymbols.GetDiagnosticLocation(compilation, location);
+            }
+        }
+
+        return HandlerCoverageAnalysis.GetFirstCompilationLocation(compilation);
     }
 
     /// <summary>

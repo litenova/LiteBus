@@ -31,6 +31,13 @@ namespace LiteBus.Analyzers;
 ///         interface covers the messages beneath it.
 ///     </para>
 ///     <para>
+///         Each message is judged in the compilation that declares its main handler, whether the message type itself
+///         is declared there or in a referenced contracts assembly. A message with no main handler in the compilation
+///         is not reported there: the handling assembly judges it, and a message with no handler anywhere is left to
+///         <c>RequireDeclaration&lt;TValue&gt;()</c> at composition. A referenced message handled here is reported at
+///         its handler, because the message has no source location in this compilation.
+///     </para>
+///     <para>
 ///         <c>RequireDeclaration&lt;TValue&gt;()</c> on the messaging module enforces the same rule at composition
 ///         time. Use both: this reports the omission where it can be fixed, and the composition check covers messages
 ///         registered from an assembly this compilation never saw.

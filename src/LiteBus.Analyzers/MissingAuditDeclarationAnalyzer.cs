@@ -25,6 +25,13 @@ namespace LiteBus.Analyzers;
 ///         on with <c>dotnet_diagnostic.LB1018.severity = warning</c> in <c>.editorconfig</c> once the codebase declares
 ///         its position.
 ///     </para>
+///     <para>
+///         Each message is judged in the compilation that declares its main handler, whether the message type itself
+///         is declared there or in a referenced contracts assembly. A message with no main handler in the compilation
+///         is not reported there: the handling assembly judges it, and a message with no handler anywhere is not an
+///         analyzer concern. A referenced message handled here is reported at its handler, because the message has
+///         no source location in this compilation.
+///     </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MissingAuditDeclarationAnalyzer : DiagnosticAnalyzer
