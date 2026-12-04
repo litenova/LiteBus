@@ -54,6 +54,8 @@ A trigger delivered by the outbox or published through the event mediator reache
 
 An orchestrator requires a registered `ISagaStore`, `ICommandMediator`, and `ISagaScheduler`. The saga outbox integration supplies the scheduler. A missing port fails composition with a message naming it.
 
+Each framework handler carries a stable subscriber name for per-handler outbox delivery. Each closed trigger handler carries `litebus.saga.<saga definition id>` (for example `litebus.saga.library.close-branch`), registered as the explicit name for that orchestrator's handler type, so two orchestrators triggered by the same event keep distinct names and renaming a CLR type changes no recorded envelope. The shared wakeup handler carries `litebus.saga-orchestrator-wakeup` through `SubscriberNameAttribute`, the same value as the wakeup contract name. Dispatch still accepts the handler full type names recorded before the names were adopted.
+
 ## Public Surface
 
 | Surface | Package | Role |

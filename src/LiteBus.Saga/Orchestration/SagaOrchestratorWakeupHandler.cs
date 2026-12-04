@@ -1,4 +1,5 @@
 using LiteBus.Events.Abstractions;
+using LiteBus.Messaging.Abstractions;
 using LiteBus.Saga.Abstractions;
 
 namespace LiteBus.Saga.Orchestration;
@@ -10,7 +11,9 @@ namespace LiteBus.Saga.Orchestration;
 ///     One handler serves every orchestrator: it routes the wakeup through the runner whose saga definition identifier
 ///     matches and ignores a wakeup whose definition identifier no registered orchestrator owns. The tenant is read
 ///     the same way the trigger handler reads it, from the ambient saga correlation or the ambient execution identity.
+///     The stable subscriber name lets per-handler outbox delivery address the wakeup independently of this class name.
 /// </remarks>
+[SubscriberName("litebus.saga-orchestrator-wakeup")]
 public sealed class SagaOrchestratorWakeupHandler : IEventHandler<SagaOrchestratorWakeup>
 {
     /// <summary>

@@ -131,7 +131,7 @@ public sealed class SagaModule : ICompositeModule
             var triggerHandlerType = typeof(SagaOrchestratorTriggerHandler<,>)
                 .MakeGenericType(orchestrator.StateType, orchestrator.TriggerType);
 
-            messageRegistry.Register(triggerHandlerType);
+            messageRegistry.Register(triggerHandlerType, TriggerSubscriberName(orchestrator.SagaDefinitionId));
             RegisterDispatchHandler(configuration.DependencyRegistry, triggerHandlerType);
 
             runnerTypes[orchestrator.SagaDefinitionId] = orchestrator.RunnerType;
@@ -163,6 +163,29 @@ public sealed class SagaModule : ICompositeModule
         }
 
         registry.Register(new DependencyDescriptor(handlerType, handlerType, InstanceLifetime.Scoped));
+    }
+
+    /// <summary>
+    ///     The subscriber name prefix for orchestrator trigger handlers.
+    /// </summary>
+    private const string TriggerSubscriberNamePrefix = "litebus.saga.";
+
+    /// <summary>
+    ///     Builds the stable subscriber name for one orchestrator trigger handler.
+    /// </summary>
+    /// <param name="sagaDefinitionId">The saga definition identifier that owns the orchestration rows.</param>
+    /// <returns>The subscriber name derived from the saga definition identifier.</returns>
+    /// <remarks>
+    ///     The name derives from the saga definition identifier rather than the trigger message type, so two
+    ///     orchestrators triggered by the same event never share a name and renaming a CLR type never changes the
+    ///     name. The name travels as the explicit registration name because one generic handler type serves every
+    ///     orchestrator and an attribute cannot carry a per-registration value.
+    /// </remarks>
+    private static string TriggerSubscriberName(string sagaDefinitionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sagaDefinitionId);
+
+        return $"{TriggerSubscriberNamePrefix}{sagaDefinitionId}";
     }
 
     /// <summary>
