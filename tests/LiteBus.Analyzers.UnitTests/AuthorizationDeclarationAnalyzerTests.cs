@@ -30,7 +30,7 @@ public sealed class AuthorizationDeclarationAnalyzerTests
     [Fact]
     public Task UndeclaredCommand_ProducesDiagnostic()
     {
-        const string source = Header + "public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand;";
+        const string source = Header + "public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand; public sealed class CreateUserCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<CreateUserCommand> { public System.Threading.Tasks.Task HandleAsync(CreateUserCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }";
 
         return AnalyzerTest.VerifyWithEditorConfigAsync<MissingDeclarationAnalyzer>(
             source,
@@ -149,7 +149,7 @@ public sealed class AuthorizationDeclarationAnalyzerTests
         const string source = Header + """
                                         public sealed record RequiredPermission(string Name);
 
-                                        public sealed record {|#0:RefundOrderCommand|} : ICommand;
+                                        public sealed record {|#0:RefundOrderCommand|} : ICommand; public sealed class RefundOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundOrderCommand> { public System.Threading.Tasks.Task HandleAsync(RefundOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
 
                                         public sealed class RefundOrderCommandDefinition : IMessageDefinition<RefundOrderCommand>
                                         {

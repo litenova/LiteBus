@@ -47,7 +47,8 @@ public sealed class PreStageHandlerDescriptorBuilder : IHandlerDescriptorBuilder
                 HandlerType = type,
                 ContractType = @interface,
                 Stage = PipelineDispatch.StageFor(@interface),
-                Dispatch = PipelineDispatch.For(@interface)
+                Dispatch = PipelineDispatch.For(@interface),
+                SubscriberName = type.GetSubscriberNameFromAttribute()
             };
         }
     }

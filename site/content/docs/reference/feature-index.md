@@ -53,6 +53,7 @@ This index maps each LiteBus capability to its documentation and primary package
 | Atomic domain + durable writes | [Transactional messaging writes](../reliable-messaging/transactional-writes.md) | `ITransactionalInbox` / `ITransactionalOutbox` |
 | Domain events to outbox | [Domain events and unit of work](../reliable-messaging/domain-events-and-unit-of-work.md) | `OutboxEnqueueMetadata` |
 | Domain event staging | [Outbox](../reliable-messaging/outbox.md#domain-event-staging) | `StageCollectedEvents()`, `IDomainEventCollector` |
+| Read-model projections | [Projections](../reliable-messaging/projections.md) | `AddProjections()`, `RegisterFromAssembly()`, `ProjectionWrite<TReadModel, TKey>` |
 | Per-handler outbox delivery | [Outbox](../reliable-messaging/outbox.md#per-handler-delivery) | `EnablePerHandlerDelivery()` |
 | Outbox immediate dispatch | [Immediate dispatch](../reliable-messaging/immediate-dispatch.md) | `EnableImmediateDispatch()`, `[DispatchImmediately]` |
 | Ambient trace | [Inbox](../reliable-messaging/inbox.md#ambient-trace-opt-in), [Outbox](../reliable-messaging/outbox.md#ambient-trace-option) | `UseAmbientTrace()` |
@@ -112,7 +113,7 @@ The transport platform is `LiteBus.Transport.*`. Kafka transport is GA, while AW
 
 ## Analyzers
 
-See [Analyzers](analyzers.md) for LB1001-LB1024. LB1002 and LB1006 are reserved and never shipped. Highlights:
+See [Analyzers](analyzers.md) for LB1001-LB1031. LB1002 and LB1006 are reserved and never shipped. Highlights:
 
 | Rule | Topic |
 | --- | --- |
@@ -125,6 +126,7 @@ See [Analyzers](analyzers.md) for LB1001-LB1024. LB1002 and LB1006 are reserved 
 | LB1022 | `[HandlerPriority]` value inside the range LiteBus reserves for its own handlers |
 | LB1023 | Command handler sends or publishes another message through a mediator inside its handle method |
 | LB1024 | Command handler injects an external side-effect type through its constructor |
+| LB1031 | Domain event states no outbox decision while required decisions are on |
 
 ## Related Documentation
 

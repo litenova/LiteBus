@@ -38,7 +38,8 @@ public sealed class HandlerDescriptorBuilder : IHandlerDescriptorBuilder
                 Priority = priority,
                 Tags = tags,
                 HandlerType = type,
-                ContractType = @interface
+                ContractType = @interface,
+                SubscriberName = type.GetSubscriberNameFromAttribute()
             };
         }
     }

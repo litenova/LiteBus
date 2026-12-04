@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Description>Projection test helpers for idempotency, out-of-order safety, and live-vs-rebuilt parity in LiteBus.</Description>
+        <PackageTags>$(PackageTags);testing;projections</PackageTags>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\LiteBus.Events.Abstractions\LiteBus.Events.Abstractions.csproj"/>
+        <ProjectReference Include="..\LiteBus.Messaging.Abstractions\LiteBus.Messaging.Abstractions.csproj"/>
+        <ProjectReference Include="..\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj"/>
+        <ProjectReference Include="..\LiteBus.Projections\LiteBus.Projections.csproj"/>
+    </ItemGroup>
+
+</Project>

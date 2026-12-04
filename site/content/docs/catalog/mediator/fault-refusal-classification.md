@@ -46,11 +46,23 @@ registry.AddMessaging(messaging =>
 });
 ```
 
+For Entity Framework Core, `EfCoreConcurrencyRefusalClassifier` from `LiteBus.Storage.EntityFrameworkCore` turns an optimistic concurrency failure into a denial refusal carrying the shared `concurrency.conflict` code, so a `TrySendAsync` call reports it as a value instead of raising a storage exception every application maps by hand at its boundary:
+
+```csharp
+registry.AddMessaging(messaging =>
+{
+    messaging.UseFaultRefusalClassifier<EfCoreConcurrencyRefusalClassifier>();
+});
+```
+
+The classifier recognizes `DbUpdateConcurrencyException` and database serialization conflicts anywhere in the inner and aggregate exception chains; a batched commit can report several failures in one aggregate, so every reachable exception is checked. The conflict is a denial rather than invalid input: the message was well-formed, but the state it was computed from is no longer current, so the caller reloads and retries. Every other fault passes through untouched.
+
 | API | Role |
 | --- | --- |
 | `IFaultRefusalClassifier.TryClassify(Exception, out Refusal)` | Recognizes a fault and names the refusal the mediation ends as |
 | `MessageModuleBuilder.UseFaultRefusalClassifier<TClassifier>()` | Registers a classifier by type, as a singleton |
 | `MessageModuleBuilder.UseFaultRefusalClassifierInstance(classifier)` | Registers a classifier instance |
+| `EfCoreConcurrencyRefusalClassifier` | Shipped classifier mapping Entity Framework Core concurrency and serialization conflicts to the `concurrency.conflict` denial, from `LiteBus.Storage.EntityFrameworkCore` |
 | `PostgreSqlConstraintRefusalClassifier` | Shipped classifier over PostgreSQL unique and exclusion violations, from `LiteBus.Storage.PostgreSql` |
 | `MediationExceptionFilters.TryClassifyRefusal(classifiers, exception, out refusal)` | Consults the registered classifiers in order. The first match wins |
 
@@ -59,6 +71,7 @@ registry.AddMessaging(messaging =>
 - `LiteBus.Messaging.Abstractions` (`IFaultRefusalClassifier`, `MediationExceptionFilters`)
 - `LiteBus.Messaging` (`UseFaultRefusalClassifier`, strategy integration)
 - `LiteBus.Storage.PostgreSql` (`PostgreSqlConstraintRefusalClassifier`)
+- `LiteBus.Storage.EntityFrameworkCore` (`EfCoreConcurrencyRefusalClassifier`)
 
 ## Requires
 

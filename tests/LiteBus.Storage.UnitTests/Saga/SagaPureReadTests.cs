@@ -1,5 +1,6 @@
 using LiteBus.Messaging.Abstractions.Processing;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Correlation;
 
 namespace LiteBus.Storage.UnitTests.Saga;
 
@@ -30,7 +31,7 @@ public sealed class SagaPureReadTests
             0)).ConfigureAwait(false);
 
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new PureReadEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -63,7 +64,7 @@ public sealed class SagaPureReadTests
             SagaDefinitionId = "process-order"
         };
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new PureReadEnvelope("process-order", "order-43");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -91,7 +92,7 @@ public sealed class SagaPureReadTests
             SagaDefinitionId = "process-order"
         };
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new PureReadEnvelope("process-order", "order-44");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -107,17 +108,22 @@ public sealed class SagaPureReadTests
     }
 
     /// <summary>
-    ///     Verifies an in-place mutation combined with completion is rejected.
+    ///     Verifies an in-place mutation combined with completion is written atomically.
     /// </summary>
     [Fact]
-    public async Task AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_ThrowsInvalidOperationException()
+    public async Task AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_SavesAndCompletesAtomically()
     {
         var serializer = new SystemTextJsonMessageSerializer();
         var sagaStore = new InMemorySagaStore(serializer);
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<PureReadSagaState>("process-order");
+        var correlation = new SagaCorrelation
+        {
+            CorrelationId = "order-45",
+            SagaDefinitionId = "process-order"
+        };
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new PureReadEnvelope("process-order", "order-45");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -125,9 +131,14 @@ public sealed class SagaPureReadTests
         context.GetState<PureReadSagaState>().Step = 7;
         context.Complete();
 
-        var action = () => hook.AfterDispatchAsync(envelope);
+        await hook.AfterDispatchAsync(envelope).ConfigureAwait(false);
 
-        await action.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+        var loaded = await sagaStore.LoadAsync<PureReadSagaState>(correlation).ConfigureAwait(false);
+        loaded.Should().NotBeNull();
+        loaded!.State.Step.Should().Be(7);
+        loaded.Version.Should().Be(1);
+        loaded.IsCompleted.Should().BeTrue();
+        loaded.Status.Should().Be(SagaStatus.Completed);
     }
 
     /// <summary>
@@ -171,6 +182,9 @@ public sealed class SagaPureReadTests
 
         /// <inheritdoc />
         public string? CausationId => null;
+
+        /// <inheritdoc />
+        public string? Payload => null;
 
         /// <inheritdoc />
         public string? TenantId => null;
@@ -217,6 +231,15 @@ public sealed class SagaPureReadTests
         {
             SaveCount++;
             return _inner.SaveAsync(item, cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task SaveAndCompleteAsync<TState>(
+            SagaSaveItem<TState> item,
+            CancellationToken cancellationToken = default)
+            where TState : class, new()
+        {
+            return _inner.SaveAndCompleteAsync(item, cancellationToken);
         }
 
         /// <inheritdoc />

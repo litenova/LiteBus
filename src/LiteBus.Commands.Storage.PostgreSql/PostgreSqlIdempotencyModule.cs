@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
@@ -40,29 +41,92 @@ public sealed class PostgreSqlIdempotencyModule : IModule, IRequires<CommandModu
         var moduleBuilder = new PostgreSqlIdempotencyModuleBuilder();
         _builder(moduleBuilder);
 
-        if (moduleBuilder.DataSource is null)
+        if (moduleBuilder.DataSource is not null)
         {
-            throw new DurableStorageConfigurationException(
-                "A PostgreSQL idempotency data source must be configured. " +
-                "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string).");
+            BuildCore(
+                configuration,
+                moduleBuilder,
+                moduleBuilder.DataSource,
+                moduleBuilder.OwnsDataSource,
+                moduleBuilder.IsSchemaInitializationEnabled);
+            return;
         }
 
+        if (configuration.TryGetContext<PostgreSqlStorageDefaults>(out var sharedDefaults) && sharedDefaults is not null)
+        {
+            BuildWithSharedDefaults(configuration, moduleBuilder, sharedDefaults);
+            return;
+        }
+
+        configuration.RegisterCompositionValidation(() =>
+        {
+            if (!configuration.TryGetContext<PostgreSqlStorageDefaults>(out var lateDefaults) || lateDefaults is null)
+            {
+                throw new DurableStorageConfigurationException(
+                    "A PostgreSQL idempotency data source must be configured. " +
+                    "Call UseDataSource(NpgsqlDataSource) or UseConnectionString(string), " +
+                    "or register shared defaults with liteBus.UsePostgreSqlDefaults(...).");
+            }
+
+            BuildWithSharedDefaults(configuration, moduleBuilder, lateDefaults);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the idempotency store from the shared PostgreSQL defaults.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL idempotency module builder.</param>
+    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
+    private static void BuildWithSharedDefaults(
+        IModuleConfiguration configuration,
+        PostgreSqlIdempotencyModuleBuilder moduleBuilder,
+        PostgreSqlStorageDefaults sharedDefaults)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaults);
+
+        BuildCore(
+            configuration,
+            moduleBuilder,
+            sharedDefaults.DataSource,
+            ownsDataSource: false,
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
+    }
+
+    /// <summary>
+    ///     Registers the PostgreSQL idempotency store and its hosting entries from a resolved data source.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL idempotency module builder.</param>
+    /// <param name="dataSource">The data source the store uses.</param>
+    /// <param name="ownsDataSource">
+    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
+    ///     <see langword="false" /> when the application or the shared defaults own it.
+    /// </param>
+    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    private static void BuildCore(
+        IModuleConfiguration configuration,
+        PostgreSqlIdempotencyModuleBuilder moduleBuilder,
+        NpgsqlDataSource dataSource,
+        bool ownsDataSource,
+        bool enableSchemaInitialization)
+    {
         moduleBuilder.Options.Validate();
 
-        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlIdempotencyModule>(moduleBuilder.DataSource, moduleBuilder.OwnsDataSource);
+        var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlIdempotencyModule>(dataSource, ownsDataSource);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlDataSourceOwner<PostgreSqlIdempotencyModule>),
             _ => dataSourceOwner,
             InstanceLifetime.Singleton));
 
-        if (moduleBuilder.OwnsDataSource)
+        if (ownsDataSource && !configuration.DependencyRegistry.Any(static descriptor => descriptor.DependencyType == typeof(NpgsqlDataSource)))
         {
-            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), moduleBuilder.DataSource));
+            configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), dataSource));
         }
 
-        var store = new PostgreSqlIdempotencyStore(moduleBuilder.DataSource, moduleBuilder.Options);
-        var registration = new PostgreSqlIdempotencyStoreRegistration(moduleBuilder.DataSource, moduleBuilder.Options);
+        var store = new PostgreSqlIdempotencyStore(dataSource, moduleBuilder.Options);
+        var registration = new PostgreSqlIdempotencyStoreRegistration(dataSource, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlIdempotencyStoreRegistration),
@@ -70,7 +134,7 @@ public sealed class PostgreSqlIdempotencyModule : IModule, IRequires<CommandModu
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IIdempotencyStore), store));
 
-        if (moduleBuilder.IsSchemaInitializationEnabled)
+        if (enableSchemaInitialization)
         {
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 typeof(PostgreSqlIdempotencySchemaInitializer),

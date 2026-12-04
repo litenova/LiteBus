@@ -4,6 +4,7 @@ using LiteBus.Inbox.Abstractions;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Abstractions.DurableMessaging;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Correlation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LiteBus.Storage.UnitTests.Saga;
@@ -24,7 +25,7 @@ public sealed class SagaAbandonDispatchScopeTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<AbandonSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, serializer, context);
+        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
 
         var action = () => hook.AbandonDispatchScope(new AbandonEnvelope("process-order", "order-42", Guid.Empty));
 
@@ -46,7 +47,7 @@ public sealed class SagaAbandonDispatchScopeTests
         var contractRegistry = new MessageContractRegistry();
         contractRegistry.Register<AbandonOrderCommand>("process-order");
         var context = new SagaExecutionContext();
-        var sagaHook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var sagaHook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var recordingHook = new RecordingAbandonHook();
 
         var services = new ServiceCollection();
@@ -157,6 +158,9 @@ public sealed class SagaAbandonDispatchScopeTests
 
         /// <inheritdoc />
         public string? CausationId => null;
+
+        /// <inheritdoc />
+        public string? Payload => null;
 
         /// <inheritdoc />
         public string? TenantId => null;

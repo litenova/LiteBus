@@ -101,7 +101,8 @@ public sealed class ArchitectureDependencyPolicyTests
                     projectReferences,
                     projectPackages);
 
-                if (technologyFamilies.Count > 1)
+                if (technologyFamilies.Count > 1 &&
+                    !IsApprovedDualTechnologyBridge(projectName, technologyFamilies))
                 {
                     violations.Add(
                         $"{projectName} ({sourceRole}) references multiple technology SDK families: " +
@@ -276,6 +277,7 @@ public sealed class ArchitectureDependencyPolicyTests
                 IsTechnologyPackage(package) || package == "Microsoft.Extensions.Logging.Abstractions",
             ProjectRole.HostAdapter =>
                 package.StartsWith("Autofac", StringComparison.Ordinal) ||
+                package == "Microsoft.AspNetCore.OpenApi" ||
                 package.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal) ||
                 package.StartsWith("OpenTelemetry", StringComparison.Ordinal),
             ProjectRole.ConsumerTooling =>
@@ -351,6 +353,16 @@ public sealed class ArchitectureDependencyPolicyTests
                    referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
         }
 
+        if (projectName == "LiteBus.Saga.OutboxIntegration")
+        {
+            return referencedProject.StartsWith("LiteBus.Saga", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Outbox", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Events", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Messaging", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.DurableMessaging", StringComparison.Ordinal);
+        }
+
         // The recurring host bridges the command axis to the runtime background-service manifest. It must not reach
         // for a durable axis: a loop that leased rows itself would duplicate what the inbox and outbox processors do,
         // with none of their fencing.
@@ -361,20 +373,49 @@ public sealed class ArchitectureDependencyPolicyTests
                    referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
         }
 
-        // The PostgreSQL recurring lease bridges the recurring loop to PostgreSQL session locks through the shared
+        // The PostgreSQL/SQLite/EF Core recurring leases bridge the recurring loop to durable locks through the shared
         // storage helpers. It must not reach a durable axis: the lease fences a pass, not a stored message.
-        if (projectName == "LiteBus.Commands.Recurring.Storage.PostgreSql")
+        if (projectName is "LiteBus.Commands.Recurring.Storage.PostgreSql"
+            or "LiteBus.Commands.Recurring.Storage.Sqlite"
+            or "LiteBus.Commands.Recurring.Storage.EntityFrameworkCore")
         {
             return referencedProject.StartsWith("LiteBus.Commands", StringComparison.Ordinal) ||
                    referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal) ||
-                   referencedProject == "LiteBus.Storage.PostgreSql";
+                   referencedProject is "LiteBus.Storage.PostgreSql"
+                       or "LiteBus.Storage.Sqlite"
+                       or "LiteBus.Storage.EntityFrameworkCore";
         }
 
-        // The PostgreSQL idempotency store bridges the command axis to the shared PostgreSQL storage helpers. It stores
-        // applied command keys, so it has no business with the durable axes or the recurring loop.
-        if (projectName == "LiteBus.Commands.Storage.PostgreSql")
+        // The cron schedule package bridges the platform schedule contract to the Cronos expression parser. It knows
+        // nothing about commands, durable axes or storage: a schedule only answers when the next occurrence is.
+        if (projectName == "LiteBus.Commands.Recurring.Schedules.Cron")
         {
-            return referencedProject is "LiteBus.Commands" or "LiteBus.Commands.Abstractions" or "LiteBus.Storage.PostgreSql" ||
+            return referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
+        }
+
+        // An audit store bridges the store-neutral audit engine to one persistence technology through the shared
+        // storage helpers. It must not reach a durable axis or another feature: audit records are evidence, not messages.
+        if (projectName.StartsWith("LiteBus.Auditing.Storage.", StringComparison.Ordinal))
+        {
+            return referencedProject.StartsWith("LiteBus.Auditing", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Messaging", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal) ||
+                   referencedProject is "LiteBus.Storage.PostgreSql"
+                       or "LiteBus.Storage.EntityFrameworkCore"
+                       or "LiteBus.Storage.Sqlite";
+        }
+
+        // The PostgreSQL/SQLite/EF Core command stores bridge the command axis to the shared storage helpers.
+        // They store applied command keys and units of work, so they have no business with the durable axes or the recurring loop.
+        if (projectName is "LiteBus.Commands.Storage.PostgreSql"
+            or "LiteBus.Commands.Storage.Sqlite"
+            or "LiteBus.Commands.Storage.EntityFrameworkCore")
+        {
+            return referencedProject is "LiteBus.Commands"
+                       or "LiteBus.Commands.Abstractions"
+                       or "LiteBus.Storage.PostgreSql"
+                       or "LiteBus.Storage.Sqlite"
+                       or "LiteBus.Storage.EntityFrameworkCore" ||
                    referencedProject.StartsWith("LiteBus.Messaging", StringComparison.Ordinal) ||
                    referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
         }
@@ -384,6 +425,27 @@ public sealed class ArchitectureDependencyPolicyTests
         if (projectName == "LiteBus.Commands.Storage.Marten")
         {
             return referencedProject is "LiteBus.Commands" or "LiteBus.Commands.Abstractions" ||
+                   referencedProject.StartsWith("LiteBus.Messaging", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
+        }
+
+        // Projection storage adapters bridge the projection axis to one persistence technology without touching inbox,
+        // outbox, or saga packages.
+        if (projectName.StartsWith("LiteBus.Projections.Storage.", StringComparison.Ordinal))
+        {
+            return !referencedProject.StartsWith("LiteBus.Inbox", StringComparison.Ordinal) &&
+                   !referencedProject.StartsWith("LiteBus.Outbox", StringComparison.Ordinal) &&
+                   !referencedProject.StartsWith("LiteBus.Saga", StringComparison.Ordinal);
+        }
+
+        // The EF Core + SQLite shared-transaction unit-of-work bridge connects EF Core DbContext transactions to
+        // SQLite ambient transactions and command units of work.
+        if (projectName == "LiteBus.Storage.EntityFrameworkCore.Sqlite")
+        {
+            return referencedProject is "LiteBus.Storage.EntityFrameworkCore"
+                       or "LiteBus.Storage.Sqlite"
+                       or "LiteBus.Commands"
+                       or "LiteBus.Commands.Abstractions" ||
                    referencedProject.StartsWith("LiteBus.Messaging", StringComparison.Ordinal) ||
                    referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
         }
@@ -414,6 +476,20 @@ public sealed class ArchitectureDependencyPolicyTests
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Determines whether a project is an explicitly approved dual-technology bridge.
+    /// </summary>
+    /// <param name="projectName">The project name.</param>
+    /// <param name="technologyFamilies">The distinct technology SDK families referenced by the project.</param>
+    /// <returns><see langword="true" /> when the dual-family bridge is explicitly approved; otherwise, <see langword="false" />.</returns>
+    private static bool IsApprovedDualTechnologyBridge(string projectName, IReadOnlySet<string> technologyFamilies)
+    {
+        return projectName == "LiteBus.Storage.EntityFrameworkCore.Sqlite" &&
+               technologyFamilies.Count == 2 &&
+               technologyFamilies.Contains("EntityFrameworkCore") &&
+               technologyFamilies.Contains("Sqlite");
     }
 
     /// <summary>
@@ -469,9 +545,19 @@ public sealed class ArchitectureDependencyPolicyTests
             return "EntityFrameworkCore";
         }
 
+        if (package.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal) ||
+            package.StartsWith("SQLitePCLRaw.", StringComparison.Ordinal))
+        {
+            return "Sqlite";
+        }
+
         return package switch
         {
             "AWSSDK.SQS" => "AwsSqs",
+            "AWSSDK.S3" => "AwsS3",
+            "Azure.Storage.Blobs" => "AzureBlob",
+            "Cronos" => "Cron",
+            "System.Security.Cryptography.Pkcs" => "Pkcs",
             "Azure.Messaging.ServiceBus" => "AzureServiceBus",
             "Confluent.Kafka" => "Kafka",
             "Marten" => "PostgreSql",
@@ -498,7 +584,8 @@ public sealed class ArchitectureDependencyPolicyTests
         if (projectName is "LiteBus.Messaging.Abstractions" or
             "LiteBus.Commands.Abstractions" or
             "LiteBus.Queries.Abstractions" or
-            "LiteBus.Events.Abstractions")
+            "LiteBus.Events.Abstractions" or
+            "LiteBus.Auditing.Abstractions")
         {
             role = ProjectRole.MediationContracts;
             return true;
@@ -507,7 +594,8 @@ public sealed class ArchitectureDependencyPolicyTests
         if (projectName is "LiteBus.DurableMessaging.Abstractions" or
             "LiteBus.Inbox.Abstractions" or
             "LiteBus.Outbox.Abstractions" or
-            "LiteBus.Saga.Abstractions")
+            "LiteBus.Saga.Abstractions" or
+            "LiteBus.Projections.Abstractions")
         {
             role = ProjectRole.DurableContracts;
             return true;
@@ -521,13 +609,16 @@ public sealed class ArchitectureDependencyPolicyTests
             "LiteBus.Inbox" or
             "LiteBus.Outbox" or
             "LiteBus.Saga" or
-            "LiteBus.Transport")
+            "LiteBus.Projections" or
+            "LiteBus.Transport" or
+            "LiteBus.Auditing")
         {
             role = ProjectRole.CoreImplementation;
             return true;
         }
 
-        if (projectName is "LiteBus.Storage.EntityFrameworkCore" or "LiteBus.Storage.PostgreSql" ||
+        if (projectName is "LiteBus.Storage.EntityFrameworkCore" or "LiteBus.Storage.PostgreSql" or "LiteBus.Storage.Sqlite" ||
+            projectName.StartsWith("LiteBus.Auditing.Anchors.", StringComparison.Ordinal) ||
             projectName.StartsWith("LiteBus.Transport.", StringComparison.Ordinal) &&
             !projectName.Contains(".Extensions.", StringComparison.Ordinal))
         {
@@ -541,11 +632,20 @@ public sealed class ArchitectureDependencyPolicyTests
             projectName.StartsWith("LiteBus.Outbox.Dispatch", StringComparison.Ordinal) ||
             projectName.StartsWith("LiteBus.Outbox.Storage", StringComparison.Ordinal) ||
             projectName.StartsWith("LiteBus.Saga.Storage", StringComparison.Ordinal) ||
+            projectName.StartsWith("LiteBus.Projections.Storage", StringComparison.Ordinal) ||
+            projectName == "LiteBus.Storage.EntityFrameworkCore.Sqlite" ||
             projectName == "LiteBus.Saga.InboxIntegration" ||
+            projectName == "LiteBus.Saga.OutboxIntegration" ||
             projectName == "LiteBus.Commands.Recurring" ||
-            projectName == "LiteBus.Commands.Recurring.Storage.PostgreSql" ||
-            projectName == "LiteBus.Commands.Storage.PostgreSql" ||
-            projectName == "LiteBus.Commands.Storage.Marten")
+            projectName is "LiteBus.Commands.Recurring.Storage.PostgreSql"
+                or "LiteBus.Commands.Recurring.Storage.Sqlite"
+                or "LiteBus.Commands.Recurring.Storage.EntityFrameworkCore" ||
+            projectName == "LiteBus.Commands.Recurring.Schedules.Cron" ||
+            projectName.StartsWith("LiteBus.Auditing.Storage.", StringComparison.Ordinal) ||
+            projectName is "LiteBus.Commands.Storage.PostgreSql"
+                or "LiteBus.Commands.Storage.Sqlite"
+                or "LiteBus.Commands.Storage.EntityFrameworkCore"
+                or "LiteBus.Commands.Storage.Marten")
         {
             role = ProjectRole.FeatureBridge;
             return true;

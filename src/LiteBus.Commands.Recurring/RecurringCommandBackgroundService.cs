@@ -40,13 +40,18 @@ namespace LiteBus.Commands.Recurring;
 ///         cancellation stops with the pass.
 ///     </para>
 /// </remarks>
-public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundService
+public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundService, IRecurringCommandRun
     where TCommand : notnull
 {
     /// <summary>
     ///     Produces the command instance sent on each pass.
     /// </summary>
     private readonly Func<TCommand> _commandFactory;
+
+    /// <summary>
+    ///     Computes the identity one pass sends for from the command it built, or null to send without an identity.
+    /// </summary>
+    private readonly Func<TCommand, ExecutionIdentity>? _identityOf;
 
     /// <summary>
     ///     The lifecycle and timing settings for this loop.
@@ -69,6 +74,11 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
+    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
+    /// </summary>
+    private readonly RecurringCommandDueRun _dueRun;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringCommandBackgroundService{TCommand}" /> class.
     /// </summary>
     /// <param name="declaration">The registered declaration carrying the factory and the host options.</param>
@@ -86,10 +96,17 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         _commandFactory = declaration.CommandFactory;
+        _identityOf = declaration.IdentityOf;
         _options = declaration.HostOptions;
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _logger = logger ?? NullLogger<RecurringCommandBackgroundService<TCommand>>.Instance;
+        _dueRun = new RecurringCommandDueRun(
+            _options,
+            _timeProvider,
+            _logger,
+            typeof(TCommand).Name,
+            typeof(TCommand).FullName ?? typeof(TCommand).Name);
     }
 
     /// <inheritdoc />
@@ -104,6 +121,21 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
             typeof(TCommand).FullName ?? typeof(TCommand).Name);
 
         return loop.RunAsync(CreatePass, stoppingToken);
+    }
+
+    /// <inheritdoc />
+    async Task IRecurringCommandRun.RunDueOnceAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var runScope = _scopeFactory.CreateScope();
+        await using var configuredRunScope = runScope.ConfigureAwait(false);
+        var passAsync = CreatePass(runScope.ServiceProvider);
+
+        await _dueRun.RunAsync(
+                runScope.ServiceProvider,
+                now,
+                async token => await passAsync(token).ConfigureAwait(false),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -136,6 +168,11 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
     {
         ArgumentNullException.ThrowIfNull(mediator);
         var command = _commandFactory();
+        var identity = _identityOf?.Invoke(command);
+
+        CommandMediationSettings? settings = identity is null
+            ? null
+            : new CommandMediationSettings { Identity = identity };
 
         // ICommand<TResult> derives from ICommand, so the result-bearing contract has to be tested first or every
         // command would take the no-result overload and its report would be thrown away.
@@ -150,12 +187,12 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
                     + "ICommand nor ICommand<TCommandResult>.");
             }
 
-            await mediator.SendAsync(plainCommand, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await mediator.SendAsync(plainCommand, settings, cancellationToken).ConfigureAwait(false);
             return false;
         }
 
         var result = await RecurringCommandContracts
-            .SendAsync(mediator, command, resultContract, cancellationToken)
+            .SendAsync(mediator, command, resultContract, settings, cancellationToken)
             .ConfigureAwait(false);
 
         return result is IRecurringWorkReport { HasMoreWork: true };

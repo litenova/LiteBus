@@ -30,6 +30,22 @@ internal sealed class DeclarationCollector
     internal ConcurrentBag<MessageTypeRegistration> StreamQueries { get; } = new();
 
     /// <summary>
+    ///     Gets the concrete main handler registrations declared in the analyzed assembly.
+    /// </summary>
+    /// <remarks>
+    ///     Only main handlers settle whether a message is judged here: a command handler for commands, a query
+    ///     handler for queries, and a stream query handler for stream queries. Pipeline stages such as pre-handlers,
+    ///     validators, and completion handlers do not make the message handled.
+    /// </remarks>
+    internal ConcurrentBag<HandlerRegistration> MainHandlers { get; } = new();
+
+    /// <summary>
+    ///     Gets the open generic main handlers declared in the analyzed assembly, each paired with the message kind
+    ///     it handles.
+    /// </summary>
+    internal ConcurrentBag<(INamedTypeSymbol HandlerType, MessageKind Kind)> OpenGenericHandlers { get; } = new();
+
+    /// <summary>
     ///     Gets the keyed definitions, each pairing the described message type with the declared value type.
     /// </summary>
     internal ConcurrentBag<(INamedTypeSymbol Described, ITypeSymbol Value)> KeyedDefinitions { get; } = new();
@@ -50,6 +66,17 @@ internal sealed class DeclarationCollector
         bool PassesCollector,
         SyntaxTree Tree,
         TextSpan Span)> DescribeBodies
+    { get; } = new();
+
+    /// <summary>
+    ///     Gets the catalog <c>Describe</c> and <c>Replace</c> calls, each pairing the described message with what
+    ///     the lambda declares.
+    /// </summary>
+    internal ConcurrentBag<(
+        INamedTypeSymbol Described,
+        ImmutableArray<ITypeSymbol> DeclaredValues,
+        bool StatesAuditPosition,
+        bool PassesCollector)> CatalogFacts
     { get; } = new();
 
     /// <summary>

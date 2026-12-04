@@ -41,4 +41,7 @@ internal sealed class InboxProcessorEnvelopeAdapter : IProcessorEnvelope
 
     /// <inheritdoc />
     public string? TenantId => _envelope.TenantId;
+
+    /// <inheritdoc />
+    public string? Payload => _envelope.Payload;
 }

@@ -45,9 +45,36 @@ public interface ISagaStore
         where TState : class, new();
 
     /// <summary>
+    ///     Writes the final saga state and marks the instance completed in one optimistic-concurrency write.
+    /// </summary>
+    /// <typeparam name="TState">The saga state type.</typeparam>
+    /// <param name="item">
+    ///     The correlation, final state snapshot, and expected version for the write. The instance is recorded with
+    ///     <see cref="SagaStatus.Completed" /> regardless of <see cref="SagaSaveItem{TState}.Status" />, and the
+    ///     stored status reason is cleared: a completed saga has no hold reason.
+    /// </param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>A task that completes when the atomic save and completion succeeds.</returns>
+    /// <exception cref="SagaConcurrencyException">
+    ///     Thrown when another worker updated the saga row before this write completed.
+    /// </exception>
+    /// <remarks>
+    ///     An <see cref="SagaSaveItem{TState}.ExpectedVersion" /> of <c>0</c> inserts a completed row; any other
+    ///     version updates the stored state and completion flag only when the stored version still matches.
+    /// </remarks>
+    Task SaveAndCompleteAsync<TState>(
+        SagaSaveItem<TState> item,
+        CancellationToken cancellationToken = default)
+        where TState : class, new();
+
+    /// <summary>
     ///     Marks a saga instance completed so subsequent loads return <see cref="SagaInstance{TState}.IsCompleted" />
     ///     <see langword="true" />.
     /// </summary>
+    /// <remarks>
+    ///     Completion also records <see cref="SagaStatus.Completed" /> on the stored lifecycle state and clears the
+    ///     stored status reason: a completed saga has no hold reason.
+    /// </remarks>
     /// <param name="item">The correlation and expected version for completion.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>A task that completes when completion is recorded.</returns>

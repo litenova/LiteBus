@@ -50,6 +50,11 @@ public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<Co
             configuration.RegisterCompositionValidation(() => ThrowIfLeaseMissing(configuration));
         }
 
+        configuration.DependencyRegistry.Register(DependencyDescriptor.ForDefaultPort(
+            typeof(IRecurringOccurrenceStore),
+            typeof(InMemoryRecurringOccurrenceStore),
+            InstanceLifetime.Singleton));
+
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(TSource),
             typeof(TSource),
@@ -65,6 +70,7 @@ public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<Co
             typeof(RecurringCommandBatchBackgroundService<TSource>),
             typeof(RecurringCommandBatchBackgroundService<TSource>)));
 
+        RecurringCommandRunnerRegistration.Register<RecurringCommandBatchBackgroundService<TSource>>(configuration);
         configuration.RegisterBackgroundService(typeof(RecurringCommandBatchBackgroundService<TSource>));
     }
 

@@ -11,6 +11,7 @@
     <ItemGroup>
         <PackageReference Include="AwesomeAssertions"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer"/>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection"/>
@@ -26,6 +27,8 @@
         <PackageReference Include="Testcontainers"/>
         <PackageReference Include="Testcontainers.MsSql"/>
         <PackageReference Include="Testcontainers.MySql"/>
+        <PackageReference Include="Testcontainers.Minio"/>
+        <PackageReference Include="Testcontainers.Azurite"/>
         <PackageReference Include="Testcontainers.PostgreSql"/>
         <PackageReference Include="Testcontainers.RabbitMq"/>
         <PackageReference Include="Xunit.SkippableFact"/>
@@ -37,10 +40,22 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Abstractions\LiteBus.Auditing.Abstractions.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Commands\LiteBus.Commands.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring.Storage.EntityFrameworkCore\LiteBus.Commands.Recurring.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring.Storage.PostgreSql\LiteBus.Commands.Recurring.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring.Storage.Sqlite\LiteBus.Commands.Recurring.Storage.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.EntityFrameworkCore\LiteBus.Commands.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.Marten\LiteBus.Commands.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.PostgreSql\LiteBus.Commands.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.Sqlite\LiteBus.Commands.Storage.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.Marten\LiteBus.Auditing.Storage.Marten.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.PostgreSql\LiteBus.Auditing.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.Sqlite\LiteBus.Auditing.Storage.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.EntityFrameworkCore\LiteBus.Auditing.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Anchors.S3\LiteBus.Auditing.Anchors.S3.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Anchors.AzureBlob\LiteBus.Auditing.Anchors.AzureBlob.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Anchors.Timestamping\LiteBus.Auditing.Anchors.Timestamping.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Events\LiteBus.Events.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Extensions.Microsoft.DependencyInjection\LiteBus.Extensions.Microsoft.DependencyInjection.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Dispatch.Amqp\LiteBus.Inbox.Dispatch.Amqp.csproj"/>
@@ -49,6 +64,7 @@
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.EntityFrameworkCore\LiteBus.Inbox.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.InMemory\LiteBus.Inbox.Storage.InMemory.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.PostgreSql\LiteBus.Inbox.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.Sqlite\LiteBus.Inbox.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox\LiteBus.Inbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Messaging\LiteBus.Messaging.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Dispatch.Amqp\LiteBus.Outbox.Dispatch.Amqp.csproj"/>
@@ -56,11 +72,17 @@
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.EntityFrameworkCore\LiteBus.Outbox.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.Marten\LiteBus.Outbox.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.PostgreSql\LiteBus.Outbox.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.Sqlite\LiteBus.Outbox.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox\LiteBus.Outbox.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Queries\LiteBus.Queries.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.InboxIntegration\LiteBus.Saga.InboxIntegration.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.EntityFrameworkCore\LiteBus.Saga.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.Marten\LiteBus.Saga.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.PostgreSql\LiteBus.Saga.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.Sqlite\LiteBus.Saga.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga\LiteBus.Saga.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Storage.PostgreSql\LiteBus.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Storage.Sqlite\LiteBus.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing.Hosting\LiteBus.Testing.Hosting.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Transport.Amqp\LiteBus.Transport.Amqp.csproj"/>

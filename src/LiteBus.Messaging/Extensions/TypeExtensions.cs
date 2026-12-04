@@ -54,6 +54,21 @@ internal static class TypeExtensions
     }
 
     /// <summary>
+    ///     Reads the subscriber name declared by <see cref="SubscriberNameAttribute" /> without constructing the attribute.
+    /// </summary>
+    /// <param name="type">The handler type.</param>
+    /// <returns>The declared name, or <see langword="null" /> when the handler carries no attribute.</returns>
+    /// <remarks>
+    ///     Reads attribute data instead of constructing the attribute so an empty declared name does not surface as
+    ///     an <see cref="ArgumentException" /> from reflection here: the descriptor carries the raw value and the
+    ///     subscriber name validation reports it with its context.
+    /// </remarks>
+    internal static string? GetSubscriberNameFromAttribute(this Type type)
+    {
+        return SubscriberNames.DeclaredName(type);
+    }
+
+    /// <summary>
     ///     Collects handler tags from <see cref="HandlerTagsAttribute" /> and <see cref="HandlerTagAttribute" />.
     /// </summary>
     /// <param name="type">The handler type.</param>

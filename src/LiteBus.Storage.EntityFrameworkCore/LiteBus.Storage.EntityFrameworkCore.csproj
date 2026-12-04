@@ -13,7 +13,12 @@
     <ItemGroup>
         <InternalsVisibleTo Include="LiteBus.Inbox.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Outbox.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Include="LiteBus.Auditing.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Include="LiteBus.Commands.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Include="LiteBus.Commands.Recurring.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Include="LiteBus.Saga.Storage.EntityFrameworkCore, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Storage.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Include="LiteBus.Storage.IntegrationTests, PublicKey=$(LiteBusPublicKey)"/>
     </ItemGroup>
 
 </Project>

@@ -42,6 +42,25 @@ public static class HandlerPriorities
     public const int ReservedFloor = 1_000_000;
 
     /// <summary>
+    ///     The priority of the authorization guard that LiteBus ships.
+    /// </summary>
+    /// <remarks>
+    ///     Guards are a role of their own, so this value orders the authorization guard only against other guards. It
+    ///     runs before <see cref="Tenancy" />. The value is stable across releases.
+    /// </remarks>
+    public const int Authorization = ReservedFloor + 10;
+
+    /// <summary>
+    ///     The priority of the tenancy guard that LiteBus ships.
+    /// </summary>
+    /// <remarks>
+    ///     It runs after <see cref="Authorization" />, so a signed-out caller receives the authorization refusal before
+    ///     the tenancy one. An application that wants the tenant checked before a permission puts a tenant check inside
+    ///     its authorization policy. The value is stable across releases.
+    /// </remarks>
+    public const int Tenancy = ReservedFloor + 20;
+
+    /// <summary>
     ///     The priority used by LiteBus handlers that persist state, such as durable storage writes.
     /// </summary>
     public const int Persistence = ReservedFloor + 100;
@@ -55,6 +74,11 @@ public static class HandlerPriorities
     ///     <see cref="UnitOfWork" />, after this.
     /// </remarks>
     public const int Observability = ReservedFloor + 200;
+
+    /// <summary>
+    ///     The priority at which the pipeline hold pre-handler acquires declared holds before the main handler runs.
+    /// </summary>
+    public const int HoldAcquire = ReservedFloor + 300;
 
     /// <summary>
     ///     The first priority above the range reserved for handlers shipped by LiteBus.
@@ -98,4 +122,9 @@ public static class HandlerPriorities
     ///     </para>
     /// </remarks>
     public const int UnitOfWork = ReservedCeiling + 100;
+
+    /// <summary>
+    ///     The priority at which the pipeline hold completion handler releases holds strictly after the unit of work finishes.
+    /// </summary>
+    public const int HoldRelease = UnitOfWork + 100;
 }

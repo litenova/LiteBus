@@ -5,6 +5,7 @@ using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Abstractions.Processing;
 using LiteBus.Saga;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Correlation;
 using LiteBus.Saga.InboxIntegration;
 
 namespace LiteBus.Storage.UnitTests.Saga;
@@ -57,7 +58,7 @@ public sealed class SagaInboxCommandScopePreHandlerTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<TestSagaState>("orders.commands.process");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, serializer, context);
+        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var preHandler = new SagaInboxCommandScopePreHandler(context);
         var envelope = new TestProcessorEnvelope(
             Guid.NewGuid(),
@@ -110,6 +111,8 @@ public sealed class SagaInboxCommandScopePreHandlerTests
         public int ContractVersion => 1;
 
         public string? CausationId => null;
+
+        public string? Payload => null;
     }
 
     private sealed class TestExecutionContext : IExecutionContext

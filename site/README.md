@@ -68,8 +68,6 @@ Config files live at the top of `site/`. Source code lives under `src/lib/`, `sr
 | `tsconfig.json` | The Astro strict extension and the `dist/` exclusion. |
 | `pnpm-workspace.yaml` | The allowed native builds. |
 | `wrangler.jsonc` | The `litebus-site` Workers deployment: build command, `dist/` static assets, and the `litebus.io` custom domain. |
-| `wrangler.www.jsonc` | The `litebus-www` redirect Worker deployment for `www.litebus.io`. |
-| `workers/www-redirect.js` | The redirect itself: every `www.litebus.io` request answers 301 to the same path and query on `litebus.io`. |
 | `src/lib/site.ts` | Site facts every page reads: origin, name, tagline, title, description, share image, `latestRelease`, docs base path and content dir, repository URLs, company and author, and keywords. |
 | `src/lib/docs.ts` | The one loader every page and endpoint reads. It walks `content/docs`, derives titles and descriptions, builds the navigation tree, and resolves relative links. |
 | `src/lib/docs.test.ts` | Loader tests: slug and URL mapping, title and description extraction, nav ordering with separators, and link resolution. |
@@ -92,7 +90,7 @@ Config files live at the top of `site/`. Source code lives under `src/lib/`, `sr
 | `src/components/Search.astro` | The Pagefind search trigger and dialog. |
 | `src/components/ThemeSwitcher.astro` | The theme override button. |
 | `src/components/Icon.astro` | One inline icon from `src/lib/icons.ts`. |
-| `src/components/Mark.astro` | The LiteBus logo, drawn inline from `public/logo.svg`. |
+| `src/components/Mark.astro` | The LiteBus mark, drawn inline from the paths in `assets/logo`, with the heavier cut at 48px and below. |
 | `src/components/HomeStepper.astro` | The three-step install walkthrough on the home page, present only while that interaction is kept. |
 | `src/pages/index.astro` | The home page route. |
 | `src/pages/docs/[...slug].astro` | One HTML page per documentation page, including `/docs` itself. |
@@ -112,10 +110,10 @@ Config files live at the top of `site/`. Source code lives under `src/lib/`, `sr
 | `public/site.webmanifest` | The application manifest: name, description, start URL, theme colors, and icons. |
 | `public/_headers` | Security headers, cache rules, Markdown content types, and the `llms.txt` alternate link. |
 | `public/_redirects` | Every redirect the site keeps working: the agent index aliases, the legacy version prefixes, and the moved pages. |
-| `public/favicon.svg`, `public/favicon-32.png`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png` | The browser icon, the touch and app icons, derived from `icon.svg` and `icon.png`. |
-| `public/logo.svg`, `public/icon.svg`, `public/icon.png` | The LiteBus logo and mark. |
+| `public/favicon.svg`, `public/favicon-32.png`, `public/apple-touch-icon.png`, `public/icon-192.png`, `public/icon-512.png` | The browser icon and the touch and app icons, copied from `assets/logo`: `icon-rounded-small.svg` and its 32px render, `png/icon-180.png`, `png/icon-192.png`, and `png/icon-512.png`. |
+| `public/logo.svg`, `public/icon.svg` | The LiteBus lockup and app icon, copied from `assets/logo/lockup-on-light.svg` and `assets/logo/icon.svg`. |
 | `public/litenova-mark.svg` | The LiteNova Solutions mark for the footer. |
-| `public/og.png` | The share image. |
+| `public/og.png` | The share image, a copy of `assets/social/github-social-preview-1280x640.png`. |
 | `public/fonts/` | The Geist Latin variable fonts with `OFL.txt` under the SIL Open Font License. |
 | `public/.well-known/security.txt` | The security contact (RFC 9116). |
 | `scripts/check-site.mjs` | The built-site gate, run by `pnpm check` against `dist/`. |
@@ -241,7 +239,7 @@ The fixed line icon set in `src/lib/icons.ts` follows the Lucide style on a 24px
 
 ### Deployment
 
-Cloudflare Workers hosts the site as the `litebus-site` Worker, which serves `dist/` as static assets with a small negotiation script in front of the documentation paths. `site/wrangler.jsonc` names the Worker, serves `dist/` with trailing-slash HTML handling and `404.html` for unknown paths, exposes the assets to the script through the `ASSETS` binding, and binds the custom domain `litebus.io`. A companion Worker, `litebus-www` (configured by `wrangler.www.jsonc` with `workers/www-redirect.js`), answers `www.litebus.io` by redirecting with a 301 to the identical path and query on `litebus.io`.
+Cloudflare Workers hosts the site as the `litebus-site` Worker, which serves `dist/` as static assets with a small negotiation script in front of the documentation paths. `site/wrangler.jsonc` names the Worker, serves `dist/` with trailing-slash HTML handling and `404.html` for unknown paths, exposes the assets to the script through the `ASSETS` binding, and binds the custom domain `litebus.io`. `www.litebus.io` is not a Worker: a zone Redirect Rule answers it with a 301 to the identical path and query on `litebus.io` (see the DNS paragraph below).
 
 The negotiation script is `site/workers/site.js`. For a `GET` or `HEAD` request to a documentation URL whose `Accept` header prefers `text/markdown` over `text/html`, it answers with that page's `.md` asset as `text/markdown; charset=utf-8`, with `Vary: Accept`, `X-Robots-Tag: noindex`, and a `Link` header naming the HTML page canonical. Every other request is served from static assets unchanged, except that HTML responses under `/docs` gain `Vary: Accept` so caches keep the two variants apart. `run_worker_first` in `wrangler.jsonc` limits the script to `/docs` and `/docs/*`, because only documentation pages have HTML and Markdown variants; every other path is served directly from static assets without running the script. The script has no dependencies: its pure helpers (`prefersMarkdown`, `markdownPathFor`) are plain JavaScript covered by `site/workers/site.test.mjs` (`node --test site/workers/site.test.mjs`).
 
@@ -259,14 +257,13 @@ For a manual deploy, run the deploy script from `site/`, which builds first thro
 ```bash
 pnpm build
 pnpm run deploy
-pnpm exec wrangler deploy --config wrangler.www.jsonc   # only when the redirect Worker changes
 ```
 
-No account id is committed in either config. Workers Builds supplies the account from the dashboard connection, and a manual deploy uses the account of `wrangler login`.
+No account id is committed in the config. Workers Builds supplies the account from the dashboard connection, and a manual deploy uses the account of `wrangler login`.
 
 The build emits `dist/_redirects` from `public/_redirects` (sending the agent index aliases, the legacy `/v7/` prefixes, and the moved pages to their current URLs) and copies `public/_headers`. Those headers set the security policy (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, and the rest of the `/*` block), long-lived caching for `/_astro/*` and `/fonts/*` with a short cache for `/pagefind/*`, `Content-Type: text/markdown; charset=utf-8` with `X-Robots-Tag: noindex` on the raw Markdown pages and the complete text so that search results point at the HTML page, and a `Link` alternate to `/llms.txt` on every page. The zone enforces Always Use HTTPS, SSL Full (strict), and TLS 1.2 or later.
 
-DNS lives on the `litebus.io` zone in Cloudflare. Add `litebus.io` as a custom domain on the `litebus-site` Worker and `www.litebus.io` as a custom domain on the `litebus-www` Worker; the dashboard shows the records to create, with the apex flattened to the Worker and `www` proxied to the redirect Worker.
+DNS lives on the `litebus.io` zone in Cloudflare. `litebus.io` is a custom domain on the `litebus-site` Worker, which owns the apex record. `www.litebus.io` is a proxied `AAAA` record to the placeholder address `100::`, and the zone's Redirect Rule "Redirect www.litebus.io to litebus.io" (Rules > Redirect Rules, matching `http.host eq "www.litebus.io"`) sends it to `concat("https://litebus.io", http.request.uri.path)` with a 301, keeping the query string. The rule runs at the edge before any Worker, so nothing has to be deployed for `www` to work; delete the record or the rule and `www` answers 404.
 
 ### Search Engines
 

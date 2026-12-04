@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <!-- Marten is not strong-named. This project is signed like every other, and CS8002 is the only consequence:
+             a signed assembly referencing an unsigned one. -->
+        <NoWarn>$(NoWarn);CS8002</NoWarn>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="AwesomeAssertions"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection"/>
         <PackageReference Include="Microsoft.NET.Test.Sdk"/>
         <PackageReference Include="Testcontainers.PostgreSql"/>
@@ -14,23 +21,43 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Abstractions\LiteBus.Auditing.Abstractions.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Commands\LiteBus.Commands.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.Marten\LiteBus.Commands.Storage.Marten.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.Marten\LiteBus.Outbox.Storage.Marten.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.Marten\LiteBus.Auditing.Storage.Marten.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.Sqlite\LiteBus.Auditing.Storage.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing\LiteBus.Auditing.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring.Storage.EntityFrameworkCore\LiteBus.Commands.Recurring.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring.Storage.Sqlite\LiteBus.Commands.Recurring.Storage.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.EntityFrameworkCore\LiteBus.Commands.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Storage.Sqlite\LiteBus.Commands.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Extensions.Microsoft.DependencyInjection\LiteBus.Extensions.Microsoft.DependencyInjection.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox\LiteBus.Inbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Dispatch.InProcess\LiteBus.Inbox.Dispatch.InProcess.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.EntityFrameworkCore\LiteBus.Inbox.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.InMemory\LiteBus.Inbox.Storage.InMemory.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.PostgreSql\LiteBus.Inbox.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Inbox.Storage.Sqlite\LiteBus.Inbox.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Messaging\LiteBus.Messaging.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox\LiteBus.Outbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.EntityFrameworkCore\LiteBus.Outbox.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.InMemory\LiteBus.Outbox.Storage.InMemory.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.PostgreSql\LiteBus.Outbox.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.Sqlite\LiteBus.Outbox.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga\LiteBus.Saga.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.InboxIntegration\LiteBus.Saga.InboxIntegration.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.EntityFrameworkCore\LiteBus.Saga.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.PostgreSql\LiteBus.Saga.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.Sqlite\LiteBus.Saga.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Storage.EntityFrameworkCore\LiteBus.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Storage.EntityFrameworkCore.Sqlite\LiteBus.Storage.EntityFrameworkCore.Sqlite.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections\LiteBus.Projections.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Storage.EntityFrameworkCore\LiteBus.Projections.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Storage.Marten\LiteBus.Projections.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Storage.PostgreSql\LiteBus.Storage.PostgreSql.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Storage.Sqlite\LiteBus.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj"/>
         <ProjectReference Include="..\LiteBus.Storage.Testing\LiteBus.Storage.Testing.csproj"/>
     </ItemGroup>

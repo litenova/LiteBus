@@ -64,15 +64,6 @@ public sealed class QueryModuleBuilder
     public IContractWriter Contracts { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether <see cref="EnableAuditing" /> was called.
-    /// </summary>
-    /// <remarks>
-    ///     The module reads this after the configuration action runs, so it can register the diagnostic probe that reports
-    ///     a missing <see cref="IAuditTrail" /> before the first audited mediation fails inside the completion stage.
-    /// </remarks>
-    internal bool AuditingEnabled { get; private set; }
-
-    /// <summary>
     ///     Gets the unit of work implementation type registered through <c>UseUnitOfWork</c>, or <see langword="null" />
     ///     when the application commits its own way.
     /// </summary>
@@ -81,31 +72,6 @@ public sealed class QueryModuleBuilder
     ///     scoped <see cref="IUnitOfWork" />.
     /// </remarks>
     internal Type? UnitOfWorkType { get; private set; }
-
-    /// <summary>
-    ///     Registers the LiteBus query audit writer, so every query mediation produces an audit record when the
-    ///     message declares one.
-    /// </summary>
-    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
-    /// <remarks>
-    ///     <para>
-    ///         The writer runs at the completion stage, so refusals, failures and cancellations are recorded as well as
-    ///         successes. A message is recorded only when it declares an audited position through
-    ///         <see cref="AuditedAttribute" /> or an <c>IAuditDefinition&lt;TMessage&gt;</c>.
-    ///     </para>
-    ///     <para>
-    ///         The application must register an <see cref="IAuditTrail" /> implementation; the
-    ///         <c>litebus.audit.trail</c> diagnostic probe reports when it is missing. Registering an
-    ///         <see cref="IAuditOutcomeMapper" /> is optional and lets a refusal raised as an exception be recorded as
-    ///         <see cref="AuditOutcome.Denied" /> rather than <see cref="AuditOutcome.Failed" />; a refusal from a guard
-    ///         is already recorded as a denial without one.
-    ///     </para>
-    /// </remarks>
-    public QueryModuleBuilder EnableAuditing()
-    {
-        AuditingEnabled = true;
-        return Register<QueryAuditCompletionHandler>();
-    }
 
     /// <summary>
     ///     Registers the application's unit of work, committed once per successful query mediation.
@@ -164,6 +130,21 @@ public sealed class QueryModuleBuilder
     }
 
     /// <summary>
+    ///     Registers the built-in unit of work whose commit performs no storage operation.
+    /// </summary>
+    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
+    /// <exception cref="LiteBusConfigurationException">A unit of work was already registered on this builder.</exception>
+    /// <remarks>
+    ///     Use this when a query pipeline requires an <see cref="IUnitOfWork" /> registration but the query handlers
+    ///     only read or commit through another axis. The normal query completion stage still runs and calls
+    ///     <see cref="NoOpUnitOfWork.CommitAsync" />, which completes without changing state.
+    /// </remarks>
+    public QueryModuleBuilder UseNoOpUnitOfWork()
+    {
+        return UseUnitOfWork<NoOpUnitOfWork>();
+    }
+
+    /// <summary>
     ///     Registers a query type for the message registry.
     /// </summary>
     /// <typeparam name="T">The query or query handler type to register.</typeparam>
@@ -218,6 +199,14 @@ public sealed class QueryModuleBuilder
     internal static bool IsQueryConstruct(Type type)
     {
         if (typeof(IQuery).IsAssignableFrom(type))
+        {
+            return true;
+        }
+
+        // A declaration source may describe queries alongside commands and events, so it counts for every axis
+        // rather than only for the messages one scan can see. The registry applies each declaration to the message
+        // it names, whatever axis registered the source.
+        if (typeof(IMultiMessageDefinition).IsAssignableFrom(type))
         {
             return true;
         }

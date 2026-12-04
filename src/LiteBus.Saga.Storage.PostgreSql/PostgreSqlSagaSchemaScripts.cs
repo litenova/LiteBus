@@ -18,7 +18,9 @@ internal static class PostgreSqlSagaSchemaScripts
     private static readonly Assembly Assembly = typeof(PostgreSqlSagaSchemaScripts).Assembly;
 
     /// <summary>
-    ///     The column names required by saga schema version 1.
+    ///     The column names required by saga schema version 1 that persist into version 2. The version 1
+    ///     <c>is_completed</c> flag is not listed: the version 2 upgrade backfills <c>status</c> from it and
+    ///     drops the column, so the completed lifecycle state is the only stored completion fact.
     /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
@@ -27,10 +29,18 @@ internal static class PostgreSqlSagaSchemaScripts
         "tenant_id",
         "state_json",
         "optimistic_lock_version",
-        "is_completed",
         "last_applied_message_id",
         "created_at",
         "updated_at"
+    ];
+
+    /// <summary>
+    ///     The column names introduced by saga schema version 2.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> Version2Columns =
+    [
+        "status",
+        "status_reason"
     ];
 
     /// <summary>
@@ -38,7 +48,8 @@ internal static class PostgreSqlSagaSchemaScripts
     /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
-        Version1Columns
+        Version1Columns,
+        Version2Columns
     ];
 
     /// <summary>
@@ -48,6 +59,8 @@ internal static class PostgreSqlSagaSchemaScripts
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["state_json"] = "jsonb",
+            ["status"] = "integer",
+            ["status_reason"] = "text",
             ["last_applied_message_id"] = "uuid"
         };
 
@@ -57,11 +70,14 @@ internal static class PostgreSqlSagaSchemaScripts
     internal static IReadOnlyList<PostgreSqlSchemaSqlFile> SqlFiles { get; } =
     [
         new(
-            PostgreSqlSagaSchemaSqlPaths.V1Create,
-            "Creates the version 1 saga instances table with tenant-scoped primary key."),
+            PostgreSqlSagaSchemaSqlPaths.V2Create,
+            "Creates the version 2 saga instances table with lifecycle state columns and tenant-scoped primary key."),
         new(
-            PostgreSqlSagaSchemaSqlPaths.V1EnsureIndexes,
-            "Ensures the current saga indexes exist.")
+            PostgreSqlSagaSchemaSqlPaths.V2EnsureIndexes,
+            "Ensures the current saga indexes exist, including the lifecycle state index."),
+        new(
+            PostgreSqlSagaSchemaSqlPaths.V2Upgrade,
+            "Upgrades a version 1 saga instances table to version 2 by backfilling lifecycle state from the version 1 completion flag and dropping it.")
     ];
 
     /// <summary>
@@ -74,6 +90,13 @@ internal static class PostgreSqlSagaSchemaScripts
         VersionColumnSets = VersionColumnSets,
         RequiredColumnDataTypes = RequiredColumnDataTypes,
         SqlFiles = SqlFiles,
+        UpgradeScripts =
+        [
+            new PostgreSqlSchemaUpgradeScript(
+                2,
+                PostgreSqlSagaSchemaSqlPaths.V2Upgrade,
+                BuildUpgradeToVersion2Script)
+        ],
         BuildBaselineCreateScript = BuildBaselineCreateScript,
         BuildEnsureIndexesScript = BuildEnsureIndexesScript,
         BuildCreateScript = BuildCreateScript,
@@ -117,7 +140,22 @@ internal static class PostgreSqlSagaSchemaScripts
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
             Assembly,
-            PostgreSqlSagaSchemaEmbeddedSql.V1Create,
+            PostgreSqlSagaSchemaEmbeddedSql.V2Create,
+            CreateStoreTokens(options));
+    }
+
+    /// <summary>
+    ///     Builds the script that upgrades a version 1 saga table to version 2.
+    /// </summary>
+    /// <param name="options">The store table and metadata options.</param>
+    /// <returns>The rendered upgrade SQL batch.</returns>
+    internal static string BuildUpgradeToVersion2Script(IPostgreSqlStoreTableOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return PostgreSqlSqlScriptLoader.LoadAndRender(
+            Assembly,
+            PostgreSqlSagaSchemaEmbeddedSql.V2Upgrade,
             CreateStoreTokens(options));
     }
 
@@ -130,7 +168,7 @@ internal static class PostgreSqlSagaSchemaScripts
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
             Assembly,
-            PostgreSqlSagaSchemaEmbeddedSql.V1EnsureIndexes,
+            PostgreSqlSagaSchemaEmbeddedSql.V2EnsureIndexes,
             CreateStoreTokens(options));
     }
 
@@ -143,7 +181,7 @@ internal static class PostgreSqlSagaSchemaScripts
     {
         return
         [
-            PostgreSqlIdentifier.UnquotedIndexName(options.TableName, "completed_idx")
+            PostgreSqlIdentifier.UnquotedIndexName(options.TableName, "status_idx")
         ];
     }
 
@@ -166,6 +204,7 @@ internal static class PostgreSqlSagaSchemaScripts
     {
         var tokens = PostgreSqlSchemaSqlTokens.ForStoreTable(options);
         tokens["CompletedIndexName"] = PostgreSqlIdentifier.IndexName(options.TableName, "completed_idx");
+        tokens["StatusIndexName"] = PostgreSqlIdentifier.IndexName(options.TableName, "status_idx");
         return tokens;
     }
 }

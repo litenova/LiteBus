@@ -9,14 +9,16 @@
 
 `InMemorySagaStore` implements `ISagaStore` with a concurrent dictionary keyed by a typed value holding the tenant, the saga definition, and the correlation. When identifiers contain colons, the typed key prevents delimiter collisions. The store serializes state to JSON in memory through `IMessageSerializer`. Select it explicitly with `SagaModuleBuilder.UseInMemoryStorage()`.
 
-The store enforces the same optimistic concurrency rules as PostgreSQL. A new row requires expected version 0. Updates and completion require an exact version match. Completed rows reject further writes. Completion uses `ConcurrentDictionary.TryUpdate`, so only one caller completes a given version. The injected `TimeProvider` supplies the creation and update timestamps. Query ordering and retention purge use those timestamps.
+The store enforces the same optimistic concurrency rules as the relational stores. A new row requires expected version 0. Updates, atomic save-and-complete, and completion require an exact version match. Completed rows reject further writes. Completion uses `ConcurrentDictionary.TryUpdate`, so only one caller completes a given version. `SaveAndCompleteAsync` writes the final state and the completed status in one compare-and-update, and does not change the stored marker when the item carries no applied message id. The injected `TimeProvider` supplies the creation and update timestamps. Query ordering and retention purge use those timestamps.
+
+Each row stores `Status` and `StatusReason`. `IsCompleted` is computed from `Status == SagaStatus.Completed` rather than stored as a separate flag.
 
 ## Public Surface
 
 | Surface | Package | Role |
 | --- | --- | --- |
 | `InMemorySagaStore` | `LiteBus.Saga` | The in-process `ISagaStore` implementation |
-| `LoadAsync`, `SaveAsync`, `CompleteAsync` | `LiteBus.Saga` | Correlation-keyed load, save, and complete with optimistic version checks |
+| `LoadAsync`, `SaveAsync`, `CompleteAsync`, `SaveAndCompleteAsync` | `LiteBus.Saga` | Correlation-keyed load, save, completion, and atomic final write |
 | `QueryAsync`, `PurgeAsync` | `LiteBus.Saga` | Operational inspection and retention operations |
 | `SagaModuleBuilder.UseInMemoryStorage()` | `LiteBus.Saga` | Selects `InMemorySagaStore` for the saga composition |
 
@@ -27,7 +29,7 @@ The store enforces the same optimistic concurrency rules as PostgreSQL. A new ro
 ## Requires
 
 - `saga.store`, whose contract this store implements.
-- `saga.inbox-integration`, which provides the nested composition path.
+- `saga.inbox-integration` or `saga.outbox-integration`, which provide the nested composition path.
 
 ## Invariants
 
@@ -49,7 +51,7 @@ The store has no dedicated observability.
 
 Use the following instead:
 
-- Use the PostgreSQL store for production multi-instance hosts (`saga.postgresql-storage`).
+- Use the PostgreSQL or SQLite store for production multi-instance hosts (`saga.postgresql-storage`, `saga.sqlite-storage`).
 - Unit and composition tests assert store outcomes through `LoadAsync` rather than internal dictionary metrics.
 
 ## References
@@ -57,6 +59,7 @@ Use the following instead:
 - [README](README.md)
 - [store](store.md)
 - [postgresql-storage](postgresql-storage.md)
+- [sqlite-storage](sqlite-storage.md)
 
 ## Test Coverage
 
@@ -71,13 +74,13 @@ Use the following instead:
 - **Expected outcome**: A load returns `Step == 1`.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
-#### `SagaProcessorHookTests.AfterDispatch_WhenDirtyAndComplete_ThrowsInvalidOperationException`
+#### `SagaPureReadTests.AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_SavesAndCompletesAtomically`
 
-- **Use case**: The hook rejects invalid scope flags, so the in-memory store is not written.
+- **Use case**: A final state change and completion persist in one in-memory write.
 - **Test kind**: Unit
-- **Description**: The hook uses an `InMemorySagaStore`. The exception happens before the save.
-- **Behavior**: The scope combines dirty state with completion, which is invalid.
-- **Expected outcome**: The hook throws. No row is created.
+- **Description**: The handler mutates the loaded state in place and calls `Complete()`.
+- **Behavior**: The hook routes the write through `SaveAndCompleteAsync`.
+- **Expected outcome**: One row exists, already completed, and no second write is attempted.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddV6CompositionSmoke_ShouldPersistSagaStateAcrossCorrelatedCommands`
@@ -111,7 +114,7 @@ Use the following instead:
 
 | Use case | Supported? | Gap | Suggested test kind | Priority |
 | --- | --- | --- | --- | --- |
-| Duplicate in-memory and PostgreSQL selection fails composition | Yes | Saga composition tests cover it | Unit | Low |
+| Duplicate in-memory and PostgreSQL selection fails composition | Yes | Not tested | Unit | Low |
 
 ### Out-of-Scope Use Cases
 

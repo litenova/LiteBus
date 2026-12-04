@@ -40,4 +40,15 @@ public interface IProcessorEnvelope
     ///     Gets the optional tenant identifier.
     /// </summary>
     string? TenantId { get; }
+
+    /// <summary>
+    ///     Gets the serialized message payload when the adapter carries it.
+    /// </summary>
+    /// <value>
+    ///     The payload text, or <see langword="null" /> when the envelope does not carry the message body.
+    ///     Orchestration hooks that need message content, such as saga business-key correlation, use this payload.
+    ///     A contract with a business-key registration requires the payload; a contract with no registration keeps
+    ///     the envelope correlation behavior when the payload is absent.
+    /// </value>
+    string? Payload { get; }
 }

@@ -1,3 +1,5 @@
+using LiteBus.Auditing.Abstractions;
+
 namespace LiteBus.Analyzers.UnitTests;
 
 /// <summary>
@@ -15,6 +17,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               [Audited("users.create-user")]
                               public sealed record CreateUserCommand(string Name) : ICommand;
@@ -33,6 +36,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               [AuditExempt("no sensitive data is touched")]
                               public sealed record PingCommand : ICommand;
@@ -51,6 +55,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public sealed record ShipOrderCommand : ICommand;
 
@@ -78,6 +83,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public interface IBillingCommand;
 
@@ -102,6 +108,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               [DeclarationExempt(typeof(AuditDeclaration), "a health probe touches no customer data")]
                               public sealed record PingCommand : ICommand;
@@ -120,7 +127,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
 
-                              public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand;
+                              public sealed record {|#0:CreateUserCommand|}(string Name) : ICommand; public sealed class CreateUserCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<CreateUserCommand> { public System.Threading.Tasks.Task HandleAsync(CreateUserCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
                               """;
 
         return AnalyzerTest.VerifyDiagnosticAsync<MissingAuditDeclarationAnalyzer>(
@@ -140,7 +147,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Queries.Abstractions;
 
-                              public sealed record {|#0:GetUserQuery|}(string Id) : IQuery<string>;
+                              public sealed record {|#0:GetUserQuery|}(string Id) : IQuery<string>; public sealed class GetUserQueryHandler : LiteBus.Queries.Abstractions.IQueryHandler<GetUserQuery, string> { public System.Threading.Tasks.Task<string> HandleAsync(GetUserQuery query, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.FromResult<string>(default!); }
                               """;
 
         return AnalyzerTest.VerifyDiagnosticAsync<MissingAuditDeclarationAnalyzer>(
@@ -165,6 +172,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public sealed record ShipOrderCommand : ICommand;
 
@@ -194,6 +202,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public sealed record PingCommand : ICommand;
 
@@ -219,6 +228,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public interface IBillingCommand;
 
@@ -251,6 +261,7 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public sealed record ArchiveOrderCommand : ICommand;
 
@@ -288,10 +299,11 @@ public sealed class MissingAuditDeclarationAnalyzerTests
         const string source = """
                               using LiteBus.Commands.Abstractions;
                               using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Auditing.Abstractions;
 
                               public sealed record RequiredPermission(string Name);
 
-                              public sealed record {|#0:RefundOrderCommand|} : ICommand;
+                              public sealed record {|#0:RefundOrderCommand|} : ICommand; public sealed class RefundOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundOrderCommand> { public System.Threading.Tasks.Task HandleAsync(RefundOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
 
                               public sealed class RefundOrderCommandDefinition : IMessageDefinition<RefundOrderCommand>
                               {

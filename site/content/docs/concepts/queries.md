@@ -130,6 +130,18 @@ Use a shortcut for answers you already hold, such as a cache hit. The answer is 
 
 Refusing a read is a different job. Implement `IQueryGuard<TQuery>` and return `Verdict.Deny(reason)`, which reports `MediationOutcome.Denied`. LiteBus runs every guard before any shortcut, so a cached answer can never reach a caller a guard would have refused.
 
+## Reading Without a Transaction
+
+When a query pipeline requires an `IUnitOfWork` registration but the handlers only read, or commit through another axis, call `UseNoOpUnitOfWork` instead of registering a transaction the query never needs:
+
+```csharp
+registry.AddQueries(queries => queries
+    .RegisterFromAssembly(typeof(GetProductByIdQuery).Assembly)
+    .UseNoOpUnitOfWork());
+```
+
+The normal query completion stage still runs and calls `NoOpUnitOfWork.CommitAsync`, which completes without changing state. Calling any `UseUnitOfWork` overload twice on one builder, including after `UseNoOpUnitOfWork`, fails composition.
+
 ## Details
 
 - The full stage order, including guards, validators, shortcuts, post-handlers, error-handlers, and completion handlers, appears in [The Handler Pipeline](handler-pipeline.md). That page is authoritative when this page and that page seem to differ.

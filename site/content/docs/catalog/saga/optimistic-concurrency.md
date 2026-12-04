@@ -7,9 +7,11 @@
 
 ## What It Does
 
-Every saga instance carries an optimistic lock version observed on load. `ISagaStore.SaveAsync` and `CompleteAsync` require `ExpectedVersion` on `SagaSaveItem` and `SagaCompleteItem`. When the versions do not match, the store throws `SagaConcurrencyException` with the failing `SagaCorrelation`.
+Every saga instance carries an optimistic lock version observed on load. `ISagaStore.SaveAsync`, `SaveAndCompleteAsync`, and `CompleteAsync` require `ExpectedVersion` on `SagaSaveItem` and `SagaCompleteItem`. When the versions do not match, the store throws `SagaConcurrencyException` with the failing `SagaCorrelation`.
 
 After successful handler dispatch, `SagaProcessorHook` saves dirty state once with the version observed before dispatch. Dirty state covers both `SetState` replacement and in-place mutation detected against the JSON snapshot taken at load. A conflict propagates immediately because the hook cannot infer how to merge an arbitrary handler-owned state snapshot with a concurrent update. Replacing the newer row with the stale snapshot would report success while losing state.
+
+When the handler calls `Complete()` and the scope is also dirty, the hook writes the final state and the completed status through one `SaveAndCompleteAsync` call at the observed version. The final state and the terminal status therefore land together or not at all.
 
 Completion-only conflicts are different because completion is idempotent. The hook reloads the current version and retries completion up to 3 attempts. If another worker already completed the saga, the hook treats the requested completion as satisfied.
 
@@ -19,17 +21,17 @@ When you raise inbox `DispatcherConcurrency` above one, concurrent updates to th
 
 | Surface | Package | Role |
 | --- | --- | --- |
-| `SagaConcurrencyException` | `LiteBus.Saga.Abstractions` | Signals a version mismatch during save or complete |
-| `SagaSaveItem<TState>.ExpectedVersion` | `LiteBus.Saga.Abstractions` | The optimistic version used for the save operation |
+| `SagaConcurrencyException` | `LiteBus.Saga.Abstractions` | Signals a version mismatch during save, atomic save-and-complete, or complete |
+| `SagaSaveItem<TState>.ExpectedVersion` | `LiteBus.Saga.Abstractions` | The optimistic version used for the save and atomic save-and-complete operations |
 | `SagaCompleteItem.ExpectedVersion` | `LiteBus.Saga.Abstractions` | The optimistic version used for the completion operation |
-| `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Propagates dirty conflicts and retries completion-only conflicts up to 3 attempts |
-| `InMemorySagaStore` and `PostgreSqlSagaStore` | `LiteBus.Saga`, `LiteBus.Saga.Storage.PostgreSql` | The concrete version-checking implementations |
+| `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Propagates dirty conflicts, writes final state and completion in one call, and retries completion-only conflicts up to 3 attempts |
+| `InMemorySagaStore`, `SqliteSagaStore`, `PostgreSqlSagaStore`, `EfCoreSagaStore<TContext>`, and `MartenSagaStore` | Saga storage packages | The concrete version-checking implementations |
 
 ## Packages
 
 - `LiteBus.Saga.Abstractions`
 - `LiteBus.Saga`
-- `LiteBus.Saga.Storage.PostgreSql` (durable version column)
+- One saga storage package: `LiteBus.Saga` for in-memory, or `LiteBus.Saga.Storage.Sqlite`, `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Saga.Storage.EntityFrameworkCore`, or `LiteBus.Saga.Storage.Marten` (durable version column)
 
 ## Requires
 
@@ -42,15 +44,16 @@ When you raise inbox `DispatcherConcurrency` above one, concurrent updates to th
 - The insert uses expected version 0 on the first save from the hook after a new saga scope begins.
 - Missing rows reject nonzero expected versions. Completed rows reject save or repeated completion.
 - `Complete()` on a never-saved saga saves the initial snapshot before completing, so the row is created already completed instead of reporting a concurrency conflict.
+- A dirty scope that also calls `Complete()` writes through `SaveAndCompleteAsync`, so the final state and the completed status share one expected version.
 - In-memory completion uses an atomic compare-and-update operation.
-- Dirty-state conflicts propagate after one failed save attempt.
+- Dirty-state conflicts, including an atomic save-and-complete, propagate after one failed attempt.
 - Completion-only conflicts reload and retry up to 3 attempts. They succeed at once when the row is already completed.
 
 ## Non-Goals
 
 - The saga puts no distributed lock or lease on saga rows.
 - The saga does not automatically merge conflicting handler mutations.
-- The saga has no dead-letter reason separate from inbox hook failure semantics.
+- The saga has no dead-letter reason separate from the inbox or outbox hook failure semantics.
 
 ## Observability
 
@@ -106,6 +109,15 @@ Use the following instead:
 - **Description**: Both flows attach to one singleton `SagaExecutionContext`, mutate different state values, and persist concurrently.
 - **Behavior**: The first insert succeeds. The conflicting stale flow propagates `SagaConcurrencyException` without overwriting the winner.
 - **Expected outcome**: Both flows retain independent state before save. One persists version 1. The other reports a conflict.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
+
+#### `SagaPureReadTests.AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_SavesAndCompletesAtomically`
+
+- **Use case**: A final state change and completion commit under one expected version instead of two writes.
+- **Test kind**: Unit
+- **Description**: The handler mutates the loaded state in place and calls `Complete()`.
+- **Behavior**: The hook detects the change and writes through `SaveAndCompleteAsync` at the version observed on load.
+- **Expected outcome**: The row stores the final state already completed at the next version.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `InMemorySagaStoreTests`

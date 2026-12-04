@@ -8,6 +8,7 @@ using LiteBus.Messaging.Extensions;
 using LiteBus.Messaging.Registry.Abstractions;
 using LiteBus.Messaging.Registry.Builders;
 using LiteBus.Messaging.Registry.Descriptors;
+using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
 
 namespace LiteBus.Messaging.Registry;
@@ -114,6 +115,16 @@ internal sealed class MessageRegistry : IMessageRegistry
     ///     answer. Subtracting one set from the other is what <see cref="ScannedOpenGenericHandlers" /> reports.
     /// </remarks>
     private readonly HashSet<Type> _explicitOpenGenericHandlers = [];
+
+    /// <summary>
+    ///     The explicit subscriber names passed when handler types were registered, keyed by handler type.
+    /// </summary>
+    /// <remarks>
+    ///     Recorded so registering the same handler type twice with different names fails loudly instead of
+    ///     silently keeping the first name, and so an open generic handler closed later still carries the name
+    ///     its definition was registered with.
+    /// </remarks>
+    private readonly Dictionary<Type, string> _explicitSubscriberNames = new();
 
     /// <summary>
     ///     Message descriptors discovered during the current registration pass before commit.
@@ -258,12 +269,47 @@ internal sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
+    ///     Registers a handler type with an explicit subscriber name.
+    /// </summary>
+    /// <param name="type">The handler type to register.</param>
+    /// <param name="subscriberName">The stable subscriber name the built descriptors carry.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The name breaks the subscriber name rules, or the type was already registered with a different
+    ///     subscriber name.
+    /// </exception>
+    /// <remarks>
+    ///     Registering the same handler type twice with the same name is a no-op. A conflicting repeat and an
+    ///     explicit name for a type that was already registered without one both fail, because the committed
+    ///     descriptors cannot be renamed after they are linked.
+    /// </remarks>
+    [RequiresUnreferencedCode("Handler and message registration inspects CLR types via reflection.")]
+    public void Register(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicMethods
+            | DynamicallyAccessedMemberTypes.Interfaces)]
+        Type type,
+        string subscriberName)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(subscriberName);
+
+        SubscriberNames.ThrowIfInvalid(type, subscriberName);
+
+        RegisterCore(type, fromScan: false, explicitSubscriberName: subscriberName);
+    }
+
+    /// <summary>
     ///     Registers a type, recording where an open generic handler came from.
     /// </summary>
     /// <param name="type">The type to register.</param>
     /// <param name="fromScan">
     ///     <see langword="true" /> when an assembly scan produced the type, <see langword="false" /> when a
     ///     registration line named it.
+    /// </param>
+    /// <param name="explicitSubscriberName">
+    ///     The explicit subscriber name the built descriptors carry, or <see langword="null" /> when the
+    ///     handler type was registered without one.
     /// </param>
     /// <remarks>
     ///     The origin is recorded before the processed-types check rather than after it. A handler a scan reached
@@ -278,10 +324,16 @@ internal sealed class MessageRegistry : IMessageRegistry
             | DynamicallyAccessedMemberTypes.PublicMethods
             | DynamicallyAccessedMemberTypes.Interfaces)]
         Type type,
-        bool fromScan)
+        bool fromScan,
+        string? explicitSubscriberName = null)
     {
         lock (_lock)
         {
+            if (explicitSubscriberName is not null)
+            {
+                ThrowIfSubscriberNameConflicts(type, explicitSubscriberName);
+            }
+
             if (type.IsGenericTypeDefinition)
             {
                 var origin = fromScan ? _scannedOpenGenericHandlers : _explicitOpenGenericHandlers;
@@ -328,7 +380,7 @@ internal sealed class MessageRegistry : IMessageRegistry
             else
             {
                 // Type contains handlers - process them.
-                ProcessHandlerDescriptors(newDescriptors);
+                ProcessHandlerDescriptors(newDescriptors, explicitSubscriberName);
             }
 
             // Ensure pending messages are linked with all existing handlers.
@@ -343,11 +395,54 @@ internal sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
+    ///     Throws when an explicit subscriber name conflicts with how a handler type was already registered.
+    /// </summary>
+    /// <param name="type">The handler type being registered.</param>
+    /// <param name="explicitSubscriberName">The explicit subscriber name the registration passes.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The type was already registered with a different explicit name, or it was already registered without
+    ///     an explicit name, so the committed descriptors cannot take the new name.
+    /// </exception>
+    /// <remarks>
+    ///     An identical repeat is a no-op: the recorded name stays and the processed-types check below skips
+    ///     the rebuild.
+    /// </remarks>
+    private void ThrowIfSubscriberNameConflicts(Type type, string explicitSubscriberName)
+    {
+        if (_explicitSubscriberNames.TryGetValue(type, out var recordedName))
+        {
+            if (!string.Equals(recordedName, explicitSubscriberName, StringComparison.Ordinal))
+            {
+                throw new LiteBusConfigurationException(
+                    $"Handler '{type.FullName ?? type.Name}' was already registered with subscriber name " +
+                    $"'{recordedName}', so registering it again with '{explicitSubscriberName}' conflicts. " +
+                    "Register the handler type once with one subscriber name.");
+            }
+
+            return;
+        }
+
+        if (_processedTypes.Contains(type))
+        {
+            throw new LiteBusConfigurationException(
+                $"Handler '{type.FullName ?? type.Name}' was already registered without an explicit subscriber " +
+                $"name, so registering it again with '{explicitSubscriberName}' conflicts. Register the handler " +
+                "type once with one subscriber name.");
+        }
+
+        _explicitSubscriberNames[type] = explicitSubscriberName;
+    }
+
+    /// <summary>
     ///     Processes newly discovered handler descriptors by adding them to the handler collection
     ///     and linking them to existing message descriptors.
     /// </summary>
     /// <param name="newDescriptors">The handler descriptors to process.</param>
-    private void ProcessHandlerDescriptors(List<IHandlerDescriptor> newDescriptors)
+    /// <param name="explicitSubscriberName">
+    ///     The explicit subscriber name the committed descriptors carry, or <see langword="null" /> when the
+    ///     handler type was registered without one.
+    /// </param>
+    private void ProcessHandlerDescriptors(List<IHandlerDescriptor> newDescriptors, string? explicitSubscriberName)
     {
         var committedDescriptors = new List<IHandlerDescriptor>(newDescriptors.Count);
 
@@ -357,7 +452,10 @@ internal sealed class MessageRegistry : IMessageRegistry
             RegisterMessageType(descriptor.MessageType);
 
             // Add to ordered list for indexed access.
-            var committed = CommitHandlerDescriptor(descriptor);
+            var named = explicitSubscriberName is null
+                ? descriptor
+                : HandlerDescriptorRegistration.WithSubscriberName(descriptor, explicitSubscriberName);
+            var committed = CommitHandlerDescriptor(named);
             _handlerDescriptorsInOrder.Add(committed);
             committedDescriptors.Add(committed);
         }
@@ -385,14 +483,93 @@ internal sealed class MessageRegistry : IMessageRegistry
                 declaration.MessageType.NormalizeMessageRegistrationType(),
                 declaration.DeclarationType,
                 declaration.Value,
-                DefinitionType: null));
+                DefinitionType: null,
+                MetadataSourceKind.Default));
+        }
+    }
+
+    /// <inheritdoc />
+    public void ReplaceDeclaration(MessageDeclarationItem declaration)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+
+        if (!declaration.DeclarationType.IsInstanceOfType(declaration.Value))
+        {
+            throw new MessageDeclarationException(
+                $"The replacement of '{declaration.DeclarationType.Name}' for '{declaration.MessageType.Name}' "
+                + $"supplied a '{declaration.Value.GetType().Name}', which is not assignable to it. A value has to be "
+                + "an instance of the type it is keyed by, or a reader looking it up by that type finds nothing.");
+        }
+
+        lock (_lock)
+        {
+            Apply(new MessageDeclaration(
+                declaration.MessageType.NormalizeMessageRegistrationType(),
+                declaration.DeclarationType,
+                declaration.Value,
+                DefinitionType: null,
+                MetadataSourceKind.Default,
+                Replace: true));
         }
     }
 
     /// <summary>
-    ///     Binds a message definition type and applies what it declares to known and pending message descriptors.
+    ///     Declares one metadata value for a message type when none is recorded for the same message and value type.
     /// </summary>
-    /// <param name="definitionType">The concrete message definition type.</param>
+    /// <param name="declaration">The message type the value covers, the type it is keyed by, and the value.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the declaration was recorded; <see langword="false" /> when a declaration
+    ///     for the same message and value type is already recorded.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="declaration" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     Framework defaults use this so an explicit composition default stands: the method returns
+    ///     <see langword="false" /> when a declaration is already present and never throws for a duplicate,
+    ///     unlike <see cref="AddDeclaration" /> which reports a conflicting repeat. The recorded value is left
+    ///     untouched when the method returns <see langword="false" />, even when it differs from
+    ///     <paramref name="declaration" />.
+    /// </remarks>
+    public bool TryAddDeclaration(MessageDeclarationItem declaration)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+
+        if (!declaration.DeclarationType.IsInstanceOfType(declaration.Value))
+        {
+            throw new MessageDeclarationException(
+                $"The declaration of '{declaration.DeclarationType.Name}' for '{declaration.MessageType.Name}' "
+                + $"supplied a '{declaration.Value.GetType().Name}', which is not assignable to it. A value has to be "
+                + "an instance of the type it is keyed by, or a reader looking it up by that type finds nothing.");
+        }
+
+        lock (_lock)
+        {
+            var normalizedMessageType = declaration.MessageType.NormalizeMessageRegistrationType();
+
+            foreach (var existing in _declarations)
+            {
+                if (existing.MessageType == normalizedMessageType
+                    && existing.KeyType == declaration.DeclarationType)
+                {
+                    return false;
+                }
+            }
+
+            Apply(new MessageDeclaration(
+                normalizedMessageType,
+                declaration.DeclarationType,
+                declaration.Value,
+                DefinitionType: null,
+                MetadataSourceKind.Default));
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    ///     Binds a message definition or declaration source type and applies what it declares to known and pending
+    ///     message descriptors.
+    /// </summary>
+    /// <param name="definitionType">The concrete message definition or declaration source type.</param>
     [RequiresUnreferencedCode("Message definition binding reads declaration contracts via reflection.")]
     private void RegisterDefinition(
         [DynamicallyAccessedMembers(
@@ -411,14 +588,48 @@ internal sealed class MessageRegistry : IMessageRegistry
     ///     Records one declaration and applies it to every message it covers.
     /// </summary>
     /// <param name="declaration">The declaration to record.</param>
+    /// <exception cref="PipelineContractException">
+    ///     Another source already declared a different value of this value type for this message.
+    /// </exception>
     /// <remarks>
-    ///     Shared by a definition class and a declaration made from composition code, so both resolve by the same
-    ///     rules. A family default declared here is overridden by a message that states its own position, because
-    ///     that precedence lives in the metadata bag rather than in either caller.
+    ///     Shared by a definition class, a declaration source, and a declaration made from composition code, so all
+    ///     resolve by the same rules. A family default declared here is overridden by a message that states its own
+    ///     position, because that precedence lives in the metadata bag rather than in any caller. An identical repeat
+    ///     returns without effect, so a repeated default with the same value is harmless regardless of order. A
+    ///     replacement removes the recorded declaration and force-applies the new value instead of conflicting with
+    ///     it. Definitions and sources are applied in an order nobody controls, so letting a conflicting repeat win
+    ///     would make the effective configuration depend on assembly scanning order. Reporting the conflict at
+    ///     registration keeps the declaration single.
     /// </remarks>
     private void Apply(MessageDeclaration declaration)
     {
-        ThrowIfAlreadyDeclared(declaration);
+        for (var index = 0; index < _declarations.Count; index++)
+        {
+            var existing = _declarations[index];
+
+            if (existing.MessageType != declaration.MessageType || existing.KeyType != declaration.KeyType)
+            {
+                continue;
+            }
+
+            if (declaration.Replace)
+            {
+                _declarations[index] = declaration;
+                ReplaceRecorded(declaration);
+                return;
+            }
+
+            if (RegistrationConflict.IsIdentical(existing.Value, declaration.Value))
+            {
+                return;
+            }
+
+            throw new PipelineContractException(
+                $"Both '{existing.SourceName}' and '{declaration.SourceName}' declare "
+                + $"'{declaration.KeyType.Name}' for the message '{declaration.MessageType.Name}'. "
+                + "Keep one declaration per message and value type, or call Replace to overwrite it deliberately.");
+        }
+
         _declarations.Add(declaration);
 
         // The described message may not have been registered yet.
@@ -442,31 +653,6 @@ internal sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
-    ///     Reports a second definition declaring the same value type for the same message.
-    /// </summary>
-    /// <param name="declaration">The declaration being registered.</param>
-    /// <exception cref="PipelineContractException">
-    ///     Thrown when another definition already declared this value type for this message.
-    /// </exception>
-    /// <remarks>
-    ///     Definitions are applied in an order nobody controls, so letting the last one win would make the effective
-    ///     configuration depend on assembly scanning order. Reporting it at registration keeps the declaration single.
-    /// </remarks>
-    private void ThrowIfAlreadyDeclared(MessageDeclaration declaration)
-    {
-        foreach (var existing in _declarations)
-        {
-            if (existing.MessageType == declaration.MessageType && existing.KeyType == declaration.KeyType)
-            {
-                throw new PipelineContractException(
-                    $"Both '{existing.SourceName}' and '{declaration.SourceName}' declare "
-                    + $"'{declaration.KeyType.Name}' for the message '{declaration.MessageType.Name}'. "
-                    + "Keep one declaration per message and value type.");
-            }
-        }
-    }
-
-    /// <summary>
     ///     Applies every known declaration to message descriptors awaiting commit.
     /// </summary>
     private void ApplyDefinitionsToPendingMessages()
@@ -486,9 +672,47 @@ internal sealed class MessageRegistry : IMessageRegistry
     }
 
     /// <summary>
+    ///     Force-applies one replacement to every committed and pending message it covers.
+    /// </summary>
+    /// <param name="declaration">The replacement declaration.</param>
+    /// <remarks>
+    ///     The recorded declaration was already swapped before this runs, so pending messages that commit later read
+    ///     the replacement through the normal path. Committed messages hold the old value in their metadata bags,
+    ///     which is what this overwrites.
+    /// </remarks>
+    private void ReplaceRecorded(MessageDeclaration declaration)
+    {
+        foreach (var committed in _committedMessages)
+        {
+            if (Covers(declaration.MessageType, committed.MessageType))
+            {
+                committed.ReplaceMetadata(
+                    declaration.KeyType,
+                    declaration.Value,
+                    declaration.MessageType,
+                    declaration.Kind,
+                    declaration.DefinitionType);
+            }
+        }
+
+        foreach (var pending in _pendingMessages)
+        {
+            if (Covers(declaration.MessageType, pending.MessageType))
+            {
+                pending.ReplaceMetadata(
+                    declaration.KeyType,
+                    declaration.Value,
+                    declaration.MessageType,
+                    declaration.Kind,
+                    declaration.DefinitionType);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Applies one declaration to a message descriptor when the declaration covers that message.
     /// </summary>
-    /// <param name="declaration">The declaration contributed by a definition.</param>
+    /// <param name="declaration">The declaration contributed by a definition, a source, or composition code.</param>
     /// <param name="messageDescriptor">The descriptor to apply it to.</param>
     /// <remarks>
     ///     A declaration covers the message it names and every message assignable to it, which lets one definition
@@ -502,7 +726,23 @@ internal sealed class MessageRegistry : IMessageRegistry
             return;
         }
 
-        messageDescriptor.ApplyMetadata(declaration.KeyType, declaration.Value, declaration.MessageType);
+        if (declaration.Replace)
+        {
+            messageDescriptor.ReplaceMetadata(
+                declaration.KeyType,
+                declaration.Value,
+                declaration.MessageType,
+                declaration.Kind,
+                declaration.DefinitionType);
+            return;
+        }
+
+        messageDescriptor.ApplyMetadata(
+            declaration.KeyType,
+            declaration.Value,
+            declaration.MessageType,
+            declaration.Kind,
+            declaration.DefinitionType);
     }
 
     /// <summary>
@@ -662,12 +902,17 @@ internal sealed class MessageRegistry : IMessageRegistry
                 .SelectMany(b => b.Build(closedHandlerType))
                 .ToList();
 
+            _explicitSubscriberNames.TryGetValue(openGenericHandlerType, out var explicitSubscriberName);
+
             // Add to the ordered handler list for DI registration.
             var committedDescriptors = new List<IHandlerDescriptor>(closedDescriptors.Count);
 
             foreach (var descriptor in closedDescriptors)
             {
-                var committed = CommitHandlerDescriptor(descriptor);
+                var named = explicitSubscriberName is null
+                    ? descriptor
+                    : HandlerDescriptorRegistration.WithSubscriberName(descriptor, explicitSubscriberName);
+                var committed = CommitHandlerDescriptor(named);
                 committedDescriptors.Add(committed);
                 _handlerDescriptorsInOrder.Add(committed);
             }

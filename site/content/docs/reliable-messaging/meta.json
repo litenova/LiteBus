@@ -8,6 +8,7 @@
     "immediate-dispatch",
     "transactional-writes",
     "domain-events-and-unit-of-work",
+    "projections",
     "paged-fan-out",
     "saga",
     "semantics",

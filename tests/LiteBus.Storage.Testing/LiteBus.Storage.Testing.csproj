@@ -2,7 +2,7 @@
     <PropertyGroup>
         <IsPackable>true</IsPackable>
         <IsTestProject>false</IsTestProject>
-        <Description>Cross-provider inbox and outbox store conformance test bases for LiteBus storage adapters.</Description>
+        <Description>Cross-provider inbox, outbox, audit, idempotency, recurring, and saga store conformance test bases for LiteBus storage adapters.</Description>
         <ImplicitUsings>enable</ImplicitUsings>
         <PackageId>LiteBus.Storage.Testing</PackageId>
         <VersionPrefix>7.0.0</VersionPrefix>
@@ -24,15 +24,20 @@
 
     <ItemGroup>
         <None Include="..\..\README.md" Pack="true" PackagePath="README.md" />
-        <None Include="..\..\assets\logo\icon.png" Pack="true" PackagePath="icon.png" />
+        <None Include="..\..\assets\logo\png\icon-128.png" Pack="true" PackagePath="icon.png" />
         <PackageReference Include="AwesomeAssertions" />
         <PackageReference Include="Xunit.SkippableFact" />
         <PackageReference Include="xunit" />
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Abstractions\LiteBus.Auditing.Abstractions.csproj" />
+        <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring\LiteBus.Commands.Recurring.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Inbox.Abstractions\LiteBus.Inbox.Abstractions.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Abstractions\LiteBus.Outbox.Abstractions.csproj" />
+        <ProjectReference Include="..\..\src\LiteBus.Auditing\LiteBus.Auditing.csproj" />
+        <ProjectReference Include="..\..\src\LiteBus.Messaging.Abstractions\LiteBus.Messaging.Abstractions.csproj" />
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Abstractions\LiteBus.Saga.Abstractions.csproj" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="StyleCop.Analyzers">

@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using LiteBus.Projections.Abstractions;
+using Microsoft.EntityFrameworkCore;
+
+namespace LiteBus.Projections.Storage.EntityFrameworkCore;
+
+/// <summary>
+///     Stages one stateless projection write list in tracking order so one save persists it together.
+/// </summary>
+internal static class EfCoreStatelessWriteApplier
+{
+    /// <summary>
+    ///     Stages every stateless write in tracking order so one save persists them together.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <param name="dbContext">The database context for this attempt.</param>
+    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
+    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
+    /// <param name="writes">The ordered writes produced by the stateless projection.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when every write is staged.</returns>
+    internal static async Task ApplyAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
+        string projectionName, IReadOnlyList<ProjectionWrite<TReadModel, TKey>> writes, CancellationToken cancellationToken)
+        where TContext : DbContext
+        where TReadModel : class
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(dbContext);
+        ArgumentNullException.ThrowIfNull(keyAccessors);
+        ArgumentNullException.ThrowIfNull(writes);
+
+        foreach (var write in writes)
+        {
+            ArgumentNullException.ThrowIfNull(write);
+
+            switch (write)
+            {
+                case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
+                    await UpsertAsync(dbContext, keyAccessors, upsert, false, cancellationToken).ConfigureAwait(false);
+                    break;
+                case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertIfAbsent:
+                    await UpsertAsync(dbContext, keyAccessors, insertIfAbsent, true, cancellationToken).ConfigureAwait(false);
+                    break;
+                case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
+                    await UpsertIfNewerAsync(dbContext, keyAccessors, upsertIfNewer, cancellationToken).ConfigureAwait(false);
+                    break;
+                case ProjectionWrite<TReadModel, TKey>.Delete delete:
+                    ArgumentNullException.ThrowIfNull(delete);
+                    var removed = await FindAsync<TContext, TReadModel, TKey>(dbContext, keyAccessors, delete.Key, cancellationToken).ConfigureAwait(false);
+                    if (removed is not null)
+                    {
+                        dbContext.Set<TReadModel>().Remove(removed);
+                    }
+
+                    break;
+                case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
+                    ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
+                    var matches = await dbContext.Set<TReadModel>().Where(deleteWhere.Predicate).ToListAsync(cancellationToken).ConfigureAwait(false);
+                    if (matches.Count > 0)
+                    {
+                        dbContext.Set<TReadModel>().RemoveRange(matches);
+                    }
+
+                    break;
+                default:
+                    throw new InvalidOperationException(
+                        $"Projection '{projectionName}' emitted an unknown write of type '{write.GetType().FullName}'.");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Inserts one read-model row, replacing the existing row unless <paramref name="insertOnly" /> keeps it.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <param name="dbContext">The database context for this attempt.</param>
+    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
+    /// <param name="upsert">The upsert or insert-if-absent write to stage.</param>
+    /// <param name="insertOnly">The value indicating whether an existing row is kept instead of replaced.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the row is staged.</returns>
+    private static async Task UpsertAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
+        ProjectionWrite<TReadModel, TKey> upsert, bool insertOnly, CancellationToken cancellationToken)
+        where TContext : DbContext
+        where TReadModel : class
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(upsert);
+
+        var (key, value) = upsert switch
+        {
+            ProjectionWrite<TReadModel, TKey>.Upsert staged => (staged.Key, staged.Value),
+            ProjectionWrite<TReadModel, TKey>.InsertIfAbsent staged => (staged.Key, staged.Value),
+            _ => throw new InvalidOperationException($"Projection staged an unknown upsert of type '{upsert.GetType().FullName}'."),
+        };
+
+        ArgumentNullException.ThrowIfNull(value);
+
+        var existing = await FindAsync<TContext, TReadModel, TKey>(dbContext, keyAccessors, key, cancellationToken).ConfigureAwait(false);
+
+        if (existing is null)
+        {
+            dbContext.Set<TReadModel>().Add(value);
+        }
+        else if (!insertOnly)
+        {
+            dbContext.Entry(existing).CurrentValues.SetValues(value);
+        }
+    }
+
+    /// <summary>
+    ///     Inserts or replaces one read-model row only when its incoming version is strictly newer than the stored
+    ///     one; rows whose stored type is not versioned are replaced unconditionally.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <param name="dbContext">The database context for this attempt.</param>
+    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
+    /// <param name="upsertIfNewer">The version-guarded write to stage.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the row is staged or skipped as stale.</returns>
+    private static async Task UpsertIfNewerAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
+        ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer, CancellationToken cancellationToken)
+        where TContext : DbContext
+        where TReadModel : class
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(upsertIfNewer);
+        ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
+
+        var existing = await FindAsync<TContext, TReadModel, TKey>(dbContext, keyAccessors, upsertIfNewer.Key, cancellationToken).ConfigureAwait(false);
+
+        if (existing is null)
+        {
+            dbContext.Set<TReadModel>().Add(upsertIfNewer.Value);
+            return;
+        }
+
+        if (existing is IVersionedReadModel stored &&
+            stored.SourceVersion >= upsertIfNewer.SourceVersion)
+        {
+            return;
+        }
+
+        dbContext.Entry(existing).CurrentValues.SetValues(upsertIfNewer.Value);
+    }
+
+    /// <summary>
+    ///     Loads one read-model row by its decomposed primary-key components.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <param name="dbContext">The database context for this attempt.</param>
+    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
+    /// <param name="key">The key of the row to load.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The tracked row, or <see langword="null" /> when absent.</returns>
+    private static Task<TReadModel?> FindAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
+        TKey key, CancellationToken cancellationToken)
+        where TContext : DbContext
+        where TReadModel : class
+        where TKey : notnull
+    {
+        return dbContext.Set<TReadModel>()
+            .FindAsync(keyAccessors.ToKeyValues<TReadModel, TKey>(dbContext, key), cancellationToken).AsTask();
+    }
+}
