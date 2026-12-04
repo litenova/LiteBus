@@ -15,7 +15,7 @@
 - `Steps`, the ordered `SagaStep<TState>` records.
 - `CompleteAsync(TState, ICommandMediator, CancellationToken)`, which runs once after every step completes.
 
-Each `SagaStep<TState>` carries a stable `Key`, a `RunAsync` body that sends a participant command through `ICommandMediator`, and an `After` list of step keys that must run first. The runner orders steps so every `After` edge holds and keeps registration order between independent steps. A repeated key, a missing `After` target, or a cycle fails composition with `DurableStorageConfigurationException`.
+Each `SagaStep<TState>` carries a stable `Key`, a `RunAsync` body that sends a participant command through `ICommandMediator`, and an `After` list of step keys that must complete first. The runner orders steps so every `After` edge holds and keeps registration order between independent steps. In each pass the runner invokes a step only when every step its `After` list names is `Completed`, either from an earlier pass or earlier in the same pass. A repeated key, a missing `After` target, or a cycle fails composition with `DurableStorageConfigurationException`.
 
 A step reports one of three outcomes:
 
@@ -33,10 +33,10 @@ Progress is persisted as `SagaOrchestration<TState>(State, Steps)` under the orc
 
 1. Load the row by `(SagaDefinitionId, CorrelationKey, tenantId)`, or create it from `CreateInitialState`.
 2. Skip the pass when the row is `Completed` or `Faulted`.
-3. Run every step whose checkpoint is not `Completed`, in ordered sequence, each inside its own `RootMediationScope`.
-4. Checkpoint the step through `ISagaStore.SaveAsync`, incrementing the optimistic version.
+3. Run every step whose checkpoint is not `Completed` and whose `After` dependencies are all `Completed`, in ordered sequence, each inside its own `RootMediationScope`. A step whose dependency is not `Completed` is skipped: its checkpoint stays as it was, no command is sent, and it adds no retry delay. Steps without dependencies still run in the same pass.
+4. Checkpoint each step that ran through `ISagaStore.SaveAsync`, incrementing the optimistic version.
 5. When no open step remains, run `CompleteAsync`, write the final state and the completed status through `SaveAndCompleteAsync`, and cancel the scheduled wakeup.
-6. When open steps remain, save the row as `SagaStatus.Held` with the first open step's reason, and schedule a `SagaOrchestratorWakeup` after the smallest `retryAfter` among the open steps. The default for a step that did not name a delay is one hour.
+6. When open steps remain, save the row as `SagaStatus.Held` with the first open step's reason, and schedule a `SagaOrchestratorWakeup` after the smallest `retryAfter` among the steps that ran and did not complete. A skipped step adds no delay of its own. The default for a step that did not name a delay is one hour.
 
 `ResumeAsync(SagaOrchestratorWakeup, tenantId, ct)` runs the same pass for a delivered wakeup. A wakeup that names a missing row is logged at debug level and skipped. A wakeup for a different saga definition throws `ArgumentException`.
 
@@ -85,9 +85,10 @@ An orchestrator requires a registered `ISagaStore`, `ICommandMediator`, and `ISa
 
 - Every step runs inside a `RootMediationScope`, so it does not inherit the ambient context of the pass that triggered it.
 - A completed step is never run again on a later pass.
+- A step runs only when every step its `After` list names is `Completed`. A skipped dependent keeps its checkpoint, sends no command, and adds no retry delay.
 - A step that reports `Held` or `Failed` keeps its checkpoint and is retried after the wakeup.
 - The row is saved as `Held` with the first open step's reason while any step remains open.
-- The smallest `retryAfter` among open steps sets the wakeup delay. A thrown step uses one hour.
+- The smallest `retryAfter` among the steps that ran and did not complete sets the wakeup delay. A thrown step uses one hour.
 - `CompleteAsync` runs before the final `SaveAndCompleteAsync`, so a completion command failure leaves the row held.
 - A completed or faulted row starts no new pass.
 - A conflicting orchestrator for one saga definition fails composition and names both sources. An identical repeat is a no-op.

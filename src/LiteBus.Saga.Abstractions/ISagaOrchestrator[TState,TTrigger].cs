@@ -31,7 +31,7 @@ public interface ISagaOrchestrator<TState, TTrigger>
     TState CreateInitialState(TTrigger trigger);
 
     /// <summary>
-    ///     Gets the workflow steps in registration order. The runner executes them in an order that respects <see cref="SagaStep{TState}.After" />.
+    ///     Gets the workflow steps in registration order. The runner orders them by <see cref="SagaStep{TState}.After" /> and runs a step only when every step it runs after is completed.
     /// </summary>
     IReadOnlyList<SagaStep<TState>> Steps { get; }
 

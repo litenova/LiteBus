@@ -9,9 +9,15 @@ using Microsoft.Extensions.Logging;
 namespace LiteBus.Saga.Orchestration;
 
 /// <summary>
-///     Runs one step orchestrator pass: it loads the persisted orchestration, runs every step that is not completed in
-///     dependency order, checkpoints after every step, and either completes the saga or holds it with a scheduled wakeup.
+///     Runs one step orchestrator pass: it loads the persisted orchestration, runs every step that is not completed and
+///     whose <see cref="SagaStep{TState}.After" /> dependencies are completed, checkpoints after every step that ran,
+///     and either completes the saga or holds it with a scheduled wakeup.
 /// </summary>
+/// <remarks>
+///     A step whose dependency is not <see cref="SagaStepStatus.Completed" /> is skipped in the pass: its checkpoint
+///     stays as it was, no command is sent, and it adds no retry delay of its own. Steps without dependencies still
+///     run in the same pass.
+/// </remarks>
 /// <typeparam name="TState">The orchestrator state type, mutated in place by each step.</typeparam>
 /// <typeparam name="TTrigger">The message type that starts or resumes the orchestrated workflow.</typeparam>
 public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestratorWakeupTarget
@@ -199,6 +205,11 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// </param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>A task that completes when the pass checkpoints, completes, or schedules its wakeup.</returns>
+    /// <remarks>
+    ///     A step runs only when every step its <see cref="SagaStep{TState}.After" /> list names is
+    ///     <see cref="SagaStepStatus.Completed" />, either from an earlier pass or earlier in this pass. A skipped step
+    ///     keeps its checkpoint, sends no command, and adds no retry delay.
+    /// </remarks>
     private async Task RunPassAsync(
         SagaCorrelation correlation,
         Func<TState>? createInitial,
@@ -247,10 +258,21 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         }
 
         var retryDelays = new Dictionary<string, TimeSpan>(StringComparer.Ordinal);
+        var indexByKey = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        for (var keyIndex = 0; keyIndex < ordered.Count; keyIndex++)
+        {
+            indexByKey[ordered[keyIndex].Key] = keyIndex;
+        }
 
         for (var index = 0; index < ordered.Count; index++)
         {
             if (records[index].Status == SagaStepStatus.Completed)
+            {
+                continue;
+            }
+
+            if (!AreDependenciesCompleted(ordered[index], indexByKey, records))
             {
                 continue;
             }
@@ -313,9 +335,7 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         }
 
         var firstReason = records[openIndexes[0]].Reason;
-        var retryAfter = openIndexes
-            .Select(index => retryDelays.TryGetValue(ordered[index].Key, out var delay) ? delay : DefaultStepRetryDelay)
-            .Min();
+        var retryAfter = retryDelays.Count > 0 ? retryDelays.Values.Min() : DefaultStepRetryDelay;
 
         var wakeup = new SagaOrchestratorWakeup(correlation.SagaDefinitionId, correlation.CorrelationId);
 
@@ -334,6 +354,37 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         {
             SagaTelemetry.RecordHeld(correlation.SagaDefinitionId, correlation.CorrelationId, firstReason);
         }
+    }
+
+    /// <summary>
+    ///     Determines whether every step the supplied step runs after is completed in the current checkpoint list.
+    /// </summary>
+    /// <param name="step">The workflow step whose dependencies are checked.</param>
+    /// <param name="indexByKey">The ordered step indexes keyed by step key.</param>
+    /// <param name="records">The checkpoints aligned with the ordered steps, including completions from this pass.</param>
+    /// <returns>
+    ///     <see langword="true" /> when every <see cref="SagaStep{TState}.After" /> dependency is
+    ///     <see cref="SagaStepStatus.Completed" />; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool AreDependenciesCompleted(
+        SagaStep<TState> step,
+        Dictionary<string, int> indexByKey,
+        List<SagaStepRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(indexByKey);
+        ArgumentNullException.ThrowIfNull(records);
+
+        foreach (var dependency in step.After ?? [])
+        {
+            if (!indexByKey.TryGetValue(dependency, out var dependencyIndex)
+                || records[dependencyIndex].Status != SagaStepStatus.Completed)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ namespace LiteBus.Saga.Abstractions;
 /// <typeparam name="TState">The orchestrator state type the step reads and mutates in place.</typeparam>
 /// <param name="Key">The stable step key recorded in <see cref="SagaStepRecord" /> checkpoints.</param>
 /// <param name="RunAsync">The step body that sends the participant command and reports how the step ended.</param>
-/// <param name="After">The keys of steps that must run before this step. The runner executes steps in an order that respects these edges.</param>
+/// <param name="After">The keys of steps that must complete before this step runs. The runner orders steps by these edges and skips this step in a pass while any of them is not completed.</param>
 public sealed record SagaStep<TState>(
     string Key,
     Func<TState, ICommandMediator, CancellationToken, Task<StepOutcome>> RunAsync,

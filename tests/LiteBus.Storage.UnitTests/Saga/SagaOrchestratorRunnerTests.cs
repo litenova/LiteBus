@@ -82,6 +82,101 @@ public sealed class SagaOrchestratorRunnerTests
     }
 
     /// <summary>
+    ///     Verifies a held step blocks its dependent in the same pass while an independent step still runs.
+    /// </summary>
+    [Fact]
+    public async Task RunTrigger_WhenDependencyHeld_SkipsDependentButRunsIndependent()
+    {
+        var setup = CreateSetup();
+        setup.Orchestrator.Definitions.Clear();
+        setup.Orchestrator.Definitions.Add(new StepDefinition("A", []));
+        setup.Orchestrator.Definitions.Add(new StepDefinition("B", ["A"]));
+        setup.Orchestrator.Definitions.Add(new StepDefinition("C", []));
+        setup.Orchestrator.Script("A", () => new StepOutcome.Held("copy-out", TimeSpan.FromMinutes(30)));
+
+        await setup.Runner.RunTriggerAsync(new ErasureTrigger { WorkspaceId = "ws-gate-held" }, null).ConfigureAwait(false);
+
+        setup.Mediator.SentCommands.Should().Equal("A", "C");
+
+        var held = await setup.Store.Inner.LoadAsync<SagaOrchestration<ErasureState>>(
+            TaskCorrelation("ws-gate-held")).ConfigureAwait(false);
+
+        held.Should().NotBeNull();
+        held!.IsCompleted.Should().BeFalse();
+        held.Status.Should().Be(SagaStatus.Held);
+        held.StatusReason.Should().Be("copy-out");
+        held.State.Steps.Should().Contain(record => record.Key == "A" && record.Status == SagaStepStatus.Held);
+        held.State.Steps.Should().Contain(record => record.Key == "B" && record.Status == SagaStepStatus.Pending);
+        held.State.Steps.Should().Contain(record => record.Key == "C" && record.Status == SagaStepStatus.Completed);
+        setup.Scheduler.Scheduled.Should().ContainSingle();
+        setup.Scheduler.Scheduled[0].Delay.Should().Be(TimeSpan.FromMinutes(30));
+    }
+
+    /// <summary>
+    ///     Verifies a resumed pass runs a dependent step once its dependency completes.
+    /// </summary>
+    [Fact]
+    public async Task Resume_WhenDependencyCompletes_RunsDependent()
+    {
+        var setup = CreateSetup();
+        setup.Orchestrator.Definitions.Clear();
+        setup.Orchestrator.Definitions.Add(new StepDefinition("A", []));
+        setup.Orchestrator.Definitions.Add(new StepDefinition("B", ["A"]));
+        setup.Orchestrator.Definitions.Add(new StepDefinition("C", []));
+        setup.Orchestrator.Script("A", () => new StepOutcome.Held("copy-out", TimeSpan.FromMinutes(30)));
+
+        await setup.Runner.RunTriggerAsync(new ErasureTrigger { WorkspaceId = "ws-gate-resume" }, null).ConfigureAwait(false);
+
+        setup.Mediator.SentCommands.Should().Equal("A", "C");
+        setup.Mediator.SentCommands.Clear();
+
+        var wakeup = (SagaOrchestratorWakeup) setup.Scheduler.Scheduled[0].Message;
+
+        await setup.Runner.ResumeAsync(wakeup, null).ConfigureAwait(false);
+
+        setup.Mediator.SentCommands.Should().Equal("A", "B", "complete");
+        setup.Orchestrator.CompleteCalls.Should().Be(1);
+
+        var finished = await setup.Store.Inner.LoadAsync<SagaOrchestration<ErasureState>>(
+            TaskCorrelation("ws-gate-resume")).ConfigureAwait(false);
+
+        finished.Should().NotBeNull();
+        finished!.IsCompleted.Should().BeTrue();
+        finished.State.Steps.Should().OnlyContain(record => record.Status == SagaStepStatus.Completed);
+    }
+
+    /// <summary>
+    ///     Verifies a throwing step blocks its dependent in the same pass while an independent step still runs.
+    /// </summary>
+    [Fact]
+    public async Task RunTrigger_WhenDependencyThrows_SkipsDependent()
+    {
+        var setup = CreateSetup();
+        setup.Orchestrator.Definitions.Clear();
+        setup.Orchestrator.Definitions.Add(new StepDefinition("A", []));
+        setup.Orchestrator.Definitions.Add(new StepDefinition("B", ["A"]));
+        setup.Orchestrator.Definitions.Add(new StepDefinition("C", []));
+        setup.Orchestrator.Script("A", () => throw new InvalidOperationException("copy-out"));
+
+        await setup.Runner.RunTriggerAsync(new ErasureTrigger { WorkspaceId = "ws-gate-failed" }, null).ConfigureAwait(false);
+
+        setup.Mediator.SentCommands.Should().Equal("A", "C");
+
+        var held = await setup.Store.Inner.LoadAsync<SagaOrchestration<ErasureState>>(
+            TaskCorrelation("ws-gate-failed")).ConfigureAwait(false);
+
+        held.Should().NotBeNull();
+        held!.IsCompleted.Should().BeFalse();
+        held.Status.Should().Be(SagaStatus.Held);
+        held.State.Steps.Should().Contain(record =>
+            record.Key == "A" && record.Status == SagaStepStatus.Failed && record.Reason == "copy-out");
+        held.State.Steps.Should().Contain(record => record.Key == "B" && record.Status == SagaStepStatus.Pending);
+        held.State.Steps.Should().Contain(record => record.Key == "C" && record.Status == SagaStepStatus.Completed);
+        setup.Scheduler.Scheduled.Should().ContainSingle();
+        setup.Scheduler.Scheduled[0].Delay.Should().Be(TimeSpan.FromHours(1));
+    }
+
+    /// <summary>
     ///     Verifies a pass resumed after a crash runs only the steps that never completed.
     /// </summary>
     [Fact]
