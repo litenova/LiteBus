@@ -44,6 +44,16 @@ public sealed class SagaExecutionContext : ISagaContext
     internal int Version => GetActiveScope()?.Version ?? 0;
 
     /// <summary>
+    ///     Gets the lifecycle state that the active scope will persist on the next store write.
+    /// </summary>
+    internal SagaStatus Status => GetActiveScope()?.Status ?? SagaStatus.Running;
+
+    /// <summary>
+    ///     Gets the status reason that the active scope will persist on the next store write.
+    /// </summary>
+    internal string? StatusReason => GetActiveScope()?.StatusReason;
+
+    /// <summary>
     ///     Gets the durable message identifier for the active dispatch.
     /// </summary>
     internal Guid? DispatchId => _ambientDispatchId.Value;
@@ -82,6 +92,14 @@ public sealed class SagaExecutionContext : ISagaContext
         GetRequiredActiveScope().ShouldComplete = true;
     }
 
+    /// <inheritdoc />
+    public void SetStatus(SagaStatus status, string? reason = null)
+    {
+        var scope = GetRequiredActiveScope();
+        scope.Status = status;
+        scope.StatusReason = reason;
+    }
+
     /// <summary>
     ///     Begins a saga scope for one durable message and state snapshot.
     /// </summary>
@@ -90,7 +108,16 @@ public sealed class SagaExecutionContext : ISagaContext
     /// <param name="state">The current state object.</param>
     /// <param name="version">The optimistic lock version.</param>
     /// <param name="stateSnapshotJson">The state serialized when the scope was attached, used for change detection.</param>
-    internal void Begin(Guid dispatchId, SagaCorrelation correlation, object state, int version, string stateSnapshotJson)
+    /// <param name="status">The lifecycle state loaded from storage.</param>
+    /// <param name="statusReason">The status reason loaded from storage.</param>
+    internal void Begin(
+        Guid dispatchId,
+        SagaCorrelation correlation,
+        object state,
+        int version,
+        string stateSnapshotJson,
+        SagaStatus status = SagaStatus.Running,
+        string? statusReason = null)
     {
         if (dispatchId == Guid.Empty)
         {
@@ -102,7 +129,9 @@ public sealed class SagaExecutionContext : ISagaContext
         ArgumentNullException.ThrowIfNull(stateSnapshotJson);
         ArgumentOutOfRangeException.ThrowIfNegative(version);
 
-        if (!_scopes.TryAdd(dispatchId, new Scope(correlation, state, state.GetType(), version, stateSnapshotJson)))
+        if (!_scopes.TryAdd(
+            dispatchId,
+            new Scope(correlation, state, state.GetType(), version, stateSnapshotJson, status, statusReason)))
         {
             throw new InvalidOperationException($"A saga scope is already active for dispatch '{dispatchId}'.");
         }
@@ -143,7 +172,14 @@ public sealed class SagaExecutionContext : ISagaContext
     /// <param name="state">The state object loaded from the store.</param>
     /// <param name="version">The optimistic lock version loaded from the store.</param>
     /// <param name="stateSnapshotJson">The loaded state serialized for change detection.</param>
-    internal void RefreshLoadedState(object state, int version, string stateSnapshotJson)
+    /// <param name="status">The lifecycle state loaded from storage.</param>
+    /// <param name="statusReason">The status reason loaded from storage.</param>
+    internal void RefreshLoadedState(
+        object state,
+        int version,
+        string stateSnapshotJson,
+        SagaStatus status = SagaStatus.Running,
+        string? statusReason = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(stateSnapshotJson);
@@ -154,6 +190,8 @@ public sealed class SagaExecutionContext : ISagaContext
         scope.State = state;
         scope.Version = version;
         scope.StateSnapshotJson = stateSnapshotJson;
+        scope.Status = status;
+        scope.StatusReason = statusReason;
     }
 
     /// <summary>
@@ -251,13 +289,24 @@ public sealed class SagaExecutionContext : ISagaContext
         /// <param name="stateType">The registered state type.</param>
         /// <param name="version">The optimistic lock version.</param>
         /// <param name="stateSnapshotJson">The state serialized when the scope was attached.</param>
-        internal Scope(SagaCorrelation correlation, object state, Type stateType, int version, string stateSnapshotJson)
+        /// <param name="status">The lifecycle state loaded from storage.</param>
+        /// <param name="statusReason">The status reason loaded from storage.</param>
+        internal Scope(
+            SagaCorrelation correlation,
+            object state,
+            Type stateType,
+            int version,
+            string stateSnapshotJson,
+            SagaStatus status,
+            string? statusReason)
         {
             Correlation = correlation;
             State = state;
             StateType = stateType;
             Version = version;
             StateSnapshotJson = stateSnapshotJson;
+            Status = status;
+            StatusReason = statusReason;
         }
 
         /// <summary>
@@ -279,6 +328,16 @@ public sealed class SagaExecutionContext : ISagaContext
         ///     Gets or sets the optimistic lock version observed when the saga was loaded.
         /// </summary>
         internal int Version { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the lifecycle state the scope will persist on the next store write.
+        /// </summary>
+        internal SagaStatus Status { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the status reason the scope will persist on the next store write.
+        /// </summary>
+        internal string? StatusReason { get; set; }
 
         /// <summary>
         ///     Gets or sets the state serialized when the scope was attached, used for change detection.

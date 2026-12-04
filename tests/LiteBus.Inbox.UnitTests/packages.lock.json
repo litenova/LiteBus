@@ -433,16 +433,21 @@
       "litebus.saga": {
         "type": "Project",
         "dependencies": {
+          "LiteBus.Commands.Abstractions": "[8.0.0, )",
           "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
-          "LiteBus.Saga.Abstractions": "[8.0.0, )"
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.saga.abstractions": {
         "type": "Project",
         "dependencies": {
           "LiteBus.Commands.Abstractions": "[8.0.0, )",
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
@@ -463,6 +468,7 @@
       "litebus.testing.durablemessaging": {
         "type": "Project",
         "dependencies": {
+          "LiteBus.Commands.Abstractions": "[8.0.0, )",
           "LiteBus.Extensions.Microsoft.DependencyInjection": "[8.0.0, )",
           "LiteBus.Inbox": "[8.0.0, )",
           "LiteBus.Inbox.Abstractions": "[8.0.0, )",
@@ -472,6 +478,9 @@
           "LiteBus.Outbox.Abstractions": "[8.0.0, )",
           "LiteBus.Outbox.Storage.InMemory": "[8.0.0, )",
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "LiteBus.Testing": "[8.0.0, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.14, )"
         }
       },
@@ -918,7 +927,10 @@
       "litebus.saga": {
         "type": "Project",
         "dependencies": {
+          "LiteBus.Commands.Abstractions": "[8.0.0, )",
           "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
+          "LiteBus.Messaging": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
           "LiteBus.Saga.Abstractions": "[8.0.0, )"
@@ -928,6 +940,7 @@
         "type": "Project",
         "dependencies": {
           "LiteBus.Commands.Abstractions": "[8.0.0, )",
+          "LiteBus.Events.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
@@ -948,6 +961,7 @@
       "litebus.testing.durablemessaging": {
         "type": "Project",
         "dependencies": {
+          "LiteBus.Commands.Abstractions": "[8.0.0, )",
           "LiteBus.Extensions.Microsoft.DependencyInjection": "[8.0.0, )",
           "LiteBus.Inbox": "[8.0.0, )",
           "LiteBus.Inbox.Abstractions": "[8.0.0, )",
@@ -957,6 +971,9 @@
           "LiteBus.Outbox.Abstractions": "[8.0.0, )",
           "LiteBus.Outbox.Storage.InMemory": "[8.0.0, )",
           "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Saga": "[8.0.0, )",
+          "LiteBus.Saga.Abstractions": "[8.0.0, )",
+          "LiteBus.Testing": "[8.0.0, )",
           "Microsoft.Extensions.DependencyInjection": "[11.0.0, )"
         }
       },

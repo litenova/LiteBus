@@ -43,7 +43,8 @@ public sealed class SqliteSagaModule : ISagaStorageModule
                 moduleBuilder,
                 moduleBuilder.ConnectionFactory,
                 moduleBuilder.OwnsConnectionFactory,
-                moduleBuilder.IsSchemaInitializationEnabled);
+                moduleBuilder.IsSchemaInitializationEnabled,
+                moduleBuilder.TransactionalWriteMode);
             return;
         }
 
@@ -86,7 +87,10 @@ public sealed class SqliteSagaModule : ISagaStorageModule
             moduleBuilder,
             sharedDefaults.ConnectionFactory,
             ownsConnectionFactory: false,
-            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled),
+            moduleBuilder.AmbientTransactionModeConfigured
+                ? moduleBuilder.TransactionalWriteMode
+                : sharedDefaults.AmbientTransactionMode);
     }
 
     /// <summary>
@@ -100,12 +104,14 @@ public sealed class SqliteSagaModule : ISagaStorageModule
     ///     <see langword="false" /> when the application or the shared defaults own it.
     /// </param>
     /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         SqliteSagaModuleBuilder moduleBuilder,
         SqliteConnectionFactory connectionFactory,
         bool ownsConnectionFactory,
-        bool enableSchemaInitialization)
+        bool enableSchemaInitialization,
+        SqliteTransactionalWriteMode ambientTransactionMode)
     {
         var databaseOwner = new SqliteDatabaseOwner<SqliteSagaModule>(
             connectionFactory,
@@ -157,6 +163,37 @@ public sealed class SqliteSagaModule : ISagaStorageModule
         configuration.RegisterDiagnosticCheck(
             typeof(SqliteSagaSchemaDiagnosticCheck),
             SqliteSagaSchemaDiagnosticCheck.CheckName);
+
+        if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
+        {
+            RegisterAmbientTransactionalSagaStore(configuration, connectionFactory, moduleBuilder, ambientTransactionMode);
+        }
+    }
+
+    /// <summary>
+    ///     Registers the scoped transactional saga store resolved through the ambient SQLite transaction provider.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="connectionFactory">The connection factory the fallback store uses.</param>
+    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
+    private static void RegisterAmbientTransactionalSagaStore(
+        IModuleConfiguration configuration,
+        SqliteConnectionFactory connectionFactory,
+        SqliteSagaModuleBuilder moduleBuilder,
+        SqliteTransactionalWriteMode ambientTransactionMode)
+    {
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(SqliteTransactionalSagaStore),
+            services => new SqliteTransactionalSagaStore(
+                connectionFactory,
+                services.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider,
+                (IMessageSerializer) services.GetService(
+                    typeof(IMessageSerializer))!,
+                moduleBuilder.Options,
+                ambientTransactionMode,
+                services.GetService(typeof(TimeProvider)) as TimeProvider),
+            InstanceLifetime.Scoped));
     }
 
     /// <summary>

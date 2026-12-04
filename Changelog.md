@@ -2,6 +2,27 @@
 
 This file records the notable changes in each LiteBus release.
 
+## v8.0.0-preview.18
+
+Changes since [v8.0.0-preview.12](https://github.com/litenova/LiteBus/releases/tag/v8.0.0-preview.12). The [v8.0.0](#v800) section describes the whole 8.0.0 line, including the read-model projections, holds and inbound parsing added since preview.12. Previews of one line carry no compatibility promise between each other, so this section lists what changed without upgrade steps.
+
+### Added
+
+- `SagaStatus` (`Running`, `Waiting`, `Held`, `Completed`, `Faulted`) and `StatusReason` on `SagaInstance<TState>`, `SagaInstanceSummary` and `SagaSaveItem<TState>`, with a `Status` filter on `SagaQueryFilter`. `IsCompleted` is computed from the status.
+- `ISagaStore.SaveAndCompleteAsync` writes a saga's final state and marks it completed in one optimistic-concurrency write in the in-memory, SQLite, PostgreSQL, Entity Framework Core and Marten stores, and clears the status reason. A saga scope may now change its state and call `Complete()` in the same dispatch.
+- `SagaModuleBuilder.StartsWith<TMessage>` and `ContinuesWith<TMessage>` correlate a saga by a business key read from the message body. A continuing message with no instance is skipped and logged at debug level; a contract with no registration keeps the envelope correlation.
+- `LiteBus.Saga.OutboxIntegration` with `OutboxModuleBuilder.EnableSaga()`: outbox events start and continue sagas, and `ISagaScheduler` (`ScheduleAfterAsync`, `CancelScheduledAsync`) schedules a saga wakeup through the outbox. A wakeup is not delivered when a later schedule with the same key replaced it, when it was cancelled, or when its saga has completed.
+- `ISagaOrchestrator<TState, TTrigger>` with `SagaStep<TState>`, `StepOutcome` (`Completed`, `Held`, `Failed`) and `SagaModuleBuilder.AddOrchestrator`: the runner runs each step in its own root mediation scope in the order `After` gives, checkpoints after every step, skips completed steps on resume, schedules a wakeup after the smallest retry delay when a step is held or failed, and completes once through `SaveAndCompleteAsync`. The saga state is `SagaOrchestration<TState>` with one `SagaStepRecord` per step. `AddOrchestrator` also registers the dispatch: a `TTrigger` event, published or delivered by the outbox, starts or resumes the instance, and a delivered `SagaOrchestratorWakeup` resumes the orchestrator that owns its saga definition id. `EnableSaga()` registers the wakeup outbox contract `litebus.saga-orchestrator-wakeup`.
+- The saga processor hook and the orchestrator runner emit the `litebus.saga.started`, `litebus.saga.step.completed`, `litebus.saga.held`, `litebus.saga.completed` and `litebus.saga.faulted` counters with saga and step spans. `LiteBus.Saga.Extensions.OpenTelemetry` subscribes to them (`AddLiteBusSagaInstrumentation`, `AddLiteBusSagaMetrics`), and its `saga.stuck` diagnostic probe reports Degraded when an instance has been held or running longer than a configured age.
+- `LiteBus.Testing.DurableMessaging` gains `SagaOrchestratorTestHost<TState, TTrigger>`, which runs an orchestrator against an in-memory saga store and a `ManualTimeProvider`: a test starts or resumes it, advances time to fire due wakeups (`AdvanceAsync`), stops it after a named step (`CrashAfterStep`), and reads the commands the steps sent and the saved instance.
+- `SqliteSagaModuleBuilder` and `PostgreSqlSagaModuleBuilder` gain `EnableAmbientTransactionProvider()`, and `EfCoreSagaStore<TContext>` joins the scoped `DbContext`'s open transaction.
+
+### Changed
+
+- The SQLite and PostgreSQL saga schemas move to `Sql/saga/v2`, which stores completion only in a `status` column with a `status_reason` column and an index on the saga type and status. The upgrade script from v1 fills `status` from `is_completed` and drops the old column. The Entity Framework Core entity and the Marten document carry the same two fields.
+- `IProcessorEnvelope` exposes the serialized `Payload`, implemented by the inbox and outbox adapters, so a processor hook can read the message body.
+- `SagaProcessorHook` requires an `IContractReader`, and composition fails when a business-key correlation has no contract reader or an orchestrator has no `ISagaScheduler`.
+
 ## v8.0.0-preview.12
 
 Changes since [v8.0.0-preview.9](https://github.com/litenova/LiteBus/releases/tag/v8.0.0-preview.9). The [v8.0.0](#v800) section describes the whole 8.0.0 line. Previews of one line carry no compatibility promise between each other, so this section lists what changed without upgrade steps.

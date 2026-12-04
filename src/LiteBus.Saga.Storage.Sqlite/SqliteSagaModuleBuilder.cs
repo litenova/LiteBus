@@ -1,4 +1,5 @@
 using System;
+using LiteBus.Saga.Abstractions;
 using LiteBus.Storage.Sqlite;
 using Microsoft.Data.Sqlite;
 
@@ -23,6 +24,23 @@ public sealed class SqliteSagaModuleBuilder
     ///     Gets the saga store options.
     /// </summary>
     public SqliteSagaStoreOptions Options { get; private set; } = new();
+
+    /// <summary>
+    ///     Gets a value indicating whether a scoped saga store resolved through the ambient SQLite transaction
+    ///     provider is registered.
+    /// </summary>
+    public bool EnableAmbientTransactionProviderRegistration { get; private set; }
+
+    /// <summary>
+    ///     Gets the transactional write mode used when ambient registration is enabled.
+    /// </summary>
+    public SqliteTransactionalWriteMode TransactionalWriteMode { get; private set; } = SqliteTransactionalWriteMode.RequireActiveTransaction;
+
+    /// <summary>
+    ///     Gets a value indicating whether the caller named an explicit ambient transaction mode through
+    ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" />.
+    /// </summary>
+    internal bool AmbientTransactionModeConfigured { get; private set; }
 
     /// <summary>
     ///     Gets a value indicating whether schema initialization is registered.
@@ -117,6 +135,43 @@ public sealed class SqliteSagaModuleBuilder
     public SqliteSagaModuleBuilder DisableSchemaInitialization()
     {
         IsSchemaInitializationEnabled = false;
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers a scoped <see cref="SqliteTransactionalSagaStore" /> resolved through
+    ///     <see cref="ISqliteTransactionProvider" /> when the application supplies one in the current scope, so saga
+    ///     mutations commit atomically with outbox and inbox rows in the same unit of work.
+    /// </summary>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The ambient transaction mode follows the shared SQLite defaults. Call
+    ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" /> to name an explicit mode
+    ///     that wins over the shared one. The singleton <see cref="ISagaStore" /> used by the dispatch hook is
+    ///     unchanged.
+    /// </remarks>
+    public SqliteSagaModuleBuilder EnableAmbientTransactionProvider()
+    {
+        EnableAmbientTransactionProviderRegistration = true;
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers a scoped <see cref="SqliteTransactionalSagaStore" /> resolved through
+    ///     <see cref="ISqliteTransactionProvider" /> when the application supplies one in the current scope, so saga
+    ///     mutations commit atomically with outbox and inbox rows in the same unit of work.
+    /// </summary>
+    /// <param name="mode">
+    ///     Controls behavior when no ambient transaction is active. Defaults to
+    ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
+    /// </param>
+    /// <returns>The current builder.</returns>
+    public SqliteSagaModuleBuilder EnableAmbientTransactionProvider(
+        SqliteTransactionalWriteMode mode = SqliteTransactionalWriteMode.RequireActiveTransaction)
+    {
+        EnableAmbientTransactionProviderRegistration = true;
+        TransactionalWriteMode = mode;
+        AmbientTransactionModeConfigured = true;
         return this;
     }
 }

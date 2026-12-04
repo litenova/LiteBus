@@ -13,6 +13,16 @@ public sealed record SagaSaveItem<TState>(SagaCorrelation Correlation, TState St
     where TState : class, new()
 {
     /// <summary>
+    ///     Gets the lifecycle state persisted with the saga row.
+    /// </summary>
+    public SagaStatus Status { get; init; } = SagaStatus.Running;
+
+    /// <summary>
+    ///     Gets the optional reason persisted alongside a non-running lifecycle state, for example why a saga is held.
+    /// </summary>
+    public string? StatusReason { get; init; }
+
+    /// <summary>
     ///     Gets the durable inbox message identifier applied by this save, when available.
     /// <remarks>
     ///     A save without an identifier preserves the stored marker instead of clearing it. The marker suppresses

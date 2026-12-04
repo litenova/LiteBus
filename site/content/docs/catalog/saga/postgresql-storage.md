@@ -7,11 +7,13 @@
 
 ## What It Does
 
-`PostgreSqlSagaStore` persists saga instances in `litebus_saga_instances` by default (configurable schema and table name). The primary key is tenant-scoped: `correlation_id`, `saga_type` (saga definition id), and `tenant_id`. State is JSON in `state_json`. `optimistic_lock_version` holds the version that concurrent updates compare. `last_applied_message_id` records the most recent inbox message applied to the row so a repeated delivery can be ignored safely.
+`PostgreSqlSagaStore` persists saga instances in `litebus_saga_instances` by default (configurable schema and table name). The primary key is tenant-scoped: `correlation_id`, `saga_type` (saga definition id), and `tenant_id`. State is JSON in `state_json`. `optimistic_lock_version` holds the version that concurrent updates compare. `status` and `status_reason` hold the lifecycle state. `last_applied_message_id` records the most recent durable message applied to the row so a repeated delivery can be ignored safely.
 
 `UsePostgreSqlStorage(configure)` on `SagaModuleBuilder` selects `PostgreSqlSagaModule`. It can wire `NpgsqlDataSource` or connection string helpers through `PostgreSqlSagaModuleBuilder`.
 
-Schema version **1** defines the current saga table, including the applied-message column. Schema bootstrap shares the `PostgreSqlSchemaManager` validation path with inbox and outbox when they use one database.
+Schema version **2** defines the current saga table. `EnsureAsync` upgrades a version 1 table by adding `status` and `status_reason`, backfilling `status = 3` for rows whose `is_completed` flag was set, and then dropping `is_completed`. Schema bootstrap shares the `PostgreSqlSchemaManager` validation path with inbox and outbox when they use one database.
+
+`EnableAmbientTransactionProvider()` registers a scoped `PostgreSqlTransactionalSagaStore` for application code that already runs inside an `IPostgreSqlTransactionProvider` unit of work. The singleton `ISagaStore` used by the dispatch hook is unchanged.
 
 ## Public Surface
 
@@ -21,7 +23,8 @@ Schema version **1** defines the current saga table, including the applied-messa
 | `PostgreSqlSagaModuleBuilder` | `LiteBus.Saga.Storage.PostgreSql` | Configures the data source, connection string, store options, and schema init toggle |
 | `PostgreSqlSagaStoreOptions` | `LiteBus.Saga.Storage.PostgreSql` | Configurable schema and table plus startup ensure and validate flags |
 | `PostgreSqlSagaStore` | `LiteBus.Saga.Storage.PostgreSql` | The PostgreSQL `ISagaStore` implementation |
-| `PostgreSqlSagaSchema.EnsureAsync/ValidateAsync` | `LiteBus.Saga.Storage.PostgreSql` | Schema bootstrap and schema drift verification |
+| `PostgreSqlSagaSchema.EnsureAsync/ValidateAsync` | `LiteBus.Saga.Storage.PostgreSql` | Schema bootstrap, version 1 to version 2 upgrade, and drift verification |
+| `PostgreSqlTransactionalSagaStore` | `LiteBus.Saga.Storage.PostgreSql` | Scoped store that joins the caller's transaction when `EnableAmbientTransactionProvider()` is set |
 
 ## Packages
 
@@ -30,23 +33,23 @@ Schema version **1** defines the current saga table, including the applied-messa
 
 ## Requires
 
-- `saga.inbox-integration`
+- `saga.inbox-integration` or `saga.outbox-integration`
 - `saga.store`
 - A PostgreSQL database (often shared with inbox and outbox).
 - An `Npgsql` data source configuration.
 
 ## Invariants
 
-- Optimistic updates compare `optimistic_lock_version` on save and complete.
-- When the hook supplies one, save and complete operations update `last_applied_message_id` with the inbox message identifier.
+- Optimistic updates compare `optimistic_lock_version` on save, atomic save-and-complete, and complete.
+- When the hook supplies one, save and complete operations update `last_applied_message_id` with the durable message identifier.
+- `status` is required on new rows and `status_reason` is nullable; `IsCompleted` is computed from `status` rather than stored.
 - `tenant_id` participates in the primary key. A missing or whitespace tenant identifier is stored as an empty string.
 - An omitted `TenantId` query or purge predicate includes every tenant. An explicit whitespace predicate selects unscoped rows.
 - A purge with no predicate and no `Take` throws `ArgumentException`. A set `Take` deletes at most that many of the oldest matches.
-- The saga schema is separate from inbox message rows. Saga persistence and the inbox terminal update do not share a transaction.
+- The saga schema is separate from inbox message rows. Saga persistence and the inbox terminal update do not share a transaction unless the application supplies an ambient transaction provider.
 
 ## Non-Goals
 
-- LiteBus does not ship an EF Core saga adapter.
 - The store does not encrypt state JSON at rest (see payload encryption on the inbox and outbox axis for message payloads).
 
 ## Observability
@@ -74,8 +77,17 @@ Use the following instead:
 - **Use case**: Schema ensure creates tables required by `PostgreSqlSagaStore`.
 - **Test kind**: Integration
 - **Description**: `PostgreSqlSagaSchema.EnsureAsync` runs on a live container. The test then reads the created table through `PostgreSqlTableReaders`. A second case asserts that `ValidateAsync` fails on a drifted schema.
-- **Behavior**: The test applies embedded v1 DDL to a unique table name.
+- **Behavior**: The test applies the current embedded DDL to a unique table name.
 - **Expected outcome**: The table has the expected columns. A drifted schema fails validation.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
+
+#### `PostgreSqlSagaSchemaUpgradeTests.EnsureAsync_WhenVersion1TableExists_ShouldUpgradeToVersion2AndPreserveRows`
+
+- **Use case**: A deployment upgrading an existing version 1 saga table keeps every row and gains the lifecycle columns.
+- **Test kind**: Integration
+- **Description**: The test creates a version 1 table with a completed row, then runs `PostgreSqlSagaSchema.EnsureAsync`.
+- **Behavior**: `EnsureAsync` adds `status` and `status_reason`, backfills `status = 3` for completed rows, and drops `is_completed`.
+- **Expected outcome**: The row survives and loads as completed through the version 2 store.
 - **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
@@ -212,6 +224,5 @@ Use the following instead:
 
 ### Out-of-Scope Use Cases
 
-- EF Core saga adapter.
 - Migration of incompatible existing saga tables.
 - Encryption of state JSON at rest.

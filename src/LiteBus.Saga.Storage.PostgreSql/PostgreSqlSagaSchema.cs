@@ -38,8 +38,8 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 ///         </item>
 ///     </list>
 ///     <para>
-///         The saga schema uses version 1. Its create script includes the applied message identifier used for duplicate
-///         dispatch suppression.
+///         The saga schema uses version 2. Its create script includes the applied message identifier used for
+///         duplicate dispatch suppression and the lifecycle state columns used to query held or waiting sagas.
 ///     </para>
 /// </remarks>
 public static class PostgreSqlSagaSchema
@@ -47,7 +47,7 @@ public static class PostgreSqlSagaSchema
     /// <summary>
     ///     Gets the saga table schema version implemented by this package release.
     /// </summary>
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     /// <summary>
     ///     Gets the canonical SQL files shipped with the saga PostgreSQL package.

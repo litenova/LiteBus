@@ -23,6 +23,9 @@
         <ProjectReference Include="..\..\src\LiteBus.Testing.DurableMessaging\LiteBus.Testing.DurableMessaging.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox\LiteBus.Outbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Abstractions\LiteBus.Outbox.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga\LiteBus.Saga.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Abstractions\LiteBus.Saga.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.OutboxIntegration\LiteBus.Saga.OutboxIntegration.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Dispatch\LiteBus.Outbox.Dispatch.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Dispatch.InProcess\LiteBus.Outbox.Dispatch.InProcess.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.InMemory\LiteBus.Outbox.Storage.InMemory.csproj"/>

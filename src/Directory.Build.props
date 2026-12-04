@@ -126,6 +126,9 @@
     <PropertyGroup Condition="'$(MSBuildProjectName)' == 'LiteBus.Saga.InboxIntegration'">
         <Description>Connects saga state to the inbox processor through a processor envelope hook.</Description>
     </PropertyGroup>
+    <PropertyGroup Condition="'$(MSBuildProjectName)' == 'LiteBus.Saga.OutboxIntegration'">
+        <Description>Connects saga state to the outbox processor through an event scope pre-handler, with outbox-backed scheduled wakeups.</Description>
+    </PropertyGroup>
     <ItemGroup>
         <None Include="..\..\assets\logo\png\icon-128.png" Pack="true" PackagePath="icon.png"/>
         <None Include="..\..\README.md" Pack="true" PackagePath=""/>

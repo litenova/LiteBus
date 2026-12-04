@@ -7,9 +7,11 @@
 
 ## What It Does
 
-`ISagaStore` is the durable boundary for saga. `LoadAsync` returns null when no row exists. A new saga then starts with default state in the hook. `SaveAsync` persists state JSON with expected version for optimistic locking. `CompleteAsync` marks an instance completed without creating phantom rows when the version matches. When `Complete()` is the first saga interaction, the hook saves the initial snapshot through `SaveAsync` first and then completes the new row.
+`ISagaStore` is the durable boundary for saga. `LoadAsync` returns null when no row exists. A new saga then starts with default state in the hook. `SaveAsync` persists state JSON with expected version for optimistic locking. `SaveAndCompleteAsync` writes the final state and the completed status in one optimistic write. `CompleteAsync` marks an instance completed without creating phantom rows when the version matches. When `Complete()` is the first saga interaction, the hook saves the initial snapshot through `SaveAsync` first and then completes the new row.
 
-Operational APIs `QueryAsync` and `PurgeAsync` accept `SagaQueryFilter` and `SagaPurgeFilter` for retention jobs and support tooling. `SagaPurgeFilter.Take` bounds a purge to at most that many of the oldest matching rows. A purge with no predicate and no `Take` throws `ArgumentException`. A zero or negative `Take` throws `ArgumentOutOfRangeException`. Value objects `SagaSaveItem<TState>`, `SagaCompleteItem`, `SagaInstance<TState>`, and `SagaInstanceSummary` model store inputs and query results.
+Every row carries `Status` and `StatusReason`. `IsCompleted` is computed from `Status == SagaStatus.Completed`, so a store never persists a separate completion flag. `SagaSaveItem<TState>` carries the status and reason to persist. `SagaCompleteItem` sets `Completed` and clears the stored reason: a completed saga has no hold reason.
+
+Operational APIs `QueryAsync` and `PurgeAsync` accept `SagaQueryFilter` and `SagaPurgeFilter` for retention jobs and support tooling. `SagaQueryFilter` accepts a `Status` and an `IsCompleted` predicate; `SagaPurgeFilter` accepts `IsCompleted` and `CompletedBefore`. `SagaPurgeFilter.Take` bounds a purge to at most that many of the oldest matching rows. A purge with no predicate and no `Take` throws `ArgumentException`. A zero or negative `Take` throws `ArgumentOutOfRangeException`. Value objects `SagaSaveItem<TState>`, `SagaCompleteItem`, `SagaInstance<TState>`, and `SagaInstanceSummary` model store inputs and query results.
 
 Custom stores implement `ISagaStore` and expose an `ISagaStorageModule` selected explicitly through `SagaModuleBuilder.RegisterStorage`.
 
@@ -19,6 +21,7 @@ Custom stores implement `ISagaStore` and expose an `ISagaStorageModule` selected
 | --- | --- | --- |
 | `ISagaStore.LoadAsync<TState>(...)` | `LiteBus.Saga.Abstractions` | Read existing instance by correlation, null when absent |
 | `ISagaStore.SaveAsync<TState>(...)` | `LiteBus.Saga.Abstractions` | Optimistic write with expected version |
+| `ISagaStore.SaveAndCompleteAsync<TState>(...)` | `LiteBus.Saga.Abstractions` | Final state and completion in one optimistic write |
 | `ISagaStore.CompleteAsync(...)` | `LiteBus.Saga.Abstractions` | Optimistic completion mark |
 | `ISagaStore.QueryAsync(...)` | `LiteBus.Saga.Abstractions` | Operational summaries with filter |
 | `ISagaStore.PurgeAsync(...)` | `LiteBus.Saga.Abstractions` | Retention cleanup API |
@@ -34,15 +37,15 @@ Custom stores implement `ISagaStore` and expose an `ISagaStorageModule` selected
 
 ## Invariants
 
-- Save and complete throw `SagaConcurrencyException` when the stored version does not match the expected version.
+- Save, atomic save-and-complete, and complete throw `SagaConcurrencyException` when the stored version does not match the expected version.
 - Load of a completed instance returns `IsCompleted` true. The hook leaves the scope inactive, so the handler still runs but cannot mutate saga state.
+- Status and reason persist with the state write. A status change alone does not produce a write.
 - Query default `Take` is 100 rows.
 - A save without an applied message id keeps the existing duplicate-dispatch marker instead of erasing it.
 
 ## Non-Goals
 
-- EF Core saga storage is not shipped. Use PostgreSQL or implement a custom store.
-- The store does not participate in inbox terminal transactions.
+- The singleton store the dispatch hook resolves does not participate in inbox or outbox terminal transactions. SQLite, PostgreSQL, and EF Core expose scoped transactional stores for application-coordinated units of work.
 - The store offers no built-in encryption of saga state JSON (use application-level sensitive field handling or future platform features).
 
 ## Observability
@@ -59,7 +62,10 @@ Use the following instead:
 
 - [Architecture](../../architecture/README.md)
 - [in-memory-store](in-memory-store.md)
+- [sqlite-storage](sqlite-storage.md)
 - [postgresql-storage](postgresql-storage.md)
+- [entity-framework-core-storage](entity-framework-core-storage.md)
+- [marten-storage](marten-storage.md)
 
 ## Test Coverage
 
@@ -166,6 +172,5 @@ Use the following instead:
 
 ### Out-of-Scope Use Cases
 
-- EF Core saga storage adapter.
-- Transactional inbox plus saga commit in one transaction.
+- Transactional inbox plus saga commit in one transaction by default.
 - Custom store implementations (Cosmos DB, SQL Server, and similar) beyond contract documentation.

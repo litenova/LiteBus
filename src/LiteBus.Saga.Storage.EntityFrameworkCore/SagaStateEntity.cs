@@ -1,4 +1,5 @@
 using System;
+using LiteBus.Saga.Abstractions;
 
 namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 
@@ -33,9 +34,15 @@ public sealed class SagaStateEntity
     public int OptimisticLockVersion { get; set; }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the saga instance has completed.
+    ///     Gets or sets the lifecycle state stored for the saga instance. Completion is
+    ///     <see cref="SagaStatus.Completed" />; no separate completion flag is stored.
     /// </summary>
-    public bool IsCompleted { get; set; }
+    public SagaStatus Status { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the optional reason stored alongside a non-running lifecycle state, for example why a saga is held.
+    /// </summary>
+    public string? StatusReason { get; set; }
 
     /// <summary>
     ///     Gets or sets the identifier of the most recent durable message applied to this saga row.

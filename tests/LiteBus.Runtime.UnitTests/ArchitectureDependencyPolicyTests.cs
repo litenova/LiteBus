@@ -353,6 +353,16 @@ public sealed class ArchitectureDependencyPolicyTests
                    referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal);
         }
 
+        if (projectName == "LiteBus.Saga.OutboxIntegration")
+        {
+            return referencedProject.StartsWith("LiteBus.Saga", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Outbox", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Events", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Messaging", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.Runtime", StringComparison.Ordinal) ||
+                   referencedProject.StartsWith("LiteBus.DurableMessaging", StringComparison.Ordinal);
+        }
+
         // The recurring host bridges the command axis to the runtime background-service manifest. It must not reach
         // for a durable axis: a loop that leased rows itself would duplicate what the inbox and outbox processors do,
         // with none of their fencing.
@@ -625,6 +635,7 @@ public sealed class ArchitectureDependencyPolicyTests
             projectName.StartsWith("LiteBus.Projections.Storage", StringComparison.Ordinal) ||
             projectName == "LiteBus.Storage.EntityFrameworkCore.Sqlite" ||
             projectName == "LiteBus.Saga.InboxIntegration" ||
+            projectName == "LiteBus.Saga.OutboxIntegration" ||
             projectName == "LiteBus.Commands.Recurring" ||
             projectName is "LiteBus.Commands.Recurring.Storage.PostgreSql"
                 or "LiteBus.Commands.Recurring.Storage.Sqlite"

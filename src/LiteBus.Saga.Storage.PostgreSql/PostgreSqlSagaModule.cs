@@ -44,7 +44,8 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
                 moduleBuilder,
                 moduleBuilder.DataSource,
                 moduleBuilder.OwnsDataSource,
-                moduleBuilder.IsSchemaInitializationEnabled);
+                moduleBuilder.IsSchemaInitializationEnabled,
+                moduleBuilder.TransactionalWriteMode);
             return;
         }
 
@@ -86,7 +87,10 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
             moduleBuilder,
             sharedDefaults.DataSource,
             ownsDataSource: false,
-            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
+            sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled),
+            moduleBuilder.AmbientTransactionModeConfigured
+                ? moduleBuilder.TransactionalWriteMode
+                : sharedDefaults.AmbientTransactionMode);
     }
 
     /// <summary>
@@ -100,12 +104,14 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
     ///     <see langword="false" /> when the application or the shared defaults own it.
     /// </param>
     /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlSagaModuleBuilder moduleBuilder,
         NpgsqlDataSource dataSource,
         bool ownsDataSource,
-        bool enableSchemaInitialization)
+        bool enableSchemaInitialization,
+        TransactionalWriteMode ambientTransactionMode)
     {
         var dataSourceOwner = new PostgreSqlDataSourceOwner<PostgreSqlSagaModule>(dataSource, ownsDataSource);
 
@@ -144,6 +150,37 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
 
             configuration.RegisterStartupTask(typeof(PostgreSqlSagaSchemaInitializer));
         }
+
+        if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
+        {
+            RegisterAmbientTransactionalSagaStore(configuration, dataSource, moduleBuilder, ambientTransactionMode);
+        }
+    }
+
+    /// <summary>
+    ///     Registers the scoped transactional saga store resolved through the ambient PostgreSQL transaction provider.
+    /// </summary>
+    /// <param name="configuration">The module configuration receiving service registrations.</param>
+    /// <param name="dataSource">The data source the fallback store uses.</param>
+    /// <param name="moduleBuilder">The configured PostgreSQL saga module builder.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
+    private static void RegisterAmbientTransactionalSagaStore(
+        IModuleConfiguration configuration,
+        NpgsqlDataSource dataSource,
+        PostgreSqlSagaModuleBuilder moduleBuilder,
+        TransactionalWriteMode ambientTransactionMode)
+    {
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(PostgreSqlTransactionalSagaStore),
+            services => new PostgreSqlTransactionalSagaStore(
+                dataSource,
+                services.GetService(typeof(IPostgreSqlTransactionProvider)) as IPostgreSqlTransactionProvider,
+                (IMessageSerializer) services.GetService(
+                    typeof(IMessageSerializer))!,
+                moduleBuilder.Options,
+                ambientTransactionMode,
+                services.GetService(typeof(TimeProvider)) as TimeProvider),
+            InstanceLifetime.Scoped));
     }
 
     /// <summary>

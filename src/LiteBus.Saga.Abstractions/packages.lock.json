@@ -51,6 +51,12 @@
           "LiteBus.Messaging.Abstractions": "[8.0.0, )"
         }
       },
+      "litebus.events.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+        }
+      },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
@@ -106,6 +112,12 @@
         "contentHash": "lVqovhCt3HlZe7ONG5ydaj6BYwYI004gldVfMMkJl/lR5ueeCtWNpW4nejOX75sPmzm8vXCxB69GqwHaYCnyUQ=="
       },
       "litebus.commands.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+        }
+      },
+      "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
           "LiteBus.Messaging.Abstractions": "[8.0.0, )"

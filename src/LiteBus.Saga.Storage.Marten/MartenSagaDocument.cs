@@ -1,4 +1,5 @@
 using System;
+using LiteBus.Saga.Abstractions;
 using Marten.Schema;
 
 namespace LiteBus.Saga.Storage.Marten;
@@ -57,9 +58,15 @@ public sealed class MartenSagaDocument
     public int Version { get; set; }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the saga instance is completed.
+    ///     Gets or sets the lifecycle state stored for the saga instance. Completion is
+    ///     <see cref="SagaStatus.Completed" />; no separate completion flag is stored.
     /// </summary>
-    public bool IsCompleted { get; set; }
+    public SagaStatus Status { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the optional reason stored alongside a non-running lifecycle state.
+    /// </summary>
+    public string? StatusReason { get; set; }
 
     /// <summary>
     ///     Gets or sets the durable inbox message identifier most recently applied to this saga row.

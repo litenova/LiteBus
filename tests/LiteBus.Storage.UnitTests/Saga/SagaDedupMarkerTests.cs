@@ -1,5 +1,6 @@
 using LiteBus.Messaging.Abstractions.Processing;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Correlation;
 
 namespace LiteBus.Storage.UnitTests.Saga;
 
@@ -42,7 +43,7 @@ public sealed class SagaDedupMarkerTests
         loaded.LastAppliedMessageId.Should().Be(firstMessageId);
 
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var redelivery = new DedupEnvelope("process-order", "order-42", firstMessageId);
 
         await hook.BeforeDispatchAsync(redelivery).ConfigureAwait(false);
@@ -95,6 +96,9 @@ public sealed class SagaDedupMarkerTests
 
         /// <inheritdoc />
         public string? CausationId => null;
+
+        /// <inheritdoc />
+        public string? Payload => null;
 
         /// <inheritdoc />
         public string? TenantId => null;

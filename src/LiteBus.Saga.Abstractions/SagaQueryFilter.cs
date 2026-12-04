@@ -26,6 +26,11 @@ public sealed record SagaQueryFilter
     public bool? IsCompleted { get; init; }
 
     /// <summary>
+    ///     Gets the lifecycle state filter applied to matching saga rows.
+    /// </summary>
+    public SagaStatus? Status { get; init; }
+
+    /// <summary>
     ///     Gets the maximum number of rows to return.
     /// </summary>
     public int Take { get; init; } = 100;

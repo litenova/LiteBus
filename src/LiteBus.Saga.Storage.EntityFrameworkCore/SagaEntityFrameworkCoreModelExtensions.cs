@@ -87,8 +87,14 @@ public static class SagaEntityFrameworkCoreModelExtensions
             .HasColumnName("optimistic_lock_version")
             .IsConcurrencyToken();
 
-        entity.Property(state => state.IsCompleted)
-            .HasColumnName("is_completed");
+        entity.Property(state => state.Status)
+            .HasColumnName("status")
+            .IsRequired();
+
+        entity.Property(state => state.StatusReason)
+            .HasColumnName("status_reason");
+
+        entity.HasIndex(state => new { state.SagaType, state.Status });
 
         entity.Property(state => state.LastAppliedMessageId)
             .HasColumnName("last_applied_message_id");
@@ -100,7 +106,5 @@ public static class SagaEntityFrameworkCoreModelExtensions
         entity.Property(state => state.UpdatedAt)
             .HasColumnName("updated_at")
             .ConfigureUtcTimestampColumn(provider);
-
-        entity.HasIndex(state => new { state.IsCompleted, state.UpdatedAt });
     }
 }

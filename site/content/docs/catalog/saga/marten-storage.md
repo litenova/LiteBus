@@ -7,7 +7,7 @@
 
 ## What It Does
 
-`MartenSagaStore` persists each saga instance as a `MartenSagaDocument`. The document identity is the escaped composite of the normalized tenant identifier, the saga definition identifier, and the correlation identifier, so the tenant participates in the key exactly as it does in the relational saga stores and two tenants never share a document. The parts are also stored as scalar properties so queries filter on them without unpacking the identity. State is JSON in `StateJson`, `Version` holds the optimistic lock version, and `LastAppliedMessageId` records the most recent inbox message applied to the row so a repeated delivery can be ignored safely.
+`MartenSagaStore` persists each saga instance as a `MartenSagaDocument`. The document identity is the escaped composite of the normalized tenant identifier, the saga definition identifier, and the correlation identifier, so the tenant participates in the key exactly as it does in the relational saga stores and two tenants never share a document. The parts are also stored as scalar properties so queries filter on them without unpacking the identity. State is JSON in `StateJson`, `Version` holds the optimistic lock version, `Status` and `StatusReason` hold the lifecycle state, and `LastAppliedMessageId` records the most recent durable message applied to the row so a repeated delivery can be ignored safely.
 
 `SagaModuleBuilder.UseMarten(configure)` selects `MartenSagaModule`. The store resolves the application-owned Marten `IDocumentStore` and the messaging `TimeProvider` from the dependency registry, and is registered as a singleton `ISagaStore`. The application registers Marten itself with `AddMarten`; LiteBus does not register Marten. Every call opens its own short session from the document store and commits it before returning, so one singleton instance serves every mediation.
 
@@ -32,23 +32,23 @@ Marten creates the storage for the document on first use under its default auto-
 
 ## Requires
 
-- `saga.inbox-integration`
+- `saga.inbox-integration` or `saga.outbox-integration`
 - `saga.store`
 - An application-owned Marten `IDocumentStore` registered in dependency injection.
 
 ## Invariants
 
-- Optimistic saves and completions compare `Version` on load and on commit; a stale expected version, a missing row, or a completed row throws `SagaConcurrencyException`.
+- Optimistic saves, atomic save-and-complete writes, and completions compare `Version` on load and on commit; a stale expected version, a missing row, or a completed row throws `SagaConcurrencyException`.
+- `SaveAndCompleteAsync` stores the final state and the completed status in one document update, and clears the stored `StatusReason`.
 - Marten concurrency and existence failures (`ConcurrencyException`, `ConcurrentUpdateException`, `DocumentAlreadyExistsException`, `NonExistentDocumentException`) anywhere in the inner or aggregate chain map to `SagaConcurrencyException`.
-- When the hook supplies one, save and complete operations update `LastAppliedMessageId` with the inbox message identifier. A save without an applied message id keeps the existing marker instead of erasing it.
+- When the hook supplies one, save and complete operations update `LastAppliedMessageId` with the durable message identifier. A save without an applied message id keeps the existing marker instead of erasing it.
 - The tenant identifier participates in the document identity. A missing or whitespace tenant identifier is stored as an empty string.
 - An omitted `TenantId` query or purge predicate includes every tenant. An explicit whitespace predicate selects unscoped rows.
 - Query results order by update time descending. A purge with no predicate and no `Take` throws `ArgumentException`. A set `Take` deletes at most that many of the oldest matches.
-- The saga documents are separate from inbox message rows. Saga persistence and the inbox terminal update do not share a transaction.
+- The saga documents are separate from inbox and outbox rows. Saga persistence and the terminal update do not share a transaction.
 
 ## Non-Goals
 
-- LiteBus does not ship an EF Core saga adapter.
 - The store does not encrypt state JSON at rest (see payload encryption on the inbox and outbox axis for message payloads).
 
 ## Observability
@@ -115,6 +115,5 @@ Use the following instead:
 
 ### Out-of-Scope Use Cases
 
-- EF Core saga adapter.
 - Migration of incompatible existing saga documents.
 - Encryption of state JSON at rest.

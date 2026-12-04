@@ -33,7 +33,7 @@ Commands with results (`ICommand<TResult>`) cannot be stored in the inbox. Analy
 | Outbox | An event through `IOutbox.EnqueueAsync` | `PipelinedOutboxProcessor` publishes it through `IOutboxDispatcher` | A state change must publish its event only when it commits |
 | Saga | Correlated state through `EnableSaga` on the inbox | The inbox processor loads and saves state around dispatch | A multi-step workflow must track progress across commands |
 
-The saga is not a workflow engine. It keeps durable state keyed by correlation. The inbox delivers commands at-least-once. It has no scheduler, timeout framework, or compensation language. See [Saga](saga.md).
+The saga is not a workflow engine. It keeps durable state keyed by correlation. The inbox delivers commands at-least-once. Delayed wakeups run through the outbox scheduler. It has no compensation language. See [Saga](saga.md).
 
 ## Required Registrations
 

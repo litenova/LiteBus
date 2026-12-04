@@ -129,6 +129,11 @@ public sealed class OutboxModuleBuilder
     private bool _allowPerHandlerDeliveryWithTransportDispatch;
 
     /// <summary>
+    ///     The saga feature bridge modules registered through <see cref="RegisterSaga" />.
+    /// </summary>
+    private readonly List<IModule> _featureBridgeModules = [];
+
+    /// <summary>
     ///     The reaction retry policy registered through <see cref="UseReactionRetryPolicy{TPolicy}" /> or
     ///     <see cref="UseReactionRetryPolicyInstance" />, as an implementation type or a pre-created instance.
     /// </summary>
@@ -377,6 +382,18 @@ public sealed class OutboxModuleBuilder
         }
 
         _dispatcherModule = dispatcherModule;
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers a saga sub-module. Called by extension methods such as <c>EnableSaga()</c>.
+    /// </summary>
+    /// <param name="sagaModule">The saga module to register as a child of the outbox module.</param>
+    /// <returns>The current builder.</returns>
+    public OutboxModuleBuilder RegisterSaga(IModule sagaModule)
+    {
+        ArgumentNullException.ThrowIfNull(sagaModule);
+        _featureBridgeModules.Add(sagaModule);
         return this;
     }
 
@@ -1090,18 +1107,21 @@ public sealed class OutboxModuleBuilder
     }
 
     /// <summary>
-    ///     Collects configured sub-modules in storage then dispatcher order.
+    ///     Collects configured sub-modules in storage, dispatcher, then saga order.
     /// </summary>
     /// <returns>The sub-modules declared on this builder.</returns>
     public IReadOnlyList<IModule> CollectSubModules()
     {
-        return (_storageModule, _dispatcherModule) switch
+        List<IModule> modules = (_storageModule, _dispatcherModule) switch
         {
             (not null, not null) => [_storageModule, _dispatcherModule],
             (not null, null) => [_storageModule],
             (null, not null) => [_dispatcherModule],
             _ => []
         };
+
+        modules.AddRange(_featureBridgeModules);
+        return modules;
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using LiteBus.Inbox.Abstractions;
 using LiteBus.Inbox.Storage.PostgreSql;
 using LiteBus.Outbox.Abstractions;
 using LiteBus.Outbox.Storage.PostgreSql;
+using LiteBus.Saga.Abstractions;
 using LiteBus.Saga.Storage.PostgreSql;
 using Npgsql;
 using LiteBus.Storage.PostgreSql;
@@ -201,7 +202,7 @@ internal static class PostgreSqlTableReaders
                                    saga_type,
                                    state_json::text,
                                    optimistic_lock_version,
-                                   is_completed
+                                   status
                                FROM {tableName}
                                WHERE correlation_id = @correlation_id
                                    AND saga_type = @saga_type;
@@ -226,7 +227,7 @@ internal static class PostgreSqlTableReaders
                         SagaType = reader.GetString(1),
                         StateJson = reader.GetString(2),
                         OptimisticLockVersion = reader.GetInt32(3),
-                        IsCompleted = reader.GetBoolean(4)
+                        Status = (SagaStatus) reader.GetInt32(4)
                     };
                 }
             }
@@ -272,6 +273,8 @@ internal static class PostgreSqlTableReaders
 
         public required int OptimisticLockVersion { get; init; }
 
-        public required bool IsCompleted { get; init; }
+        public required SagaStatus Status { get; init; }
+
+        public bool IsCompleted => Status == SagaStatus.Completed;
     }
 }

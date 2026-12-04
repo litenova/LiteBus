@@ -110,7 +110,8 @@ public sealed class MartenSagaStore : ISagaStore
                 Correlation = correlation,
                 State = typedState,
                 Version = document.Version,
-                IsCompleted = document.IsCompleted,
+                Status = document.Status,
+                StatusReason = document.StatusReason,
                 LastAppliedMessageId = document.LastAppliedMessageId
             };
         }
@@ -153,7 +154,8 @@ public sealed class MartenSagaStore : ISagaStore
                     TenantId = NormalizeTenantId(item.Correlation.TenantId),
                     StateJson = stateJson,
                     Version = 1,
-                    IsCompleted = false,
+                    Status = item.Status,
+                    StatusReason = item.StatusReason,
                     LastAppliedMessageId = item.AppliedMessageId,
                     CreatedAt = now,
                     UpdatedAt = now
@@ -177,7 +179,7 @@ public sealed class MartenSagaStore : ISagaStore
 
             if (current is null ||
                 current.Version != item.ExpectedVersion ||
-                current.IsCompleted)
+                current.Status == SagaStatus.Completed)
             {
                 throw new SagaConcurrencyException(item.Correlation);
             }
@@ -186,6 +188,101 @@ public sealed class MartenSagaStore : ISagaStore
             // at load, which is the check that serializes concurrent saves.
             current.StateJson = stateJson;
             current.Version += 1;
+            current.Status = item.Status;
+            current.StatusReason = item.StatusReason;
+            current.UpdatedAt = now;
+
+            if (item.AppliedMessageId is not null)
+            {
+                current.LastAppliedMessageId = item.AppliedMessageId;
+            }
+
+            session.Update(current);
+
+            try
+            {
+                await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsConcurrencyConflict(exception))
+            {
+                throw new SagaConcurrencyException(item.Correlation);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task SaveAndCompleteAsync<TState>(
+        SagaSaveItem<TState> item,
+        CancellationToken cancellationToken = default)
+        where TState : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(item.State);
+        ArgumentOutOfRangeException.ThrowIfNegative(item.ExpectedVersion);
+
+        var now = _clock.GetUtcNow();
+        var stateJson = await _serializer.SerializeAsync(item.State, cancellationToken).ConfigureAwait(false);
+        var session = _documentStore.LightweightSession(IsolationLevel.ReadCommitted);
+
+        await using (session.ConfigureAwait(false))
+        {
+            var identity = BuildDocumentId(item.Correlation);
+
+            if (item.ExpectedVersion == 0)
+            {
+                var existing = await session
+                    .LoadAsync<MartenSagaDocument>(identity, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (existing is not null)
+                {
+                    throw new SagaConcurrencyException(item.Correlation);
+                }
+
+                session.Insert(new MartenSagaDocument
+                {
+                    Id = identity,
+                    CorrelationId = item.Correlation.CorrelationId,
+                    SagaDefinitionId = item.Correlation.SagaDefinitionId,
+                    TenantId = NormalizeTenantId(item.Correlation.TenantId),
+                    StateJson = stateJson,
+                    Version = 1,
+                    Status = SagaStatus.Completed,
+                    StatusReason = null,
+                    LastAppliedMessageId = item.AppliedMessageId,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+
+                try
+                {
+                    await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (IsConcurrencyConflict(exception))
+                {
+                    throw new SagaConcurrencyException(item.Correlation);
+                }
+
+                return;
+            }
+
+            var current = await session
+                .LoadAsync<MartenSagaDocument>(identity, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (current is null ||
+                current.Version != item.ExpectedVersion ||
+                current.Status == SagaStatus.Completed)
+            {
+                throw new SagaConcurrencyException(item.Correlation);
+            }
+
+            // The loaded document is updated in place, never replaced: the update asserts the version captured
+            // at load, which is the check that serializes concurrent completions.
+            current.StateJson = stateJson;
+            current.Version += 1;
+            current.Status = SagaStatus.Completed;
+            current.StatusReason = null;
             current.UpdatedAt = now;
 
             if (item.AppliedMessageId is not null)
@@ -223,14 +320,15 @@ public sealed class MartenSagaStore : ISagaStore
 
             if (current is null ||
                 current.Version != item.ExpectedVersion ||
-                current.IsCompleted)
+                current.Status == SagaStatus.Completed)
             {
                 throw new SagaConcurrencyException(item.Correlation);
             }
 
             // The loaded document is updated in place, never replaced: the update asserts the version captured
             // at load, which is the check that serializes concurrent completions.
-            current.IsCompleted = true;
+            current.Status = SagaStatus.Completed;
+            current.StatusReason = null;
             current.Version += 1;
             current.LastAppliedMessageId = item.AppliedMessageId;
             current.UpdatedAt = now;
@@ -356,8 +454,17 @@ public sealed class MartenSagaStore : ISagaStore
 
         if (isCompleted is not null)
         {
-            var completed = isCompleted.Value;
-            query = query.Where(document => document.IsCompleted == completed);
+            query = isCompleted.Value
+                ? query.Where(document => document.Status == SagaStatus.Completed)
+                : query.Where(document => document.Status != SagaStatus.Completed);
+        }
+
+        var status = filter.Status;
+
+        if (status is not null)
+        {
+            var statusValue = status.Value;
+            query = query.Where(document => document.Status == statusValue);
         }
 
         return query;
@@ -398,8 +505,9 @@ public sealed class MartenSagaStore : ISagaStore
 
         if (isCompleted is not null)
         {
-            var completed = isCompleted.Value;
-            query = query.Where(document => document.IsCompleted == completed);
+            query = isCompleted.Value
+                ? query.Where(document => document.Status == SagaStatus.Completed)
+                : query.Where(document => document.Status != SagaStatus.Completed);
         }
 
         var completedBefore = filter.CompletedBefore;
@@ -407,7 +515,7 @@ public sealed class MartenSagaStore : ISagaStore
         if (completedBefore is not null)
         {
             var cutoff = completedBefore.Value;
-            query = query.Where(document => document.IsCompleted && document.UpdatedAt < cutoff);
+            query = query.Where(document => document.Status == SagaStatus.Completed && document.UpdatedAt < cutoff);
         }
 
         return query;
@@ -429,7 +537,9 @@ public sealed class MartenSagaStore : ISagaStore
                 TenantId = string.IsNullOrEmpty(document.TenantId) ? null : document.TenantId
             },
             Version = document.Version,
-            IsCompleted = document.IsCompleted,
+            Status = document.Status,
+            StatusReason = document.StatusReason,
+            IsCompleted = document.Status == SagaStatus.Completed,
             CreatedAt = document.CreatedAt,
             UpdatedAt = document.UpdatedAt
         };

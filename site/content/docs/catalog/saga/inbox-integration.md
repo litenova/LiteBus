@@ -13,7 +13,9 @@ Saga integrates as a child module of inbox configuration, which preserves depend
 
 Composition uses `AddInbox(inbox => inbox.EnableSaga(...))`. There is no top-level `AddSagaModule(...)` API.
 
-The callback must select exactly one store. Use `UseInMemoryStorage()`, `UsePostgreSqlStorage(...)` (see `saga.postgresql-storage`), or `SagaModuleBuilder.RegisterStorage(...)` for a custom `ISagaStorageModule` (see `saga.store`).
+The callback must select exactly one store. Use `UseInMemoryStorage()`, `UseSqliteStorage(...)`, `UsePostgreSqlStorage(...)`, `UseEntityFrameworkCoreStorage<TContext>(...)`, `UseMarten(...)`, or `SagaModuleBuilder.RegisterStorage(...)` for a custom `ISagaStorageModule`.
+
+Register saga on only one durable axis. A composition that also needs outbox event sagas or orchestrator wakeups selects the outbox entry point instead, because the saga module registers single bindings that a second registration conflicts with. See [outbox-integration](outbox-integration.md).
 
 ## Public Surface
 
@@ -21,7 +23,10 @@ The callback must select exactly one store. Use `UseInMemoryStorage()`, `UsePost
 | --- | --- | --- |
 | `InboxModuleBuilder.EnableSaga(Action<SagaModuleBuilder>)` | `LiteBus.Saga.InboxIntegration` | Main saga registration entry point on the inbox builder |
 | `SagaModuleBuilder.UseInMemoryStorage()` | `LiteBus.Saga` | Explicit process-local store selection |
-| `SagaModuleBuilder.UsePostgreSqlStorage(...)` | `LiteBus.Saga.Storage.PostgreSql` | Explicit durable store selection |
+| `SagaModuleBuilder.UseSqliteStorage(...)` | `LiteBus.Saga.Storage.Sqlite` | Explicit SQLite store selection |
+| `SagaModuleBuilder.UsePostgreSqlStorage(...)` | `LiteBus.Saga.Storage.PostgreSql` | Explicit PostgreSQL store selection |
+| `SagaModuleBuilder.UseEntityFrameworkCoreStorage<TContext>(...)` | `LiteBus.Saga.Storage.EntityFrameworkCore` | Explicit EF Core store selection |
+| `SagaModuleBuilder.UseMarten(...)` | `LiteBus.Saga.Storage.Marten` | Explicit Marten store selection |
 | `SagaModule` | `LiteBus.Saga` | Registers the hook, context, registry, and selected store |
 | `SagaInboxCommandScopeModule` | `LiteBus.Saga.InboxIntegration` | Registers the command pre-handler for scope re-attach |
 
@@ -29,7 +34,7 @@ The callback must select exactly one store. Use `UseInMemoryStorage()`, `UsePost
 
 - `LiteBus.Saga.InboxIntegration`
 - `LiteBus.Saga` (transitive through module registration)
-- `LiteBus.Saga.Storage.PostgreSql` (optional)
+- One saga storage package (optional only when `RegisterStorage` is used)
 
 ## Requires
 
@@ -41,11 +46,12 @@ The callback must select exactly one store. Use `UseInMemoryStorage()`, `UsePost
 
 - `EnableSaga()` must be called on the inbox module builder. There is no top-level registry shortcut.
 - When storage is missing or selected twice, composition fails.
+- Registering saga on both the inbox and the outbox fails composition.
 - Inbox processor options such as `BatchSize`, `LeaseDuration`, and `DispatcherConcurrency` apply unchanged.
 
 ## Non-Goals
 
-- The integration does not enable saga on outbox processors.
+- The integration does not provide the outbox event scope pre-handler or the wakeup scheduler. Use `LiteBus.Saga.OutboxIntegration` for those.
 - The integration does not register inbox storage or dispatch. The application composes those separately.
 - The integration does not wire saga to ingress transports directly. The correlation must be on accepted inbox items.
 
@@ -64,6 +70,7 @@ Use the following instead:
 - [Architecture](../../architecture/README.md)
 - [Dependency graph](../../architecture/dependency-graph.md)
 - [README](README.md)
+- [outbox-integration](outbox-integration.md)
 
 ## Test Coverage
 
@@ -128,11 +135,10 @@ Use the following instead:
 | Use case | Supported? | Gap | Suggested test kind | Priority |
 | --- | --- | --- | --- | --- |
 | `EnableSaga(...)` with `UseInMemoryStorage()` registers the process-local store | Yes | The composition uses sample wiring | Unit | Low |
-| Calling `EnableSaga()` twice throws or replaces registration | Yes | Not tested | Unit | Low |
+| Registering saga on both the inbox and the outbox fails composition | Yes | Not tested | Unit | Low |
 | `EnableSaga(...)` without a store fails composition | Yes | Not tested | Unit | Low |
 
 ### Out-of-Scope Use Cases
 
-- Calling `EnableSaga()` on the outbox module.
 - Wiring ingress transports without an inbox accept.
-- Integrating saga with the outbox.
+- Providing outbox event scope re-attach from the inbox package.

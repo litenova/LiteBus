@@ -34,6 +34,7 @@
         <Project Path="src/LiteBus.Saga.Abstractions/LiteBus.Saga.Abstractions.csproj"/>
         <Project Path="src/LiteBus.Saga/LiteBus.Saga.csproj"/>
         <Project Path="src/LiteBus.Saga.InboxIntegration/LiteBus.Saga.InboxIntegration.csproj"/>
+        <Project Path="src/LiteBus.Saga.OutboxIntegration/LiteBus.Saga.OutboxIntegration.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.PostgreSql/LiteBus.Saga.Storage.PostgreSql.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.Sqlite/LiteBus.Saga.Storage.Sqlite.csproj"/>
         <Project Path="src/LiteBus.Saga.Storage.EntityFrameworkCore/LiteBus.Saga.Storage.EntityFrameworkCore.csproj"/>
@@ -83,6 +84,7 @@
                 Path="src/LiteBus.Extensions.Microsoft.DependencyInjection/LiteBus.Extensions.Microsoft.DependencyInjection.csproj"/>
         <Project Path="src/LiteBus.Inbox.Extensions.OpenTelemetry/LiteBus.Inbox.Extensions.OpenTelemetry.csproj"/>
         <Project Path="src/LiteBus.Outbox.Extensions.OpenTelemetry/LiteBus.Outbox.Extensions.OpenTelemetry.csproj"/>
+        <Project Path="src/LiteBus.Saga.Extensions.OpenTelemetry/LiteBus.Saga.Extensions.OpenTelemetry.csproj"/>
         <Project
                 Path="src/LiteBus.Auditing.Extensions.OpenTelemetry/LiteBus.Auditing.Extensions.OpenTelemetry.csproj"/>
         <Project

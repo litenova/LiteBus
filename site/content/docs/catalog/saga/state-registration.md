@@ -7,7 +7,7 @@
 
 ## What It Does
 
-`SagaModuleBuilder` collects saga configuration inside the `EnableSaga()` callback. `DefineState<TState>(sagaDefinitionId)` registers a state POCO for a stable workflow partition. `MapContract(contractName, sagaDefinitionId)` links inbox message contract names to that definition so multiple commands can share one saga row. `MapState<TState>(contractName)` is a shortcut for single-contract workflows where the definition id equals the contract name.
+`SagaModuleBuilder` collects saga configuration inside the `EnableSaga()` callback. `DefineState<TState>(sagaDefinitionId)` registers a state POCO for a stable workflow partition. `RegisterState<TState>(sagaDefinitionId)` is its alias. `MapContract(contractName, sagaDefinitionId)` links durable message contract names to that definition so multiple messages can share one saga row. `MapState<TState>(contractName)` is a shortcut for single-contract workflows where the definition id equals the contract name.
 
 The collected registry implements `ISagaStateTypeRegistry` and resolves definition ids from contract names at runtime in `SagaProcessorHook`.
 
@@ -32,12 +32,12 @@ Applications own state POCOs and completion rules. LiteBus does not generate sta
 
 ## Requires
 
-- `saga.inbox-integration`, which provides the `EnableSaga` configure callback.
-- The mapped contract names are registered as inbox message contracts.
+- `saga.inbox-integration` or `saga.outbox-integration`, which provides the `EnableSaga` configure callback.
+- The mapped contract names are registered as inbox or outbox message contracts.
 
 ## Invariants
 
-- Contract names must match `IProcessorEnvelope.ContractName` and the inbox contract registry entries.
+- Contract names must match `IProcessorEnvelope.ContractName` and the inbox or outbox contract registry entries.
 - Unmapped contracts dispatch without saga scope.
 - When a `MapContract` definition identifier has no registered state type, module build fails with `DurableStorageConfigurationException`, naming the contract and definition.
 - State types require public parameterless constructors for activation and deserialization.
