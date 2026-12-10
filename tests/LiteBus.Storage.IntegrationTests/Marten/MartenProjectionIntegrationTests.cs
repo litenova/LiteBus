@@ -13,7 +13,7 @@ namespace LiteBus.Storage.IntegrationTests.Marten;
 ///     Runs the shared projection store contracts against the real Marten runner on PostgreSQL, plus the
 ///     composite-key and version-conflict cases only a real document store proves.
 /// </summary>
-public sealed class MartenProjectionIntegrationTests : ProjectionStoreContractTests, IAsyncLifetime
+public sealed class MartenProjectionIntegrationTests : ProjectionStoreContractTests, IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
     /// <summary>
     ///     The document stores created for test cases, disposed after each test.

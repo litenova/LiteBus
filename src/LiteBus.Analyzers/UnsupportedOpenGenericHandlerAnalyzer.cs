@@ -38,7 +38,8 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!HandlerAnalysis.IsUnsupportedOpenGenericHandler(handlerType))
+        if (!HandlerAnalysis.IsHandlerType(handlerType, context.Compilation) ||
+            !HandlerAnalysis.IsUnsupportedOpenGenericHandler(handlerType, context.Compilation))
         {
             return;
         }
@@ -73,8 +74,7 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
 
         var typeInfo = context.SemanticModel.GetTypeInfo(typeOfExpression.Type, context.CancellationToken);
 
-        if (typeInfo.Type is not INamedTypeSymbol handlerType ||
-            !HandlerAnalysis.IsUnsupportedOpenGenericHandler(handlerType))
+        if (typeInfo.Type is not INamedTypeSymbol handlerType)
         {
             return;
         }
@@ -82,6 +82,12 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
         var openDefinition = HandlerAnalysis.IsGenericTypeDefinition(handlerType)
             ? handlerType
             : handlerType.OriginalDefinition;
+
+        if (!HandlerAnalysis.IsHandlerType(openDefinition, context.Compilation) ||
+            !HandlerAnalysis.IsUnsupportedOpenGenericHandler(openDefinition, context.Compilation))
+        {
+            return;
+        }
 
         context.ReportDiagnostic(Diagnostic.Create(
             DiagnosticDescriptors.UnsupportedOpenGenericHandler,

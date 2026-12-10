@@ -544,7 +544,11 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         where TKey : notnull
     {
         var compiled = predicate.Compile();
-        var committed = session.Query<MartenProjectionDocument>().Where(document => document.ReadModelType == readModelTypeName).ToList();
+        var query = session.Query<MartenProjectionDocument>()
+            .Where(document => document.ReadModelType == readModelTypeName);
+        var committed = query is global::Marten.Linq.IMartenQueryable<MartenProjectionDocument>
+            ? await global::Marten.QueryableExtensions.ToListAsync(query, cancellationToken).ConfigureAwait(false)
+            : (IReadOnlyList<MartenProjectionDocument>) query.ToList();
 
         foreach (var document in committed)
         {

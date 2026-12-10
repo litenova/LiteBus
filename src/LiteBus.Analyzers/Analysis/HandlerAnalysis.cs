@@ -188,8 +188,9 @@ internal static class HandlerAnalysis
     ///     Determines whether the handler type is an unsupported open generic handler shape.
     /// </summary>
     /// <param name="handlerType">The handler type symbol.</param>
+    /// <param name="compilation">Optional compilation used to restrict interface checks to LiteBus handler contracts.</param>
     /// <returns><see langword="true" /> when the open generic shape is unsupported; otherwise, <see langword="false" />.</returns>
-    internal static bool IsUnsupportedOpenGenericHandler(INamedTypeSymbol handlerType)
+    internal static bool IsUnsupportedOpenGenericHandler(INamedTypeSymbol handlerType, Compilation? compilation = null)
     {
         if (!handlerType.IsGenericType)
         {
@@ -200,7 +201,9 @@ internal static class HandlerAnalysis
             ? handlerType
             : handlerType.OriginalDefinition;
 
-        if (!UsesBareMessageTypeParameter(openDefinition))
+        var typeCache = compilation is null ? null : new LiteBusTypeCache(compilation);
+
+        if (!UsesBareMessageTypeParameter(openDefinition, typeCache))
         {
             return false;
         }
@@ -212,7 +215,7 @@ internal static class HandlerAnalysis
             // Two parameters are closable only when the handler implements a contract taking both, in which case the
             // second binds to the result type the message declares. A second parameter the handler invented, a
             // TContext or a TStore, has nothing to bind to.
-            2 => !BindsBothParametersToATypedContract(openDefinition),
+            2 => !BindsBothParametersToATypedContract(openDefinition, typeCache),
             _ => true
         };
     }
@@ -221,20 +224,25 @@ internal static class HandlerAnalysis
     ///     Determines whether an arity-2 handler implements a contract taking both of its type parameters, in order.
     /// </summary>
     /// <param name="openDefinition">The open generic handler type definition.</param>
+    /// <param name="typeCache">Optional per-compilation type cache restricting matches to LiteBus handler interfaces.</param>
     /// <returns><see langword="true" /> when the second parameter binds to a result type rather than to nothing.</returns>
     /// <remarks>
     ///     The interface list is the transitive closure, so matching a two-argument handler contract covers both the
-    ///     messaging-level shape and the axis shape that derives from it. The name is not checked against a list: any
-    ///     handler interface taking the handler's two parameters in order is closable, because the registry closes it by
-    ///     position.
+    ///     messaging-level shape and the axis shape that derives from it. When a type cache is supplied, only LiteBus
+    ///     handler interfaces count so unrelated two-argument interfaces cannot mask an unsupported shape.
     /// </remarks>
-    internal static bool BindsBothParametersToATypedContract(INamedTypeSymbol openDefinition)
+    internal static bool BindsBothParametersToATypedContract(INamedTypeSymbol openDefinition, LiteBusTypeCache? typeCache = null)
     {
         var parameters = openDefinition.TypeParameters;
 
         foreach (var handlerInterface in openDefinition.AllInterfaces)
         {
             if (handlerInterface.TypeArguments.Length != 2)
+            {
+                continue;
+            }
+
+            if (typeCache is not null && GetPipeline(typeCache, handlerInterface) is null)
             {
                 continue;
             }
@@ -253,12 +261,18 @@ internal static class HandlerAnalysis
     ///     Determines whether an open generic handler uses a bare message type parameter.
     /// </summary>
     /// <param name="openDefinition">The open generic handler type definition.</param>
+    /// <param name="typeCache">Optional per-compilation type cache restricting matches to LiteBus handler interfaces.</param>
     /// <returns><see langword="true" /> when a handler interface message argument is a type parameter.</returns>
-    internal static bool UsesBareMessageTypeParameter(INamedTypeSymbol openDefinition)
+    internal static bool UsesBareMessageTypeParameter(INamedTypeSymbol openDefinition, LiteBusTypeCache? typeCache = null)
     {
         foreach (var handlerInterface in openDefinition.AllInterfaces)
         {
             if (handlerInterface.TypeArguments.Length == 0)
+            {
+                continue;
+            }
+
+            if (typeCache is not null && GetPipeline(typeCache, handlerInterface) is null)
             {
                 continue;
             }

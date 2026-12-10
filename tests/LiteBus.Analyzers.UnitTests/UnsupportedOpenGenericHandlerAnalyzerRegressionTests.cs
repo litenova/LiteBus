@@ -55,4 +55,23 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzerRegressionTests
 
         return AnalyzerTest.VerifyNoDiagnosticsAsync<UnsupportedOpenGenericHandlerAnalyzer>(source);
     }
+
+    /// <summary>
+    ///     Verifies that a multi-parameter open generic message type (not a handler) produces no LB1005 diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task MultiParameterOpenGenericCommand_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class CreateEntityCommand<TEntity, TKey> : ICommand<TKey>
+                              {
+                                  public required TEntity Entity { get; init; }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<UnsupportedOpenGenericHandlerAnalyzer>(source);
+    }
 }
