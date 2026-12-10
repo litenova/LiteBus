@@ -24,8 +24,9 @@ public interface ISagaContext
     /// <remarks>
     ///     Reading state never marks the scope changed, so reading state and then calling <see cref="Complete" />
     ///     completes the saga. In-place mutations of the returned instance are detected by comparing its serialized
-    ///     form against the load snapshot and are persisted without calling <see cref="SetState" />; combining a
-    ///     state change with <see cref="Complete" /> in one dispatch is rejected.
+    ///     form against the load snapshot and are persisted without calling <see cref="SetState" />. A state change
+    ///     combined with <see cref="Complete" /> in one dispatch is written atomically through
+    ///     <see cref="ISagaStore.SaveAndCompleteAsync{TState}" />.
     /// </remarks>
     TState GetState<TState>()
         where TState : class, new();
@@ -42,4 +43,17 @@ public interface ISagaContext
     ///     Marks the active saga completed after dispatch succeeds.
     /// </summary>
     void Complete();
+
+    /// <summary>
+    ///     Records the lifecycle state persisted for the active saga scope.
+    /// </summary>
+    /// <param name="status">The lifecycle state to persist on the next store write.</param>
+    /// <param name="reason">The optional reason stored alongside a non-running lifecycle state.</param>
+    /// <exception cref="InvalidOperationException">Thrown when no saga scope is active.</exception>
+    /// <remarks>
+    ///     The scope starts with the status loaded from storage. A status change combined with a state change is
+    ///     persisted by the same store write; a status change combined with <see cref="Complete" /> completes the
+    ///     saga with the supplied reason.
+    /// </remarks>
+    void SetStatus(SagaStatus status, string? reason = null);
 }

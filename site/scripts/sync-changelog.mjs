@@ -11,7 +11,7 @@ const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const source = path.resolve(siteDir, '..', 'Changelog.md');
 const target = path.join(siteDir, 'content', 'docs', 'changelog.md');
 
-const repositoryBlobUrl = 'https://github.com/litenova/LiteBus/blob/v7';
+const repositoryBlobUrl = 'https://github.com/litenova/LiteBus/blob/main';
 
 // Changelog.md links documentation pages by their repository path and other files relative to the repository root.
 // From the docs folder, a documentation link becomes a sibling link and anything else becomes a link to the file on GitHub.

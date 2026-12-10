@@ -58,7 +58,7 @@ internal static class IdempotencySettlementSmoke
                 });
             });
 
-            await using var provider = services.BuildServiceProvider();
+            await using var provider = services.BuildServiceProvider(Smoke.DevelopmentValidation);
             var mediator = provider.GetRequiredService<ICommandMediator>();
 
             var command = new SmokeSettleCommand(Guid.NewGuid());
@@ -91,6 +91,7 @@ internal static class IdempotencySettlementSmoke
 ///     An idempotent command settled through the Marten idempotency store.
 /// </summary>
 /// <param name="CommandId">The command identifier, used as the idempotency key.</param>
+[MessageContract("smoke.smoke-settle-command", 1)]
 internal sealed record SmokeSettleCommand(Guid CommandId) : ICommand;
 
 /// <summary>

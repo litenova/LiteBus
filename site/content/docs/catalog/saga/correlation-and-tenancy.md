@@ -3,21 +3,30 @@
 - **ID**: `saga.correlation-and-tenancy`
 - **Name**: Correlation and Tenancy
 - **Maturity**: Extension
-- **Summary**: A saga instance is keyed by the inbox correlation id, the saga definition id, and the optional tenant id.
+- **Summary**: A saga instance is keyed by the saga definition id, the correlation id, and the optional tenant id, where the correlation id comes from a business key or from durable trace metadata.
 
 ## What It Does
 
-`SagaCorrelation` identifies one saga instance in storage. `CorrelationId` comes from inbox trace metadata, and `SagaDefinitionId` comes from state registration. When inbox tenant metadata is present, `TenantId` comes from that metadata.
+`SagaCorrelation` identifies one saga instance in storage. It carries `CorrelationId`, `SagaDefinitionId`, and an optional `TenantId`. `SagaDefinitionId` comes from state registration. When tenant metadata is present on the durable message, `TenantId` comes from that metadata and participates in the storage key.
 
-`SagaProcessorHook` builds the correlation from `IProcessorEnvelope` and the state registry mappings. If the correlation is missing, the hook does nothing. Dispatch then continues without an active `ISagaContext`.
+LiteBus resolves the correlation id in one of two ways:
+
+- **Business key.** `StartsWith<TMessage>(sagaDefinitionId, selector)` and `ContinuesWith<TMessage>(sagaDefinitionId, selector)` register a selector that reads the key from the message body. A starter creates the instance when no row exists and continues it when one does, so two envelopes with different trace correlation identifiers converge on one saga row. A continuer with no row is skipped and logged at debug level.
+- **Envelope correlation.** A contract with no business-key registration keeps the durable trace correlation. The hook reads `IProcessorEnvelope.CorrelationId`, which comes from `MessageTrace.Correlated`, `MessageTrace.Workflow`, or `MessageTrace.Distributed` on the accepted or enqueued item.
+
+`SagaProcessorHook` builds the correlation from `IProcessorEnvelope` and the state registry mappings. If neither source yields a key, the hook does nothing. Dispatch then continues without an active `ISagaContext`.
 
 ## Public Surface
 
 | Surface | Package | Role |
 | --- | --- | --- |
 | `SagaCorrelation` | `LiteBus.Saga.Abstractions` | Correlation value object (`CorrelationId`, `SagaDefinitionId`, `TenantId`) |
+| `SagaModuleBuilder.StartsWith<TMessage>(...)` | `LiteBus.Saga` | Registers a business key that may create the instance |
+| `SagaModuleBuilder.ContinuesWith<TMessage>(...)` | `LiteBus.Saga` | Registers a business key that applies only to an existing instance |
 | `InboxAcceptMetadata.Trace` | `LiteBus.Inbox.Abstractions` | Entry point for correlated trace (`MessageTrace.Correlated(...)`) |
 | `InboxAcceptMetadata.Tenant` | `LiteBus.Inbox.Abstractions` | Optional tenant scope that becomes part of the saga storage key |
+| `OutboxEnqueueMetadata.Trace` | `LiteBus.Outbox.Abstractions` | Correlated trace for an enqueued outbox event |
+| `OutboxEnqueueMetadata.Tenant` | `LiteBus.Outbox.Abstractions` | Optional tenant scope for an outbox event saga |
 
 ## Packages
 
@@ -26,20 +35,25 @@
 
 ## Requires
 
-- The inbox accept carries correlated trace metadata, so the dispatch participates in a saga.
+- The durable message carries either a business-key registration or correlated trace metadata, so the dispatch participates in a saga.
 - `saga.state-registration`, which resolves definition ids.
 
 ## Invariants
 
-- When the correlation id is empty or whitespace, saga stays disabled for that dispatch.
-- Related commands must carry the same tenant id to target one row.
+- A starter creates the row under its business key when no row exists and continues the row when one does.
+- A continuer with no row is skipped and logged at debug level instead of creating one.
+- When the business-key selector returns an empty or whitespace key, saga stays disabled for that dispatch.
+- When the correlation id is empty or whitespace and no business-key registration exists, saga stays disabled for that dispatch.
+- Related messages must carry the same tenant id to target one row.
 - A completed saga row does not reactivate the handler context for mutation.
+- `StartsWith` and `ContinuesWith` register one definition per message type. A conflicting repeat fails composition with `DurableStorageConfigurationException`.
 
 ## Non-Goals
 
 - The saga does not generate correlation ids automatically.
 - The saga key does not enforce a causation chain.
 - Unless tenant metadata is supplied, the saga provides no tenant isolation.
+- The saga does not merge instances across tenants.
 
 ## Observability
 
@@ -47,8 +61,8 @@ Correlation construction has no dedicated observability.
 
 Use the following instead:
 
-- Log inbox accepts with their correlation and tenant ids at the application edge.
-- Use tenant-scoped inbox metrics when tenant isolation is enabled on storage (durable-core axis).
+- Log durable accepts and enqueues with their correlation and tenant ids at the application edge.
+- Use tenant-scoped inbox or outbox metrics when tenant isolation is enabled on storage (durable-core axis).
 - For support tooling, query the store with `QueryAsync` filtered by `CorrelationId` or `TenantId`.
 
 ## References
@@ -56,10 +70,29 @@ Use the following instead:
 - [Architecture](../../architecture/README.md)
 - [Roadmap](../../roadmap/README.md)
 - [store](store.md)
+- [state-registration](state-registration.md)
 
 ## Test Coverage
 
 ### Covered Use Cases
+
+#### `SagaBusinessKeyCorrelationTests.BeforeDispatchAsync_WhenStarterCarriesBusinessKey_CreatesOneInstanceForDifferentTraceIds`
+
+- **Use case**: A starting message creates one saga instance keyed by the business key rather than the trace id.
+- **Test kind**: Unit
+- **Description**: Two despatches carry different trace correlation identifiers but the same business key.
+- **Behavior**: The starter selector derives the correlation id from the message body.
+- **Expected outcome**: One instance exists under the business key, and the second dispatch continues it.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
+
+#### `SagaBusinessKeyCorrelationTests.BeforeDispatchAsync_WhenContinuerHasNoInstance_SkipsDispatch`
+
+- **Use case**: A continuing message with no saga instance does not create one.
+- **Test kind**: Unit
+- **Description**: A continuer runs before any starter message.
+- **Behavior**: The hook finds no instance and skips the scope.
+- **Expected outcome**: The handler runs without an active scope and no row is created.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `SagaProcessorHookTests.ProcessPendingAsync_PersistsSagaStateAfterSuccessfulDispatch`
 

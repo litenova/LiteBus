@@ -6,7 +6,7 @@
 # run on the exact tagged commit (waiting for one that is still running), then builds the signed packages at the
 # tag's version and publishes them. Push the branch, let CI finish or keep running, then push the tag.
 #
-# A pre-release tag such as v7.0.0-preview.1 publishes like a stable tag. Its version suffix is what makes NuGet
+# A pre-release tag such as v8.0.0-preview.1 publishes like a stable tag. Its version suffix is what makes NuGet
 # treat the package as a pre-release, and the GitHub release is marked as one so it does not displace the latest
 # stable release.
 #
@@ -258,10 +258,17 @@ jobs:
             release_kind=(--latest)
           fi
 
-          gh release create "${GITHUB_REF_NAME}" \
-            ./artifacts/*.nupkg \
-            ./artifacts/*.snupkg \
-            --verify-tag \
-            --title "${GITHUB_REF_NAME}" \
-            "${release_kind[@]}" \
-            --notes-file release-notes.md
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" \
+              ./artifacts/*.nupkg \
+              ./artifacts/*.snupkg \
+              --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              ./artifacts/*.nupkg \
+              ./artifacts/*.snupkg \
+              --verify-tag \
+              --title "${GITHUB_REF_NAME}" \
+              "${release_kind[@]}" \
+              --notes-file release-notes.md
+          fi

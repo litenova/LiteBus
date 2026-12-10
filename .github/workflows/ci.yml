@@ -11,11 +11,15 @@
 # .github/, a manual dispatch, or a push with no usable base runs every gate. The CI result job accepts a skipped gate
 # only when the plan did not need it.
 #
-# Layout: documentation, build and package, and every test shard run as parallel jobs. Each test shard builds the
-# solution itself and uploads its coverage; the coverage job merges the shards' reports and enforces the gate. The
-# shards together run exactly the solution's tests: the integration filter is split by project and by the storage
-# PostgreSQL namespace, and the integration-other shard runs that filter over everything outside the four
-# integration projects, so a matching class elsewhere still runs.
+# Layout: documentation, formatting and audit, build and package, and every test shard run as parallel jobs. Packing
+# runs project packs in parallel, and the formatting check and vulnerability audit run in their own job, so the consumer
+# smoke test waits only on build and pack. Each test shard restores and builds only the test project(s) it executes
+# (with MSBuild analyzers off because Build and Package runs all analyzers across the full solution with
+# TreatWarningsAsErrors) and uploads its coverage; the coverage job merges the shards' reports and enforces the gate.
+# The shards together run every test in the solution: the ten unit test projects split across unit-core and unit-durable,
+# the durable/transport/extensions integration projects run by project and category, and the storage integration project
+# splits across PostgreSQL (inbox, outbox, saga, other), EF Core (outbox-mysql, outbox-other, inbox, other), Marten, and
+# SQLite/other. Every shard verifies its TRX reports executed at least one test so a bad filter cannot pass silently.
 # The consumer-smoke job restores the packed packages with third-party dependencies floating to their latest stable
 # releases, sends generic messages through the mediator, and runs the storage packages on PostgreSQL, so a dependency
 # release or a dispatch regression that breaks the shipped assemblies fails here before it reaches an application.
@@ -36,7 +40,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CI_PACKAGE_VERSION: 7.0.0-ci.${{ github.run_number }}
+  CI_PACKAGE_VERSION: 8.0.0-ci.${{ github.run_number }}
   # The integration filter the integration shards narrow.
   INTEGRATION_FILTER: FullyQualifiedName~IntegrationTests&Category!=TransportFast&Category!=TransportDocker&Category!=TransportAzure&Category!=TransportLiveAzure
 
@@ -45,8 +49,12 @@ on:
     branches: [ main, 'v[0-9]*' ]
     paths:
       - 'LiteBus.slnx'
+      - 'smoke/**'
+      - 'LiteBus.snk'
+      - 'Changelog.Archive.md'
       - 'Changelog.md'
       - 'README.md'
+      - 'docs/**'
       - 'assets/**'
       - 'benchmarks/**'
       - 'coverlet*.runsettings'
@@ -59,13 +67,16 @@ on:
       - 'scripts/**'
       - '.github/workflows/**'
       - '.github/scripts/**'
-      - '.github/actions/**'
   pull_request:
     branches: [ main, 'v[0-9]*' ]
     paths:
       - 'LiteBus.slnx'
+      - 'smoke/**'
+      - 'LiteBus.snk'
+      - 'Changelog.Archive.md'
       - 'Changelog.md'
       - 'README.md'
+      - 'docs/**'
       - 'assets/**'
       - 'benchmarks/**'
       - 'coverlet*.runsettings'
@@ -78,7 +89,6 @@ on:
       - 'scripts/**'
       - '.github/workflows/**'
       - '.github/scripts/**'
-      - '.github/actions/**'
   workflow_dispatch:
 
 jobs:
@@ -155,7 +165,7 @@ jobs:
             case "${file}" in
               .github/*)
                 everything "${file} changes the pipeline itself." ;;
-              site/content/docs/*)
+              site/content/docs/*|docs/*)
                 site=true; build=true ;;
               site/*|Changelog.md|Changelog.Archive.md)
                 site=true ;;
@@ -217,8 +227,10 @@ jobs:
           pnpm build
           pnpm check
 
-  build:
-    name: Build and Package
+  lint:
+    name: Formatting and Audit
+    # Runs beside the build, so the whitespace check and the vulnerability audit do not delay packing and the
+    # consumer smoke test that waits on the packages.
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -249,6 +261,26 @@ jobs:
             echo "::error::NuGet vulnerability audit found a vulnerable package."
             exit 1
           fi
+
+  build:
+    name: Build and Package
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Restore Dependencies
+        run: dotnet restore LiteBus.slnx --locked-mode
 
       - name: Build
         run: dotnet build LiteBus.slnx --configuration Release --no-restore /p:Version=${{ env.CI_PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
@@ -321,7 +353,9 @@ jobs:
       - name: Run Consumer Smoke Test
         env:
           LITEBUS_SMOKE_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=smoke;Database=litebus_smoke
-        run: dotnet run --project smoke/LiteBus.ConsumerSmoke --configuration Release -p:LiteBusVersion=${{ env.CI_PACKAGE_VERSION }}
+        run: |
+          dotnet run --project smoke/LiteBus.ConsumerSmoke --configuration Release -f net10.0 -p:LiteBusVersion=${{ env.CI_PACKAGE_VERSION }}
+          dotnet run --project smoke/LiteBus.ConsumerSmoke --configuration Release -f net11.0 -p:LiteBusVersion=${{ env.CI_PACKAGE_VERSION }}
 
   test:
     name: Test (${{ matrix.name }})
@@ -334,63 +368,140 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: unit
-            target: LiteBus.slnx
-            filter: FullyQualifiedName!~IntegrationTests
+          - name: unit-core
+            targets: >-
+              tests/LiteBus.Mediator.UnitTests
+              tests/LiteBus.Runtime.UnitTests
+              tests/LiteBus.Extensions.UnitTests
+              tests/LiteBus.Analyzers.UnitTests
+              tests/LiteBus.Enterprise.UnitTests
+            filter: ''
+            prepend_integration_filter: false
             docker: false
             strict: false
-          - name: transport-fast
-            target: tests/LiteBus.Durable.IntegrationTests
-            filter: Category=TransportFast
+          - name: unit-durable
+            targets: >-
+              tests/LiteBus.Storage.UnitTests
+              tests/LiteBus.Auditing.UnitTests
+              tests/LiteBus.Outbox.UnitTests
+              tests/LiteBus.Inbox.UnitTests
+              tests/LiteBus.Transport.UnitTests
+            filter: ''
+            prepend_integration_filter: false
             docker: false
+            strict: false
+          - name: integration-durable
+            targets: tests/LiteBus.Durable.IntegrationTests
+            filter: 'FullyQualifiedName~IntegrationTests&Category!=TransportDocker&Category!=TransportAzure&Category!=TransportLiveAzure'
+            prepend_integration_filter: false
+            docker: true
             strict: false
           - name: transport-docker-durable
-            target: tests/LiteBus.Durable.IntegrationTests
+            targets: tests/LiteBus.Durable.IntegrationTests
             filter: Category=TransportDocker
+            prepend_integration_filter: false
+            docker: true
+            strict: true
+          - name: transport-azure-durable
+            targets: tests/LiteBus.Durable.IntegrationTests
+            filter: Category=TransportAzure
+            prepend_integration_filter: false
             docker: true
             strict: true
           - name: transport-docker-wire
-            target: tests/LiteBus.Transport.IntegrationTests
+            targets: tests/LiteBus.Transport.IntegrationTests
             filter: Category=TransportDocker
+            prepend_integration_filter: false
             docker: true
             strict: true
-          - name: transport-azure
-            target: tests/LiteBus.Durable.IntegrationTests
+          - name: transport-azure-wire
+            targets: tests/LiteBus.Transport.IntegrationTests
             filter: Category=TransportAzure
+            prepend_integration_filter: false
             docker: true
             strict: true
-          - name: integration-durable
-            target: tests/LiteBus.Durable.IntegrationTests
+          - name: integration-transport
+            targets: tests/LiteBus.Transport.IntegrationTests
             filter: ''
+            prepend_integration_filter: true
             docker: true
             strict: false
           - name: integration-extensions
-            target: tests/LiteBus.Extensions.IntegrationTests
+            targets: tests/LiteBus.Extensions.IntegrationTests
             filter: ''
+            prepend_integration_filter: true
             docker: true
             strict: false
-          - name: integration-storage-postgresql
-            target: tests/LiteBus.Storage.IntegrationTests
-            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.PostgreSql.'
+          - name: integration-storage-postgresql-inbox
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.PostgreSql.PostgreSqlInbox'
+            prepend_integration_filter: true
             docker: true
             strict: false
-          - name: integration-storage-other
-            target: tests/LiteBus.Storage.IntegrationTests
-            filter: '&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.PostgreSql.'
+          - name: integration-storage-postgresql-outbox
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.PostgreSql.PostgreSqlOutbox'
+            prepend_integration_filter: true
             docker: true
             strict: false
-          - name: integration-transport
-            target: tests/LiteBus.Transport.IntegrationTests
-            filter: ''
+          - name: integration-storage-postgresql-saga
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.PostgreSql.&FullyQualifiedName~Saga'
+            prepend_integration_filter: true
             docker: true
             strict: false
-          - name: integration-other
-            target: LiteBus.slnx
-            filter: '&FullyQualifiedName!~LiteBus.Durable.IntegrationTests.&FullyQualifiedName!~LiteBus.Extensions.IntegrationTests.&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.&FullyQualifiedName!~LiteBus.Transport.IntegrationTests.'
-            docker: false
+          - name: integration-storage-postgresql-other
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.PostgreSql.&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.PostgreSql.PostgreSqlInbox&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.PostgreSql.PostgreSqlOutbox&FullyQualifiedName!~Saga'
+            prepend_integration_filter: true
+            docker: true
+            strict: false
+          - name: integration-storage-efcore-outbox-mysql
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.Outbox.&FullyQualifiedName~MySql'
+            prepend_integration_filter: true
+            docker: true
+            strict: false
+          - name: integration-storage-efcore-outbox-other
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.Outbox.&FullyQualifiedName!~MySql'
+            prepend_integration_filter: true
+            docker: true
+            strict: false
+          - name: integration-storage-efcore-inbox
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.Inbox.'
+            prepend_integration_filter: true
+            docker: true
+            strict: false
+          - name: integration-storage-efcore-other
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.Outbox.&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.Inbox.'
+            prepend_integration_filter: true
+            docker: true
+            strict: false
+          - name: integration-storage-marten
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName~LiteBus.Storage.IntegrationTests.Marten.'
+            prepend_integration_filter: true
+            docker: true
+            strict: false
+          - name: integration-storage-sqlite-other
+            targets: tests/LiteBus.Storage.IntegrationTests
+            filter: '&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.PostgreSql.&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.EntityFrameworkCore.&FullyQualifiedName!~LiteBus.Storage.IntegrationTests.Marten.'
+            prepend_integration_filter: true
+            docker: true
             strict: false
 
     steps:
+      - name: Require Docker
+        if: matrix.docker
+        run: |
+          if ! docker info >/dev/null 2>&1; then
+            echo "::error::Docker is required for TransportDocker, TransportAzure, and full integration tests on CI."
+            exit 1
+          fi
+
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -402,45 +513,74 @@ jobs:
           cache-dependency-path: '**/packages.lock.json'
 
       - name: Restore Dependencies
-        run: dotnet restore LiteBus.slnx --locked-mode
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          for target in ${TARGETS}; do
+            dotnet restore "${target}" --locked-mode
+          done
 
       - name: Build
-        run: dotnet build LiteBus.slnx --configuration Release --no-restore /p:Version=${{ env.CI_PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
-
-      - name: Require Docker
-        if: matrix.docker
+        # Build and Package already runs all analyzers across the entire solution with TreatWarningsAsErrors.
+        env:
+          TARGETS: ${{ matrix.targets }}
         run: |
-          if ! docker info >/dev/null 2>&1; then
-            echo "::error::Docker is required for TransportDocker, TransportAzure, and full integration tests on CI."
-            exit 1
-          fi
+          for target in ${TARGETS}; do
+            dotnet build "${target}" --configuration Release --no-restore \
+              /p:Version=${{ env.CI_PACKAGE_VERSION }} \
+              /p:ContinuousIntegrationBuild=true \
+              /p:RunAnalyzersDuringBuild=false
+          done
 
       - name: Run Tests
         env:
           LITEBUS_CI_STRICT_TRANSPORT: ${{ matrix.strict && 'true' || '' }}
           SHARD: ${{ matrix.name }}
-          TARGET: ${{ matrix.target }}
+          TARGETS: ${{ matrix.targets }}
           SHARD_FILTER: ${{ matrix.filter }}
-          IS_INTEGRATION: ${{ startsWith(matrix.name, 'integration-') }}
+          PREPEND_INTEGRATION_FILTER: ${{ matrix.prepend_integration_filter }}
           IS_STRICT: ${{ matrix.strict }}
         run: |
           # Recorded before the run, so a shard that starts but produces no report fails the coverage job.
           mkdir -p "artifacts/coverage/${SHARD}"
           echo "${SHARD}" > "artifacts/coverage/expected-${SHARD}.txt"
           filter="${SHARD_FILTER}"
-          if [ "${IS_INTEGRATION}" = "true" ]; then
+          if [ "${PREPEND_INTEGRATION_FILTER}" = "true" ]; then
             filter="${INTEGRATION_FILTER}${SHARD_FILTER}"
           fi
-          trx="${RUNNER_TEMP}/${SHARD}.trx"
-          dotnet test "${TARGET}" \
-            --no-build --configuration Release --verbosity normal \
-            --collect:"XPlat Code Coverage" \
-            --settings coverlet.runsettings \
-            --results-directory "artifacts/coverage/${SHARD}" \
-            --filter "${filter}" \
-            --logger "trx;LogFileName=${trx}"
-          if [ "${IS_STRICT}" = "true" ]; then
-            bash .github/scripts/verify-no-skipped-tests.sh "${trx}"
+          for target in ${TARGETS}; do
+            target_name="$(basename "${target}")"
+            filter_args=()
+            if [ -n "${filter}" ]; then
+              filter_args=(--filter "${filter}")
+            fi
+            # A prefix rather than a file name: each target framework writes its own report into the results
+            # directory, and a fixed name would let the second framework's report overwrite the first.
+            dotnet test "${target}" \
+              --no-build --configuration Release --verbosity normal \
+              --collect:"XPlat Code Coverage" \
+              --settings coverlet.runsettings \
+              --results-directory "artifacts/coverage/${SHARD}/${target_name}" \
+              "${filter_args[@]}" \
+              --logger "trx;LogFilePrefix=${SHARD}-${target_name}"
+          done
+          trx_files="$(find "artifacts/coverage/${SHARD}" -name '*.trx')"
+          if [ -z "${trx_files}" ]; then
+            echo "::error::The ${SHARD} shard wrote no TRX report."
+            exit 1
+          fi
+          total_tests=0
+          while IFS= read -r trx; do
+            trx_total="$(grep -oE 'total="[0-9]+"' "${trx}" | head -1 | grep -oE '[0-9]+' || true)"
+            total_tests=$(( total_tests + ${trx_total:-0} ))
+            if [ "${IS_STRICT}" = "true" ]; then
+              bash .github/scripts/verify-no-skipped-tests.sh "${trx}"
+            fi
+          done <<< "${trx_files}"
+          echo "Shard ${SHARD} executed ${total_tests} test(s)."
+          if [ "${total_tests}" -eq 0 ]; then
+            echo "::error::The ${SHARD} shard matched zero tests."
+            exit 1
           fi
 
       - name: Upload Shard Coverage
@@ -518,7 +658,7 @@ jobs:
     name: CI result
     # One job that is green only when every gate passed (or the plan skipped a duplicate run), so a branch rule or
     # the release workflow can depend on a single name.
-    needs: [ plan, docs, build, consumer-smoke, test, coverage ]
+    needs: [ plan, docs, lint, build, consumer-smoke, test, coverage ]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -528,6 +668,7 @@ jobs:
           # One "gate:needed:result" entry per gate; a gate the plan did not need may be skipped, a needed one must pass.
           GATES: >-
             docs:${{ needs.plan.outputs.site }}:${{ needs.docs.result }}
+            lint:${{ needs.plan.outputs.build }}:${{ needs.lint.result }}
             build:${{ needs.plan.outputs.build }}:${{ needs.build.result }}
             consumer-smoke:${{ needs.plan.outputs.dotnet }}:${{ needs.consumer-smoke.result }}
             test:${{ needs.plan.outputs.dotnet }}:${{ needs.test.result }}

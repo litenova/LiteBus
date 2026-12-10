@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="LiteBus">
+<title>LiteBus</title>
+<rect width="240" height="240" rx="44" fill="#0F1B33"/><g transform="translate(30 30) scale(0.75)"><path fill="#F6F7FA" fill-rule="evenodd" d="M0 0H240V240H0ZM20 20V220H220V20Z"/><path fill="#F6F7FA" d="M35.26 63L55.26 63L55.26 157L75.26 157L75.26 177L35.26 177Z"/><path fill="#EFA73A" d="M95.26 90L175.7 90L147.28 63L176.32 63L204.74 90L204.74 110L95.26 110ZM204.74 150L124.3 150L152.72 177L123.68 177L95.26 150L95.26 130L204.74 130Z"/></g>
+</svg>

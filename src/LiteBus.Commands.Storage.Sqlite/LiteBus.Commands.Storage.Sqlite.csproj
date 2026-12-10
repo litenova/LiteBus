@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Description>SQLite command idempotency and unit-of-work storage adapter for LiteBus.</Description>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Data.Sqlite"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Include="Sql/**/*.sql"/>
+        <None Include="Sql/**/*.sql" Pack="true" PackagePath="sql/%(RecursiveDir)%(Filename)%(Extension)"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\LiteBus.Commands\LiteBus.Commands.csproj"/>
+        <ProjectReference Include="..\LiteBus.Messaging.Abstractions\LiteBus.Messaging.Abstractions.csproj"/>
+        <ProjectReference Include="..\LiteBus.Runtime.Abstractions\LiteBus.Runtime.Abstractions.csproj"/>
+        <ProjectReference Include="..\LiteBus.Storage.Sqlite\LiteBus.Storage.Sqlite.csproj"/>
+    </ItemGroup>
+
+</Project>

@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteBus.Runtime.Abstractions.Exceptions;
 
 namespace LiteBus.Messaging.Abstractions;
 
@@ -91,7 +92,7 @@ public sealed class PipelineDispatch
     /// <param name="contractType">The pre-stage contract discovered on the handler during registration.</param>
     /// <returns>
     ///     <see cref="PreStage.Guard" /> for a guard contract, <see cref="PreStage.Validator" /> for a
-    ///     validator contract, <see cref="PreStage.Shortcut" /> for a shortcut contract, and
+    ///     validator or parser contract, <see cref="PreStage.Shortcut" /> for a shortcut contract, and
     ///     <see cref="PreStage.PreHandler" /> for anything else.
     /// </returns>
     /// <remarks>
@@ -335,6 +336,90 @@ public sealed class PipelineDispatch
             .ConfigureAwait(false);
 
         return validity.ToDecision(handler.GetType());
+    }
+
+    /// <summary>
+    ///     Runs a parser and publishes its value for the downstream handlers, or returns what it reported as the
+    ///     decision the stage runner collects from.
+    /// </summary>
+    /// <typeparam name="TMessage">The registered message type.</typeparam>
+    /// <typeparam name="TParsed">The parsed payload type the parser produces.</typeparam>
+    /// <param name="handler">The parser instance.</param>
+    /// <param name="message">The message being mediated.</param>
+    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <returns>
+    ///     A decision carrying this parser's failures, or <see cref="PipelineDecision.Continue" /> when it published
+    ///     a value. The stage runner gathers these rather than acting on the first, so returning a decision here does
+    ///     not by itself end the mediation.
+    /// </returns>
+    /// <remarks>
+    ///     A parser shares the validator stage and its collection policy: a malformed message is not a denied one,
+    ///     and a caller fixing one wants every failure at once. On success the value is stored on the ambient
+    ///     execution context under <see cref="ParseResult{TParsed}" />, where the scoped
+    ///     <see cref="IParsedMessage{TParsed}" /> carrier reads it when a downstream handler is constructed.
+    /// </remarks>
+    /// <exception cref="MessageFaultException">
+    ///     The parser produced a value but no execution context is ambient, so there is nowhere to publish it. Every
+    ///     mediation the framework runs opens one; reaching this means a custom strategy ran the stage outside any.
+    /// </exception>
+    /// <exception cref="PipelineContractException">
+    ///     The parser returned <see langword="null" /> or a <see cref="ParseResult{TParsed}" /> subtype the closed
+    ///     hierarchy does not declare, so the pipeline cannot tell a value from a failure.
+    /// </exception>
+    internal static async Task<PipelineDecision> InvokeParser<TMessage, TParsed>(
+        IMessagePreStageHandler handler,
+        object message,
+        CancellationToken cancellationToken)
+        where TMessage : notnull
+    {
+        var result = await ((IMessageParser<TMessage, TParsed>) handler)
+            .ParseAsync((TMessage) message, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (result is ParseResult<TParsed>.Invalid invalid)
+        {
+            return PipelineDecision.Invalid(invalid.Failures, handler.GetType());
+        }
+
+        if (result is ParseResult<TParsed>.Valid valid)
+        {
+            PublishParsed<TMessage, TParsed>(valid.Value, handler.GetType());
+            return PipelineDecision.Continue;
+        }
+
+        throw new PipelineContractException(
+            $"'{handler.GetType().Name}' returned no usable '{nameof(ParseResult<TParsed>)}' for message "
+            + $"'{typeof(TMessage).Name}': return '{nameof(ParseResult)}.{nameof(ParseResult.Valid)}' with the parsed "
+            + $"value, or '{nameof(ParseResult)}.{nameof(ParseResult.Invalid)}' with the validation failures.");
+    }
+
+    /// <summary>
+    ///     Publishes a parsed value on the ambient execution context for the downstream handlers of this mediation.
+    /// </summary>
+    /// <typeparam name="TMessage">The registered message type.</typeparam>
+    /// <typeparam name="TParsed">The parsed payload type being published.</typeparam>
+    /// <param name="value">The parsed value the parser produced.</param>
+    /// <param name="parserType">The parser that produced the value, named when there is nowhere to publish it.</param>
+    /// <exception cref="MessageFaultException">
+    ///     No execution context is ambient, so the value cannot reach the downstream handlers.
+    /// </exception>
+    /// <remarks>
+    ///     Stored under <see cref="ParseResult{TParsed}" /> rather than under <typeparamref name="TParsed" />
+    ///     directly, so a guard that hands a resolved aggregate of the same type forward through
+    ///     <see cref="IHandleContextData" /> cannot collide with the parsed slot.
+    /// </remarks>
+    private static void PublishParsed<TMessage, TParsed>(TParsed value, Type parserType)
+        where TMessage : notnull
+    {
+        var context = AmbientExecutionContext.GetCurrentOrDefault()
+                      ?? throw new MessageFaultException(
+                          typeof(TMessage),
+                          "litebus.parsing.ambient-scope",
+                          $"'{parserType.Name}' parsed the message but no execution context is ambient, so the parsed "
+                          + "value cannot reach the downstream handlers. Run the stage inside a mediation, which opens "
+                          + "one before the pre stages run.");
+
+        context.Data.Set<ParseResult<TParsed>>(ParseResult.Valid(value));
     }
 
     /// <summary>

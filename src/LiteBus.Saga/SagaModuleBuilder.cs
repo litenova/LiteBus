@@ -1,6 +1,12 @@
+using System.Collections.Generic;
+using System.Linq;
+using LiteBus.Commands.Abstractions;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Orchestration;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
+using LiteBus.Saga.Correlation;
+using Microsoft.Extensions.Logging;
 
 namespace LiteBus.Saga;
 
@@ -15,9 +21,19 @@ public sealed class SagaModuleBuilder
     private readonly SagaStateTypeRegistry _registry = new();
 
     /// <summary>
+    ///     The message business-key registrations populated by configuration callbacks.
+    /// </summary>
+    private readonly SagaCorrelationRegistry _correlations = new();
+
+    /// <summary>
     ///     The single storage module owned by this saga composition.
     /// </summary>
     private ISagaStorageModule? _storageModule;
+
+    /// <summary>
+    ///     The orchestrator registrations in the order their <c>AddOrchestrator</c> calls ran.
+    /// </summary>
+    private readonly List<SagaOrchestratorRegistration> _orchestrators = [];
 
     /// <summary>
     ///     Gets a value indicating whether a saga store was selected explicitly.
@@ -84,6 +100,135 @@ public sealed class SagaModuleBuilder
     }
 
     /// <summary>
+    ///     Registers a message type whose business key may create the saga instance.
+    /// </summary>
+    /// <typeparam name="TMessage">The message type that starts the saga.</typeparam>
+    /// <param name="sagaDefinitionId">The saga definition identifier that owns the instance.</param>
+    /// <param name="correlationKey">The selector that extracts the business key from a message.</param>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     A starting message creates the instance under its business key when no row exists yet and continues the
+    ///     instance when one does, so two envelopes with different trace correlation identifiers converge on one
+    ///     saga row. The envelope correlation stays the fallback only for a contract with no business-key
+    ///     registration.
+    /// </remarks>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A conflicting business-key registration already exists for <typeparamref name="TMessage" />.
+    /// </exception>
+    public SagaModuleBuilder StartsWith<TMessage>(string sagaDefinitionId, Func<TMessage, string> correlationKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sagaDefinitionId);
+        ArgumentNullException.ThrowIfNull(correlationKey);
+
+        _correlations.RegisterStarter(
+            typeof(TMessage),
+            sagaDefinitionId,
+            message => correlationKey((TMessage) message),
+            correlationKey);
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers a message type whose business key applies only to an existing saga instance.
+    /// </summary>
+    /// <typeparam name="TMessage">The message type that continues the saga.</typeparam>
+    /// <param name="sagaDefinitionId">The saga definition identifier that owns the instance.</param>
+    /// <param name="correlationKey">The selector that extracts the business key from a message.</param>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     A continuing message with no saga instance is skipped and logged at debug level instead of creating one.
+    ///     The envelope correlation stays the fallback only for a contract with no business-key registration.
+    /// </remarks>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A conflicting business-key registration already exists for <typeparamref name="TMessage" />.
+    /// </exception>
+    public SagaModuleBuilder ContinuesWith<TMessage>(string sagaDefinitionId, Func<TMessage, string> correlationKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sagaDefinitionId);
+        ArgumentNullException.ThrowIfNull(correlationKey);
+
+        _correlations.RegisterContinuer(
+            typeof(TMessage),
+            sagaDefinitionId,
+            message => correlationKey((TMessage) message),
+            correlationKey);
+        return this;
+    }
+
+    /// <summary>
+    ///     Registers one step orchestrator that starts or resumes on its trigger message and on orchestrator wakeups.
+    /// </summary>
+    /// <typeparam name="TOrchestrator">The orchestrator type that defines the workflow.</typeparam>
+    /// <typeparam name="TState">The orchestrator state type.</typeparam>
+    /// <typeparam name="TTrigger">The message type that starts or resumes the orchestrated workflow.</typeparam>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The orchestrator state is persisted as <see cref="SagaOrchestration{TState}" /> under the orchestrator saga
+    ///     definition identifier, so the trigger registers a business-key starter for <typeparamref name="TTrigger" />
+    ///     that converges on one row per business key. An identical repeat for the same orchestrator type and saga
+    ///     definition identifier is a no-op; a different orchestrator type for an owned definition fails composition
+    ///     and names both sources.
+    /// </remarks>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     Another orchestrator already owns the saga definition, the orchestrator defines no steps, or its step
+    ///     ordering repeats a key, names a missing step, or forms a cycle.
+    /// </exception>
+    public SagaModuleBuilder AddOrchestrator<TOrchestrator, TState, TTrigger>()
+        where TOrchestrator : class, ISagaOrchestrator<TState, TTrigger>, new()
+        where TState : class
+        where TTrigger : notnull
+    {
+        var orchestrator = new TOrchestrator();
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(orchestrator.SagaDefinitionId);
+
+        var sagaDefinitionId = orchestrator.SagaDefinitionId;
+        var existing = _orchestrators.FirstOrDefault(registration =>
+            string.Equals(registration.SagaDefinitionId, sagaDefinitionId, StringComparison.Ordinal));
+
+        if (existing is not null)
+        {
+            if (existing.OrchestratorType == typeof(TOrchestrator))
+            {
+                return this;
+            }
+
+            throw new DurableStorageConfigurationException(
+                $"Conflicting saga orchestrators for saga definition '{sagaDefinitionId}': " +
+                $"existing '{existing.OrchestratorType.FullName}' conflicts with requested '{typeof(TOrchestrator).FullName}'.");
+        }
+
+        if (orchestrator.Steps is null || orchestrator.Steps.Count == 0)
+        {
+            throw new DurableStorageConfigurationException(
+                $"Saga orchestrator '{typeof(TOrchestrator).FullName}' for saga definition '{sagaDefinitionId}' defines no steps.");
+        }
+
+        SagaOrchestratorSteps.OrderSteps(sagaDefinitionId, orchestrator.Steps);
+
+        _registry.RegisterStateType<SagaOrchestration<TState>>(sagaDefinitionId);
+
+        Func<TTrigger, string> correlationKey = orchestrator.CorrelationKey;
+
+        _correlations.RegisterStarter(
+            typeof(TTrigger),
+            sagaDefinitionId,
+            message => correlationKey((TTrigger) message),
+            correlationKey);
+
+        _orchestrators.Add(new SagaOrchestratorRegistration(
+            sagaDefinitionId,
+            typeof(TOrchestrator),
+            orchestrator,
+            typeof(TState),
+            typeof(TTrigger),
+            typeof(SagaOrchestratorRunner<TState, TTrigger>),
+            services => CreateRunner<TOrchestrator, TState, TTrigger>(orchestrator, services, sagaDefinitionId)));
+
+        return this;
+    }
+
+    /// <summary>
     ///     Selects the in-memory saga store for tests and local hosts.
     /// </summary>
     /// <returns>The current builder.</returns>
@@ -113,23 +258,115 @@ public sealed class SagaModuleBuilder
     }
 
     /// <summary>
-    ///     Throws when a mapped contract names a saga definition with no registered state type.
+    ///     Throws when a mapped contract or a business-key registration names a saga definition with no registered
+    ///     state type.
     /// </summary>
     /// <exception cref="DurableStorageConfigurationException">
-    ///     A contract mapping names a saga definition identifier with no registered state type.
+    ///     A contract mapping or a business-key registration names a saga definition identifier with no registered
+    ///     state type.
     /// </exception>
     internal void ValidateContractMappings()
     {
         _registry.ValidateContractMappings();
+        ValidateCorrelationRegistrations();
     }
+
+    /// <summary>
+    ///     Gets a value indicating whether a message business-key registration exists.
+    /// </summary>
+    /// <value><see langword="true" /> when a starter or continuer was registered.</value>
+    internal bool HasCorrelationRegistrations => _correlations.HasRegistrations;
+
+    /// <summary>
+    ///     Gets a value indicating whether a step orchestrator was registered.
+    /// </summary>
+    /// <value><see langword="true" /> when <c>AddOrchestrator</c> ran at least once.</value>
+    internal bool HasOrchestrators => _orchestrators.Count > 0;
 
     /// <summary>
     ///     Collects the configured saga state type registry.
     /// </summary>
     /// <returns>The registry built from configuration callbacks.</returns>
-    internal ISagaStateTypeRegistry CollectRegistry()
+    internal ISagaStateTypeRegistry CollectStateTypeRegistry()
     {
         return _registry;
+    }
+
+    /// <summary>
+    ///     Collects the configured message business-key resolver.
+    /// </summary>
+    /// <returns>The resolver built from starter and continuer registrations.</returns>
+    internal ISagaCorrelationResolver CollectCorrelationResolver()
+    {
+        return _correlations;
+    }
+
+    /// <summary>
+    ///     Collects the orchestrator registrations in the order their <c>AddOrchestrator</c> calls ran.
+    /// </summary>
+    /// <returns>The orchestrator registrations for dependency registration.</returns>
+    internal IReadOnlyList<SagaOrchestratorRegistration> CollectOrchestratorRegistrations()
+    {
+        return _orchestrators;
+    }
+
+    /// <summary>
+    ///     Builds one closed orchestrator runner from the composed container.
+    /// </summary>
+    /// <typeparam name="TOrchestrator">The orchestrator type that defines the workflow.</typeparam>
+    /// <typeparam name="TState">The orchestrator state type.</typeparam>
+    /// <typeparam name="TTrigger">The message type that starts or resumes the orchestrated workflow.</typeparam>
+    /// <param name="orchestrator">The orchestrator instance built at composition time.</param>
+    /// <param name="services">The composed service provider.</param>
+    /// <param name="sagaDefinitionId">The saga definition identifier that owns the orchestration rows.</param>
+    /// <returns>The closed runner for application injection.</returns>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The saga store, the saga scheduler, or the command mediator is not registered.
+    /// </exception>
+    private static SagaOrchestratorRunner<TState, TTrigger> CreateRunner<TOrchestrator, TState, TTrigger>(
+        TOrchestrator orchestrator,
+        IServiceProvider services,
+        string sagaDefinitionId)
+        where TOrchestrator : class, ISagaOrchestrator<TState, TTrigger>
+        where TState : class
+        where TTrigger : notnull
+    {
+        var store = (ISagaStore?) services.GetService(typeof(ISagaStore))
+            ?? throw new LiteBusConfigurationException(
+                $"Saga orchestrator for saga definition '{sagaDefinitionId}' requires an {nameof(ISagaStore)} registration. Select one saga storage module inside EnableSaga.");
+        var scheduler = (ISagaScheduler?) services.GetService(typeof(ISagaScheduler))
+            ?? throw new LiteBusConfigurationException(
+                $"Saga orchestrator for saga definition '{sagaDefinitionId}' requires an {nameof(ISagaScheduler)} registration. Enable the saga outbox integration so wakeups can be scheduled.");
+        var commands = (ICommandMediator?) services.GetService(typeof(ICommandMediator))
+            ?? throw new LiteBusConfigurationException(
+                $"Saga orchestrator for saga definition '{sagaDefinitionId}' requires an {nameof(ICommandMediator)} registration. Compose the command module so participant commands can be sent.");
+        var clock = (TimeProvider?) services.GetService(typeof(TimeProvider));
+        var logger = (ILogger<SagaOrchestratorRunner<TState, TTrigger>>?) services.GetService(
+            typeof(ILogger<SagaOrchestratorRunner<TState, TTrigger>>));
+
+        return new SagaOrchestratorRunner<TState, TTrigger>(orchestrator, store, scheduler, commands, clock, logger);
+    }
+
+    /// <summary>
+    ///     Throws when a business-key registration names a saga definition with no registered state type.
+    /// </summary>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A business-key registration names a saga definition identifier with no registered state type.
+    /// </exception>
+    private void ValidateCorrelationRegistrations()
+    {
+        var missing = _correlations.CollectRegistrations()
+            .Where(registration => _registry.ResolveStateType(registration.SagaDefinitionId) is null)
+            .OrderBy(registration => registration.MessageType.FullName, StringComparer.Ordinal)
+            .Select(registration =>
+                $"Saga message '{registration.MessageType.FullName}' is correlated to saga definition " +
+                $"'{registration.SagaDefinitionId}', which has no registered state type.")
+            .ToArray();
+
+        if (missing.Length > 0)
+        {
+            throw new DurableStorageConfigurationException(string.Join(" ", missing));
+        }
     }
 
     /// <summary>

@@ -1,0 +1,8 @@
+# Smoke scenarios mix in-memory mediation commands with durable outbox scenarios in one assembly.
+# Keep LB1005 and all error/correctness analyzers active; silence durability-registration advisories on smoke helpers.
+[*.cs]
+dotnet_diagnostic.LB1017.severity = none
+
+[GenericDispatchSmokeTypes.cs]
+litebus_require_domain_event_decision = false
+dotnet_diagnostic.LB1007.severity = none

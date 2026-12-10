@@ -53,7 +53,6 @@ internal static class ImmediateDispatchSmoke
         var services = new ServiceCollection();
         services.AddSingleton(recorder);
         services.AddSingleton(gate);
-        services.AddDbContextFactory<SmokeDbContext>(options => options.UseNpgsql(connectionString));
         services.AddLiteBus(liteBus =>
         {
             liteBus.AddMessaging(_ =>
@@ -92,11 +91,12 @@ internal static class ImmediateDispatchSmoke
                 outbox.EnableImmediateDispatch();
             });
         });
-        services.AddDbContext<SmokeDbContext>((serviceProvider, options) => options
+        // One registration: AddDbContextFactory supplies the singleton factory the stores use and the scoped context.
+        services.AddDbContextFactory<SmokeDbContext>((serviceProvider, options) => options
             .UseNpgsql(connectionString)
             .AddLiteBusOutboxInterceptor(serviceProvider.GetRequiredService<LiteBusOutboxSaveChangesInterceptor>()));
 
-        await using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider(Smoke.DevelopmentValidation);
         var mediator = provider.GetRequiredService<ICommandMediator>();
 
         var orderId = Guid.NewGuid();
@@ -157,12 +157,14 @@ internal static class ImmediateDispatchSmoke
 ///     A command that stages a placed-order event for immediate dispatch.
 /// </summary>
 /// <param name="OrderId">The order identifier written to the staged event.</param>
+[MessageContract("smoke.place-smoke-order-command", 1)]
 internal sealed record PlaceSmokeOrderCommand(Guid OrderId) : ICommand;
 
 /// <summary>
 ///     A command that stages a flaky placed-order event for immediate dispatch.
 /// </summary>
 /// <param name="OrderId">The order identifier written to the staged event.</param>
+[MessageContract("smoke.place-smoke-flaky-order-command", 1)]
 internal sealed record PlaceSmokeFlakyOrderCommand(Guid OrderId) : ICommand;
 
 /// <summary>

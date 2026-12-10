@@ -2,7 +2,7 @@
 
 LiteBus ships as small packages grouped into feature axes such as mediation, storage, and transport. This catalog is the root index of the capabilities those axes provide. Each entry names one behavior with a stable ID, a maturity tier, its packages, and a link to the page that describes it. It consolidates the per-axis catalogs under `docs/catalog/` without duplicating their full content. Use it for expansion planning, gap analysis, test coverage review, and finding which packages and pages apply to a use case.
 
-The catalog indexes 182 capabilities across 10 axes: 21 analyzers, 16 dispatch, 24 durable core, 16 hosting, 14 ingress, 24 mediator, 18 runtime, 10 saga, 24 storage, and 15 transport.
+The catalog indexes 189 capabilities across 10 axes: 21 analyzers, 16 dispatch, 26 durable core, 16 hosting, 14 ingress, 26 mediator, 18 runtime, 13 saga, 24 storage, and 15 transport.
 
 ---
 
@@ -59,13 +59,13 @@ LiteBus capability axes
 |
 +-- Platform foundation
 |     runtime (module graph, registry, mediator engine, contracts, serialization)
-|     analyzers (compile-time LB1001-LB1024 rules)
+|     analyzers (compile-time LB1001-LB1031 rules)
 |
 +-- In-process mediation
 |     mediator (commands, queries, events, pipeline, registration)
 |
 +-- Durable messaging
-|     durable-core (accept/enqueue, processors, semantics, operations)
+|     durable-core (accept/enqueue, processors, semantics, operations, projections)
 |     storage (store roles, PostgreSQL/EF/InMemory adapters)
 |     dispatch (in-process and broker dispatchers)
 |     ingress (broker intake into inbox)
@@ -164,7 +164,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `dispatch.transport-core` | Shared transport dispatchers | dispatch | GA | Broker-neutral inbox and outbox transport dispatch implementations | `LiteBus.Inbox.Dispatch`, `LiteBus.Outbox.Dispatch` | [transport-core.md](../catalog/dispatch/transport-core.md) |
 | `dispatch.transport-envelope-mapping` | Envelope-to-wire header mapping | dispatch | GA | Copy durable metadata to canonical transport headers on publish | `LiteBus.Inbox.Dispatch`, `LiteBus.Outbox.Dispatch` | [transport-envelope-mapping.md](../catalog/dispatch/transport-envelope-mapping.md) |
 
-### Durable Core (24)
+### Durable Core (26)
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -188,6 +188,8 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `durable-core.outbox-processor` | Outbox processor | durable-core | GA | Background lease, dispatch, and terminal persistence for outbox | `LiteBus.Outbox` | [outbox-processor.md](../catalog/durable-core/outbox-processor.md) |
 | `durable-core.payload-encryption` | Payload encryption at rest | durable-core | GA | Optional encryptor for stored message bodies | `LiteBus.Inbox`, `LiteBus.Outbox` | [payload-encryption.md](../catalog/durable-core/payload-encryption.md) |
 | `durable-core.processor-hooks` | Processor envelope hooks | durable-core | GA / Extension | Hooks before and after dispatch (saga uses the Extension path) | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Saga` | [processor-hooks.md](../catalog/durable-core/processor-hooks.md) |
+| `durable-core.projections` | Read-model projections | durable-core | GA | Project events into versioned read models with per-handler writes | `LiteBus.Projections`, `LiteBus.Projections.Abstractions` | [Projections](../reliable-messaging/projections.md) |
+| `durable-core.projection-storage` | Projection storage adapters | durable-core | GA | Store projection state and processed events on Entity Framework Core or Marten | `LiteBus.Projections.Storage.EntityFrameworkCore`, `LiteBus.Projections.Storage.Marten` | [Projections](../reliable-messaging/projections.md) |
 | `durable-core.reliable-messaging-semantics` | Reliable messaging semantics | durable-core | GA | At-least-once delivery guarantees and crash windows | `LiteBus.Inbox`, `LiteBus.Outbox` | [reliable-messaging-semantics.md](../catalog/durable-core/reliable-messaging-semantics.md) |
 | `durable-core.scheduling-metadata` | Scheduling and visibility metadata | durable-core | GA | Delayed visibility and scheduled execution on accept or enqueue | `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox.Abstractions` | [scheduling-metadata.md](../catalog/durable-core/scheduling-metadata.md) |
 | `durable-core.tenant-scoping` | Tenant scoping | durable-core | GA | Tenant metadata on envelopes and processor isolation | `LiteBus.Inbox`, `LiteBus.Outbox` | [tenant-scoping.md](../catalog/durable-core/tenant-scoping.md) |
@@ -233,7 +235,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `ingress.transport-consumer` | Ingress background consumer loop | ingress | GA | Long-running broker subscription into accept handler | `LiteBus.Inbox.Ingress` | [transport-consumer.md](../catalog/ingress/transport-consumer.md) |
 | `ingress.transport-handler` | Transport-to-inbox accept handler | ingress | GA | Deserialize delivery and call `IInbox.AcceptAsync` | `LiteBus.Inbox.Ingress` | [transport-handler.md](../catalog/ingress/transport-handler.md) |
 
-### Mediator (24)
+### Mediator (26)
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -245,8 +247,10 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `mediator.generic-messages` | Generic messages | mediator | GA | Parameterized messages and handlers by entity type | `LiteBus.Commands`, `LiteBus.Queries` | [generic-messages-and-handlers.md](../catalog/mediator/generic-messages-and-handlers.md) |
 | `mediator.handler-filtering` | Handler filtering | mediator | GA | Select handlers per call with tags and predicates | `LiteBus.Messaging` | [handler-filtering.md](../catalog/mediator/handler-filtering.md) |
 | `mediator.handler-pipeline` | Handler pipeline | mediator | GA | Pre, main, post, error, and completion stages shared by all kinds | `LiteBus.Messaging` | [handler-pipeline.md](../catalog/mediator/handler-pipeline.md) |
-| `mediator.auditing` | Audit trail | mediator | GA | Audit records at the boundary on every outcome | `LiteBus.Messaging`, `LiteBus.Commands`, `LiteBus.Queries` | [auditing.md](../catalog/mediator/auditing.md) |
-| `mediator.audit-selectors` | Audit target and reason selectors | mediator | GA | Project audit target and reason from the message when the handler pushed none through the scope | `LiteBus.Messaging` | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) |
+| `mediator.holds` | Holds | mediator | GA | Declare shared or exclusive holds a message acquires before its handler and releases after the unit of work | `LiteBus.Messaging`, `LiteBus.Storage.PostgreSql` | [Holds](../concepts/holds.md) |
+| `mediator.inbound-parsing` | Inbound parsing | mediator | GA | Parse a raw message once in the validation stage and hand handlers a strongly-typed payload | `LiteBus.Messaging.Abstractions`, `LiteBus.Commands.Abstractions`, `LiteBus.Queries.Abstractions`, `LiteBus.Events.Abstractions` | [Inbound parsing](../concepts/inbound-parsing.md) |
+| `mediator.auditing` | Audit trail | mediator | GA | Audit records at the boundary on every outcome | `LiteBus.Auditing.Abstractions`, `LiteBus.Auditing`, `LiteBus.Commands`, `LiteBus.Queries` | [auditing.md](../catalog/mediator/auditing.md) |
+| `mediator.audit-selectors` | Audit target and reason selectors | mediator | GA | Project audit target and reason from the message when the handler pushed none through the scope | `LiteBus.Auditing.Abstractions` | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) |
 | `mediator.authorization-declarations` | Authorization declarations and guards | mediator | GA | Declare a per-message authorization position enforced by one guard | `LiteBus.Messaging.Abstractions` | [Authorization declarations](../concepts/authorization-declarations.md) |
 | `mediator.message-definitions` | Message definitions | mediator | GA | Declarative per-message metadata read by pipeline stages | `LiteBus.Messaging` | [message-definitions.md](../catalog/mediator/message-definitions.md) |
 | `mediator.handler-priority` | Handler priority | mediator | GA | Order handlers within a pipeline stage | `LiteBus.Messaging` | [handler-priority.md](../catalog/mediator/handler-priority.md) |
@@ -285,7 +289,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `runtime.payload-protection` | Payload encryption at rest | runtime | GA | `IPayloadEncryptor` hook for stored message bodies | `LiteBus.Messaging` | [payload-protection.md](../catalog/runtime/payload-protection.md) |
 | `runtime.trace-metadata` | Trace metadata and propagation | runtime | GA | W3C trace context and correlation on envelopes | `LiteBus.Messaging.Abstractions` | [trace-metadata.md](../catalog/runtime/trace-metadata.md) |
 
-### Saga (10)
+### Saga (13)
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -299,6 +303,9 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `saga.processor-hook` | Saga processor hook | saga | Extension | Load and save saga state around inbox dispatch | `LiteBus.Saga` | [processor-hook.md](../catalog/saga/processor-hook.md) |
 | `saga.state-registration` | Saga state type registration | saga | Extension | Map command contracts to saga state types | `LiteBus.Saga.InboxIntegration` | [state-registration.md](../catalog/saga/state-registration.md) |
 | `saga.store` | Saga store contract | saga | Extension | `ISagaStore` persistence abstraction | `LiteBus.Saga.Abstractions` | [store.md](../catalog/saga/store.md) |
+| `saga.orchestrator` | Saga orchestrator | saga | Extension | Run workflow steps with held wakeups and step outcomes mapped to saga status | `LiteBus.Saga`, `LiteBus.Saga.Abstractions` | [orchestrator.md](../catalog/saga/orchestrator.md) |
+| `saga.outbox-integration` | Saga outbox integration | saga | Extension | Attach saga scope to outbox event dispatch instead of inbox command dispatch | `LiteBus.Saga.OutboxIntegration` | [outbox-integration.md](../catalog/saga/outbox-integration.md) |
+| `saga.opentelemetry` | Saga OpenTelemetry | saga | Extension | Saga lifecycle counters and the stuck-instance diagnostic probe | `LiteBus.Saga.Extensions.OpenTelemetry` | [opentelemetry.md](../catalog/saga/opentelemetry.md) |
 
 ### Storage (24)
 
@@ -355,7 +362,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 
 ### [Analyzers](../catalog/analyzers/README.md) (21 capabilities)
 
-This axis ships compile-time Roslyn rules (LB1001 through LB1024; LB1002 and LB1006 are reserved and never shipped) that guard handler registration, durable contracts, inbox accept semantics, EF transactional wiring, processor and dispatcher coupling, audit and required declarations, shortcut contracts, handler priority, and command handler discipline. It has no runtime dependency on LiteBus libraries.
+This axis ships compile-time Roslyn rules (LB1001 through LB1031; LB1002 and LB1006 are reserved and never shipped) that guard handler registration, durable contracts, inbox accept semantics, EF transactional wiring, processor and dispatcher coupling, audit and required declarations, shortcut contracts, handler priority, command handler discipline, and domain-event outbox decisions. It has no runtime dependency on LiteBus libraries.
 
 Application projects reference `LiteBus.Analyzers`, and the protected axes (mediator, durable core, dispatch, storage) must be part of the composition for the rules to apply.
 
@@ -365,9 +372,9 @@ Dispatch turns leased durable envelopes into side effects through in-process med
 
 Dispatch requires `durable-core.inbox-processor` or `durable-core.outbox-processor`, a matching storage adapter, and, for broker paths, `transport.*` plus ingress on consuming services.
 
-### [Durable Core](../catalog/durable-core/README.md) (24 capabilities)
+### [Durable Core](../catalog/durable-core/README.md) (26 capabilities)
 
-This axis covers accept and enqueue, processors, lease, retry, and dead-letter handling, idempotency, transactional writes, operations, per-handler delivery, immediate dispatch, domain event staging, ambient trace, and the semantic guarantees behind reliable messaging.
+This axis covers accept and enqueue, processors, lease, retry, and dead-letter handling, idempotency, transactional writes, operations, per-handler delivery, immediate dispatch, domain event staging, ambient trace, read-model projections and their storage adapters, and the semantic guarantees behind reliable messaging.
 
 It requires `runtime.contract-registry`, `runtime.message-serialization`, a storage adapter (via `storage.*`), a dispatch adapter (via `dispatch.*`), and, for broker intake, optional `ingress.*`.
 
@@ -383,9 +390,9 @@ Ingress moves broker deliveries into inbox accept. It handles commands only, and
 
 It requires `LiteBus.Inbox.Ingress`, a matching `LiteBus.Transport.*`, inbox storage, and `durable-core.inbox-acceptance`.
 
-### [Mediator](../catalog/mediator/README.md) (24 capabilities)
+### [Mediator](../catalog/mediator/README.md) (26 capabilities)
 
-This axis covers in-process commands, queries, and events. They share one pipeline with priority, filtering, registration, idempotency, authorization, auditing, unit of work, command batches, recurring commands and batches, and the mediation test harness.
+This axis covers in-process commands, queries, and events. They share one pipeline with priority, filtering, registration, idempotency, authorization, auditing, unit of work, command batches, recurring commands and batches, inbound parsing, holds, and the mediation test harness.
 
 It requires `runtime.message-module`, `runtime.message-mediator`, and the semantic packages (`LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events`).
 
@@ -395,9 +402,9 @@ This axis covers the module graph, message registry, contract registry, core med
 
 It requires nothing beyond platform contracts, and hosting bridges consume its output.
 
-### [Saga](../catalog/saga/README.md) (10 capabilities)
+### [Saga](../catalog/saga/README.md) (13 capabilities)
 
-Saga keeps Extension-tier correlated state for inbox command dispatch. It is not a full workflow engine.
+Saga keeps Extension-tier correlated state for inbox command dispatch and outbox event dispatch, with an orchestrator for step workflows, storage adapters for PostgreSQL, SQLite, Entity Framework Core, and Marten, and OpenTelemetry counters with a stuck-instance probe. It is not a full workflow engine.
 
 It requires `durable-core.inbox-processor`, `durable-core.processor-hooks`, and inbox in-process or remote dispatch with a shared store for multi-step workflows.
 
@@ -503,7 +510,7 @@ Write one covered use case block per test method:
 | Hosting | [catalog/hosting/README.md](../catalog/hosting/README.md) | `Runtime`, `Extensions`, OpenTelemetry integration tests |
 | Saga | [catalog/saga/README.md](../catalog/saga/README.md) | `LiteBus.Saga.UnitTests`, `LiteBus.Saga.Storage.PostgreSql.UnitTests`, `LiteBus.Storage.IntegrationTests`, `LiteBus.Runtime.UnitTests` |
 | Runtime | [catalog/runtime/README.md](../catalog/runtime/README.md) | `LiteBus.Runtime*`, `Messaging` unit tests |
-| Analyzers | [catalog/analyzers/README.md](../catalog/analyzers/README.md) | `LiteBus.Analyzers.UnitTests` (LB1001-LB1024) |
+| Analyzers | [catalog/analyzers/README.md](../catalog/analyzers/README.md) | `LiteBus.Analyzers.UnitTests` (LB1001-LB1031) |
 
 ---
 

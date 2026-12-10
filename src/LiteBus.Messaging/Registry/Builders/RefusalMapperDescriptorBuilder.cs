@@ -44,7 +44,8 @@ public sealed class RefusalMapperDescriptorBuilder : IHandlerDescriptorBuilder
                 Tags = tags,
                 HandlerType = type,
                 ContractType = @interface,
-                Dispatch = PipelineDispatch.For(@interface)
+                Dispatch = PipelineDispatch.For(@interface),
+                SubscriberName = type.GetSubscriberNameFromAttribute()
             };
         }
     }

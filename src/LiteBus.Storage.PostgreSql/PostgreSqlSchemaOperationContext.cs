@@ -7,9 +7,8 @@ namespace LiteBus.Storage.PostgreSql;
 ///     Bundles the connection, options, component metadata, table references, and logger used by schema operations.
 /// </summary>
 /// <remarks>
-///     Schema manager and version store methods previously repeated <c>connection</c>, <c>options</c>,
-///     <c>component</c>, <c>schemaName</c>, <c>tableName</c>, and <c>logger</c> parameters. This context keeps those
-///     values together for one store table operation.
+///     Carries the connection, options, component metadata, table references, and logger so schema operations do
+///     not repeat those parameters.
 /// </remarks>
 internal sealed class PostgreSqlSchemaOperationContext
 {

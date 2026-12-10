@@ -9,6 +9,7 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 using LiteBus.Messaging.Abstractions.Processing;
 using LiteBus.Saga;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Correlation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LiteBus.Storage.UnitTests.Saga;
@@ -53,8 +54,10 @@ public sealed class SagaProcessorHookTests
         var hook = new SagaProcessorHook(
             new InMemorySagaStore(serializer),
             new SagaStateTypeRegistry(),
+            new SagaCorrelationRegistry(),
             serializer,
-            context);
+            context,
+            new MessageContractRegistry());
 
         await hook.BeforeDispatchAsync(new TestProcessorEnvelope("unmapped", "order-42")).ConfigureAwait(false);
 
@@ -71,7 +74,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, serializer, context);
+        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
 
         await hook.BeforeDispatchAsync(new TestProcessorEnvelope("process-order", null)).ConfigureAwait(false);
 
@@ -88,7 +91,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, serializer, context);
+        var hook = new SagaProcessorHook(new InMemorySagaStore(serializer), registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42", "tenant-a");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -127,7 +130,7 @@ public sealed class SagaProcessorHookTests
         await store.CompleteAsync(SagaCompleteItem.From(correlation, 1)).ConfigureAwait(false);
 
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(store, registry, serializer, context);
+        var hook = new SagaProcessorHook(store, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
 
         await hook.BeforeDispatchAsync(new TestProcessorEnvelope("process-order", "order-42"))
             .ConfigureAwait(false);
@@ -136,17 +139,17 @@ public sealed class SagaProcessorHookTests
     }
 
     /// <summary>
-    ///     Verifies dirty state and completion in the same dispatch is rejected.
+    ///     Verifies dirty state and completion in the same dispatch are written atomically.
     /// </summary>
     [Fact]
-    public async Task AfterDispatch_WhenDirtyAndComplete_ThrowsInvalidOperationException()
+    public async Task AfterDispatch_WhenDirtyAndComplete_SavesAndCompletesAtomically()
     {
         var serializer = new SystemTextJsonMessageSerializer();
         var sagaStore = new InMemorySagaStore(serializer);
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
 
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
@@ -160,7 +163,20 @@ public sealed class SagaProcessorHookTests
 
         var action = async () => await hook.AfterDispatchAsync(envelope).ConfigureAwait(true);
 
-        await action.Should().ThrowAsync<InvalidOperationException>();
+        await action.Should().NotThrowAsync();
+
+        var correlation = new SagaCorrelation
+        {
+            CorrelationId = "order-42",
+            SagaDefinitionId = "process-order"
+        };
+        var loaded = await sagaStore.LoadAsync<OrderSagaState>(correlation).ConfigureAwait(true);
+
+        loaded.Should().NotBeNull();
+        loaded!.State.Step.Should().Be(1);
+        loaded.Version.Should().Be(1);
+        loaded.IsCompleted.Should().BeTrue();
+        loaded.Status.Should().Be(SagaStatus.Completed);
     }
 
     /// <summary>
@@ -174,7 +190,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         async Task DispatchAsync(TestProcessorEnvelope envelope, int step)
         {
             await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -212,7 +228,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -250,7 +266,7 @@ public sealed class SagaProcessorHookTests
             0)).ConfigureAwait(false);
 
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -277,7 +293,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -303,7 +319,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -330,7 +346,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -356,7 +372,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -391,7 +407,7 @@ public sealed class SagaProcessorHookTests
         var registry = new SagaStateTypeRegistry();
         registry.RegisterStateType<OrderSagaState>("process-order");
         var context = new SagaExecutionContext();
-        var hook = new SagaProcessorHook(sagaStore, registry, serializer, context);
+        var hook = new SagaProcessorHook(sagaStore, registry, new SagaCorrelationRegistry(), serializer, context, new MessageContractRegistry());
         var envelope = new TestProcessorEnvelope("process-order", "order-42");
 
         await hook.BeforeDispatchAsync(envelope).ConfigureAwait(false);
@@ -456,6 +472,7 @@ public sealed class SagaProcessorHookTests
         services.AddSingleton<IInboxStateWriter>(store);
         services.AddSingleton<ISagaStore>(sagaStore);
         services.AddSingleton<ISagaStateTypeRegistry>(registry);
+        services.AddSingleton<ISagaCorrelationResolver>(new SagaCorrelationRegistry());
         services.AddSingleton(new SagaExecutionContext());
         services.AddSingleton<ISagaContext>(sp => sp.GetRequiredService<SagaExecutionContext>());
         services.AddSingleton<IProcessorEnvelopeHook, SagaProcessorHook>();
@@ -519,6 +536,7 @@ public sealed class SagaProcessorHookTests
         services.AddSingleton<IInboxStateWriter>(store);
         services.AddSingleton<ISagaStore>(sagaStore);
         services.AddSingleton<ISagaStateTypeRegistry>(registry);
+        services.AddSingleton<ISagaCorrelationResolver>(new SagaCorrelationRegistry());
         services.AddSingleton(new SagaExecutionContext());
         services.AddSingleton<ISagaContext>(sp => sp.GetRequiredService<SagaExecutionContext>());
         services.AddSingleton<IProcessorEnvelopeHook, SagaProcessorHook>();
@@ -593,6 +611,7 @@ public sealed class SagaProcessorHookTests
         services.AddSingleton<IInboxStateWriter>(store);
         services.AddSingleton<ISagaStore>(sagaStore);
         services.AddSingleton<ISagaStateTypeRegistry>(registry);
+        services.AddSingleton<ISagaCorrelationResolver>(new SagaCorrelationRegistry());
         services.AddSingleton(new SagaExecutionContext());
         services.AddSingleton<ISagaContext>(sp => sp.GetRequiredService<SagaExecutionContext>());
         services.AddSingleton<IProcessorEnvelopeHook, SagaProcessorHook>();
@@ -664,6 +683,7 @@ public sealed class SagaProcessorHookTests
         services.AddSingleton<IInboxStateWriter>(store);
         services.AddSingleton<ISagaStore>(sagaStore);
         services.AddSingleton<ISagaStateTypeRegistry>(registry);
+        services.AddSingleton<ISagaCorrelationResolver>(new SagaCorrelationRegistry());
         services.AddSingleton(new SagaExecutionContext());
         services.AddSingleton<ISagaContext>(sp => sp.GetRequiredService<SagaExecutionContext>());
         services.AddSingleton<IProcessorEnvelopeHook, SagaProcessorHook>();
@@ -737,6 +757,9 @@ public sealed class SagaProcessorHookTests
 
         /// <inheritdoc />
         public string? CausationId => null;
+
+        /// <inheritdoc />
+        public string? Payload => null;
 
         /// <inheritdoc />
         public string? TenantId { get; }
@@ -888,6 +911,14 @@ public sealed class SagaProcessorHookTests
             throw new SagaConcurrencyException(item.Correlation);
         }
 
+        public Task SaveAndCompleteAsync<TState>(
+            SagaSaveItem<TState> item,
+            CancellationToken cancellationToken = default)
+            where TState : class, new()
+        {
+            throw new NotSupportedException();
+        }
+
         public Task CompleteAsync(SagaCompleteItem item, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
@@ -924,7 +955,7 @@ public sealed class SagaProcessorHookTests
                 Correlation = correlation,
                 State = new TState(),
                 Version = LoadCount,
-                IsCompleted = LoadCount > 1
+                Status = LoadCount > 1 ? SagaStatus.Completed : SagaStatus.Running
             });
         }
 
@@ -936,6 +967,14 @@ public sealed class SagaProcessorHookTests
             SaveCount++;
             await Task.Yield();
             throw new SagaConcurrencyException(item.Correlation);
+        }
+
+        public Task SaveAndCompleteAsync<TState>(
+            SagaSaveItem<TState> item,
+            CancellationToken cancellationToken = default)
+            where TState : class, new()
+        {
+            throw new NotSupportedException();
         }
 
         public Task CompleteAsync(SagaCompleteItem item, CancellationToken cancellationToken = default)
@@ -983,11 +1022,19 @@ public sealed class SagaProcessorHookTests
                 Correlation = correlation,
                 State = new TState(),
                 Version = LoadCount,
-                IsCompleted = false
+                Status = SagaStatus.Running
             });
         }
 
         public Task SaveAsync<TState>(
+            SagaSaveItem<TState> item,
+            CancellationToken cancellationToken = default)
+            where TState : class, new()
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task SaveAndCompleteAsync<TState>(
             SagaSaveItem<TState> item,
             CancellationToken cancellationToken = default)
             where TState : class, new()

@@ -19,8 +19,9 @@ namespace LiteBus.Testing;
 /// <typeparam name="TMessage">The message type under test.</typeparam>
 /// <remarks>
 ///     <para>
-///         Asserting that a guard denies previously meant booting the whole host, which for an application with a
-///         relational store meant a database container for a test about one authorization decision.
+///         Without this harness, asserting that a guard denies means booting the whole host, which for an
+///         application with a relational store means a database container for a test about one authorization
+///         decision.
 ///     </para>
 ///     <para>
 ///         It runs the shipped strategies through the shipped stage runner, so what it proves is what the pipeline

@@ -30,7 +30,6 @@ internal static class CommandBatchSmoke
     internal static async Task RunAsync(string connectionString)
     {
         var services = new ServiceCollection();
-        services.AddDbContextFactory<SmokeDbContext>(options => options.UseNpgsql(connectionString));
         services.AddLiteBus(liteBus =>
         {
             liteBus.AddMessaging(_ =>
@@ -53,11 +52,12 @@ internal static class CommandBatchSmoke
                 outbox.Contracts.Register<SmokeBatchOrderSubmittedEvent>(OrderSubmittedContract);
             });
         });
-        services.AddDbContext<SmokeDbContext>((serviceProvider, options) => options
+        // One registration: AddDbContextFactory supplies the singleton factory the stores use and the scoped context.
+        services.AddDbContextFactory<SmokeDbContext>((serviceProvider, options) => options
             .UseNpgsql(connectionString)
             .AddLiteBusOutboxInterceptor(serviceProvider.GetRequiredService<LiteBusOutboxSaveChangesInterceptor>()));
 
-        await using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider(Smoke.DevelopmentValidation);
         var batches = provider.GetRequiredService<ICommandBatchMediator>();
 
         var firstId = Guid.NewGuid();
@@ -148,6 +148,7 @@ internal static class CommandBatchSmoke
 /// <param name="OrderId">The order identifier written to the domain row and the outbox event.</param>
 /// <param name="Total">The order total written to the domain row.</param>
 /// <param name="Blocked">Whether the guard denies the command.</param>
+[MessageContract("smoke.apply-smoke-batch-order-command", 1)]
 internal sealed record ApplySmokeBatchOrderCommand(Guid OrderId, decimal Total, bool Blocked) : ICommand;
 
 /// <summary>

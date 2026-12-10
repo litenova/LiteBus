@@ -7,7 +7,11 @@
   "display": "standalone",
   "background_color": "#1a1c22",
   "theme_color": "#151217",
-  "categories": ["developer", "productivity", "reference"],
+  "categories": [
+    "developer",
+    "productivity",
+    "reference"
+  ],
   "icons": [
     {
       "src": "/icon.svg",
@@ -16,9 +20,15 @@
       "purpose": "any"
     },
     {
-      "src": "/icon.png",
+      "src": "/icon-192.png",
       "type": "image/png",
-      "sizes": "128x128",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
       "purpose": "any"
     }
   ]

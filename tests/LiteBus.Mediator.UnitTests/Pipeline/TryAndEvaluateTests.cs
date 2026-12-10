@@ -15,8 +15,8 @@ namespace LiteBus.Mediator.UnitTests.Pipeline;
 ///     be evaluated without being performed.
 /// </summary>
 /// <remarks>
-///     v7 changed validators specifically so an expected control-flow path stays off the exception path, and then the
-///     boundary still had to catch one to produce a 403. These two methods finish that.
+///     Validators report failures as values, so an expected control-flow path stays off the exception path and the
+///     boundary receives the outcome without catching an exception. These two methods cover that behavior.
 /// </remarks>
 [Collection("Sequential")]
 public sealed class TryAndEvaluateTests : LiteBusTestBase

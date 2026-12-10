@@ -12,27 +12,29 @@ This index maps each LiteBus capability to its documentation and primary package
 | Handler pipeline | [The handler pipeline](../concepts/handler-pipeline.md) | Core mediator packages |
 | Guards and shortcuts | [The handler pipeline](../concepts/handler-pipeline.md#deciding-whether-the-work-happens) | Core mediator packages |
 | Validation | [Validation](../concepts/validation.md) | Core mediator packages |
+| Inbound parsing | [Inbound parsing](../concepts/inbound-parsing.md) | `LiteBus.Messaging.Abstractions`, `LiteBus.Commands.Abstractions`, `LiteBus.Queries.Abstractions`, `LiteBus.Events.Abstractions` |
+| Holds | [Holds](../concepts/holds.md) | `LiteBus.Messaging`, `LiteBus.Storage.PostgreSql` |
 | Refusal mapping | [The handler pipeline](../concepts/handler-pipeline.md#refusal-mappers) | Core mediator packages |
 | Completion stage | [The handler pipeline](../concepts/handler-pipeline.md#completion-observing-how-mediation-ended) | Core mediator packages |
-| Auditing | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging`, axis packages |
+| Auditing | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing`, `LiteBus.Auditing.Abstractions`, axis packages |
 | In-process idempotency | [In-process idempotency](../concepts/idempotency.md) | `LiteBus.Messaging`, `LiteBus.Commands` |
 | Idempotency outcomes and stores | [In-process idempotency](../concepts/idempotency.md#what-happens-on-each-path) | `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten` |
 | PostgreSQL idempotency store | [PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md) | `LiteBus.Commands.Storage.PostgreSql` |
-| Marten unit of work, idempotency, and audit | [Marten unit of work, idempotency, and audit](../integrations/commands-marten.md) | `LiteBus.Commands.Storage.Marten` |
+| Marten unit of work, idempotency, and audit | [Marten unit of work, idempotency, and audit](../integrations/commands-marten.md) | `LiteBus.Commands.Storage.Marten`, `LiteBus.Auditing.Storage.Marten` |
 | ASP.NET Core Idempotency-Key filter | [ASP.NET Core idempotency key](../integrations/aspnetcore-idempotency-key.md) | `LiteBus.Extensions.AspNetCore` |
 | Unit of work (`IUnitOfWork`) | [Domain events and unit of work](../reliable-messaging/domain-events-and-unit-of-work.md#command-pipeline-boundary) | `LiteBus.Messaging.Abstractions`, axis packages |
 | Command batches | [Command batches](../catalog/mediator/command-batches.md) | `LiteBus.Commands`, `LiteBus.Testing.Mediation` |
 | Fault refusal classification | [The handler pipeline](../concepts/handler-pipeline.md#turning-faults-into-refusals) | `LiteBus.Messaging`, `LiteBus.Storage.PostgreSql` |
 | Shortcut denial | [The handler pipeline](../concepts/handler-pipeline.md#shortcut-contracts) | Core mediator packages |
 | Authorization declarations and guards | [Authorization declarations](../concepts/authorization-declarations.md) | `LiteBus.Messaging.Abstractions` |
-| Audit selectors | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) | `LiteBus.Messaging` |
+| Audit selectors | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) | `LiteBus.Auditing.Abstractions` |
 | Recurring commands, recurring batches, and single-flight lease | [Recurring commands](../integrations/recurring-commands.md) | `LiteBus.Commands.Recurring`, `LiteBus.Commands.Recurring.Storage.PostgreSql` |
 | Recording mediator doubles | [Application testing](../testing/application-testing.md#recording-mediator-doubles) | `LiteBus.Testing.Mediation` |
 | Message definitions | [Message definitions](../concepts/message-definitions.md) | `LiteBus.Messaging.Abstractions` |
 | Required declarations | [Required declarations](../catalog/analyzers/required-declarations.md) | `LiteBus.Messaging`, `LiteBus.Analyzers` |
 | Execution context | [Execution context](../concepts/execution-context.md) | `LiteBus.Messaging.Abstractions` |
 | Unit-of-work commit position | [Handler priority](../concepts/handler-priority.md#the-reserved-framework-window) | `LiteBus.Messaging.Abstractions` |
-| Audit actor attribution | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging`, axis packages |
+| Audit actor attribution | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing.Abstractions`, `LiteBus.Auditing`, axis packages |
 | Refusal as a value (`TrySendAsync`) | [The handler pipeline](../concepts/handler-pipeline.md#refusal-as-a-value) | Core mediator packages |
 | Dry-run evaluation (`EvaluateAsync`) | [The handler pipeline](../concepts/handler-pipeline.md#refusal-as-a-value) | Core mediator packages |
 | Mediation telemetry | [The handler pipeline](../concepts/handler-pipeline.md#mediation-telemetry) | `LiteBus.Messaging.Extensions.OpenTelemetry` |
@@ -40,8 +42,8 @@ This index maps each LiteBus capability to its documentation and primary package
 | Composition summary | [Getting started](../getting-started/README.md#log-the-composition-summary) | `LiteBus.Messaging` |
 | Pipeline test harness | [Testing](../testing/README.md) | `LiteBus.Testing.Mediation` |
 | Declaration defaults | [Message definitions](../concepts/message-definitions.md) | `LiteBus.Messaging` |
-| Audit catalogue | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging` |
-| Custom audit record shape | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging` |
+| Audit catalogue | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing.Abstractions` |
+| Custom audit record shape | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing.Abstractions`, `LiteBus.Auditing` |
 
 ## Durable Messaging Core
 
@@ -53,6 +55,8 @@ This index maps each LiteBus capability to its documentation and primary package
 | Atomic domain + durable writes | [Transactional messaging writes](../reliable-messaging/transactional-writes.md) | `ITransactionalInbox` / `ITransactionalOutbox` |
 | Domain events to outbox | [Domain events and unit of work](../reliable-messaging/domain-events-and-unit-of-work.md) | `OutboxEnqueueMetadata` |
 | Domain event staging | [Outbox](../reliable-messaging/outbox.md#domain-event-staging) | `StageCollectedEvents()`, `IDomainEventCollector` |
+| Read-model projections | [Projections](../reliable-messaging/projections.md) | `AddProjections()`, `RegisterFromAssembly()`, `ProjectionWrite<TReadModel, TKey>` |
+| Projection storage (EF Core, Marten) | [Projections](../reliable-messaging/projections.md) | `LiteBus.Projections.Storage.EntityFrameworkCore`, `LiteBus.Projections.Storage.Marten` |
 | Per-handler outbox delivery | [Outbox](../reliable-messaging/outbox.md#per-handler-delivery) | `EnablePerHandlerDelivery()` |
 | Outbox immediate dispatch | [Immediate dispatch](../reliable-messaging/immediate-dispatch.md) | `EnableImmediateDispatch()`, `[DispatchImmediately]` |
 | Ambient trace | [Inbox](../reliable-messaging/inbox.md#ambient-trace-opt-in), [Outbox](../reliable-messaging/outbox.md#ambient-trace-option) | `UseAmbientTrace()` |
@@ -62,9 +66,12 @@ This index maps each LiteBus capability to its documentation and primary package
 | Store | Inbox package | Outbox package |
 | --- | --- | --- |
 | PostgreSQL | `LiteBus.Inbox.Storage.PostgreSql` | `LiteBus.Outbox.Storage.PostgreSql` |
+| SQLite | `LiteBus.Inbox.Storage.Sqlite` | `LiteBus.Outbox.Storage.Sqlite` |
 | Entity Framework Core | `LiteBus.Inbox.Storage.EntityFrameworkCore` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
 | InMemory | `LiteBus.Inbox.Storage.InMemory` | `LiteBus.Outbox.Storage.InMemory` |
 | Marten | - | `LiteBus.Outbox.Storage.Marten` |
+
+Saga storage ships for PostgreSQL, SQLite, Entity Framework Core, and Marten (`LiteBus.Saga.Storage.*`) beside the in-memory saga store. Auditing storage ships for PostgreSQL, Entity Framework Core, Marten, and SQLite (`LiteBus.Auditing.Storage.*`).
 
 `LiteBus.Storage.PostgreSql` holds the shared PostgreSQL primitives.
 
@@ -102,17 +109,21 @@ The transport platform is `LiteBus.Transport.*`. Kafka transport is GA, while AW
 | Manifest (startup, background, diagnostics) | [Hosted services](../architecture/hosted-services.md) | `IModuleConfiguration` |
 | Management HTTP | [Operations and management](../operations/management-endpoints.md) | `LiteBus.Extensions.AspNetCore` |
 | Health checks | [Diagnostics and health](../operations/diagnostics-and-health.md) | `LiteBus.Extensions.Diagnostics.HealthChecks` |
-| OpenTelemetry | [Architecture](../architecture/README.md) | `*.Extensions.OpenTelemetry` per axis, including `LiteBus.Messaging.Extensions.OpenTelemetry` for mediation |
+| OpenTelemetry | [Architecture](../architecture/README.md) | `*.Extensions.OpenTelemetry` per axis, including `LiteBus.Messaging.Extensions.OpenTelemetry` for mediation and `LiteBus.Saga.Extensions.OpenTelemetry` for saga counters and the stuck-instance probe |
 
 ## Saga (Extension)
 
 | Capability | Doc | Package |
 | --- | --- | --- |
 | Correlated inbox state | [Saga](../reliable-messaging/saga.md) | `LiteBus.Saga.InboxIntegration` |
+| Saga orchestrator | [Saga orchestrator](../catalog/saga/orchestrator.md) | `LiteBus.Saga`, `LiteBus.Saga.Abstractions` |
+| Saga outbox integration | [Saga outbox integration](../catalog/saga/outbox-integration.md) | `LiteBus.Saga.OutboxIntegration` |
+| Saga storage adapters | [Saga](../reliable-messaging/saga.md) | `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Saga.Storage.Sqlite`, `LiteBus.Saga.Storage.EntityFrameworkCore`, `LiteBus.Saga.Storage.Marten` |
+| Saga OpenTelemetry and stuck-instance probe | [Saga OpenTelemetry](../catalog/saga/opentelemetry.md) | `LiteBus.Saga.Extensions.OpenTelemetry` |
 
 ## Analyzers
 
-See [Analyzers](analyzers.md) for LB1001-LB1024. LB1002 and LB1006 are reserved and never shipped. Highlights:
+See [Analyzers](analyzers.md) for LB1001-LB1031. LB1002 and LB1006 are reserved and never shipped. Highlights:
 
 | Rule | Topic |
 | --- | --- |
@@ -125,6 +136,7 @@ See [Analyzers](analyzers.md) for LB1001-LB1024. LB1002 and LB1006 are reserved 
 | LB1022 | `[HandlerPriority]` value inside the range LiteBus reserves for its own handlers |
 | LB1023 | Command handler sends or publishes another message through a mediator inside its handle method |
 | LB1024 | Command handler injects an external side-effect type through its constructor |
+| LB1031 | Domain event states no outbox decision while required decisions are on |
 
 ## Related Documentation
 

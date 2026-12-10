@@ -67,7 +67,8 @@ public sealed class InMemorySagaStore : ISagaStore
             Correlation = correlation,
             State = typedState,
             Version = row.Version,
-            IsCompleted = row.IsCompleted,
+            Status = row.Status,
+            StatusReason = row.StatusReason,
             LastAppliedMessageId = row.LastAppliedMessageId
         };
     }
@@ -89,13 +90,13 @@ public sealed class InMemorySagaStore : ISagaStore
         _rows.AddOrUpdate(
             key,
             _ => item.ExpectedVersion == 0
-                ? new SagaRow(stateJson, 1, false, now, now, item.AppliedMessageId)
+                ? new SagaRow(stateJson, 1, item.Status, item.StatusReason, now, now, item.AppliedMessageId)
                 : throw new SagaConcurrencyException(item.Correlation),
             (_, existing) =>
             {
                 if (item.ExpectedVersion == 0 ||
                     existing.Version != item.ExpectedVersion ||
-                    existing.IsCompleted)
+                    (existing.Status is SagaStatus.Completed or SagaStatus.Faulted))
                 {
                     throw new SagaConcurrencyException(item.Correlation);
                 }
@@ -104,6 +105,55 @@ public sealed class InMemorySagaStore : ISagaStore
                 {
                     StateJson = stateJson,
                     Version = existing.Version + 1,
+                    Status = item.Status,
+                    StatusReason = item.StatusReason,
+                    UpdatedAt = now,
+                    LastAppliedMessageId = item.AppliedMessageId ?? existing.LastAppliedMessageId
+                };
+            });
+    }
+
+    /// <inheritdoc />
+    public async Task SaveAndCompleteAsync<TState>(
+        SagaSaveItem<TState> item,
+        CancellationToken cancellationToken = default)
+        where TState : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(item.State);
+        ArgumentOutOfRangeException.ThrowIfNegative(item.ExpectedVersion);
+
+        var key = SagaCorrelationKey.BuildStorageKey(item.Correlation);
+        var stateJson = await _serializer.SerializeAsync(item.State, cancellationToken).ConfigureAwait(false);
+        var now = _clock.GetUtcNow();
+
+        _rows.AddOrUpdate(
+            key,
+            _ => item.ExpectedVersion == 0
+                ? new SagaRow(
+                    stateJson,
+                    1,
+                    SagaStatus.Completed,
+                    null,
+                    now,
+                    now,
+                    item.AppliedMessageId)
+                : throw new SagaConcurrencyException(item.Correlation),
+            (_, existing) =>
+            {
+                if (item.ExpectedVersion == 0 ||
+                    existing.Version != item.ExpectedVersion ||
+                    (existing.Status is SagaStatus.Completed or SagaStatus.Faulted))
+                {
+                    throw new SagaConcurrencyException(item.Correlation);
+                }
+
+                return existing with
+                {
+                    StateJson = stateJson,
+                    Version = existing.Version + 1,
+                    Status = SagaStatus.Completed,
+                    StatusReason = null,
                     UpdatedAt = now,
                     LastAppliedMessageId = item.AppliedMessageId ?? existing.LastAppliedMessageId
                 };
@@ -120,14 +170,15 @@ public sealed class InMemorySagaStore : ISagaStore
 
         if (!_rows.TryGetValue(key, out var existing) ||
             existing.Version != item.ExpectedVersion ||
-            existing.IsCompleted)
+            (existing.Status is SagaStatus.Completed or SagaStatus.Faulted))
         {
             throw new SagaConcurrencyException(item.Correlation);
         }
 
         var updated = existing with
         {
-            IsCompleted = true,
+            Status = SagaStatus.Completed,
+            StatusReason = null,
             Version = existing.Version + 1,
             UpdatedAt = _clock.GetUtcNow(),
             LastAppliedMessageId = item.AppliedMessageId
@@ -149,9 +200,13 @@ public sealed class InMemorySagaStore : ISagaStore
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(filter.Take, 0);
 
-        var results = _rows
-            .Where(pair => MatchesQuery(pair.Key, pair.Value, filter))
-            .OrderByDescending(pair => pair.Value.UpdatedAt)
+        var matches = _rows.Where(pair => MatchesQuery(pair.Key, pair.Value, filter));
+
+        var ordered = filter.SortOrder == SagaQuerySortOrder.OldestFirst
+            ? matches.OrderBy(pair => pair.Value.UpdatedAt)
+            : matches.OrderByDescending(pair => pair.Value.UpdatedAt);
+
+        var results = ordered
             .Take(filter.Take)
             .Select(pair => ToSummary(pair.Key, pair.Value))
             .ToList();
@@ -217,7 +272,8 @@ public sealed class InMemorySagaStore : ISagaStore
     private static bool MatchesQuery(SagaStorageKey key, SagaRow row, SagaQueryFilter filter)
     {
         return MatchesCorrelationKey(key, filter.TenantId, filter.SagaDefinitionId, filter.CorrelationId) &&
-               (filter.IsCompleted is null || row.IsCompleted == filter.IsCompleted);
+               (filter.IsCompleted is null || (row.Status == SagaStatus.Completed) == filter.IsCompleted) &&
+               (filter.Status is null || row.Status == filter.Status);
     }
 
     /// <summary>
@@ -234,12 +290,13 @@ public sealed class InMemorySagaStore : ISagaStore
             return false;
         }
 
-        if (filter.IsCompleted is not null && row.IsCompleted != filter.IsCompleted)
+        if (filter.IsCompleted is not null && (row.Status == SagaStatus.Completed) != filter.IsCompleted)
         {
             return false;
         }
 
-        return filter.CompletedBefore is null || row is { IsCompleted: true } && row.UpdatedAt < filter.CompletedBefore;
+        return filter.CompletedBefore is null ||
+            (row.Status == SagaStatus.Completed && row.UpdatedAt < filter.CompletedBefore);
     }
 
     /// <summary>
@@ -288,19 +345,22 @@ public sealed class InMemorySagaStore : ISagaStore
                 CorrelationId = key.CorrelationId
             },
             Version = row.Version,
-            IsCompleted = row.IsCompleted,
+            Status = row.Status,
+            StatusReason = row.StatusReason,
+            IsCompleted = row.Status == SagaStatus.Completed,
             CreatedAt = row.CreatedAt,
             UpdatedAt = row.UpdatedAt
         };
     }
 
     /// <summary>
-    ///     One persisted saga row.
+    ///     One persisted saga row. Completion is held only in <see cref="SagaStatus.Completed" />.
     /// </summary>
     private sealed record SagaRow(
         string StateJson,
         int Version,
-        bool IsCompleted,
+        SagaStatus Status,
+        string? StatusReason,
         DateTimeOffset CreatedAt,
         DateTimeOffset UpdatedAt,
         Guid? LastAppliedMessageId);

@@ -24,7 +24,7 @@ public static class MessageRegistryFactory
     /// <summary>
     ///     Creates an empty registry.
     /// </summary>
-    /// <returns>The registry, ready for <see cref="IMessageWriter.Register" /> calls.</returns>
+    /// <returns>The registry, ready for <see cref="IMessageWriter" /> registration calls.</returns>
     /// <remarks>
     ///     One instance per caller. The registry holds no process-wide state and is never reset, so a test that needs
     ///     isolation creates a new one rather than clearing an old one.

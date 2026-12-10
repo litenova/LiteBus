@@ -41,6 +41,8 @@ var dto = await queryMediator.QueryAsync(new GetProductQuery(id), cancellationTo
 | `IQueryRefusalMapper<TQuery, TResult>` / `IStreamQueryRefusalMapper<TQuery, TResult>` | Refusal mappers for single-result and stream queries |
 | `IQueryErrorHandler<TQuery>` / `IQueryErrorHandler<TQuery, TResult>` | Error stage |
 | `IQueryCompletionHandler` / `IQueryCompletionHandler<TQuery>` / `IQueryCompletionHandler<TQuery, TQueryResult>` | Completion stage, on every outcome path |
+| `QueryModuleBuilder.UseUnitOfWork<TUnitOfWork>()` | Commits the unit of work once per successful query mediation, at `HandlerPriorities.UnitOfWork` |
+| `QueryModuleBuilder.UseNoOpUnitOfWork()` / `NoOpUnitOfWork` | Satisfies the query unit-of-work port with a commit that changes no state, for read-only queries |
 | `ThrowingQueryValidator<TQuery, TException>` | Migration adapter for a validator whose body still reports failure by throwing |
 | `QueryMediatorExtensions.QueryAsync(..., string tag, ...)` | Single-tag query routing sugar |
 | `QueryMediatorExtensions.StreamAsync(..., string tag, ...)` | Single-tag stream routing sugar |

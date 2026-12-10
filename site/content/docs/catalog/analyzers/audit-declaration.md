@@ -19,11 +19,14 @@ This rule requires a position on every command and query. The rationale for not 
 
 The rule reports a command or query type when every condition below holds:
 
-- The type is declared in the analyzed assembly and is not abstract.
+- The compilation declares a main handler for the type, whether the type itself is declared there or in a referenced assembly. A type with no main handler in the compilation is not reported there.
+- The type is not abstract.
 - The type does not carry `[Audited]` or `[AuditExempt]`.
-- No `IAuditDefinition<TMessage>` in the assembly describes the type or a base type or interface it implements.
-- No `IMessageDefinition<TMessage>` in the assembly states an audit position for the type in its `Describe` body.
+- No `IAuditDefinition<TMessage>` in the compilation describes the type or a base type or interface it implements.
+- No `IMessageDefinition<TMessage>` in the compilation states an audit position for the type in its `Describe` body.
 - The type carries no `[DeclarationExempt(typeof(AuditDeclaration), "rationale")]`.
+
+A referenced message handled in the compilation is reported at its handler, because the message has no source location there.
 
 When the audit contracts are not referenced at all, the rule stays silent, so a codebase that has not adopted auditing sees no diagnostics.
 

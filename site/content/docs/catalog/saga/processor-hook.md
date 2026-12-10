@@ -3,7 +3,7 @@
 - **ID**: `saga.processor-hook`
 - **Name**: Saga Processor Hook
 - **Maturity**: Extension
-- **Summary**: The hook loads saga state before inbox dispatch and saves or completes it after successful dispatch.
+- **Summary**: The hook loads saga state before durable dispatch and saves, completes, or atomically saves and completes it after successful dispatch.
 
 ## What It Does
 
@@ -13,9 +13,9 @@ On `PrepareDispatchScope` and at the start of `AfterDispatchAsync`, the hook att
 
 On `AfterDispatchAsync`, the hook compares the current state with the JSON snapshot taken when it was loaded. If the handler marked state dirty through `SetState` or changed the loaded instance in place, the hook saves once with the observed version. On conflict, it propagates `SagaConcurrencyException` instead of reloading and replacing a newer row with a stale handler-owned snapshot.
 
-A dispatch that only reads state saves nothing, so reading state and then calling `Complete()` completes the saga. If the handler called `Complete()`, the hook records completion. Because completion is idempotent, it may reload and retry up to 3 attempts.
+A dispatch that only reads state saves nothing, so reading state and then calling `Complete()` completes the saga. When the scope is dirty and the handler also called `Complete()`, the hook writes the final state and the completed status through one `SaveAndCompleteAsync` call at the observed version, which stores a null reason. A completion-only write sets `Completed` and clears the stored reason. Because completion is idempotent, it may reload and retry up to 3 attempts.
 
-When the handler throws, the hook skips the save. The processor calls `AfterDispatchAsync` on the persist token before inbox terminal persistence, so a shutdown during the saga save does not leave an executed command to run again. The processor then calls `AbandonDispatchScope`, which removes the keyed context entry before retry or dead-letter handling.
+When the handler throws, the hook skips the save. The inbox or outbox processor calls `AfterDispatchAsync` on the persist token before its terminal persistence, so a shutdown during the saga save does not leave an executed message to run again. The processor then calls `AbandonDispatchScope`, which removes the keyed context entry before retry or dead-letter handling.
 
 One hook instance serializes dispatches for the same tenant, saga definition, and correlation identifier. The gate covers state load, handler dispatch, hook persistence, and scope cleanup, so two workers in one process cannot both load the same saga version. Separate processes still require the store's optimistic concurrency checks.
 
@@ -29,8 +29,8 @@ When the store supports the optional field, each save and completion records the
 | `SagaProcessorHook.PrepareDispatchScope(...)` | `LiteBus.Saga` | Attach the message-keyed scope before dispatcher execution |
 | `SagaProcessorHook.ShouldDispatch(...)` | `LiteBus.Saga` | Skip the dispatcher only when the message id matches `LastAppliedMessageId`. New messages on completed sagas dispatch with an inactive scope |
 | `SagaProcessorHook.AbandonDispatchScope(...)` | `LiteBus.Saga` | Remove state after canceled or failed dispatch |
-| `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Save dirty state once or complete saga with bounded retry |
-| Registration through `EnableSaga()` | `LiteBus.Saga.InboxIntegration` | Adds the hook as an `IProcessorEnvelopeHook` singleton |
+| `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Save dirty state, complete, or atomically save and complete, with bounded completion retry |
+| Registration through `EnableSaga()` | `LiteBus.Saga.InboxIntegration` or `LiteBus.Saga.OutboxIntegration` | Adds the hook as an `IProcessorEnvelopeHook` singleton |
 
 ## Packages
 
@@ -41,10 +41,10 @@ When the store supports the optional field, each save and completion records the
 ## Requires
 
 - `durable-core.processor-hooks`
-- `saga.store` through `saga.in-memory-store` or `saga.postgresql-storage`.
+- `saga.store` through any shipped store.
 - `saga.state-registration`
 - `saga.correlation-and-tenancy`
-- An inbox processor with dispatch (`inbox.*` axis).
+- An inbox processor (`inbox.*` axis) or an outbox processor with dispatch.
 
 ## Invariants
 
@@ -56,22 +56,22 @@ When the store supports the optional field, each save and completion records the
 - Each hook instance serializes messages with the same saga correlation before state load.
 - Dirty-state conflicts propagate without automatic state merge.
 - Completion-only conflicts may retry up to 3 attempts.
-- `SetState` and `Complete` in the same dispatch throw `InvalidOperationException` before persisting anything.
+- `SetState` or an in-place change combined with `Complete` in the same dispatch persist through one `SaveAndCompleteAsync` write at the observed version.
 - The hook detects state changes by comparing serialized state with the load snapshot. In-place mutations persist without `SetState`. A read-only dispatch saves nothing.
 - Only a `LastAppliedMessageId` match suppresses dispatch. New messages on a completed saga dispatch with an inactive scope and no saga mutation.
 - `Complete()` with no prior save stores the initial snapshot first, then completes the new row instead of reporting a concurrency conflict.
-- Saga save runs after successful handler dispatch but before inbox terminal persistence.
-- Inbox terminal state and saga rows are separate persistence steps. The applied-message ledger closes the duplicate-application window without claiming cross-store atomicity.
+- Saga save runs after successful handler dispatch but before inbox or outbox terminal persistence.
+- Terminal state and saga rows are separate persistence steps by default. The applied-message ledger closes the duplicate-application window without claiming cross-store atomicity. Stores expose scoped transactional implementations for application-coordinated units of work.
 
 ## Non-Goals
 
-- The hook does not dispatch the next saga step. The application enqueues the next correlated inbox command.
+- The hook does not dispatch the next saga step. The application enqueues the next correlated message, or registers a step orchestrator.
 - The hook does not compensate or roll back side effects.
-- The hook does not participate in outbox event dispatch.
+- The hook does not join the inbox or outbox terminal write in one database transaction by default.
 
 ## Observability
 
-The saga hook does not emit dedicated meters or activities.
+The saga hook records `started` once per new instance and `completed` on both completion paths, bracketed in the saga span for the dispatch.
 
 Use the following instead:
 
@@ -89,13 +89,13 @@ Use the following instead:
 
 ### Covered Use Cases
 
-#### `SagaProcessorHookTests.AfterDispatch_WhenDirtyAndComplete_ThrowsInvalidOperationException`
+#### `SagaPureReadTests.AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_SavesAndCompletesAtomically`
 
-- **Use case**: The hook rejects simultaneous dirty state and completion in one dispatch.
+- **Use case**: A final state change and completion in one dispatch persist in one write.
 - **Test kind**: Unit
-- **Description**: The test invokes the hook directly after `BeforeDispatchAsync` with both `SetState` and `Complete` on the active scope.
-- **Behavior**: The `AfterDispatchAsync` persist guard runs.
-- **Expected outcome**: The hook throws `InvalidOperationException`. It writes nothing to the store.
+- **Description**: The test mutates the loaded state in place and calls `Complete()` on the active scope.
+- **Behavior**: The hook detects the change and routes the write through `SaveAndCompleteAsync` at the observed version.
+- **Expected outcome**: The row stores the final state already completed. No second write follows.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `SagaPureReadTests.AfterDispatchAsync_WhenDispatchOnlyReadsState_SkipsSave`
@@ -123,15 +123,6 @@ Use the following instead:
 - **Description**: The handler mutates the returned state object and never calls `SetState`.
 - **Behavior**: The serialized state differs from the load snapshot, so the hook saves.
 - **Expected outcome**: The stored row carries the mutation at the next version.
-- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
-
-#### `SagaPureReadTests.AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_ThrowsInvalidOperationException`
-
-- **Use case**: An in-place change combined with `Complete()` is rejected like `SetState` plus `Complete()`.
-- **Test kind**: Unit
-- **Description**: The handler mutates state in place and calls `Complete()` in one dispatch.
-- **Behavior**: Change detection reports changes, so the persist guard throws.
-- **Expected outcome**: The hook throws `InvalidOperationException`. It writes nothing to the store.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `SagaProcessorHookTests.ProcessPendingAsync_PersistsSagaStateAfterSuccessfulDispatch`
@@ -217,6 +208,5 @@ Use the following instead:
 
 ### Out-of-Scope Use Cases
 
-- Outbox saga processor hook.
 - Automatic next-step dispatch.
-- Transactional inbox terminal update and saga save in one database transaction.
+- Joining the inbox or outbox terminal update and the saga save in one database transaction by default.

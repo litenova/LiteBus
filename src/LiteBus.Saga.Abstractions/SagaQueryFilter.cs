@@ -26,7 +26,19 @@ public sealed record SagaQueryFilter
     public bool? IsCompleted { get; init; }
 
     /// <summary>
+    ///     Gets the lifecycle state filter applied to matching saga rows.
+    /// </summary>
+    public SagaStatus? Status { get; init; }
+
+    /// <summary>
     ///     Gets the maximum number of rows to return.
     /// </summary>
     public int Take { get; init; } = 100;
+
+    /// <summary>
+    ///     Gets the row order applied before <see cref="Take" /> bounds the result. The default returns the most
+    ///     recently updated rows first; <see cref="SagaQuerySortOrder.OldestFirst" /> returns the least recently
+    ///     updated rows first, so a bounded scan finds the oldest matching instances.
+    /// </summary>
+    public SagaQuerySortOrder SortOrder { get; init; } = SagaQuerySortOrder.NewestFirst;
 }

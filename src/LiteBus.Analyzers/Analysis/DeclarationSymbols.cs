@@ -49,9 +49,19 @@ internal sealed class DeclarationSymbols
     private const string MessageDeclarationsMetadataName = "LiteBus.Messaging.Abstractions.IMessageDeclarations";
 
     /// <summary>
+    ///     The metadata name of the multi-message declaration source contract.
+    /// </summary>
+    private const string CatalogSourceMetadataName = "LiteBus.Messaging.Abstractions.IMultiMessageDefinition";
+
+    /// <summary>
+    ///     The metadata name of the declaration catalog passed to a source <c>Describe</c>.
+    /// </summary>
+    private const string DeclarationCatalogMetadataName = "LiteBus.Messaging.Abstractions.IMessageDeclarationCatalog";
+
+    /// <summary>
     ///     The metadata name of the audit declaration value type.
     /// </summary>
-    private const string AuditDeclarationMetadataName = "LiteBus.Messaging.Abstractions.AuditDeclaration";
+    private const string AuditDeclarationMetadataName = "LiteBus.Auditing.Abstractions.AuditDeclaration";
 
     /// <summary>
     ///     The metadata name of the authorization declaration value type.
@@ -71,6 +81,26 @@ internal sealed class DeclarationSymbols
         "LiteBus.Messaging.Abstractions.DeclarationExemptAttribute";
 
     /// <summary>
+    ///     The metadata name of the command handler contract without a result.
+    /// </summary>
+    private const string CommandHandlerMetadataName = "LiteBus.Commands.Abstractions.ICommandHandler`1";
+
+    /// <summary>
+    ///     The metadata name of the command handler contract with a result.
+    /// </summary>
+    private const string CommandHandlerWithResultMetadataName = "LiteBus.Commands.Abstractions.ICommandHandler`2";
+
+    /// <summary>
+    ///     The metadata name of the query handler contract.
+    /// </summary>
+    private const string QueryHandlerMetadataName = "LiteBus.Queries.Abstractions.IQueryHandler`2";
+
+    /// <summary>
+    ///     The metadata name of the stream query handler contract.
+    /// </summary>
+    private const string StreamQueryHandlerMetadataName = "LiteBus.Queries.Abstractions.IStreamQueryHandler`2";
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="DeclarationSymbols" /> class.
     /// </summary>
     /// <param name="compilation">The compilation being analyzed.</param>
@@ -87,10 +117,19 @@ internal sealed class DeclarationSymbols
         DefinitionContract = compilation.GetTypeByMetadataName(MessageDefinitionMetadataName);
         DescribingContract = compilation.GetTypeByMetadataName(DescribingDefinitionMetadataName);
         Declarations = compilation.GetTypeByMetadataName(MessageDeclarationsMetadataName);
+        CatalogSourceContract = compilation.GetTypeByMetadataName(CatalogSourceMetadataName);
+        DeclarationCatalog = compilation.GetTypeByMetadataName(DeclarationCatalogMetadataName);
         AuditDeclaration = compilation.GetTypeByMetadataName(AuditDeclarationMetadataName);
         AuthorizationDeclaration = compilation.GetTypeByMetadataName(AuthorizationDeclarationMetadataName);
         MessageDeclarationAnnotation = compilation.GetTypeByMetadataName(MessageDeclarationAttributeMetadataName);
         DeclarationExempt = compilation.GetTypeByMetadataName(DeclarationExemptAttributeMetadataName);
+        CommandHandlers = CollectMarkers(
+            compilation.GetTypeByMetadataName(CommandHandlerMetadataName),
+            compilation.GetTypeByMetadataName(CommandHandlerWithResultMetadataName));
+        QueryHandlers = CollectMarkers(
+            compilation.GetTypeByMetadataName(QueryHandlerMetadataName));
+        StreamQueryHandlers = CollectMarkers(
+            compilation.GetTypeByMetadataName(StreamQueryHandlerMetadataName));
     }
 
     /// <summary>
@@ -124,6 +163,16 @@ internal sealed class DeclarationSymbols
     internal INamedTypeSymbol? Declarations { get; }
 
     /// <summary>
+    ///     Gets the multi-message declaration source contract, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? CatalogSourceContract { get; }
+
+    /// <summary>
+    ///     Gets the declaration catalog passed to a source <c>Describe</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? DeclarationCatalog { get; }
+
+    /// <summary>
     ///     Gets the audit declaration value type, when referenced.
     /// </summary>
     internal INamedTypeSymbol? AuditDeclaration { get; }
@@ -144,10 +193,41 @@ internal sealed class DeclarationSymbols
     internal INamedTypeSymbol? DeclarationExempt { get; }
 
     /// <summary>
+    ///     Gets the resolved command handler contracts.
+    /// </summary>
+    internal ImmutableArray<INamedTypeSymbol> CommandHandlers { get; }
+
+    /// <summary>
+    ///     Gets the resolved query handler contracts.
+    /// </summary>
+    internal ImmutableArray<INamedTypeSymbol> QueryHandlers { get; }
+
+    /// <summary>
+    ///     Gets the resolved stream query handler contracts.
+    /// </summary>
+    internal ImmutableArray<INamedTypeSymbol> StreamQueryHandlers { get; }
+
+    /// <summary>
     ///     Gets a value indicating whether any message marker resolved.
     /// </summary>
     internal bool HasMessageMarkers =>
         !CommandMarkers.IsEmpty || !QueryMarkers.IsEmpty || !StreamQueryMarkers.IsEmpty;
+
+    /// <summary>
+    ///     Gets the resolved handler contracts for one message kind.
+    /// </summary>
+    /// <param name="kind">The message kind.</param>
+    /// <returns>The resolved handler contracts.</returns>
+    internal ImmutableArray<INamedTypeSymbol> HandlersFor(MessageKind kind)
+    {
+        return kind switch
+        {
+            MessageKind.Command => CommandHandlers,
+            MessageKind.Query => QueryHandlers,
+            MessageKind.StreamQuery => StreamQueryHandlers,
+            _ => QueryHandlers
+        };
+    }
 
     /// <summary>
     ///     Gets the resolved markers for one message kind.

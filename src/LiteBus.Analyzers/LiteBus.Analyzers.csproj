@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <!-- Replaces the net10.0 list src/Directory.Build.props sets: an analyzer loads into the compiler, so it targets
+        <!-- Replaces the .NET framework list src/Directory.Build.props sets: an analyzer loads into the compiler, so it targets
              netstandard2.0 only. -->
         <TargetFrameworks>netstandard2.0</TargetFrameworks>
         <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);IncludeAnalyzersInPackage</TargetsForTfmSpecificContentInPackage>
@@ -49,6 +49,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The signed grants Directory.Build.props adds for the signed packages are inert on this unsigned
+             analyzer assembly, so remove them and keep only the unsigned test grant below. -->
+        <InternalsVisibleTo Remove="LiteBus.Mediator.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Remove="LiteBus.Transport.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Analyzers.UnitTests"/>
     </ItemGroup>
 

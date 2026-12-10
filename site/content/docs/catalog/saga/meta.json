@@ -3,15 +3,21 @@
     "pages":  [
                   "README",
                   "correlation-and-tenancy",
+                  "entity-framework-core-storage",
                   "handler-context",
                   "in-memory-store",
                   "inbox-command-scope",
                   "inbox-integration",
+                  "marten-storage",
+                  "opentelemetry",
                   "optimistic-concurrency",
+                  "orchestrator",
+                  "outbox-integration",
                   "postgresql-storage",
                   "processor-hook",
+                  "sqlite-storage",
                   "state-registration",
-                  "store"
+                  "store",
+                  "testing"
               ]
 }
-

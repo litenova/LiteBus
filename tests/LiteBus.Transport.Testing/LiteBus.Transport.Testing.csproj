@@ -5,7 +5,7 @@
         <Description>Reusable xUnit conformance tests for LiteBus transport adapter authors.</Description>
         <ImplicitUsings>enable</ImplicitUsings>
         <PackageId>LiteBus.Transport.Testing</PackageId>
-        <VersionPrefix>7.0.0</VersionPrefix>
+        <VersionPrefix>8.0.0</VersionPrefix>
         <PackageTags>litebus;testing;transport;conformance</PackageTags>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
@@ -24,7 +24,7 @@
 
     <ItemGroup>
         <None Include="README.md" Pack="true" PackagePath="README.md" />
-        <None Include="..\..\assets\logo\icon.png" Pack="true" PackagePath="icon.png" />
+        <None Include="..\..\assets\logo\png\icon-128.png" Pack="true" PackagePath="icon.png" />
         <PackageReference Include="Xunit.SkippableFact" />
         <PackageReference Include="xunit" />
     </ItemGroup>

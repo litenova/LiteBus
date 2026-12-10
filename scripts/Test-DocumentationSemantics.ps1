@@ -206,8 +206,7 @@ if (-not $reservedAnalyzerIds.SetEquals([string[]] @('LB1002', 'LB1006'))) {
 
 # docs/CONTEXT.md lists the analyzer inventory in one line; it must name the same IDs as DiagnosticIds.
 $contextPath = Join-Path $repositoryRoot 'docs/CONTEXT.md'
-$contextInventoryLine = [regex]::Split([IO.File]::ReadAllText($contextPath), '?
-') |
+$contextInventoryLine = [regex]::Split([IO.File]::ReadAllText($contextPath), '\r?\n') |
     Where-Object { $_.StartsWith('`LB1001` DuplicateCommandHandler', [StringComparison]::Ordinal) } |
     Select-Object -First 1
 
@@ -365,7 +364,9 @@ $telemetrySources = @(
     'src/LiteBus.Inbox/LiteBusInboxTelemetry.cs',
     'src/LiteBus.Outbox/LiteBusOutboxTelemetry.cs',
     'src/LiteBus.Inbox.Ingress/LiteBusInboxIngressTelemetry.cs',
-    'src/LiteBus.Transport/LiteBusTransportTelemetry.cs'
+    'src/LiteBus.Transport/LiteBusTransportTelemetry.cs',
+    'src/LiteBus.Auditing/LiteBusAuditingTelemetry.cs',
+    'src/LiteBus.Saga/LiteBusSagaTelemetry.cs'
 )
 
 $implementedInstruments = New-OrdinalSet

@@ -16,6 +16,16 @@ public sealed record SagaInstanceSummary
     public required int Version { get; init; }
 
     /// <summary>
+    ///     Gets the lifecycle state stored for the saga instance.
+    /// </summary>
+    public required SagaStatus Status { get; init; }
+
+    /// <summary>
+    ///     Gets the optional reason stored alongside a non-running lifecycle state, for example why a saga is held.
+    /// </summary>
+    public string? StatusReason { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether the saga instance is completed.
     /// </summary>
     public required bool IsCompleted { get; init; }

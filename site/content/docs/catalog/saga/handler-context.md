@@ -3,19 +3,23 @@
 - **ID**: `saga.handler-context`
 - **Name**: Handler saga context
 - **Maturity**: Extension
-- **Summary**: An injected ambient API lets command handlers read and mutate correlated saga state during inbox dispatch.
+- **Summary**: An injected ambient API lets command or event handlers read and mutate correlated saga state during durable dispatch.
 
 ## What It Does
 
-`ISagaContext` is the handler-facing surface for saga. When a saga scope is active, handlers call `GetState<TState>()` to read the current snapshot. They call `SetState(state)` to replace the state for the post-dispatch save. They call `Complete()` to mark the workflow terminal after dispatch succeeds.
+`ISagaContext` is the handler-facing surface for saga. When a saga scope is active, handlers call `GetState<TState>()` to read the current snapshot. They call `SetState(state)` to replace the state for the post-dispatch save. They call `Complete()` to mark the workflow terminal after dispatch succeeds. They call `SetStatus(status, reason)` to record a lifecycle state such as `Waiting` or `Held`.
 
 Reading state never marks the scope as changed. In-place mutations of the returned instance persist without `SetState`, because the hook compares the serialized state with the snapshot taken at load. A dispatch that only reads state saves nothing.
 
-When the envelope has no correlation, the contract is unmapped, the saga instance is already completed, or the message was already applied (redelivery marker match), `IsActive` is false. The handler still runs for a new message on a completed saga. A false `IsActive` only disables saga state access, so handlers should guard mutations with `IsActive`.
+A state change combined with `Complete()` in one dispatch is persisted atomically through `ISagaStore.SaveAndCompleteAsync`. When `Complete()` is the first save for a correlation, the hook saves the initial snapshot and then completes the new row, so the saga is created already completed.
+
+A status change is persisted together with a state change. A status change alone, with no state change, writes nothing. A completion-only write sets `Completed` and clears the stored reason, so it does not persist a status set in that dispatch.
+
+When the envelope has no correlation and no business-key registration, the contract is unmapped, the saga instance is already completed, or the message was already applied (redelivery marker match), `IsActive` is false. The handler still runs for a new message on a completed saga. A false `IsActive` only disables saga state access, so handlers should guard mutations with `IsActive`.
 
 `SagaExecutionContext` implements `ISagaContext` as a singleton with one scope per durable message id. The persisted saga key remains `SagaCorrelation`. The message key only isolates active dispatch snapshots in memory. The same singleton instance serves the processor hook and handlers.
 
-Saga handlers are standard `ICommandHandler<TCommand>` implementations that optionally inject `ISagaContext`.
+Saga handlers are standard `ICommandHandler<TCommand>` or `IEventHandler<TEvent>` implementations that optionally inject `ISagaContext`.
 
 ## Public Surface
 
@@ -26,6 +30,7 @@ Saga handlers are standard `ICommandHandler<TCommand>` implementations that opti
 | `ISagaContext.GetState<TState>()` | `LiteBus.Saga.Abstractions` | Reads the active state snapshot and throws when inactive |
 | `ISagaContext.SetState<TState>(...)` | `LiteBus.Saga.Abstractions` | Marks state dirty for persistence in `AfterDispatchAsync` |
 | `ISagaContext.Complete()` | `LiteBus.Saga.Abstractions` | Marks the scope for the completion persist path |
+| `ISagaContext.SetStatus(SagaStatus, string?)` | `LiteBus.Saga.Abstractions` | Records the lifecycle state and optional reason for the next persist |
 | `SagaExecutionContext` registration | `LiteBus.Saga` | Singleton context exposed as `ISagaContext`, registered by `SagaModule` |
 
 ## Packages
@@ -36,21 +41,21 @@ Saga handlers are standard `ICommandHandler<TCommand>` implementations that opti
 ## Requires
 
 - `saga.processor-hook`, which activates the scope.
-- `saga.inbox-command-scope`, which re-attaches the scope in the nested mediation scope.
-- The command module and inbox dispatch.
+- `saga.inbox-command-scope` for nested in-process inbox command mediation, or `saga.outbox-integration` for outbox event dispatch.
+- The command module for command handlers, or the event module for event handlers.
 
 ## Invariants
 
-- When no scope is active, `GetState`, `SetState`, and `Complete` throw.
-- Do not combine `Complete()` with state changes in the same dispatch, either through `SetState()` or through in-place mutation of the `GetState()` instance. Persist final state on one message and complete on a later correlated message.
-- Handlers must be idempotent under at-least-once inbox redelivery. Always read current state before mutating.
+- When no scope is active, `GetState`, `SetState`, `Complete`, and `SetStatus` throw.
+- `SetState` and `Complete` in the same dispatch save and complete in one optimistic write. Do not split the final state change and the completion across two messages.
+- Handlers must be idempotent under at-least-once durable redelivery. Always read current state before mutating.
 - State types must be a `class` with a parameterless constructor (the `new()` constraint).
 
 ## Non-Goals
 
 - The saga does not expose the store directly to handlers. Use `ISagaContext` only.
-- The saga does not auto-advance workflow steps or schedule timers.
-- The context is not available on outbox handlers or non-inbox mediator calls.
+- The saga does not auto-advance workflow steps from `ISagaContext`. Use `saga.orchestrator` for ordered participant steps.
+- The context is not available on direct mediator calls outside durable dispatch.
 
 ## Observability
 
@@ -59,7 +64,7 @@ Saga handlers are standard `ICommandHandler<TCommand>` implementations that opti
 Use the following instead:
 
 - Add application logging inside handlers when `IsActive` is false unexpectedly.
-- Use inbox processor metrics for redelivery counts when handlers are not idempotent.
+- Use inbox or outbox processor metrics for redelivery counts when handlers are not idempotent.
 - Use the store `QueryAsync` to inspect persisted state after dispatch.
 
 ## References
@@ -67,6 +72,7 @@ Use the following instead:
 - [Architecture](../../architecture/README.md)
 - [processor-hook](processor-hook.md)
 - [inbox-command-scope](inbox-command-scope.md)
+- [orchestrator](orchestrator.md)
 
 ## Test Coverage
 
@@ -99,6 +105,15 @@ Use the following instead:
 - **Expected outcome**: The stored row carries the mutation at version 1.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
+#### `SagaPureReadTests.AfterDispatchAsync_WhenInPlaceChangeCombinesWithComplete_SavesAndCompletesAtomically`
+
+- **Use case**: An in-place change combined with `Complete()` persists in one write.
+- **Test kind**: Unit
+- **Description**: The handler mutates state in place and calls `Complete()` in one dispatch.
+- **Behavior**: The hook detects the change and routes the write through `SaveAndCompleteAsync`.
+- **Expected outcome**: The row stores the final state already completed.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
+
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
 - **Use case**: The handler context persists state through the PostgreSQL-backed saga store.
@@ -117,35 +132,8 @@ Use the following instead:
 - **Expected outcome**: The final state has both workflow flags and `Step == 2`.
 - **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
-#### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_when_capture_fails_compensation_should_restore_prior_saga_state`
-
-- **Use case**: A handler failure leaves context mutations unpersisted. The compensation handler rolls back through the context.
-- **Test kind**: Integration
-- **Description**: A failure gate blocks capture. The compensate command clears the inventory flag.
-- **Behavior**: The handler throws before the hook saves. A later handler uses the context for rollback.
-- **Expected outcome**: The prior saga version is restored, then the compensated flag is set.
-- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
-
-#### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
-
-- **Use case**: Handlers remain idempotent under concurrent dispatch on the same correlation.
-- **Test kind**: Integration
-- **Description**: The increment handler runs with an artificial delay under parallel processors.
-- **Behavior**: Each handler reads the current step before incrementing.
-- **Expected outcome**: The final step count is 1 or 2 with a matching store version.
-- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
-
-#### `LiteBusV6CompositionSmokeTests.AddV6CompositionSmoke_ShouldPersistSagaStateAcrossCorrelatedCommands`
-
-- **Use case**: Sample handlers use injected `ISagaContext` across correlated commands.
-- **Test kind**: Composition
-- **Description**: The test uses the sample `AdvanceOrderSagaCommandHandler`.
-- **Behavior**: The test processes two correlated accepts sequentially.
-- **Expected outcome**: The state reaches `Step == 2`.
-- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
-
 ### Out-of-Scope Use Cases
 
-- Using `ISagaContext` on outbox handlers or direct mediator calls.
-- Advancing workflows automatically or scheduling timers.
+- Direct mediator calls outside inbox or outbox dispatch.
+- Advancing workflows automatically through `ISagaContext`.
 - Handlers accessing `ISagaStore` directly.

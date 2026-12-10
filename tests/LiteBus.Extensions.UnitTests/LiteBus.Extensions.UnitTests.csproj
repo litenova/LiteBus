@@ -23,10 +23,14 @@
         <ProjectReference Include="..\..\src\LiteBus.Testing.Mediation\LiteBus.Testing.Mediation.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Inbox\LiteBus.Inbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Messaging\LiteBus.Messaging.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing\LiteBus.Auditing.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.InMemory\LiteBus.Outbox.Storage.InMemory.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox\LiteBus.Outbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Runtime.Abstractions\LiteBus.Runtime.Abstractions.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Runtime.Extensions.Autofac\LiteBus.Runtime.Extensions.Autofac.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Abstractions\LiteBus.Saga.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga.Extensions.OpenTelemetry\LiteBus.Saga.Extensions.OpenTelemetry.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Saga\LiteBus.Saga.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj"/>
     </ItemGroup>
 

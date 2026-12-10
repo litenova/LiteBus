@@ -1,17 +1,21 @@
+using System.Security.Claims;
 using LiteBus.Commands;
 using LiteBus.Commands.Abstractions;
 using LiteBus.Events;
 using LiteBus.Events.Abstractions;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
+using LiteBus.Auditing;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
-using LiteBus.Messaging.Audit;
+using LiteBus.Auditing.Recording;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Diagnostics;
 using LiteBus.Runtime.Abstractions.Exceptions;
 using LiteBus.Runtime.Abstractions.Hosting;
+using LiteBus.Mediator.UnitTests.Identity;
 using LiteBus.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using LiteBus.Auditing.Abstractions;
 
 namespace LiteBus.Mediator.UnitTests.Auditing;
 
@@ -111,10 +115,9 @@ public sealed class AuditActorTests : LiteBusTestBase
         var trail = new RecordingAuditTrail();
 
         var provider = new ServiceCollection()
-            .AddSingleton<IAuditTrail>(trail)
             .AddLiteBus(registry =>
             {
-                registry.AddMessaging(messaging => messaging.AddAuditing(auditing => auditing.ForCommands()));
+                registry.AddAuditing(auditing => auditing.UseTrailInstance(trail).ForCommands());
                 registry.AddCommands(builder =>
                 {
                     builder.Register<ExpireSessionsCommand>();
@@ -141,17 +144,46 @@ public sealed class AuditActorTests : LiteBusTestBase
     }
 
     [Fact]
+    public async Task An_unauthenticated_principal_is_not_attributed()
+    {
+        var trail = new RecordingAuditTrail();
+        var provider = new ServiceCollection()
+            .AddLiteBus(registry =>
+            {
+                registry.AddAuditing(auditing => auditing.UseTrailInstance(trail).ForCommands());
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<AuditedIdentityCommand>();
+                    builder.Register<AuditedIdentityCommandHandler>();
+                });
+            })
+            .BuildServiceProvider();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "user-7")]));
+
+        await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(
+                new AuditedIdentityCommand(),
+                new CommandMediationSettings { Identity = ExecutionIdentity.For(principal, "tenant-1") })
+            .ConfigureAwait(false);
+
+        // The identity carries no authentication scheme, so its claims establish nobody: the record is written
+        // without an actor rather than attributing it to an unverified identifier.
+        trail.Records.Should().ContainSingle().Which.Actor.Should().BeNull();
+    }
+
+    [Fact]
     public async Task An_audited_event_writes_one_record_per_publish()
     {
         var trail = new RecordingAuditTrail();
 
         var provider = new ServiceCollection()
-            .AddSingleton<IAuditTrail>(trail)
             .AddLiteBus(registry =>
             {
-                registry.AddMessaging(messaging => messaging.AddAuditing(auditing => auditing
+                registry.AddAuditing(auditing => auditing
+                    .UseTrailInstance(trail)
                     .UseActorResolver<TestAuditActorResolver>()
-                    .ForEvents()));
+                    .ForEvents());
 
                 registry.AddEvents(builder =>
                 {
@@ -179,13 +211,13 @@ public sealed class AuditActorTests : LiteBusTestBase
         var trail = new RecordingAuditTrail();
 
         var provider = new ServiceCollection()
-            .AddSingleton<IAuditTrail>(trail)
             .AddLiteBus(registry =>
             {
                 // One decision, rather than a trail here and a switch on each axis builder.
-                registry.AddMessaging(messaging => messaging.AddAuditing(auditing => auditing
+                registry.AddAuditing(auditing => auditing
+                    .UseTrailInstance(trail)
                     .UseActorResolver<TestAuditActorResolver>()
-                    .ForAllAxes()));
+                    .ForAllAxes());
 
                 registry.AddCommands(builder =>
                 {
@@ -210,11 +242,10 @@ public sealed class AuditActorTests : LiteBusTestBase
     public void AddAuditing_with_no_axis_selected_is_reported_at_composition()
     {
         var act = () => new ServiceCollection()
-            .AddSingleton<IAuditTrail>(new RecordingAuditTrail())
             .AddLiteBus(registry =>
             {
-                registry.AddMessaging(messaging => messaging.AddAuditing(auditing =>
-                    auditing.UseActorResolver<TestAuditActorResolver>()));
+                registry.AddAuditing(auditing =>
+                    auditing.UseActorResolver<TestAuditActorResolver>());
 
                 registry.AddCommands(builder =>
                 {
@@ -246,14 +277,14 @@ public sealed class AuditActorTests : LiteBusTestBase
     private static ServiceProvider BuildProvider(RecordingAuditTrail trail, Type? resolver = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IAuditTrail>(trail);
 
         return services
             .AddLiteBus(registry =>
             {
-                registry.AddMessaging(messaging => messaging
-                    .UseAuditActorResolver(resolver ?? typeof(TestAuditActorResolver), InstanceLifetime.Scoped)
-                    .AddAuditing(auditing => auditing.ForCommands()));
+                registry.AddAuditing(auditing => auditing
+                    .UseTrailInstance(trail)
+                    .UseActorResolver(resolver ?? typeof(TestAuditActorResolver), InstanceLifetime.Scoped)
+                    .ForCommands());
 
                 registry.AddCommands(builder =>
                 {

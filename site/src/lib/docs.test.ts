@@ -289,6 +289,7 @@ describe("navigation", () => {
         "getting-started/sample.md",
         "getting-started/cheat-sheet.md",
         "getting-started/cookbook.md",
+        "getting-started/aspnetcore-efcore-outbox.md",
         "getting-started/best-practices.md",
       ],
     );
@@ -419,7 +420,7 @@ describe("resolveDocHref", () => {
   it("sends links outside the docs to the repository sources", () => {
     const page = mustGetPage(["catalog", "storage"]);
     const resolved = resolveDocHref("../../../samples/app.md", page);
-    assert.ok(resolved.startsWith("https://github.com/litenova/LiteBus/blob/v7/"), resolved);
+    assert.ok(resolved.startsWith("https://github.com/litenova/LiteBus/blob/main/"), resolved);
     assert.ok(resolved.includes("samples/app.md"), resolved);
   });
 });

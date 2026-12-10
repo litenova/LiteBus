@@ -39,6 +39,21 @@ public interface IHandlerDescriptor
     Type HandlerType { get; }
 
     /// <summary>
+    ///     Gets the stable subscriber name the registration gives this handler.
+    /// </summary>
+    /// <value>
+    ///     The <see cref="SubscriberNameAttribute" /> name declared on the handler type, or the explicit name passed
+    ///     when the handler type was registered, such as the projection name a projection module registers its
+    ///     adapter with. <see langword="null" /> when the registration names none, in which case per-handler
+    ///     delivery records the handler's full type name.
+    /// </value>
+    /// <remarks>
+    ///     The default implementation returns <see langword="null" />, so a reader that builds its own
+    ///     descriptors compiles unchanged and simply reports handlers without a subscriber name.
+    /// </remarks>
+    string? SubscriberName => null;
+
+    /// <summary>
     ///     Gets the closed handler contract this descriptor was discovered from, such as
     ///     <c>IMessagePostHandler&lt;PlaceOrderCommand, OrderId&gt;</c>.
     /// </summary>

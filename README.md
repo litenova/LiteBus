@@ -1,11 +1,11 @@
 # LiteBus
 
-![LiteBus logo](https://raw.githubusercontent.com/litenova/LiteBus/main/assets/logo/icon.png)
+![LiteBus logo](https://raw.githubusercontent.com/litenova/LiteBus/main/assets/logo/png/icon-128.png)
 
 [![CI status](https://github.com/litenova/LiteBus/actions/workflows/ci.yml/badge.svg)](https://github.com/litenova/LiteBus/actions/workflows/ci.yml)
 [![NuGet version](https://img.shields.io/nuget/v/LiteBus.svg)](https://www.nuget.org/packages/LiteBus)
 [![NuGet downloads](https://img.shields.io/nuget/dt/LiteBus.svg)](https://www.nuget.org/packages/LiteBus)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 | 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/download/dotnet)
 [![MIT license](https://img.shields.io/github/license/litenova/LiteBus)](https://github.com/litenova/LiteBus/blob/main/LICENSE)
 
 Commands, queries, and events for .NET, with a full handler pipeline and an optional inbox, outbox, and sagas. LiteBus is MIT licensed, free for commercial use, and will stay free.
@@ -34,16 +34,16 @@ Full documentation: [litebus.io/docs](https://litebus.io/docs)
 | Decisions | Guards that deny, validators that reject, and shortcuts that answer before the handler runs |
 | Handler selection | Priorities, tags, predicates, polymorphic dispatch, generic messages, and open generic handlers |
 | Cross-cutting | Idempotency, auditing, and authorization declared per message |
-| Context | Execution context with shared items, tags, and abort from any stage |
-| Durable messaging | Inbox, transactional outbox, sagas, scheduling, retries, and dead-lettering |
-| Storage | PostgreSQL, Entity Framework Core, Marten, and in-memory |
+| Context | Execution context with shared items, tags, and execution identity |
+| Durable messaging | Inbox, transactional outbox, sagas, projections, scheduling, retries, and dead-lettering |
+| Storage | PostgreSQL, SQLite, Entity Framework Core, Marten, and in-memory |
 | Brokers | RabbitMQ, Kafka, AWS SQS, Azure Service Bus, and in-memory |
 | Hosting | Microsoft DI or Autofac, Generic Host, health checks, management endpoints, and OpenTelemetry |
 | Tooling | Roslyn analyzers and test harnesses |
 
 ## Installation
 
-LiteBus targets .NET 10. For commands, queries, and events on Microsoft dependency injection, install one package:
+LiteBus targets .NET 10 and .NET 11. For commands, queries, and events on Microsoft dependency injection, install one package:
 
 ```bash
 dotnet add package LiteBus.Extensions.Microsoft.DependencyInjection
@@ -253,7 +253,7 @@ See [Outbox](https://litebus.io/docs/reliable-messaging/outbox), [Inbox](https:/
 
 ## Packages
 
-LiteBus ships as 87 packages, one per concern, so a service installs only what it runs. A Kafka service never references the RabbitMQ client, and an in-memory test host never references Npgsql.
+LiteBus ships as 121 packages, one per concern, so a service installs only what it runs. A Kafka service never references the RabbitMQ client, and an in-memory test host never references Npgsql.
 
 ### Mediation
 
@@ -264,18 +264,21 @@ LiteBus ships as 87 packages, one per concern, so a service installs only what i
 | `LiteBus.Events` | Event mediator with multiple handlers |
 | `LiteBus.Messaging` | Shared pipeline, registry, and execution context |
 | `LiteBus.Commands.Recurring` | Commands sent on a schedule |
-| `LiteBus` | Commands, queries, events, inbox, and outbox core in one reference |
+| `LiteBus` | Commands, queries, events, inbox, outbox, and auditing core in one reference |
 
 ### Storage
 
 | | Inbox | Outbox | Saga | Command idempotency | Recurring lease |
 | --- | --- | --- | --- | --- | --- |
 | PostgreSQL | yes | yes | yes | yes | yes |
-| Entity Framework Core | yes | yes | | | |
-| Marten | | yes | | yes | |
+| SQLite | yes | yes | yes | yes | yes |
+| Entity Framework Core | yes | yes | yes | yes | yes |
+| Marten | | yes | yes | yes | |
 | In-memory | yes | yes | yes | for tests | |
 
-Packages follow the pattern `LiteBus.Inbox.Storage.PostgreSql`, `LiteBus.Outbox.Storage.EntityFrameworkCore`, `LiteBus.Outbox.Storage.Marten`, `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten`, and `LiteBus.Commands.Recurring.Storage.PostgreSql`.
+Packages follow the pattern `LiteBus.Inbox.Storage.PostgreSql`, `LiteBus.Outbox.Storage.EntityFrameworkCore`, `LiteBus.Outbox.Storage.Marten`, `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten`, and `LiteBus.Commands.Recurring.Storage.PostgreSql`. The EF Core plus SQLite bridge is `LiteBus.Storage.EntityFrameworkCore.Sqlite`.
+
+Auditing storage follows the same pattern per technology: `LiteBus.Auditing.Storage.PostgreSql`, `LiteBus.Auditing.Storage.EntityFrameworkCore`, `LiteBus.Auditing.Storage.Marten`, and `LiteBus.Auditing.Storage.Sqlite`. Projection storage ships for Entity Framework Core (`LiteBus.Projections.Storage.EntityFrameworkCore`) and Marten (`LiteBus.Projections.Storage.Marten`).
 
 ### Brokers
 
@@ -292,7 +295,7 @@ Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.
 
 ### Durable Messaging Core
 
-`LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Saga`, `LiteBus.Saga.InboxIntegration`, `LiteBus.Inbox.Dispatch`, `LiteBus.Outbox.Dispatch`, `LiteBus.Inbox.Ingress`, `LiteBus.Transport`, `LiteBus.Storage.PostgreSql`, `LiteBus.Storage.EntityFrameworkCore`
+`LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Saga`, `LiteBus.Saga.InboxIntegration`, `LiteBus.Saga.OutboxIntegration`, `LiteBus.Projections`, `LiteBus.Inbox.Dispatch`, `LiteBus.Outbox.Dispatch`, `LiteBus.Inbox.Ingress`, `LiteBus.Transport`, `LiteBus.Storage.PostgreSql`, `LiteBus.Storage.EntityFrameworkCore`, `LiteBus.Storage.Sqlite`
 
 ### Containers and Hosting
 
@@ -306,7 +309,7 @@ Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.
 
 ### Observability
 
-`LiteBus.Messaging.Extensions.OpenTelemetry`, `LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`, `LiteBus.Transport.Extensions.OpenTelemetry`, and `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` register traces and metrics for mediation, processors, and brokers.
+`LiteBus.Messaging.Extensions.OpenTelemetry`, `LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`, `LiteBus.Auditing.Extensions.OpenTelemetry`, `LiteBus.Transport.Extensions.OpenTelemetry`, `LiteBus.Saga.Extensions.OpenTelemetry`, and `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` register traces and metrics for mediation, processors, brokers, and sagas.
 
 ### Tooling
 
@@ -315,7 +318,7 @@ Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.
 | `LiteBus.Analyzers` | Compile-time checks for registration and configuration mistakes |
 | `LiteBus.Testing.Mediation` | Command, query, and event mediator doubles |
 | `LiteBus.Testing.DurableMessaging` | Inbox, outbox, processor, and in-memory host helpers |
-| `LiteBus.Testing.Hosting`, `LiteBus.Testing.Transport`, `LiteBus.Testing` | Generic Host lifecycle helpers, transport publisher doubles, and test clocks |
+| `LiteBus.Testing.Hosting`, `LiteBus.Testing.Transport`, `LiteBus.Testing.Projections`, `LiteBus.Testing` | Generic Host lifecycle helpers, transport publisher doubles, projection assertion helpers, and test clocks |
 
 Each module also has an `*.Abstractions` package for libraries that only reference contracts. The [Feature and Package Index](https://litebus.io/docs/reference/feature-index) maps every feature to its package, and the [Dependency Graph](https://litebus.io/docs/architecture/dependency-graph) lists what each one references.
 
@@ -326,7 +329,7 @@ Each module also has an `*.Abstractions` package for libraries that only referen
 - [The Handler Pipeline](https://litebus.io/docs/concepts/handler-pipeline)
 - [Reliable Messaging](https://litebus.io/docs/reliable-messaging)
 - [Operations](https://litebus.io/docs/operations) and [Testing](https://litebus.io/docs/testing)
-- [Differences from MediatR](https://litebus.io/docs/migration/mediatr-differences) and the [Migration Guide v7](https://litebus.io/docs/migration/v7)
+- [Differences from MediatR](https://litebus.io/docs/migration/mediatr-differences) and the [Migration Guide v8](https://litebus.io/docs/migration/v8)
 - [Changelog](https://github.com/litenova/LiteBus/blob/main/Changelog.md)
 
 ## Contributing

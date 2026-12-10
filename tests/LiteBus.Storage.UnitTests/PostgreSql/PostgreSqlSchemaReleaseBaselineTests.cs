@@ -26,9 +26,10 @@ public sealed class PostgreSqlSchemaReleaseBaselineTests
             PostgreSqlOutboxSchemaSqlPaths.V1EnsureIndexes,
             PostgreSqlOutboxSchemaSqlPaths.V2Upgrade);
 
-        PostgreSqlSagaSchema.CurrentSchemaVersion.Should().Be(1);
+        PostgreSqlSagaSchema.CurrentSchemaVersion.Should().Be(2);
         PostgreSqlSagaSchema.SqlFiles.Select(file => file.RelativePath).Should().Equal(
-            PostgreSqlSagaSchemaSqlPaths.V1Create,
-            PostgreSqlSagaSchemaSqlPaths.V1EnsureIndexes);
+            PostgreSqlSagaSchemaSqlPaths.V2Create,
+            PostgreSqlSagaSchemaSqlPaths.V2EnsureIndexes,
+            PostgreSqlSagaSchemaSqlPaths.V2Upgrade);
     }
 }

@@ -83,13 +83,13 @@ Pick the row that matches your task.
 
 ## Requirements
 
-You need the .NET 10 SDK and working knowledge of C#.
+You need the .NET 10 or .NET 11 SDK and working knowledge of C#.
 
 You need one DI container adapter. That means the Microsoft.Extensions.DependencyInjection or Autofac extension packages for the modules you use.
 
 For durable messaging, you need one store adapter and one enabled processor per axis you run. The exact boundary is on [Limits and Opt-in Boundaries](reference/limits.md).
 
-If you upgrade from the stable release, read the [v7 migration guide](migration/v7.md) before changing registration or storage code.
+If you upgrade from 7.x to v8, read the [v8 migration guide](migration/v8.md) before changing registration or storage code.
 
 ## Reading These Pages as Plain Text
 

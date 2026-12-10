@@ -38,8 +38,8 @@ public static class LiteBusMediationOpenTelemetryExtensions
     /// <returns>The meter provider builder for method chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     Brings the duration histogram, the outcome counter, and the decision counter. The decision counter is the
-    ///     one that answers which stage stopped a message, which was previously readable only from a stack trace.
+    ///     Brings the duration histogram, the outcome counter, and the decision counter. The decision counter answers
+    ///     which stage stopped a message without reading a stack trace.
     /// </remarks>
     public static MeterProviderBuilder AddLiteBusMediationMetrics(this MeterProviderBuilder builder)
     {
