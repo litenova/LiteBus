@@ -16,7 +16,7 @@ public static class ServiceProviderExtensions
     /// <param name="serviceProvider">The service provider instance.</param>
     /// <returns>The required service of type <typeparamref name="T" />.</returns>
     /// <exception cref="LiteBusDependencyResolutionException">Thrown if the service is not registered.</exception>
-    [Obsolete("Use LiteBus.Runtime.Abstractions.Extensions.ServiceProviderExtensions.", error: false)]
+    [Obsolete("Use LiteBus.Runtime.Abstractions.Extensions.ServiceProviderExtensions", error: false)]
     public static T GetRequiredService<T>(this IServiceProvider serviceProvider)
     {
         return LiteBus.Runtime.Abstractions.Extensions.ServiceProviderExtensions.GetRequiredService<T>(serviceProvider);
@@ -31,7 +31,7 @@ public static class ServiceProviderExtensions
     /// <param name="serviceType">The type of the service to retrieve.</param>
     /// <returns>The required service of the specified <paramref name="serviceType" />.</returns>
     /// <exception cref="LiteBusDependencyResolutionException">Thrown if the service is not registered.</exception>
-    [Obsolete("Use LiteBus.Runtime.Abstractions.Extensions.ServiceProviderExtensions.", error: false)]
+    [Obsolete("Use LiteBus.Runtime.Abstractions.Extensions.ServiceProviderExtensions", error: false)]
     public static object GetRequiredService(this IServiceProvider serviceProvider, Type serviceType)
     {
         return LiteBus.Runtime.Abstractions.Extensions.ServiceProviderExtensions.GetRequiredService(serviceProvider, serviceType);

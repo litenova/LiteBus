@@ -4,7 +4,7 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Mediator.UnitTests.Pipeline;
 
 /// <summary>
-///     The exception a pre-v7 validation body throws to report a failure.
+///     The exception a throwing validation body throws to report a failure.
 /// </summary>
 public sealed class LegacyValidationException : Exception
 {
@@ -87,7 +87,7 @@ internal sealed class LegacyRemitCommandValidator
 }
 
 /// <summary>
-///     A validator already converted to the v7 contract, running beside the adapted one.
+///     A validator that returns its verdict as a value, running beside the adapted one.
 /// </summary>
 internal sealed class ConvertedRemitCommandValidator : ICommandValidator<RemitCommand>
 {

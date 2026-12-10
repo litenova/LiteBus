@@ -32,7 +32,7 @@ Only the `LiteBus` aggregate meta-package bundles core mediators and durable mes
 
 The `LiteBus` package ID pulls exactly these projects, and nothing else:
 
-- Mediation contracts and cores: `Messaging.Abstractions`, `Messaging`, `Commands.Abstractions`, `Commands`, `Queries.Abstractions`, `Queries`, `Events.Abstractions`, `Events`.
+- Mediation contracts and cores: `Messaging.Abstractions`, `Messaging`, `Commands.Abstractions`, `Commands`, `Queries.Abstractions`, `Queries`, `Events.Abstractions`, `Events`, `LiteBus.Auditing.Abstractions`, `LiteBus.Auditing`.
 - Durable contracts and cores: `DurableMessaging.Abstractions`, `Inbox.Abstractions`, `Inbox`, `Outbox.Abstractions`, `Outbox`.
 
 It does not pull storage adapters, dispatch or ingress adapters, transports, OpenTelemetry exporters, analyzers, or DI container adapters. Installing the aggregate never implies a broker SDK or an ORM. Reference the DI adapter for the container in use (`LiteBus.Runtime.Extensions.Microsoft.DependencyInjection` or the Autofac equivalent, usually through the per-module shells or the semantic aggregate `LiteBus.Extensions.Microsoft.DependencyInjection`).
@@ -234,7 +234,7 @@ The Direct project references and Direct package references columns repeat [Gene
 | `LiteBus.Storage.Testing` | Consumer tooling | `LiteBus.Auditing`, `LiteBus.Auditing.Abstractions`, `LiteBus.Commands.Recurring`, `LiteBus.Inbox.Abstractions`, `LiteBus.Messaging.Abstractions`, `LiteBus.Outbox.Abstractions`, `LiteBus.Projections.Abstractions`, `LiteBus.Saga.Abstractions` | `AwesomeAssertions`, `StyleCop.Analyzers (private)`, `xunit`, `Xunit.SkippableFact` |
 | `LiteBus.Transport.Testing` | Consumer tooling | `LiteBus.Transport.Abstractions` | `StyleCop.Analyzers (private)`, `xunit`, `Xunit.SkippableFact` |
 
-Per-module `*.Extensions.Microsoft.DependencyInjection` and `*.Extensions.Autofac` shells are registration patterns, not shipping packages, so they have no inventory row. Each one depends on its module package and the matching runtime adapter.
+Per-module `*.Extensions.Microsoft.DependencyInjection` and `*.Extensions.Autofac` shells are shipping packages and have inventory rows in the table above and in [Generated Package Inventory](generated-package-inventory.md). Each one depends on its module package and the matching runtime adapter.
 
 ## Dependency Rules
 

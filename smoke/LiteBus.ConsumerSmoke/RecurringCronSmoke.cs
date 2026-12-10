@@ -4,6 +4,7 @@ using LiteBus.Commands.Recurring;
 using LiteBus.Commands.Recurring.Schedules.Cron;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
+using LiteBus.Messaging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -61,6 +62,7 @@ internal static class RecurringCronSmoke
 /// <summary>
 ///     A command the cron-scheduled loop sends.
 /// </summary>
+[MessageContract("smoke.recurring-cron-command", 1)]
 internal sealed record RecurringCronCommand : ICommand;
 
 /// <summary>

@@ -5,9 +5,9 @@ using LiteBus.Messaging.Abstractions.Tenancy;
 namespace LiteBus.Mediator.UnitTests.Registry.Composition;
 
 /// <summary>
-///     A composition section contributor standing in for any feature-owned section.
+///     A composition section source standing in for any feature-owned section.
 /// </summary>
-internal sealed class TestSectionContributor : ICompositionSectionSource
+internal sealed class TestSectionSource : ICompositionSectionSource
 {
     /// <inheritdoc />
     public string SectionName => "test";
@@ -24,10 +24,10 @@ internal sealed class TestSectionContributor : ICompositionSectionSource
 }
 
 /// <summary>
-///     A second composition section contributor naming the same section as
-///     <see cref="TestSectionContributor" />.
+///     A second composition section source naming the same section as
+///     <see cref="TestSectionSource" />.
 /// </summary>
-internal sealed class SecondTestSectionContributor : ICompositionSectionSource
+internal sealed class SecondTestSectionSource : ICompositionSectionSource
 {
     /// <inheritdoc />
     public string SectionName => "test";

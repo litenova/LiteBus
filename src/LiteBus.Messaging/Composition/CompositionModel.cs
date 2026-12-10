@@ -639,7 +639,7 @@ internal sealed class CompositionModel : ICompositionModel
                 continue;
             }
 
-            if (descriptor.Instance is not ICompositionSectionSource contributor)
+            if (descriptor.Instance is not ICompositionSectionSource source)
             {
                 throw new LiteBusConfigurationException(
                     $"A composition section contributor must be registered as an instance, because the composition "
@@ -647,32 +647,32 @@ internal sealed class CompositionModel : ICompositionModel
                     + "was registered instead; register the contributor instance.");
             }
 
-            if (string.IsNullOrWhiteSpace(contributor.SectionName))
+            if (string.IsNullOrWhiteSpace(source.SectionName))
             {
                 throw new LiteBusConfigurationException(
-                    $"The composition section contributor '{TypeName(contributor.GetType())}' names no section. "
+                    $"The composition section contributor '{TypeName(source.GetType())}' names no section. "
                     + "Name the section the contribution is exposed and serialized under.");
             }
 
-            if (sections.Any(existing => ReferenceEquals(existing, contributor)))
+            if (sections.Any(existing => ReferenceEquals(existing, source)))
             {
                 continue;
             }
 
             var clash = sections.FirstOrDefault(existing => string.Equals(
                 existing.SectionName,
-                contributor.SectionName,
+                source.SectionName,
                 StringComparison.Ordinal));
 
             if (clash is not null)
             {
                 throw new LiteBusConfigurationException(
-                    $"Both '{TypeName(clash.GetType())}' and '{TypeName(contributor.GetType())}' contribute the "
-                    + $"composition section '{contributor.SectionName}'. Contribute one section per name; a feature "
+                    $"Both '{TypeName(clash.GetType())}' and '{TypeName(source.GetType())}' contribute the "
+                    + $"composition section '{source.SectionName}'. Contribute one section per name; a feature "
                     + "spanning several assemblies collects its own registrations and contributes once.");
             }
 
-            sections.Add(contributor);
+            sections.Add(source);
         }
 
         return sections.OrderBy(section => section.SectionName, StringComparer.Ordinal).ToList();

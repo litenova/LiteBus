@@ -6,6 +6,7 @@ using LiteBus.Commands.Abstractions;
 using LiteBus.Commands.Storage.Marten;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
+using LiteBus.Messaging.Abstractions;
 using Marten;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -82,6 +83,7 @@ internal static class AuditMartenSmoke
 ///     A command the Marten audit scenario sends to produce one audit record.
 /// </summary>
 [Audited("smoke.audit.record-marten", Category = AuditMartenSmoke.Category)]
+[MessageContract("smoke.audit-marten-command", 1)]
 internal sealed record AuditMartenCommand : ICommand;
 
 /// <summary>

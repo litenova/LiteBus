@@ -20,21 +20,21 @@ This index maps each LiteBus capability to its documentation and primary package
 | In-process idempotency | [In-process idempotency](../concepts/idempotency.md) | `LiteBus.Messaging`, `LiteBus.Commands` |
 | Idempotency outcomes and stores | [In-process idempotency](../concepts/idempotency.md#what-happens-on-each-path) | `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten` |
 | PostgreSQL idempotency store | [PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md) | `LiteBus.Commands.Storage.PostgreSql` |
-| Marten unit of work, idempotency, and audit | [Marten unit of work, idempotency, and audit](../integrations/commands-marten.md) | `LiteBus.Commands.Storage.Marten` |
+| Marten unit of work, idempotency, and audit | [Marten unit of work, idempotency, and audit](../integrations/commands-marten.md) | `LiteBus.Commands.Storage.Marten`, `LiteBus.Auditing.Storage.Marten` |
 | ASP.NET Core Idempotency-Key filter | [ASP.NET Core idempotency key](../integrations/aspnetcore-idempotency-key.md) | `LiteBus.Extensions.AspNetCore` |
 | Unit of work (`IUnitOfWork`) | [Domain events and unit of work](../reliable-messaging/domain-events-and-unit-of-work.md#command-pipeline-boundary) | `LiteBus.Messaging.Abstractions`, axis packages |
 | Command batches | [Command batches](../catalog/mediator/command-batches.md) | `LiteBus.Commands`, `LiteBus.Testing.Mediation` |
 | Fault refusal classification | [The handler pipeline](../concepts/handler-pipeline.md#turning-faults-into-refusals) | `LiteBus.Messaging`, `LiteBus.Storage.PostgreSql` |
 | Shortcut denial | [The handler pipeline](../concepts/handler-pipeline.md#shortcut-contracts) | Core mediator packages |
 | Authorization declarations and guards | [Authorization declarations](../concepts/authorization-declarations.md) | `LiteBus.Messaging.Abstractions` |
-| Audit selectors | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) | `LiteBus.Messaging` |
+| Audit selectors | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) | `LiteBus.Auditing.Abstractions` |
 | Recurring commands, recurring batches, and single-flight lease | [Recurring commands](../integrations/recurring-commands.md) | `LiteBus.Commands.Recurring`, `LiteBus.Commands.Recurring.Storage.PostgreSql` |
 | Recording mediator doubles | [Application testing](../testing/application-testing.md#recording-mediator-doubles) | `LiteBus.Testing.Mediation` |
 | Message definitions | [Message definitions](../concepts/message-definitions.md) | `LiteBus.Messaging.Abstractions` |
 | Required declarations | [Required declarations](../catalog/analyzers/required-declarations.md) | `LiteBus.Messaging`, `LiteBus.Analyzers` |
 | Execution context | [Execution context](../concepts/execution-context.md) | `LiteBus.Messaging.Abstractions` |
 | Unit-of-work commit position | [Handler priority](../concepts/handler-priority.md#the-reserved-framework-window) | `LiteBus.Messaging.Abstractions` |
-| Audit actor attribution | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging`, axis packages |
+| Audit actor attribution | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing.Abstractions`, `LiteBus.Auditing`, axis packages |
 | Refusal as a value (`TrySendAsync`) | [The handler pipeline](../concepts/handler-pipeline.md#refusal-as-a-value) | Core mediator packages |
 | Dry-run evaluation (`EvaluateAsync`) | [The handler pipeline](../concepts/handler-pipeline.md#refusal-as-a-value) | Core mediator packages |
 | Mediation telemetry | [The handler pipeline](../concepts/handler-pipeline.md#mediation-telemetry) | `LiteBus.Messaging.Extensions.OpenTelemetry` |
@@ -42,8 +42,8 @@ This index maps each LiteBus capability to its documentation and primary package
 | Composition summary | [Getting started](../getting-started/README.md#log-the-composition-summary) | `LiteBus.Messaging` |
 | Pipeline test harness | [Testing](../testing/README.md) | `LiteBus.Testing.Mediation` |
 | Declaration defaults | [Message definitions](../concepts/message-definitions.md) | `LiteBus.Messaging` |
-| Audit catalogue | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging` |
-| Custom audit record shape | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging` |
+| Audit catalogue | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing.Abstractions` |
+| Custom audit record shape | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing.Abstractions`, `LiteBus.Auditing` |
 
 ## Durable Messaging Core
 

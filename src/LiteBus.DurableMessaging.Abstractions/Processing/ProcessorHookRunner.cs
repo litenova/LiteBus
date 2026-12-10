@@ -10,10 +10,9 @@ namespace LiteBus.Messaging.Abstractions.Processing;
 ///     Invokes orchestration processor envelope hooks around a durable dispatch.
 /// </summary>
 /// <remarks>
-///     The inbox and outbox ran identical copies of this until v7. Both take an <see cref="IProcessorEnvelope" /> rather
-///     than an axis envelope, so the runner never learns which axis it is serving and one copy serves both. Each caller
-///     adapts its envelope once per dispatch and passes the result through every phase, rather than adapting again in
-///     each of them.
+///     One copy serves both axes because both take an <see cref="IProcessorEnvelope" /> rather than an axis envelope,
+///     so the runner never learns which axis it is serving. Each caller adapts its envelope once per dispatch and
+///     passes the result through every phase, rather than adapting again in each of them.
 /// </remarks>
 internal static class ProcessorHookRunner
 {

@@ -148,6 +148,7 @@ internal static class CommandBatchSmoke
 /// <param name="OrderId">The order identifier written to the domain row and the outbox event.</param>
 /// <param name="Total">The order total written to the domain row.</param>
 /// <param name="Blocked">Whether the guard denies the command.</param>
+[MessageContract("smoke.apply-smoke-batch-order-command", 1)]
 internal sealed record ApplySmokeBatchOrderCommand(Guid OrderId, decimal Total, bool Blocked) : ICommand;
 
 /// <summary>

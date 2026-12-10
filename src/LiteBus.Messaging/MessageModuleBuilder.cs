@@ -416,7 +416,7 @@ public sealed class MessageModuleBuilder
     ///     </para>
     ///     <para>
     ///         It is opt-in rather than the default because picking up open generic handlers is what an assembly scan
-    ///         has meant since v4, and changing that changes what a scan is rather than fixing a defect. The
+    ///         does by default, and changing that changes what a scan is rather than fixing a defect. The
     ///         composition summary reports every open generic and its closure count whether this is on or not, which is
     ///         the visibility the behavior actually lacked.
     ///     </para>

@@ -116,8 +116,8 @@ public static class MessageContextExtensions
     ///     </para>
     ///     <para>
     ///         It is a prefix of the fixed order rather than an arbitrary subset, which is what distinguishes it from
-    ///         the per-stage helpers v7 removed. Those let a caller run one stage without the ones before it, which
-    ///         cannot honor the guarantee that a shortcut never answers ahead of a guard.
+    ///         running one stage without the ones before it. Running a later stage on its own cannot honor the guarantee
+    ///         that a shortcut never answers ahead of a guard.
     ///     </para>
     /// </remarks>
     public static async Task<PipelineDecision> RunAsyncDecisionStages(

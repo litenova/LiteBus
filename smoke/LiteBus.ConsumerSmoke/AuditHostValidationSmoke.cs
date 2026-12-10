@@ -7,6 +7,7 @@ using LiteBus.Commands.Abstractions;
 using LiteBus.Commands.Storage.Marten;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
+using LiteBus.Messaging.Abstractions;
 using LiteBus.Runtime.Extensions.Microsoft.Hosting;
 using LiteBus.Testing;
 using Marten;
@@ -104,6 +105,7 @@ internal static class AuditHostValidationSmoke
 ///     A command the host validation scenario sends to produce one audit record.
 /// </summary>
 [Audited("smoke.audit.host-validation", Category = AuditHostValidationSmoke.Category)]
+[MessageContract("smoke.audit-host-validation-command", 1)]
 internal sealed record AuditHostValidationCommand : ICommand;
 
 /// <summary>

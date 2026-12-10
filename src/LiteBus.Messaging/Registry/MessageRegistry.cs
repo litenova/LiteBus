@@ -101,7 +101,7 @@ internal sealed class MessageRegistry : IMessageRegistry
     /// </summary>
     /// <remarks>
     ///     Recorded so <c>RequireExplicitOpenGenerics</c> can name them. Scanning is the default and stays it, because
-    ///     picking up open generic handlers is what a scan has meant since v4; the strict mode is for a team that
+    ///     picking up open generic handlers is what a scan does by default; the strict mode is for a team that
     ///     wants every pipeline-wide stage to appear as a reviewable line in the composition code.
     /// </remarks>
     private readonly HashSet<Type> _scannedOpenGenericHandlers = [];

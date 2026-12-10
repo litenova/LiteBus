@@ -90,6 +90,7 @@ internal static class AuditEntityFrameworkCoreSmoke
 ///     A command the Entity Framework Core audit scenario sends to produce one audit record.
 /// </summary>
 [Audited("smoke.audit.record-efcore", Category = AuditEntityFrameworkCoreSmoke.Category)]
+[MessageContract("smoke.audit-entity-framework-core-command", 1)]
 internal sealed record AuditEntityFrameworkCoreCommand : ICommand;
 
 /// <summary>

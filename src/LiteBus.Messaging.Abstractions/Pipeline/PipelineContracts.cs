@@ -9,11 +9,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Adding the validator stage in v7 meant editing nine places, all of which read the same few facts about a
-///         contract. Those facts live here now: <see cref="PipelineDispatch" /> reads the family and the invoker, each
-///         descriptor builder reads the contracts to sweep a handler type for, and the stage runner reads the order and
-///         the aggregation policy. Adding a role is a row here, an invoker on <see cref="PipelineDispatch" />, and,
-///         for a new pre-stage role, a member on <see cref="PreStage" />.
+///         The facts about a dispatchable contract live here: <see cref="PipelineDispatch" /> reads the family and
+///         the invoker, each descriptor builder reads the contracts to sweep a handler type for, and the stage
+///         runner reads the order and the aggregation policy. Adding a role is a row here, an invoker on
+///         <see cref="PipelineDispatch" />, and, for a new pre-stage role, a member on <see cref="PreStage" />.
 ///     </para>
 ///     <para>
 ///         Rows are keyed by contract rather than by stage or family, because one stage may accept several contracts.
@@ -21,8 +20,8 @@ namespace LiteBus.Messaging.Abstractions;
 ///     </para>
 ///     <para>
 ///         Every dispatchable contract belongs here, not only the pre-stage ones. Post-handlers, completion handlers,
-///         and refusal mappers used to be hand-wired into an if-chain beside the table, which meant two mechanisms for
-///         one job and a coin flip over which one the next role landed in.
+///         and refusal mappers belong here as well, so one table covers every role and the next role has one place to
+///         land.
 ///     </para>
 /// </remarks>
 internal static class PipelineContracts

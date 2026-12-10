@@ -14,9 +14,9 @@ namespace LiteBus.Messaging.Abstractions;
 ///         declare the same value.
 ///     </para>
 ///     <para>
-///         It exists because those checks were previously unreachable. The hook underneath is public, but the only way
-///         to be handed a module configuration is to implement a module, which is a lot of ceremony for a five-line
-///         assertion, so consumers concluded the capability did not exist.
+///         It exists so a composition check can assert over the catalog without implementing a module. The hook
+///         underneath is public, but the only way to be handed a module configuration is to implement a module,
+///         which is a lot of ceremony for a five-line assertion.
 ///     </para>
 /// </remarks>
 public interface IMessageCatalog : IEnumerable<MessageCatalogEntry>

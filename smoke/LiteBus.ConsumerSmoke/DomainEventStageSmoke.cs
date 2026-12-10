@@ -124,6 +124,7 @@ internal static class DomainEventStageSmoke
 ///     A command that stores one order aggregate which raises the staged domain event.
 /// </summary>
 /// <param name="OrderId">The order identifier written to the aggregate and its event.</param>
+[MessageContract("smoke.place-domain-event-stage-order-command", 1)]
 internal sealed record PlaceDomainEventStageOrderCommand(Guid OrderId) : ICommand;
 
 /// <summary>

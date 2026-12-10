@@ -34,7 +34,7 @@ Full documentation: [litebus.io/docs](https://litebus.io/docs)
 | Decisions | Guards that deny, validators that reject, and shortcuts that answer before the handler runs |
 | Handler selection | Priorities, tags, predicates, polymorphic dispatch, generic messages, and open generic handlers |
 | Cross-cutting | Idempotency, auditing, and authorization declared per message |
-| Context | Execution context with shared items, tags, and abort from any stage |
+| Context | Execution context with shared items, tags, and execution identity |
 | Durable messaging | Inbox, transactional outbox, sagas, projections, scheduling, retries, and dead-lettering |
 | Storage | PostgreSQL, SQLite, Entity Framework Core, Marten, and in-memory |
 | Brokers | RabbitMQ, Kafka, AWS SQS, Azure Service Bus, and in-memory |
@@ -329,7 +329,7 @@ Each module also has an `*.Abstractions` package for libraries that only referen
 - [The Handler Pipeline](https://litebus.io/docs/concepts/handler-pipeline)
 - [Reliable Messaging](https://litebus.io/docs/reliable-messaging)
 - [Operations](https://litebus.io/docs/operations) and [Testing](https://litebus.io/docs/testing)
-- [Differences from MediatR](https://litebus.io/docs/migration/mediatr-differences) and the [Migration Guide v7](https://litebus.io/docs/migration/v7)
+- [Differences from MediatR](https://litebus.io/docs/migration/mediatr-differences) and the [Migration Guide v8](https://litebus.io/docs/migration/v8)
 - [Changelog](https://github.com/litenova/LiteBus/blob/main/Changelog.md)
 
 ## Contributing

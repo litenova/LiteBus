@@ -5,6 +5,7 @@ using LiteBus.Commands;
 using LiteBus.Commands.Abstractions;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
+using LiteBus.Messaging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LiteBus.ConsumerSmoke;
@@ -76,6 +77,7 @@ internal static class AuditPostgreSqlSmoke
 ///     A command the PostgreSQL audit scenario sends to produce one audit record.
 /// </summary>
 [Audited("smoke.audit.record-postgresql", Category = AuditPostgreSqlSmoke.Category)]
+[MessageContract("smoke.audit-postgre-sql-command", 1)]
 internal sealed record AuditPostgreSqlCommand : ICommand;
 
 /// <summary>

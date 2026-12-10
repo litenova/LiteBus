@@ -66,7 +66,7 @@ public sealed record RetryOptions
     ///     Gets a value indicating whether retry delays include jitter.
     /// </summary>
     /// <value>
-    ///     When <see langword="true" />, applies a random ±20% jitter factor to the calculated delay to reduce retry
+    ///     When <see langword="true" />, applies a random plus or minus 20% jitter factor to the calculated delay to reduce retry
     ///     storms under concurrent load.
     /// </value>
     public bool UseJitter { get; init; } = true;

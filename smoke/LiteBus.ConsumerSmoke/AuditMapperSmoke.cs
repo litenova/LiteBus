@@ -224,12 +224,14 @@ internal sealed class PseudonymizingAuditMapper : IAuditRecordMapper<MartenAudit
 ///     A command the scenario allows.
 /// </summary>
 [Audited("smoke.audit.mapper-allowed", Category = AuditMapperSmoke.AllowedCategory)]
+[MessageContract("smoke.audit-mapper-allowed-command", 1)]
 internal sealed record AuditMapperAllowedCommand : ICommand;
 
 /// <summary>
 ///     A command the scenario's guard denies.
 /// </summary>
 [Audited("smoke.audit.mapper-denied", Category = AuditMapperSmoke.DeniedCategory)]
+[MessageContract("smoke.audit-mapper-denied-command", 1)]
 internal sealed record AuditMapperDeniedCommand : ICommand;
 
 /// <summary>

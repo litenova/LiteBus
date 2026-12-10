@@ -18,7 +18,7 @@ namespace LiteBus.Outbox;
 ///     </para>
 ///     <para>
 ///         The delay doubles per failed attempt from <see cref="OutboxReactionRetryOptions.InitialDelay" />, capped
-///         at <see cref="OutboxReactionRetryOptions.MaxDelay" />, with a ±20% jitter factor when
+///         at <see cref="OutboxReactionRetryOptions.MaxDelay" />, with a plus or minus 20% jitter factor when
 ///         <see cref="OutboxReactionRetryOptions.UseJitter" /> is set.
 ///     </para>
 /// </remarks>

@@ -193,6 +193,7 @@ internal sealed class SmokeRecordingCheckpointPublisher : ICheckpointPublisher
 /// </summary>
 /// <param name="TargetId">The target, which the delegate segmenter puts in the segment name.</param>
 [Audited("smoke.audit.chain-operations", Category = AuditChainOperationsSmoke.Category)]
+[MessageContract("smoke.audit-operations-command", 1)]
 internal sealed record AuditOperationsCommand(string TargetId) : ICommand;
 
 /// <summary>

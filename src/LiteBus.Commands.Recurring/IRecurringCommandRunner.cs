@@ -24,7 +24,7 @@ public interface IRecurringCommandRunner
     ///     Registrations run sequentially in registration order. A registration that reports more work still runs only
     ///     once in this call and stays due, so the next call continues draining it without waiting for a fresh
     ///     occurrence. One registration failing never stops the rest: its failure is logged, the remaining due
-    ///     registrations still run, and the failure is rethrown after the pass completes — as itself when one
+    ///     registrations still run, and the failure is rethrown after the pass completes, as itself when one
     ///     registration failed, or as an <see cref="AggregateException" /> when several did. A failed registration
     ///     stays due for a later call. Cancellation stops the pass at once and propagates without running the
     ///     remaining registrations.

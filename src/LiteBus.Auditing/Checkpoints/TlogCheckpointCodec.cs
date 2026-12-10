@@ -96,6 +96,7 @@ public static class TlogCheckpointCodec
 
         foreach (var signature in signatures)
         {
+            // The C2SP checkpoint format requires this prefix.
             text.Append("— ").Append(signature.Scheme).Append(' ').Append(signature.Value).Append('\n');
         }
 

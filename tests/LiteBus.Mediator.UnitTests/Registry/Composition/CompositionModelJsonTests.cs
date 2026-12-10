@@ -150,7 +150,7 @@ public sealed class CompositionModelJsonTests : LiteBusTestBase
     private static ICompositionModel CaptureModel()
     {
         ICompositionModel? captured = null;
-        var contributor = new TestSectionContributor();
+        var source = new TestSectionSource();
 
         new ServiceCollection()
             .AddLiteBus(registry =>
@@ -166,7 +166,7 @@ public sealed class CompositionModelJsonTests : LiteBusTestBase
                     messaging.AddBuildStep(configuration => configuration.DependencyRegistry
                         .RegisterCollection(DependencyDescriptor.ForCollection(
                             typeof(ICompositionSectionSource),
-                            contributor)));
+                            source)));
                     messaging.ValidateComposition(model => captured = model);
                 });
                 registry.AddCommands(commands =>

@@ -69,6 +69,7 @@ internal static class CompositionHandlersSmoke
 /// <summary>
 ///     A command the scenario registers.
 /// </summary>
+[MessageContract("smoke.composition-smoke-command", 1)]
 internal sealed record CompositionSmokeCommand : ICommand;
 
 /// <summary>
@@ -101,6 +102,7 @@ internal sealed class CompositionSmokeCommandPostHandler : ICommandPostHandler<C
 /// <summary>
 ///     An event the scenario registers.
 /// </summary>
+[MessageContract("smoke.composition-smoke-event", 1)]
 internal sealed record CompositionSmokeEvent : IEvent;
 
 /// <summary>

@@ -295,7 +295,7 @@ builder.Services.AddLiteBus(builder =>
 });
 ```
 
-Accept commands with `IInbox.AcceptAsync` and enqueue events with `IOutbox.EnqueueAsync`. See [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md). If you upgrade from LiteBus v6, follow the [Migration Guide v7](../migration/v7.md). Steps for the earlier v5 to v6 transition are in the [Migration Guide v6](../migration/v6.md).
+Accept commands with `IInbox.AcceptAsync` and enqueue events with `IOutbox.EnqueueAsync`. See [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md). If you upgrade from LiteBus v7, follow the [Migration Guide v8](../migration/v8.md). Steps for the earlier v6 to v7 transition are in the [Migration Guide v7](../migration/v7.md).
 
 When integration events must commit with domain state, use the outbox, not `PublishAsync` alone. Pick the writer API for your persistence stack:
 

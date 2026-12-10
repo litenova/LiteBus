@@ -1,0 +1,3 @@
+# SmokeCustomerChangedEvent is handled by open-generic SmokeEntityChangedEventHandler<TEntity> in a mediation-only scenario.
+[GenericDispatchSmokeTypes.cs]
+litebus_require_domain_event_decision = false

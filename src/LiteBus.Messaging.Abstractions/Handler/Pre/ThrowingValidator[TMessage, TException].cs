@@ -11,10 +11,11 @@ namespace LiteBus.Messaging.Abstractions;
 /// <typeparam name="TException">The exception type the validation body throws to report failure.</typeparam>
 /// <remarks>
 ///     <para>
-///         This is migration scaffolding, and it is meant to be deleted. Before v7, a validator returned
-///         <see cref="Task" /> and reported a problem by throwing, which meant the first throw won and the caller saw
-///         one failure at a time. The new contract returns every failure the stage collected. The change is worth
-///         making, but a codebase with a hundred validators cannot make it in one commit and still be reviewable.
+///         This is migration scaffolding, and it is meant to be deleted. A validator derived from this class returns
+///         <see cref="Task" /> and reports a problem by throwing, which means the first throw wins and the caller sees
+///         one failure at a time. The <see cref="IMessageValidator{TMessage}" /> contract returns every failure the
+///         stage collected. The change is worth making, but a codebase with a hundred validators cannot make it in
+///         one commit and still be reviewable.
 ///     </para>
 ///     <para>
 ///         Derive from this, move the old body into <see cref="ValidateOrThrowAsync" /> unchanged, and translate the
@@ -38,7 +39,7 @@ namespace LiteBus.Messaging.Abstractions;
 /// {
 ///     protected override Task ValidateOrThrowAsync(TransferCommand command, CancellationToken cancellationToken)
 ///     {
-///         // The v6 body, unchanged.
+///         // The throwing body, unchanged.
 ///         var errors = new ErrorCollection();
 ///         if (command.Amount <= 0) errors.Add(nameof(command.Amount), "the amount must be positive");
 ///         errors.ThrowIfInvalidCommand();

@@ -369,23 +369,23 @@ public sealed class CompositionModelTests : LiteBusTestBase
     }
 
     [Fact]
-    public void Sections_collect_contributors()
+    public void Sections_collect_sources()
     {
-        var contributor = new TestSectionContributor();
+        var source = new TestSectionSource();
 
         var model = Capture(
             messaging => messaging.AddBuildStep(configuration => configuration.DependencyRegistry
                 .RegisterCollection(DependencyDescriptor.ForCollection(
                     typeof(ICompositionSectionSource),
-                    contributor))),
+                    source))),
             commands =>
             {
                 commands.Register<DraftScheduleCommand>();
                 commands.Register<DraftScheduleCommandHandler>();
             });
 
-        model.Sections.Where(section => section.SectionName == contributor.SectionName)
-            .Should().ContainSingle().Which.Should().BeSameAs(contributor);
+        model.Sections.Where(section => section.SectionName == source.SectionName)
+            .Should().ContainSingle().Which.Should().BeSameAs(source);
     }
 
     [Fact]
@@ -396,10 +396,10 @@ public sealed class CompositionModelTests : LiteBusTestBase
             {
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
                     typeof(ICompositionSectionSource),
-                    new TestSectionContributor()));
+                    new TestSectionSource()));
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
                     typeof(ICompositionSectionSource),
-                    new SecondTestSectionContributor()));
+                    new SecondTestSectionSource()));
             }),
             commands =>
             {
@@ -408,23 +408,23 @@ public sealed class CompositionModelTests : LiteBusTestBase
             });
 
         act.Should().Throw<LiteBusConfigurationException>()
-            .WithMessage("*TestSectionContributor*SecondTestSectionContributor*test*");
+            .WithMessage("*TestSectionSource*SecondTestSectionSource*test*");
     }
 
     [Fact]
-    public void Same_contributor_twice_registers_once()
+    public void Same_source_twice_registers_once()
     {
-        var contributor = new TestSectionContributor();
+        var source = new TestSectionSource();
 
         var model = Capture(
             messaging => messaging.AddBuildStep(configuration =>
             {
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
                     typeof(ICompositionSectionSource),
-                    contributor));
+                    source));
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
                     typeof(ICompositionSectionSource),
-                    contributor));
+                    source));
             }),
             commands =>
             {
@@ -432,8 +432,8 @@ public sealed class CompositionModelTests : LiteBusTestBase
                 commands.Register<DraftScheduleCommandHandler>();
             });
 
-        model.Sections.Where(section => section.SectionName == contributor.SectionName)
-            .Should().ContainSingle().Which.Should().BeSameAs(contributor);
+        model.Sections.Where(section => section.SectionName == source.SectionName)
+            .Should().ContainSingle().Which.Should().BeSameAs(source);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public sealed class CompositionModelTests : LiteBusTestBase
     [Fact]
     public void Resolved_model_matches_checks_model_without_container_changes()
     {
-        var contributor = new TestSectionContributor();
+        var source = new TestSectionSource();
         ICompositionModel? fromCheck = null;
 
         var provider = Build(
@@ -479,7 +479,7 @@ public sealed class CompositionModelTests : LiteBusTestBase
                 messaging.AddBuildStep(configuration => configuration.DependencyRegistry
                     .RegisterCollection(DependencyDescriptor.ForCollection(
                         typeof(ICompositionSectionSource),
-                        contributor)));
+                        source)));
                 messaging.ValidateComposition(model => fromCheck = model);
             },
             commands =>

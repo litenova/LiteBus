@@ -49,7 +49,7 @@ public sealed class OutboxReactionRetryOptions
     ///     Gets or sets a value indicating whether in-dispatch retry delays include jitter.
     /// </summary>
     /// <value>
-    ///     When <see langword="true" /> (the default), applies a random ±20% jitter factor to the calculated
+    ///     When <see langword="true" /> (the default), applies a random plus or minus 20% jitter factor to the calculated
     ///     delay to reduce retry storms under concurrent load.
     /// </value>
     public bool UseJitter { get; set; } = true;
