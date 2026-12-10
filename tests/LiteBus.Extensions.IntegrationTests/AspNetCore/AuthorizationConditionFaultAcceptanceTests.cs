@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LiteBus.Commands;
 using LiteBus.Commands.Abstractions;
+using LiteBus.Extensions.AspNetCore;
 using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
@@ -27,6 +28,11 @@ public sealed class AuthorizationConditionFaultAcceptanceTests
     ///     The policy name the vault command declares.
     /// </summary>
     private const string VaultPolicyName = "vaults.open";
+
+    /// <summary>
+    ///     The default generic detail written for HTTP 500 mediation faults when fault reasons are not exposed.
+    /// </summary>
+    private const string RedactedFaultDetail = "The mediation failed with a fault.";
 
     /// <summary>
     ///     The reason the missing-port condition reports on its fault.
@@ -69,7 +75,7 @@ public sealed class AuthorizationConditionFaultAcceptanceTests
         problem.GetProperty("title").GetString().Should().Be("Internal server error");
         problem.GetProperty("type").GetString().Should().Be("urn:litebus:authorization:permission-lookup-missing");
         problem.GetProperty("code").GetString().Should().Be(AuthorizationPolicyRefusalCodes.PermissionLookupMissing);
-        problem.GetProperty(DetailProperty).GetString().Should().Be(MissingLookupReason);
+        problem.GetProperty(DetailProperty).GetString().Should().Be(RedactedFaultDetail);
 
         host.Services.GetRequiredService<AuthorizationHandlerRecorder>().Handled.Should().BeFalse();
     }
@@ -120,6 +126,32 @@ public sealed class AuthorizationConditionFaultAcceptanceTests
         problem.GetProperty("status").GetInt32().Should().Be(500);
         problem.GetProperty("title").GetString().Should().Be("Internal server error");
         problem.GetProperty("type").GetString().Should().Be("urn:litebus:authorization:permission-lookup-missing");
+        problem.GetProperty("code").GetString().Should().Be(AuthorizationPolicyRefusalCodes.PermissionLookupMissing);
+        problem.GetProperty(DetailProperty).GetString().Should().Be(RedactedFaultDetail);
+
+        host.Services.GetRequiredService<AuthorizationHandlerRecorder>().Handled.Should().BeFalse();
+    }
+
+    /// <summary>
+    ///     Verifies that enabling <see cref="RefusalProblemOptions.IncludeFaultReason" /> exposes the condition fault reason.
+    /// </summary>
+    /// <returns>A task that completes when the assertions finish.</returns>
+    [Fact]
+    public async Task Post_WhenIncludeFaultReasonEnabled_AnswersInternalServerErrorWithFaultReason()
+    {
+        using var host = await CreateHostAsync(
+            policies => policies
+                .Add(VaultPolicyName, MessagePolicy.Condition<MissingPortCondition>())
+                .RegisterCondition<MissingPortCondition>(),
+            options => options.IncludeFaultReason = true).ConfigureAwait(false);
+        using var client = host.GetTestClient();
+
+        var response = await client.PostAsync("/vaults/open", content: null).ConfigureAwait(false);
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+        problem.GetProperty("status").GetInt32().Should().Be(500);
         problem.GetProperty("code").GetString().Should().Be(AuthorizationPolicyRefusalCodes.PermissionLookupMissing);
         problem.GetProperty(DetailProperty).GetString().Should().Be(MissingLookupReason);
 
@@ -177,8 +209,11 @@ public sealed class AuthorizationConditionFaultAcceptanceTests
     ///     Builds and starts a test host with authorization policies, the vault command, and the vault endpoint.
     /// </summary>
     /// <param name="configurePolicies">Collects the policies and conditions under test.</param>
+    /// <param name="configureProblems">Optional callback that configures <see cref="RefusalProblemOptions" />.</param>
     /// <returns>The started host.</returns>
-    private static Task<IHost> CreateHostAsync(Action<MessagePolicyBuilder> configurePolicies)
+    private static Task<IHost> CreateHostAsync(
+        Action<MessagePolicyBuilder> configurePolicies,
+        Action<RefusalProblemOptions>? configureProblems = null)
     {
         ArgumentNullException.ThrowIfNull(configurePolicies);
 
@@ -191,6 +226,13 @@ public sealed class AuthorizationConditionFaultAcceptanceTests
                 {
                     services.AddRouting();
                     services.AddProblemDetails();
+                    if (configureProblems is not null)
+                    {
+                        var problemOptions = new RefusalProblemOptions();
+                        configureProblems(problemOptions);
+                        services.AddSingleton(problemOptions);
+                    }
+
                     services.AddLiteBusExceptionHandler();
                     services.AddSingleton<AuthorizationHandlerRecorder>();
 
