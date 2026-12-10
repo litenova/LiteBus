@@ -61,6 +61,11 @@ public sealed class RecurringTenantSweepModule<TCommand> : IModule, IRequires<Co
             typeof(InMemoryRecurringOccurrenceStore),
             InstanceLifetime.Singleton));
 
+        configuration.DependencyRegistry.Register(DependencyDescriptor.ForDefaultPort(
+            typeof(ITimeZoneResolver),
+            typeof(SystemTimeZoneResolver),
+            InstanceLifetime.Singleton));
+
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(RecurringTenantSweepDeclaration<TCommand>),
             _declaration));

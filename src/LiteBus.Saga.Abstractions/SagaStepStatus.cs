@@ -24,4 +24,10 @@ public enum SagaStepStatus
     ///     The step reported <see cref="StepOutcome.Failed" /> or threw. The runner retries it after the scheduled wakeup.
     /// </summary>
     Failed = 3,
+
+    /// <summary>
+    ///     The step reported <see cref="StepOutcome.Faulted" />. The runner ended the saga as
+    ///     <see cref="SagaStatus.Faulted" /> and never runs the step again.
+    /// </summary>
+    Faulted = 4,
 }

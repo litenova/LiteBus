@@ -8,6 +8,7 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 using LiteBus.Saga.Abstractions;
 using LiteBus.Saga.Correlation;
 using LiteBus.Saga.Orchestration;
+using Microsoft.Extensions.Logging;
 
 namespace LiteBus.Saga;
 
@@ -81,7 +82,7 @@ public sealed class SagaModule : ICompositeModule
 
         configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
             typeof(IProcessorEnvelopeHook),
-            typeof(SagaProcessorHook),
+            CreateProcessorHook,
             InstanceLifetime.Singleton));
 
         foreach (var orchestrator in _builder.CollectOrchestratorRegistrations())
@@ -99,6 +100,38 @@ public sealed class SagaModule : ICompositeModule
 
             configuration.RegisterCompositionValidation(() => ValidateSagaPorts(registry, hasCorrelations, hasOrchestrators));
         }
+    }
+
+    /// <summary>
+    ///     Builds the singleton processor hook with a dispatch-scoped store proxy, so the hook never captures a scoped
+    ///     saga store such as an ambient-transaction store.
+    /// </summary>
+    /// <param name="services">The provider the singleton hook is resolved from.</param>
+    /// <returns>The processor hook.</returns>
+    /// <exception cref="LiteBusDependencyResolutionException">Thrown when a required saga port is not registered.</exception>
+    private static object CreateProcessorHook(IServiceProvider services)
+    {
+        var stateTypeRegistry = services.GetService(typeof(ISagaStateTypeRegistry)) as ISagaStateTypeRegistry
+            ?? throw new LiteBusDependencyResolutionException(typeof(ISagaStateTypeRegistry));
+        var correlationResolver = services.GetService(typeof(ISagaCorrelationResolver)) as ISagaCorrelationResolver
+            ?? throw new LiteBusDependencyResolutionException(typeof(ISagaCorrelationResolver));
+        var serializer = services.GetService(typeof(IMessageSerializer)) as IMessageSerializer
+            ?? throw new LiteBusDependencyResolutionException(typeof(IMessageSerializer));
+        var context = services.GetService(typeof(SagaExecutionContext)) as SagaExecutionContext
+            ?? throw new LiteBusDependencyResolutionException(typeof(SagaExecutionContext));
+        var contractReader = services.GetService(typeof(IContractReader)) as IContractReader
+            ?? throw new LiteBusDependencyResolutionException(typeof(IContractReader));
+        var logger = services.GetService(typeof(ILogger<SagaProcessorHook>))
+            as ILogger<SagaProcessorHook>;
+
+        return new SagaProcessorHook(
+            new DispatchScopedSagaStore(services),
+            stateTypeRegistry,
+            correlationResolver,
+            serializer,
+            context,
+            contractReader,
+            logger);
     }
 
     /// <summary>

@@ -20,7 +20,7 @@ public sealed class SagaOrchestratorTelemetryTests
     private const string CorrelationId = "ws-telemetry-1";
 
     /// <summary>
-    ///     Verifies a failing step records faulted and held, and the resumed pass records step completion and completion.
+    ///     Verifies a failing step records held without the terminal faulted counter, and the resumed pass records step completion and completion.
     /// </summary>
     [Fact]
     public async Task RunPass_WhenStepFailsThenCompletesOnResume_RecordsEachCounterOnceWithSpans()
@@ -48,13 +48,13 @@ public sealed class SagaOrchestratorTelemetryTests
 
         await runner.ResumeAsync((SagaOrchestratorWakeup) wakeup.Message, null).ConfigureAwait(false);
 
-        MeasurementsFor(measurements, "litebus.saga.started").Should().ContainSingle();
+        MeasurementsFor(measurements, "litebus.saga.started").Should().ContainSingle()
+            .Which.Tags.Should().NotContainKey("litebus.saga.correlation");
         MeasurementsFor(measurements, "litebus.saga.step.completed").Should().ContainSingle()
             .Which.Tags.Should().Contain("litebus.saga.step", "only");
         MeasurementsFor(measurements, "litebus.saga.held").Should().ContainSingle()
             .Which.Tags.Should().Contain("litebus.saga.reason", "boom");
-        MeasurementsFor(measurements, "litebus.saga.faulted").Should().ContainSingle()
-            .Which.Tags.Should().Contain("litebus.saga.reason", "boom");
+        MeasurementsFor(measurements, "litebus.saga.faulted").Should().BeEmpty();
         MeasurementsFor(measurements, "litebus.saga.completed").Should().ContainSingle();
 
         var sagaSpans = activities.Where(activity => activity.Name == "saga").ToList();
@@ -67,17 +67,17 @@ public sealed class SagaOrchestratorTelemetryTests
     }
 
     /// <summary>
-    ///     Collects the measurements one instrument emits for the telemetry correlation.
+    ///     Collects the measurements one instrument emits for the telemetry saga definition.
     /// </summary>
     /// <param name="measurements">The observed measurements.</param>
     /// <param name="instrumentName">The instrument name to collect.</param>
-    /// <returns>The observed measurements for the instrument and the telemetry correlation.</returns>
+    /// <returns>The observed measurements for the instrument and the telemetry definition.</returns>
     private static List<RecordedMeasurement> MeasurementsFor(List<RecordedMeasurement> measurements, string instrumentName)
     {
         return measurements
             .Where(measurement =>
                 measurement.InstrumentName == instrumentName &&
-                measurement.Tags.GetValueOrDefault("litebus.saga.correlation") as string == CorrelationId)
+                measurement.Tags.GetValueOrDefault("litebus.saga.definition") as string == "telemetry-saga")
             .ToList();
     }
 

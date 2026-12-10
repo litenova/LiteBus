@@ -47,7 +47,7 @@ public class FakeMartenSessionProxy : DispatchProxy
         ArgumentNullException.ThrowIfNull(database);
 
         var store = Create<IDocumentStore, FakeMartenSessionProxy>();
-        ((FakeMartenSessionProxy)(object)store).Database = database;
+        ((FakeMartenSessionProxy) (object) store).Database = database;
         return store;
     }
 
@@ -104,7 +104,7 @@ public class FakeMartenSessionProxy : DispatchProxy
             parameters.Length == 2 &&
             parameters[0].ParameterType == typeof(string))
         {
-            var id = (string)args[0]!;
+            var id = (string) args[0]!;
             var documentType = targetMethod.GetGenericArguments()[0];
             return CoerceTask(targetMethod.ReturnType, LoadDocument(database, state, documentType, id));
         }
@@ -113,7 +113,7 @@ public class FakeMartenSessionProxy : DispatchProxy
             parameters.Length == 1 &&
             parameters[0].ParameterType.IsArray)
         {
-            state.Insert((System.Collections.IEnumerable)args[0]!);
+            state.Insert((System.Collections.IEnumerable) args[0]!);
             return null;
         }
 
@@ -121,7 +121,7 @@ public class FakeMartenSessionProxy : DispatchProxy
             parameters.Length == 1 &&
             parameters[0].ParameterType.IsArray)
         {
-            state.Update((System.Collections.IEnumerable)args[0]!);
+            state.Update((System.Collections.IEnumerable) args[0]!);
             return null;
         }
 
@@ -129,7 +129,7 @@ public class FakeMartenSessionProxy : DispatchProxy
             parameters.Length == 1 &&
             parameters[0].ParameterType == typeof(string))
         {
-            state.Delete((string)args[0]!);
+            state.Delete((string) args[0]!);
             return null;
         }
 
@@ -162,7 +162,7 @@ public class FakeMartenSessionProxy : DispatchProxy
     private static IDocumentSession OpenSession(FakeMartenProjectionDatabase database)
     {
         var session = Create<IDocumentSession, FakeMartenSessionProxy>();
-        var proxy = (FakeMartenSessionProxy)(object)session;
+        var proxy = (FakeMartenSessionProxy) (object) session;
         proxy.Database = database;
         proxy.state = new SessionState();
         return session;

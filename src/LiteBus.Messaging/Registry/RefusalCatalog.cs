@@ -57,6 +57,7 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         AuthorizationPolicyRefusalCodes.DecisionPointMissing,
         AuthorizationPolicyRefusalCodes.SignInInstantUnknown,
         AuthorizationPolicyRefusalCodes.RecentSignInWindowMissing,
+        AuthorizationPolicyRefusalCodes.EvaluationFault,
         DomainEventFaultCodes.UndecidedDomainEvent,
         DomainEventFaultCodes.TranslatorMissing,
         DomainEventFaultCodes.InvalidTranslation,
@@ -68,6 +69,18 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
     ///     The registered mappings by exact code or prefix pattern.
     /// </summary>
     private readonly ConcurrentDictionary<string, RefusalEntry> _mappings = new(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     The exception-type translations collected from <see cref="RefusalMappingAttribute" /> registrations, in
+    ///     registration order.
+    /// </summary>
+    private readonly List<ExceptionTranslation> _exceptionTranslations = [];
+
+    /// <summary>
+    ///     The lock guarding <see cref="_exceptionTranslations" />, which registrations append to while builds read
+    ///     a snapshot of it.
+    /// </summary>
+    private readonly object _exceptionTranslationsLock = new();
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="RefusalCatalog" /> class.
@@ -113,6 +126,82 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
 
         return catalog;
     }
+
+    /// <summary>
+    ///     Gets the exception-type translations collected from attribute registrations, in registration order.
+    /// </summary>
+    /// <remarks>
+    ///     Read when the messaging module builds, after every configuration action has run, so a translation
+    ///     registered through <c>IRefusalWriter.AddFromAssembly</c> is published as an exception translator without
+    ///     the caller registering both halves by hand.
+    /// </remarks>
+    internal IReadOnlyList<ExceptionTranslation> ExceptionTranslations
+    {
+        get
+        {
+            lock (_exceptionTranslationsLock)
+            {
+                return _exceptionTranslations.ToList();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Records the refusal one thrown exception type translates to, as declared by
+    ///     <see cref="RefusalMappingAttribute" />.
+    /// </summary>
+    /// <param name="exceptionType">The exception type the attribute maps.</param>
+    /// <param name="code">The refusal code the mediation ends with.</param>
+    /// <param name="kind">The refusal kind the attribute declares.</param>
+    /// <param name="title">The stable short title the attribute declares.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The exception type already translates to a different refusal.
+    /// </exception>
+    /// <remarks>
+    ///     An identical repeat is a no-op and a conflicting repeat fails composition naming both mappings, following
+    ///     the registry conflict rule the code mappings follow.
+    /// </remarks>
+    internal void RegisterExceptionTranslation(Type exceptionType, string code, RefusalKind kind, string title)
+    {
+        ArgumentNullException.ThrowIfNull(exceptionType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        ArgumentNullException.ThrowIfNull(kind);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+
+        lock (_exceptionTranslationsLock)
+        {
+            foreach (var existing in _exceptionTranslations)
+            {
+                if (existing.ExceptionType != exceptionType)
+                {
+                    continue;
+                }
+
+                if (string.Equals(existing.Code, code, StringComparison.Ordinal)
+                    && existing.Kind.Equals(kind)
+                    && string.Equals(existing.Title, title, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                throw new LiteBusConfigurationException(
+                    $"Exception '{exceptionType.FullName ?? exceptionType.Name}' is already translated to refusal "
+                    + $"'{existing.Code}' ({KindName(existing.Kind)} '{existing.Title}') and cannot also be translated "
+                    + $"to '{code}' ({KindName(kind)} '{title}'). Keep one translation per exception type.");
+            }
+
+            _exceptionTranslations.Add(new ExceptionTranslation(exceptionType, code, kind, title));
+        }
+    }
+
+    /// <summary>
+    ///     One exception-type translation declared by <see cref="RefusalMappingAttribute" />.
+    /// </summary>
+    /// <param name="ExceptionType">The exception type the attribute maps.</param>
+    /// <param name="Code">The refusal code the mediation ends with.</param>
+    /// <param name="Kind">The refusal kind the attribute declares.</param>
+    /// <param name="Title">The stable short title the attribute declares.</param>
+    internal sealed record ExceptionTranslation(Type ExceptionType, string Code, RefusalKind Kind, string Title);
 
     /// <inheritdoc />
     public IRefusalWriter Map(string code, RefusalKind kind, string title, bool retryable, string? owner = null)

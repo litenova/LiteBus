@@ -14,8 +14,10 @@ namespace LiteBus.Saga.Extensions.OpenTelemetry;
 /// </summary>
 /// <remarks>
 ///     The probe only reads through <see cref="ISagaStore.QueryAsync" />, so it stays store-neutral and works with
-///     every saga store. A store failure is not caught here: the diagnostic runner isolates a failing probe and
-///     reports it as unhealthy without affecting sibling probes.
+///     every saga store. Each scan reads the oldest-updated rows first and reports <c>truncated</c> when a scan
+///     filled its row limit, so operators can tell a complete scan from a bounded one. A store failure is not caught
+///     here: the diagnostic runner isolates a failing probe and reports it as unhealthy without affecting sibling
+///     probes.
 /// </remarks>
 public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
 {
@@ -69,11 +71,11 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
         var now = ResolveClock().GetUtcNow();
 
         var held = await store.QueryAsync(
-                new SagaQueryFilter { Status = SagaStatus.Held, Take = options.Take },
+                new SagaQueryFilter { Status = SagaStatus.Held, Take = options.Take, SortOrder = SagaQuerySortOrder.OldestFirst },
                 cancellationToken)
             .ConfigureAwait(false);
         var running = await store.QueryAsync(
-                new SagaQueryFilter { Status = SagaStatus.Running, Take = options.Take },
+                new SagaQueryFilter { Status = SagaStatus.Running, Take = options.Take, SortOrder = SagaQuerySortOrder.OldestFirst },
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -88,6 +90,9 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
             ["runningScanned"] = running.Count,
             ["stuckHeld"] = stuckHeld.Count,
             ["stuckRunning"] = stuckRunning.Count,
+            ["truncated"] = held.Count >= options.Take || running.Count >= options.Take,
+            ["heldTruncated"] = held.Count >= options.Take,
+            ["runningTruncated"] = running.Count >= options.Take,
             ["heldAgeSeconds"] = options.HeldAge.TotalSeconds,
             ["runningAgeSeconds"] = options.RunningAge.TotalSeconds,
             ["oldestHeldAgeSeconds"] = OldestAgeSeconds(stuckHeld, now),

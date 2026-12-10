@@ -18,7 +18,9 @@ namespace LiteBus.Auditing.Linking;
 ///         <see cref="AuditLink.AfterCommit" /> share one head discipline: read the head, assign sequences and
 ///         hashes, then append conditionally on the head version the read observed. A lost race throws
 ///         <see cref="AuditHeadConflictException" /> from the store, and the writer re-reads the winner and
-///         retries, so two writers never share a sequence number.
+///         retries, so two writers never share a sequence number. Retries are bounded to
+///         <c>MaxConflictRetries</c> with a small capped backoff between attempts, and the conflict propagates
+///         once the retries are exhausted, rather than spinning against sustained contention forever.
 ///     </para>
 ///     <para>
 ///         New documents keep their list across retries, because they exist only in memory until the append
@@ -29,6 +31,18 @@ namespace LiteBus.Auditing.Linking;
 internal sealed class AuditChainHeadWriter<TDocument>
     where TDocument : class, IAuditChainDocument
 {
+    /// <summary>
+    ///     The most times a conflicted append is retried against the winning head before the conflict is
+    ///     reported to the caller.
+    /// </summary>
+    private const int MaxConflictRetries = 32;
+
+    /// <summary>
+    ///     The longest pause between conflict retries, so sustained contention backs off without stalling a
+    ///     writer for long.
+    /// </summary>
+    private const int MaxConflictBackoffMilliseconds = 25;
+
     /// <summary>
     ///     The durable chain operations the appends run against. Held for the life of the writer.
     /// </summary>
@@ -86,7 +100,9 @@ internal sealed class AuditChainHeadWriter<TDocument>
     /// <remarks>
     ///     The <see cref="AuditLink.InTransaction" /> and <see cref="AuditLink.AtWrite" /> capture paths call
     ///     this: the former inside the business transaction, the latter in the audit store's own transaction.
-    ///     A lost append race retries against the winner with the same documents re-numbered.
+    ///     A lost append race retries against the winner with the same documents re-numbered. The retries are
+    ///     bounded with a small capped backoff; when sustained contention exhausts them, the
+    ///     <see cref="AuditHeadConflictException" /> propagates to the caller.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="documents" /> holds no document.</exception>
     /// <exception cref="InvalidOperationException">The segment expired and no longer accepts records.</exception>
@@ -112,6 +128,7 @@ internal sealed class AuditChainHeadWriter<TDocument>
         }
 
         var scheme = _schemes.Resolve<TDocument>(_chainOptions.SchemeName);
+        var conflicts = 0;
 
         while (true)
         {
@@ -149,7 +166,16 @@ internal sealed class AuditChainHeadWriter<TDocument>
             }
             catch (AuditHeadConflictException)
             {
-                // Another writer committed first; the next pass re-reads the winner and re-numbers the same documents.
+                // Another writer committed first; the next pass re-reads the winner and re-numbers the same
+                // documents. After the bounded retries the conflict propagates instead of spinning forever.
+                conflicts++;
+
+                if (conflicts > MaxConflictRetries)
+                {
+                    throw;
+                }
+
+                await DelayBeforeConflictRetryAsync(conflicts, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -166,7 +192,9 @@ internal sealed class AuditChainHeadWriter<TDocument>
     /// <remarks>
     ///     The <see cref="AuditLink.AfterCommit" /> path calls this right after commit with no age limit, and
     ///     the background sweep calls it with the sweep age for crash leftovers. A lost race re-reads the
-    ///     staged documents, because the winner may have linked some of them already.
+    ///     staged documents, because the winner may have linked some of them already. The retries are bounded
+    ///     with a small capped backoff; when sustained contention exhausts them, the
+    ///     <see cref="AuditHeadConflictException" /> propagates to the caller.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment expired and no longer accepts records.</exception>
     internal async ValueTask<int> LinkStagedAsync(
@@ -182,6 +210,7 @@ internal sealed class AuditChainHeadWriter<TDocument>
         }
 
         var scheme = _schemes.Resolve<TDocument>(_chainOptions.SchemeName);
+        var conflicts = 0;
 
         while (true)
         {
@@ -227,8 +256,42 @@ internal sealed class AuditChainHeadWriter<TDocument>
             catch (AuditHeadConflictException)
             {
                 // Another linker committed first; the next pass re-reads the staged documents and the winner.
+                // After the bounded retries the conflict propagates instead of spinning forever.
+                conflicts++;
+
+                if (conflicts > MaxConflictRetries)
+                {
+                    throw;
+                }
+
+                await DelayBeforeConflictRetryAsync(conflicts, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    ///     Pauses before a conflict retry, with a small capped exponential backoff and jitter.
+    /// </summary>
+    /// <param name="conflicts">The conflicts so far, starting at one for the first lost race.</param>
+    /// <param name="cancellationToken">The token used to cancel the pause.</param>
+    /// <returns>A task that completes when the pause ends.</returns>
+    /// <remarks>
+    ///     The first two retries run immediately, so ordinary contention costs no time. Later retries wait an
+    ///     exponentially growing pause capped at <c>MaxConflictBackoffMilliseconds</c>, plus up to two
+    ///     milliseconds of jitter, so writers that lost the same race do not retry in lockstep.
+    /// </remarks>
+    private static async ValueTask DelayBeforeConflictRetryAsync(int conflicts, CancellationToken cancellationToken)
+    {
+        if (conflicts <= 2)
+        {
+            return;
+        }
+
+        var shift = Math.Min(conflicts - 3, 4);
+        var delayMilliseconds = Math.Min(MaxConflictBackoffMilliseconds, 2 << shift)
+            + Random.Shared.Next(0, 3);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(delayMilliseconds), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

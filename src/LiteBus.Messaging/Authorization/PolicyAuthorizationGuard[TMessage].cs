@@ -78,6 +78,7 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
         _services = services;
     }
 
+#pragma warning disable CA1031 // An authorization condition or policy is application code at the mediation boundary; any failure it throws becomes a fault rather than a recoverable refusal.
     /// <inheritdoc />
     protected override async Task<Verdict> AuthorizeAsync(
         string policy,
@@ -107,7 +108,21 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
 
         foreach (var condition in ResolveConditions())
         {
-            var conditionResult = await condition.EvaluateAsync(context, cancellationToken).ConfigureAwait(false);
+            PolicyResult conditionResult;
+
+            try
+            {
+                conditionResult = await condition.EvaluateAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not MessageFaultException)
+            {
+                throw CreateFaultException(
+                    context.MessageType,
+                    new PolicyFault(
+                        AuthorizationPolicyRefusalCodes.EvaluationFault,
+                        $"The authorization condition '{condition.GetType().Name}' failed, so the policy cannot be evaluated.",
+                        ex));
+            }
 
             if (conditionResult is PolicyDeny conditionDeny)
             {
@@ -128,7 +143,21 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
                 $"No authorization policy is registered under '{policy}'.");
         }
 
-        var result = await named.EvaluateAsync(context, cancellationToken).ConfigureAwait(false);
+        PolicyResult result;
+
+        try
+        {
+            result = await named.EvaluateAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not MessageFaultException)
+        {
+            throw CreateFaultException(
+                context.MessageType,
+                new PolicyFault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    $"The authorization policy '{policy}' failed, so the message cannot be authorized.",
+                    ex));
+        }
 
         if (result is PolicyAllow)
         {
@@ -144,6 +173,8 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
 
         throw CreateFaultException(context.MessageType, fault);
     }
+
+#pragma warning restore CA1031
 
     /// <summary>
     ///     Creates the pipeline fault a fault result raises.

@@ -259,7 +259,7 @@ public sealed class AuditCapturePreHandlerTests
         [
             new Claim(ClaimTypes.NameIdentifier, "acct-7"),
             new Claim(ClaimTypes.Name, "Seven")
-        ]));
+        ], "test"));
         var executionContext = new FakeExecutionContext
         {
             Identity = ExecutionIdentity.For(principal)
@@ -287,7 +287,7 @@ public sealed class AuditCapturePreHandlerTests
                 new FakeMessageMetadata().Set<AuditDeclaration>(AuditDeclaration.Audited("orders.place-order")));
         var trail = new RecordingAuditTrail();
         var options = new AuditingOptions { Capture = AuditCapture.BeforeAndOutcome() };
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "acct-9")]));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "acct-9")], "test"));
         var executionContext = new FakeExecutionContext
         {
             Identity = ExecutionIdentity.For(principal)
@@ -303,6 +303,38 @@ public sealed class AuditCapturePreHandlerTests
         await handler.PreHandleAsync(new CaptureTestCommand(), CancellationToken.None).ConfigureAwait(false);
 
         trail.Records.Should().ContainSingle().Subject.Actor.Should().Be(AuditActor.User("acct-9"));
+    }
+
+    [Fact]
+    public async Task An_intent_record_is_not_attributed_to_an_unauthenticated_principal()
+    {
+        var reader = new FakeMessageReader()
+            .Add(
+                typeof(CaptureTestCommand),
+                new FakeMessageMetadata().Set<AuditDeclaration>(AuditDeclaration.Audited("orders.place-order")));
+        var trail = new RecordingAuditTrail();
+        var options = new AuditingOptions { Capture = AuditCapture.BeforeAndOutcome() };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, "acct-7"),
+            new Claim(ClaimTypes.Name, "Seven")
+        ]));
+        var executionContext = new FakeExecutionContext
+        {
+            Identity = ExecutionIdentity.For(principal)
+        };
+        var handler = new AuditCapturePreHandler<CaptureTestCommand>(
+            options,
+            reader,
+            trail,
+            new FakeAuditScope(),
+            TimeProvider.System);
+        using var _ = AmbientExecutionContext.CreateScope(executionContext);
+
+        await handler.PreHandleAsync(new CaptureTestCommand(), CancellationToken.None).ConfigureAwait(false);
+
+        // Claims on an identity no authentication scheme established are not evidence of who acted.
+        trail.Records.Should().ContainSingle().Subject.Actor.Should().BeNull();
     }
 
     [Fact]

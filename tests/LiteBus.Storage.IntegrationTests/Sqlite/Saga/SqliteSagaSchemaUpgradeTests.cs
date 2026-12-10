@@ -40,7 +40,8 @@ public sealed class SqliteSagaSchemaUpgradeTests : IAsyncLifetime, IDisposable
         };
 
         await CreateVersion1TableAsync(database, options.TableName).ConfigureAwait(false);
-        await InsertVersion1RowAsync(database, options.TableName, "order-upgrade", "orders").ConfigureAwait(false);
+        await InsertVersion1RowAsync(database, options.TableName, "order-upgrade", "orders", isCompleted: false).ConfigureAwait(false);
+        await InsertVersion1RowAsync(database, options.TableName, "order-upgrade-completed", "orders", isCompleted: true).ConfigureAwait(false);
 
         var factory = database.CreateFactory();
         await using (factory.ConfigureAwait(false))
@@ -65,6 +66,17 @@ public sealed class SqliteSagaSchemaUpgradeTests : IAsyncLifetime, IDisposable
             var saved = await store.LoadAsync<TestSagaState>(correlation, CancellationToken.None).ConfigureAwait(false);
             saved!.State.Step.Should().Be(2);
             saved.Version.Should().Be(2);
+
+            var completedCorrelation = new SagaCorrelation
+            {
+                CorrelationId = "order-upgrade-completed",
+                SagaDefinitionId = "orders"
+            };
+            var completed = await store.LoadAsync<TestSagaState>(completedCorrelation, CancellationToken.None).ConfigureAwait(false);
+
+            completed.Should().NotBeNull();
+            completed!.Status.Should().Be(SagaStatus.Completed);
+            completed.IsCompleted.Should().BeTrue();
         }
     }
 
@@ -111,7 +123,8 @@ public sealed class SqliteSagaSchemaUpgradeTests : IAsyncLifetime, IDisposable
         SqliteTestDatabase database,
         string tableName,
         string correlationId,
-        string sagaDefinitionId)
+        string sagaDefinitionId,
+        bool isCompleted)
     {
         var now = DateTimeOffset.UtcNow.UtcTicks;
         using var connection = await database.OpenConnectionAsync().ConfigureAwait(false);
@@ -119,12 +132,13 @@ public sealed class SqliteSagaSchemaUpgradeTests : IAsyncLifetime, IDisposable
         command.CommandText = $"""
             INSERT INTO "{tableName}"
                 (correlation_id, saga_type, tenant_id, state_json, optimistic_lock_version, is_completed, created_at, updated_at)
-            VALUES (@correlationId, @sagaType, @tenantId, @stateJson, 1, 0, @createdAt, @updatedAt);
+            VALUES (@correlationId, @sagaType, @tenantId, @stateJson, 1, @isCompleted, @createdAt, @updatedAt);
             """;
         command.Parameters.Add("@correlationId", SqliteType.Text).Value = correlationId;
         command.Parameters.Add("@sagaType", SqliteType.Text).Value = sagaDefinitionId;
         command.Parameters.Add("@tenantId", SqliteType.Text).Value = string.Empty;
         command.Parameters.Add("@stateJson", SqliteType.Text).Value = """{"Step":1}""";
+        command.Parameters.Add("@isCompleted", SqliteType.Integer).Value = isCompleted ? 1 : 0;
         command.Parameters.Add("@createdAt", SqliteType.Integer).Value = now;
         command.Parameters.Add("@updatedAt", SqliteType.Integer).Value = now;
         await command.ExecuteNonQueryAsync().ConfigureAwait(false);

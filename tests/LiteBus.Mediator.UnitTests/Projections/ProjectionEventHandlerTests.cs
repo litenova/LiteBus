@@ -13,7 +13,7 @@ public sealed class ProjectionEventHandlerTests
     {
         var runner = new RecordingRunner();
         var projection = new HandlerCustomerProjection();
-        var registry = RegistryFor(projection, "customers", selector: message => ((CustomerRenamed)message).CustomerId);
+        var registry = RegistryFor(projection, "customers", selector: message => ((CustomerRenamed) message).CustomerId);
         var envelopeId = Guid.NewGuid();
         var context = ContextWithEnvelope(envelopeId);
         var handler = new StatelessProjectionHandler<CustomerRow, string, CustomerRenamed>(
@@ -70,7 +70,7 @@ public sealed class ProjectionEventHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WithoutCausationId_ShouldFallBackToCorrelationId()
+    public async Task HandleAsync_WithoutCausationId_ShouldThrowInsteadOfUsingCorrelationId()
     {
         var runner = new RecordingRunner();
         var projection = new HandlerCustomerProjection();
@@ -83,9 +83,11 @@ public sealed class ProjectionEventHandlerTests
             context,
             registry);
 
-        await handler.HandleAsync(new CustomerRenamed("c1", "North", 1)).ConfigureAwait(false);
+        var act = () => handler.HandleAsync(new CustomerRenamed("c1", "North", 1));
 
-        runner.StatelessCalls.Should().ContainSingle().Which.EventId.Should().Be("workflow-1");
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*event identifier selector*").ConfigureAwait(false);
+        runner.StatelessCalls.Should().BeEmpty();
     }
 
     [Fact]

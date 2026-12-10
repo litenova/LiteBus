@@ -35,6 +35,13 @@ namespace LiteBus.Commands.Recurring;
 ///         <see cref="RecurringCommandHostOptions.MissedOccurrencePolicy" /> for what runs next.
 ///     </para>
 ///     <para>
+///         The loop shares one next-run schedule state with the deterministic runner of the same registration
+///         (<see cref="RecurringCommandScheduleState" />): passes of both paths run under the shared gate, and
+///         whichever path runs an occurrence advances the shared next due instant before releasing it. A manual
+///         run therefore never re-sends an occurrence the loop already fired, and the loop waits for the shared
+///         instant when a manual run fired the occurrence it was waiting for.
+///     </para>
+///     <para>
 ///         A tenant sweep with <see cref="RecurringCommandHostOptions.TenantSchedule" /> set waits through the
 ///         per-tenant occurrence provider instead: the loop waits for the earliest occurrence across the sweep's
 ///         tenants, and the sweep sends only for the tenants whose occurrence is due. The sweep owns its
@@ -84,6 +91,11 @@ internal sealed class RecurringCommandLoop
     private readonly bool _perTenantLeasing;
 
     /// <summary>
+    ///     The next-run schedule state shared with the deterministic runner of this registration.
+    /// </summary>
+    private readonly RecurringCommandScheduleState _scheduleState;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringCommandLoop" /> class.
     /// </summary>
     /// <param name="options">The lifecycle and timing settings for this loop.</param>
@@ -100,6 +112,10 @@ internal sealed class RecurringCommandLoop
     ///     <see langword="true" /> when the pass acquires one lease per tenant; the loop then resolves the lease
     ///     service but never acquires the loop lease itself.
     /// </param>
+    /// <param name="scheduleState">
+    ///     The next-run schedule state shared with the deterministic runner, or <see langword="null" /> for a state
+    ///     owned by this loop alone.
+    /// </param>
     public RecurringCommandLoop(
         RecurringCommandHostOptions options,
         IMessageDispatchScopeFactory scopeFactory,
@@ -108,7 +124,8 @@ internal sealed class RecurringCommandLoop
         string displayName,
         string defaultLeaseName,
         Func<DateTimeOffset, CancellationToken, ValueTask<DateTimeOffset?>>? getNextOccurrenceAsync = null,
-        bool perTenantLeasing = false)
+        bool perTenantLeasing = false,
+        RecurringCommandScheduleState? scheduleState = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(scopeFactory);
@@ -125,6 +142,7 @@ internal sealed class RecurringCommandLoop
         _defaultLeaseName = defaultLeaseName;
         _getNextOccurrenceAsync = getNextOccurrenceAsync;
         _perTenantLeasing = perTenantLeasing;
+        _scheduleState = scheduleState ?? new RecurringCommandScheduleState();
     }
 
     /// <summary>
@@ -206,74 +224,125 @@ internal sealed class RecurringCommandLoop
 
         DateTimeOffset? currentTarget = null;
         var runFirstPassImmediately = false;
+        DateTimeOffset? observedNextRunAt = null;
 
-        if (occurrenceProvider is not null)
+        try
         {
-            // A tenant-scheduled sweep aligns to per-tenant wall-clock occurrences from the start: the first pass
-            // waits for the earliest occurrence across its tenants instead of running right after the startup delay.
-            DateTimeOffset? first;
-
-            try
-            {
-                first = await GetProviderOccurrenceWithRetryAsync(occurrenceProvider, errorBackoff, stoppingToken)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            if (first is null)
-            {
-                return;
-            }
-
-            currentTarget = first;
+            await _scheduleState.Gate.WaitAsync(stoppingToken).ConfigureAwait(false);
         }
-        else if (schedule is not null && occurrenceStore is not null)
+        catch (OperationCanceledException)
         {
-            ISchedule activeSchedule = schedule;
+            return;
+        }
 
-            // A scheduled loop aligns to wall-clock occurrences from the start: the first pass waits for the first
-            // occurrence instead of running right after the startup delay, unless a recent miss is owed a catch-up.
-            DateTimeOffset? last;
-
-            try
+        try
+        {
+            if (_scheduleState.Initialized)
             {
-                last = await ReadLastScheduledOccurrenceAsync(occurrenceStore, loopName, stoppingToken)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            var basis = _timeProvider.GetUtcNow();
-            var plan = await RecurringOccurrencePlanner.PlanAsync(
-                    (after, _) => new ValueTask<DateTimeOffset?>(activeSchedule.GetNextOccurrence(after)),
-                    last,
-                    basis,
-                    missedPolicy,
-                    stoppingToken)
-                .ConfigureAwait(false);
-
-            LogMissedPlan(plan);
-
-            if (plan.CatchUp is not null)
-            {
-                RecurringCommandLogMessages.CatchUpPassFired(_logger, _displayName, plan.CatchUp.Value);
-                runFirstPassImmediately = true;
-                currentTarget = plan.CatchUp;
-            }
-            else
-            {
-                if (plan.Next is null)
+                // The deterministic runner already computed the schedule (it may even have fired occurrences
+                // already): adopt its next due instant instead of computing a second, divergent one. A null
+                // instant means the schedule ended, which ends this loop exactly as a fresh computation would.
+                if ((occurrenceProvider is not null || schedule is not null) && _scheduleState.NextRunAt is null)
                 {
                     return;
                 }
 
-                currentTarget = plan.Next;
+                currentTarget = _scheduleState.NextRunAt;
+
+                // For a scheduled registration the adopted instant is this loop's own target, paced by the
+                // first-wait below. An interval registration has no target of its own: leaving the observed
+                // instant unset lets the first pass attempt notice a future shared instant the runner
+                // published and wait for it instead of firing the occurrence the runner already fired.
+                if (occurrenceProvider is not null || schedule is not null)
+                {
+                    observedNextRunAt = _scheduleState.NextRunAt;
+                }
+                runFirstPassImmediately = currentTarget is not null
+                    && currentTarget.Value <= _timeProvider.GetUtcNow();
             }
+            else if (occurrenceProvider is not null)
+            {
+                // A tenant-scheduled sweep aligns to per-tenant wall-clock occurrences from the start: the first pass
+                // waits for the earliest occurrence across its tenants instead of running right after the startup delay.
+                DateTimeOffset? first;
+
+                try
+                {
+                    first = await GetProviderOccurrenceWithRetryAsync(occurrenceProvider, errorBackoff, stoppingToken)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                if (first is null)
+                {
+                    _scheduleState.NextRunAt = null;
+                    _scheduleState.Initialized = true;
+                    return;
+                }
+
+                currentTarget = first;
+                _scheduleState.NextRunAt = first;
+                _scheduleState.Initialized = true;
+                observedNextRunAt = first;
+            }
+            else if (schedule is not null && occurrenceStore is not null)
+            {
+                ISchedule activeSchedule = schedule;
+
+                // A scheduled loop aligns to wall-clock occurrences from the start: the first pass waits for the first
+                // occurrence instead of running right after the startup delay, unless a recent miss is owed a catch-up.
+                DateTimeOffset? last;
+
+                try
+                {
+                    last = await ReadLastScheduledOccurrenceAsync(occurrenceStore, loopName, stoppingToken)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                var basis = _timeProvider.GetUtcNow();
+                var plan = await RecurringOccurrencePlanner.PlanAsync(
+                        (after, _) => new ValueTask<DateTimeOffset?>(activeSchedule.GetNextOccurrence(after)),
+                        last,
+                        basis,
+                        missedPolicy,
+                        stoppingToken)
+                    .ConfigureAwait(false);
+
+                LogMissedPlan(plan);
+
+                if (plan.CatchUp is not null)
+                {
+                    RecurringCommandLogMessages.CatchUpPassFired(_logger, _displayName, plan.CatchUp.Value);
+                    runFirstPassImmediately = true;
+                    currentTarget = plan.CatchUp;
+                }
+                else
+                {
+                    if (plan.Next is null)
+                    {
+                        _scheduleState.NextRunAt = null;
+                        _scheduleState.Initialized = true;
+                        return;
+                    }
+
+                    currentTarget = plan.Next;
+                }
+
+                _scheduleState.NextRunAt = currentTarget;
+                _scheduleState.Initialized = true;
+                observedNextRunAt = currentTarget;
+            }
+        }
+        finally
+        {
+            _scheduleState.Gate.Release();
         }
 
         if (!runFirstPassImmediately
@@ -298,6 +367,10 @@ internal sealed class RecurringCommandLoop
 
         IRecurringCommandLeaseHandle? lease = null;
 
+        // Held across a busy period with the lease, and released before every wait below, so a deterministic
+        // run can never send the occurrence this loop is draining while the loop itself is between passes.
+        var gateHeld = false;
+
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -307,6 +380,32 @@ internal sealed class RecurringCommandLoop
 
                 try
                 {
+                    var acquiredGateThisPass = false;
+
+                    if (!gateHeld)
+                    {
+                        await _scheduleState.Gate.WaitAsync(stoppingToken).ConfigureAwait(false);
+                        gateHeld = true;
+                        acquiredGateThisPass = true;
+                    }
+
+                    if (acquiredGateThisPass
+                        && _scheduleState.Initialized
+                        && _scheduleState.NextRunAt is DateTimeOffset sharedNext
+                        && sharedNext != observedNextRunAt
+                        && sharedNext > _timeProvider.GetUtcNow())
+                    {
+                        // The deterministic runner fired the occurrence this loop was waiting for and advanced
+                        // the shared schedule past it: sending now would duplicate that occurrence. Wait for
+                        // the shared next instant instead; a later manual firing is caught by the same check.
+                        observedNextRunAt = sharedNext;
+                        var sharedWait = sharedNext - _timeProvider.GetUtcNow();
+                        _scheduleState.Gate.Release();
+                        gateHeld = false;
+                        await Task.Delay(sharedWait, _timeProvider, stoppingToken).ConfigureAwait(false);
+                        continue;
+                    }
+
                     if (leaseService is not null && lease is null && !_perTenantLeasing)
                     {
                         lease = await leaseService.TryAcquireAsync(leaseName, stoppingToken).ConfigureAwait(false);
@@ -438,6 +537,16 @@ internal sealed class RecurringCommandLoop
                 else if (occurrenceProvider is null && schedule is null)
                 {
                     wait = interval;
+
+                    if (passRan)
+                    {
+                        // Publish the shared next due instant before the gate is released below, so a manual
+                        // run during the wait observes this pass as done. A failed pass leaves the instant due,
+                        // matching the backoff retry this loop is about to make.
+                        _scheduleState.NextRunAt = _timeProvider.GetUtcNow() + interval;
+                        _scheduleState.Initialized = true;
+                        observedNextRunAt = _scheduleState.NextRunAt;
+                    }
                 }
                 else if (occurrenceProvider is not null)
                 {
@@ -455,9 +564,14 @@ internal sealed class RecurringCommandLoop
 
                     if (next is null)
                     {
+                        _scheduleState.NextRunAt = null;
+                        _scheduleState.Initialized = true;
                         return;
                     }
 
+                    _scheduleState.NextRunAt = next;
+                    _scheduleState.Initialized = true;
+                    observedNextRunAt = next;
                     wait = next.Value - _timeProvider.GetUtcNow();
                 }
                 else if (schedule is not null && occurrenceStore is not null)
@@ -479,15 +593,30 @@ internal sealed class RecurringCommandLoop
                     {
                         RecurringCommandLogMessages.CatchUpPassFired(_logger, _displayName, plan.CatchUp.Value);
                         currentTarget = plan.CatchUp;
+                        _scheduleState.NextRunAt = plan.CatchUp;
+                        _scheduleState.Initialized = true;
+                        observedNextRunAt = plan.CatchUp;
+
+                        if (gateHeld)
+                        {
+                            _scheduleState.Gate.Release();
+                            gateHeld = false;
+                        }
+
                         continue;
                     }
 
                     if (plan.Next is null)
                     {
+                        _scheduleState.NextRunAt = null;
+                        _scheduleState.Initialized = true;
                         return;
                     }
 
                     currentTarget = plan.Next;
+                    _scheduleState.NextRunAt = plan.Next;
+                    _scheduleState.Initialized = true;
+                    observedNextRunAt = plan.Next;
                     wait = plan.Next.Value - _timeProvider.GetUtcNow();
                 }
                 else
@@ -495,6 +624,14 @@ internal sealed class RecurringCommandLoop
                     // Unreachable: a set schedule always resolves an occurrence store above. The interval keeps the
                     // loop paced rather than ending it, if that ever stops holding.
                     wait = interval;
+                }
+
+                // The shared schedule now names the next due instant this loop will wait for, so the gate can
+                // be released before the wait: a manual run during the wait evaluates the advanced instant.
+                if (gateHeld)
+                {
+                    _scheduleState.Gate.Release();
+                    gateHeld = false;
                 }
 
                 if (wait <= TimeSpan.Zero)
@@ -528,6 +665,12 @@ internal sealed class RecurringCommandLoop
                     RecurringCommandLogMessages.PassFailed(_logger, _displayName, exception);
                 }
 #pragma warning restore CA1031
+            }
+
+            if (gateHeld)
+            {
+                _scheduleState.Gate.Release();
+                gateHeld = false;
             }
         }
     }

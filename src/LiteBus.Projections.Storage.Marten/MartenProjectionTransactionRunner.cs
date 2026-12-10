@@ -4,6 +4,8 @@ using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using JasperFx;
@@ -35,8 +37,9 @@ namespace LiteBus.Projections.Storage.Marten;
 ///         Read-model rows are stored as <see cref="MartenProjectionDocument" /> wrappers, which carry
 ///         <c>UseOptimisticConcurrency</c>, so a concurrent writer that commits first makes the loser fail its
 ///         commit. Each of those Marten failures is mapped to <see cref="ProjectionConcurrencyException" />.
-///         Stateful projections retry by reloading current rows and re-running the pure <c>Apply</c> function,
-///         up to <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries.
+///         Both projection kinds retry by reloading current rows and re-running the attempt, up to
+///         <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries; stateful projections re-run the pure
+///         <c>Apply</c> function against the reloaded rows.
 ///     </para>
 ///     <para>
 ///         Monotonic version guards compare the incoming version against the stored
@@ -125,21 +128,18 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
         ArgumentNullException.ThrowIfNull(writes);
 
-        try
+        var attempts = Math.Max(1, this.execution.MaxConcurrencyRetries + 1);
+
+        for (var attempt = 0; ; attempt++)
         {
-            await this.ApplyStatelessAsync<TReadModel, TKey, TEvent>(projectionName, eventId, writes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsConcurrencyConflict(exception))
-        {
-            // A duplicate delivery that lost the marker race finds its marker now and returns as a duplicate.
-            // Any other conflict means a concurrent event changed a row under this attempt, and the redelivery
-            // of this event reapplies against the winner because the marker was never committed.
-            if (await this.IsAlreadyProcessedAsync(projectionName, eventId, cancellationToken).ConfigureAwait(false))
+            try
             {
+                await this.ApplyStatelessAsync<TReadModel, TKey, TEvent>(projectionName, eventId, writes, cancellationToken).ConfigureAwait(false);
                 return;
             }
-
-            throw new ProjectionConcurrencyException(projectionName, exception);
+            catch (ProjectionConcurrencyException) when (attempt < attempts - 1)
+            {
+            }
         }
     }
 
@@ -199,144 +199,159 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
 
         await using (session.ConfigureAwait(false))
         {
-            var markerId = MartenProcessedProjectionEvent.BuildId(projectionName, eventId);
-            var processed = await session.LoadAsync<MartenProcessedProjectionEvent>(markerId, cancellationToken).ConfigureAwait(false);
-
-            if (processed is not null)
+            try
             {
-                return;
-            }
+                var markerId = MartenProcessedProjectionEvent.BuildId(projectionName, eventId);
+                var processed = await session.LoadAsync<MartenProcessedProjectionEvent>(markerId, cancellationToken).ConfigureAwait(false);
 
-            var readModelTypeName = typeof(TReadModel).AssemblyQualifiedName ?? typeof(TReadModel).FullName ?? typeof(TReadModel).Name;
-            var pending = new Dictionary<string, PendingRow>(StringComparer.Ordinal);
-            var loaded = new Dictionary<string, MartenProjectionDocument?>(StringComparer.Ordinal);
-
-            foreach (var write in writes)
-            {
-                ArgumentNullException.ThrowIfNull(write);
-
-                switch (write)
+                if (processed is not null)
                 {
-                    case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
-                        ArgumentNullException.ThrowIfNull(upsert.Value);
-                        pending[MartenProjectionDocument.BuildId(readModelTypeName, KeyText(upsert.Key))] = new PendingRow(
-                            KeyText(upsert.Key),
-                            await this.SerializeRowAsync(upsert.Value, cancellationToken).ConfigureAwait(false),
-                            null,
-                            false,
-                            false,
-                            false);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertIfAbsent:
-                        ArgumentNullException.ThrowIfNull(insertIfAbsent.Value);
-                        var absentKeyText = KeyText(insertIfAbsent.Key);
-                        var absentId = MartenProjectionDocument.BuildId(readModelTypeName, absentKeyText);
-                        var stagedDelete = pending.TryGetValue(absentId, out var earlier) && earlier.Deleted;
-
-                        if (earlier is not null && !stagedDelete)
-                        {
-                            break;
-                        }
-
-                        // A staged delete followed by an insert behaves as an upsert; otherwise the row is insert-only.
-                        pending[absentId] = new PendingRow(
-                            absentKeyText,
-                            await this.SerializeRowAsync(insertIfAbsent.Value, cancellationToken).ConfigureAwait(false),
-                            null,
-                            false,
-                            false,
-                            !stagedDelete);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
-                        ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
-                        var newerKeyText = KeyText(upsertIfNewer.Key);
-                        var newerId = MartenProjectionDocument.BuildId(readModelTypeName, newerKeyText);
-                        var storedVersion = await ReadStoredVersionAsync(session, newerId, pending, loaded, cancellationToken).ConfigureAwait(false);
-
-                        if (storedVersion.HasValue && storedVersion.Value >= upsertIfNewer.SourceVersion)
-                        {
-                            break;
-                        }
-
-                        pending[newerId] = new PendingRow(
-                            newerKeyText,
-                            await this.SerializeRowAsync(upsertIfNewer.Value, cancellationToken).ConfigureAwait(false),
-                            upsertIfNewer.SourceVersion,
-                            true,
-                            false,
-                            false);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.Delete delete:
-                        var deletedKeyText = KeyText(delete.Key);
-                        pending[MartenProjectionDocument.BuildId(readModelTypeName, deletedKeyText)] = new PendingRow(
-                            deletedKeyText,
-                            null,
-                            null,
-                            false,
-                            true,
-                            false);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
-                        ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
-                        await this.StageDeleteWhereAsync<TReadModel, TKey>(session, projectionName, readModelTypeName, deleteWhere.Predicate, pending, cancellationToken).ConfigureAwait(false);
-                        break;
-                    default:
-                        throw new InvalidOperationException(
-                            $"Projection '{projectionName}' emitted an unknown write of type '{write.GetType().FullName}'.");
-                }
-            }
-
-            var now = this.clock.GetUtcNow();
-
-            foreach (var entry in pending)
-            {
-                if (entry.Value.Deleted)
-                {
-                    session.Delete<MartenProjectionDocument>(entry.Key);
-                    continue;
+                    return;
                 }
 
-                var current = await LoadRowAsync(session, entry.Key, loaded, cancellationToken).ConfigureAwait(false);
+                var readModelTypeName = typeof(TReadModel).AssemblyQualifiedName ?? typeof(TReadModel).FullName ?? typeof(TReadModel).Name;
+                var pending = new Dictionary<string, PendingRow>(StringComparer.Ordinal);
+                var loaded = new Dictionary<string, MartenProjectionDocument?>(StringComparer.Ordinal);
 
-                if (current is null)
+                foreach (var write in writes)
                 {
-                    session.Insert(new MartenProjectionDocument
+                    ArgumentNullException.ThrowIfNull(write);
+
+                    switch (write)
                     {
-                        Id = entry.Key,
-                        ReadModelType = readModelTypeName,
-                        KeyText = entry.Value.KeyText,
-                        DataJson = entry.Value.DataJson ?? string.Empty,
-                        SourceVersion = entry.Value.HasSourceVersion ? entry.Value.SourceVersion : null,
-                        Version = 1,
-                        CreatedAt = now,
-                        UpdatedAt = now
-                    });
-                }
-                else if (!entry.Value.InsertOnly)
-                {
-                    current.DataJson = entry.Value.DataJson ?? string.Empty;
+                        case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
+                            ArgumentNullException.ThrowIfNull(upsert.Value);
+                            pending[MartenProjectionDocument.BuildId(readModelTypeName, KeyText(upsert.Key))] = new PendingRow(
+                                KeyText(upsert.Key),
+                                await this.SerializeRowAsync(upsert.Value, cancellationToken).ConfigureAwait(false),
+                                null,
+                                false,
+                                false,
+                                false);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertIfAbsent:
+                            ArgumentNullException.ThrowIfNull(insertIfAbsent.Value);
+                            var absentKeyText = KeyText(insertIfAbsent.Key);
+                            var absentId = MartenProjectionDocument.BuildId(readModelTypeName, absentKeyText);
+                            var stagedDelete = pending.TryGetValue(absentId, out var earlier) && earlier.Deleted;
 
-                    if (entry.Value.HasSourceVersion)
+                            if (earlier is not null && !stagedDelete)
+                            {
+                                break;
+                            }
+
+                            // A staged delete followed by an insert behaves as an upsert; otherwise the row is insert-only.
+                            pending[absentId] = new PendingRow(
+                                absentKeyText,
+                                await this.SerializeRowAsync(insertIfAbsent.Value, cancellationToken).ConfigureAwait(false),
+                                null,
+                                false,
+                                false,
+                                !stagedDelete);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
+                            ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
+                            var newerKeyText = KeyText(upsertIfNewer.Key);
+                            var newerId = MartenProjectionDocument.BuildId(readModelTypeName, newerKeyText);
+                            var storedVersion = await ReadStoredVersionAsync(session, newerId, pending, loaded, cancellationToken).ConfigureAwait(false);
+
+                            if (storedVersion.HasValue && storedVersion.Value >= upsertIfNewer.SourceVersion)
+                            {
+                                break;
+                            }
+
+                            pending[newerId] = new PendingRow(
+                                newerKeyText,
+                                await this.SerializeRowAsync(upsertIfNewer.Value, cancellationToken).ConfigureAwait(false),
+                                upsertIfNewer.SourceVersion,
+                                true,
+                                false,
+                                false);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.Delete delete:
+                            var deletedKeyText = KeyText(delete.Key);
+                            pending[MartenProjectionDocument.BuildId(readModelTypeName, deletedKeyText)] = new PendingRow(
+                                deletedKeyText,
+                                null,
+                                null,
+                                false,
+                                true,
+                                false);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
+                            ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
+                            await this.StageDeleteWhereAsync<TReadModel, TKey>(session, projectionName, readModelTypeName, deleteWhere.Predicate, pending, cancellationToken).ConfigureAwait(false);
+                            break;
+                        default:
+                            throw new InvalidOperationException(
+                                $"Projection '{projectionName}' emitted an unknown write of type '{write.GetType().FullName}'.");
+                    }
+                }
+
+                var now = this.clock.GetUtcNow();
+
+                foreach (var entry in pending)
+                {
+                    if (entry.Value.Deleted)
                     {
-                        current.SourceVersion = entry.Value.SourceVersion;
+                        session.Delete<MartenProjectionDocument>(entry.Key);
+                        continue;
                     }
 
-                    current.Version += 1;
-                    current.UpdatedAt = now;
+                    var current = await LoadRowAsync(session, entry.Key, loaded, cancellationToken).ConfigureAwait(false);
 
-                    session.Update(current);
+                    if (current is null)
+                    {
+                        session.Insert(new MartenProjectionDocument
+                        {
+                            Id = entry.Key,
+                            ReadModelType = readModelTypeName,
+                            KeyText = entry.Value.KeyText,
+                            DataJson = entry.Value.DataJson ?? string.Empty,
+                            SourceVersion = entry.Value.HasSourceVersion ? entry.Value.SourceVersion : null,
+                            Version = 1,
+                            CreatedAt = now,
+                            UpdatedAt = now
+                        });
+                    }
+                    else if (!entry.Value.InsertOnly)
+                    {
+                        current.DataJson = entry.Value.DataJson ?? string.Empty;
+
+                        if (entry.Value.HasSourceVersion)
+                        {
+                            current.SourceVersion = entry.Value.SourceVersion;
+                        }
+
+                        current.Version += 1;
+                        current.UpdatedAt = now;
+
+                        session.Update(current);
+                    }
                 }
+
+                session.Insert(new MartenProcessedProjectionEvent
+                {
+                    Id = markerId,
+                    ProjectionName = projectionName,
+                    EventId = eventId,
+                    ProcessedAt = now
+                });
+
+                await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
-
-            session.Insert(new MartenProcessedProjectionEvent
+            catch (Exception exception) when (IsConcurrencyConflict(exception))
             {
-                Id = markerId,
-                ProjectionName = projectionName,
-                EventId = eventId,
-                ProcessedAt = now
-            });
+                // A duplicate delivery that lost the marker race finds its marker now and returns as a
+                // duplicate. Any other conflict means a concurrent event changed a row under this attempt;
+                // the caller retries against the winner with freshly loaded rows.
+                if (await this.IsAlreadyProcessedAsync(projectionName, eventId, cancellationToken).ConfigureAwait(false))
+                {
+                    return;
+                }
 
-            await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                throw new ProjectionConcurrencyException(projectionName, exception);
+            }
         }
     }
 
@@ -690,6 +705,13 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     /// <typeparam name="TKey">The read-model key type.</typeparam>
     /// <param name="key">The primary key of the row.</param>
     /// <returns>The key text stored as <see cref="MartenProjectionDocument.KeyText" />.</returns>
+    /// <remarks>
+    ///     A plain string key stays as its text, and a scalar key keeps its invariant text, matching the key
+    ///     text written before composite encoding existed. Array and tuple keys decompose into
+    ///     <see cref="EncodeComponent" /> segments instead: without that, every array key collapsed to the same
+    ///     type name text, and a tuple key joined its components with commas, so the tuples
+    ///     <c>("a, b", "c")</c> and <c>("a", "b, c")</c> collided on one row.
+    /// </remarks>
     private static string KeyText<TKey>(TKey key)
         where TKey : notnull
     {
@@ -698,7 +720,74 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
             return text;
         }
 
+        if (key is Array or ITuple)
+        {
+            return EncodeComponent(key);
+        }
+
         return Convert.ToString(key, CultureInfo.InvariantCulture) ?? key.ToString() ?? string.Empty;
+    }
+
+    /// <summary>
+    ///     Encodes one key component as a self-delimiting, type-tagged segment.
+    /// </summary>
+    /// <param name="value">The key component to encode, or <see langword="null" /> for an absent component.</param>
+    /// <returns>The encoded component segment.</returns>
+    /// <remarks>
+    ///     String and other scalar payloads carry their length, arrays and tuples carry their component count and
+    ///     nest their encoded components, and every other scalar carries its type name beside its payload length.
+    ///     Concatenated segments therefore decode unambiguously, so distinct component lists never produce the
+    ///     same key text.
+    /// </remarks>
+    private static string EncodeComponent(object? value)
+    {
+        switch (value)
+        {
+            case null:
+                return "N";
+            case string text:
+                return string.Concat("S", text.Length.ToString(CultureInfo.InvariantCulture), ":", text);
+            case bool flag:
+                return flag ? "B1" : "B0";
+            case Guid guid:
+                return string.Concat("G", guid.ToString("D"));
+            case Array array:
+                var arrayBuilder = new StringBuilder();
+                arrayBuilder.Append('A').Append(array.Length.ToString(CultureInfo.InvariantCulture)).Append('[');
+
+                foreach (var item in array)
+                {
+                    arrayBuilder.Append(EncodeComponent(item));
+                }
+
+                arrayBuilder.Append(']');
+                return arrayBuilder.ToString();
+            case ITuple tuple:
+                var tupleBuilder = new StringBuilder();
+                tupleBuilder.Append('T').Append(tuple.Length.ToString(CultureInfo.InvariantCulture)).Append('[');
+
+                for (var index = 0; index < tuple.Length; index++)
+                {
+                    tupleBuilder.Append(EncodeComponent(tuple[index]));
+                }
+
+                tupleBuilder.Append(']');
+                return tupleBuilder.ToString();
+            default:
+                var typeName = value.GetType().FullName ?? value.GetType().Name;
+                var payload = value is IFormattable formattable
+                    ? formattable.ToString(null, CultureInfo.InvariantCulture)
+                    : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+
+                return string.Concat(
+                    "V",
+                    typeName.Length.ToString(CultureInfo.InvariantCulture),
+                    ":",
+                    typeName,
+                    payload.Length.ToString(CultureInfo.InvariantCulture),
+                    ":",
+                    payload);
+        }
     }
 
     /// <summary>

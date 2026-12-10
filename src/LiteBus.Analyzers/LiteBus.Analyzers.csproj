@@ -49,6 +49,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The signed grants Directory.Build.props adds for the signed packages are inert on this unsigned
+             analyzer assembly, so remove them and keep only the unsigned test grant below. -->
+        <InternalsVisibleTo Remove="LiteBus.Mediator.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
+        <InternalsVisibleTo Remove="LiteBus.Transport.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Analyzers.UnitTests"/>
     </ItemGroup>
 

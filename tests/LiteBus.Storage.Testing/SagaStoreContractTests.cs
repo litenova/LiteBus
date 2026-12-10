@@ -565,6 +565,54 @@ public abstract class SagaStoreContractTests
     }
 
     /// <summary>
+    ///     Verifies a faulted saga is terminal: later saves and completions are rejected like a completed saga.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [SkippableFact]
+    public async Task FaultedSaga_WhenSavedOrCompletedAgain_ShouldThrowConcurrencyException()
+    {
+        var store = CreateStore();
+        try
+        {
+            var correlation = CreateCorrelation("order-faulted-terminal");
+            await store.SaveAsync(
+                SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0) with
+                {
+                    Status = SagaStatus.Faulted,
+                    StatusReason = "payment-fault"
+                },
+                CancellationToken.None).ConfigureAwait(false);
+
+            var loaded = await store.LoadAsync<TestSagaState>(correlation, CancellationToken.None).ConfigureAwait(false);
+            loaded.Should().NotBeNull();
+            loaded!.Status.Should().Be(SagaStatus.Faulted);
+            loaded.IsCompleted.Should().BeFalse();
+
+            var saveAgain = () => store.SaveAsync(
+                SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 2 }, 1),
+                CancellationToken.None);
+
+            await saveAgain.Should().ThrowAsync<SagaConcurrencyException>().ConfigureAwait(false);
+
+            var completeAgain = () => store.CompleteAsync(
+                SagaCompleteItem.From(correlation, 1),
+                CancellationToken.None);
+
+            await completeAgain.Should().ThrowAsync<SagaConcurrencyException>().ConfigureAwait(false);
+
+            var saveAndCompleteAgain = () => store.SaveAndCompleteAsync(
+                SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 2 }, 1),
+                CancellationToken.None);
+
+            await saveAndCompleteAgain.Should().ThrowAsync<SagaConcurrencyException>().ConfigureAwait(false);
+        }
+        finally
+        {
+            await ContractDisposal.DisposeAsync(store).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     ///     Builds a correlation in the test saga definition.
     /// </summary>
     /// <param name="correlationId">The correlation identifier.</param>

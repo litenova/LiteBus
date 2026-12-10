@@ -136,15 +136,17 @@ public sealed class SqliteSagaModule : ISagaStorageModule
             registration));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
-            typeof(ISagaStore),
-            services => new SqliteSagaStore(
-                ((SqliteDatabaseOwner<SqliteSagaModule>) services.GetService(
-                    typeof(SqliteDatabaseOwner<SqliteSagaModule>))!).ConnectionFactory,
-                (IMessageSerializer) services.GetService(
-                    typeof(IMessageSerializer))!,
-                registration.Options,
-                services.GetService(typeof(TimeProvider)) as TimeProvider),
+            typeof(SqliteSagaStore),
+            services => CreateSagaStore(services, registration),
             InstanceLifetime.Singleton));
+
+        if (!moduleBuilder.EnableAmbientTransactionProviderRegistration)
+        {
+            configuration.DependencyRegistry.Register(new DependencyDescriptor(
+                typeof(ISagaStore),
+                services => CreateSagaStore(services, registration),
+                InstanceLifetime.Singleton));
+        }
 
         if (enableSchemaInitialization)
         {
@@ -171,7 +173,10 @@ public sealed class SqliteSagaModule : ISagaStorageModule
     }
 
     /// <summary>
-    ///     Registers the scoped transactional saga store resolved through the ambient SQLite transaction provider.
+    ///     Registers the scoped transactional saga store resolved through the ambient SQLite transaction provider,
+    ///     bound as <see cref="ISagaStore" /> for the resolving scope. The singleton <see cref="SqliteSagaStore" />
+    ///     stays registered under its concrete type and remains the transactional store's internal fallback when no
+    ///     ambient transaction is active and the write mode allows immediate commit.
     /// </summary>
     /// <param name="configuration">The module configuration receiving service registrations.</param>
     /// <param name="connectionFactory">The connection factory the fallback store uses.</param>
@@ -185,15 +190,56 @@ public sealed class SqliteSagaModule : ISagaStorageModule
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteTransactionalSagaStore),
-            services => new SqliteTransactionalSagaStore(
-                connectionFactory,
-                services.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider,
-                (IMessageSerializer) services.GetService(
-                    typeof(IMessageSerializer))!,
-                moduleBuilder.Options,
-                ambientTransactionMode,
-                services.GetService(typeof(TimeProvider)) as TimeProvider),
+            services => CreateTransactionalSagaStore(services, connectionFactory, moduleBuilder, ambientTransactionMode),
             InstanceLifetime.Scoped));
+
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(ISagaStore),
+            services => CreateTransactionalSagaStore(services, connectionFactory, moduleBuilder, ambientTransactionMode),
+            InstanceLifetime.Scoped));
+    }
+
+    /// <summary>
+    ///     Creates the singleton SQLite saga store from the resolved database owner.
+    /// </summary>
+    /// <param name="services">The provider resolving the store.</param>
+    /// <param name="registration">The store registration carrying the configured options.</param>
+    /// <returns>The saga store.</returns>
+    private static SqliteSagaStore CreateSagaStore(
+        IServiceProvider services,
+        SqliteSagaStoreRegistration registration)
+    {
+        return new SqliteSagaStore(
+            ((SqliteDatabaseOwner<SqliteSagaModule>) services.GetService(
+                typeof(SqliteDatabaseOwner<SqliteSagaModule>))!).ConnectionFactory,
+            (IMessageSerializer) services.GetService(
+                typeof(IMessageSerializer))!,
+            registration.Options,
+            services.GetService(typeof(TimeProvider)) as TimeProvider);
+    }
+
+    /// <summary>
+    ///     Creates the scoped transactional saga store from the ambient provider in the resolving scope.
+    /// </summary>
+    /// <param name="services">The provider resolving the store.</param>
+    /// <param name="connectionFactory">The connection factory the fallback store uses.</param>
+    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
+    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
+    /// <returns>The transactional saga store.</returns>
+    private static SqliteTransactionalSagaStore CreateTransactionalSagaStore(
+        IServiceProvider services,
+        SqliteConnectionFactory connectionFactory,
+        SqliteSagaModuleBuilder moduleBuilder,
+        SqliteTransactionalWriteMode ambientTransactionMode)
+    {
+        return new SqliteTransactionalSagaStore(
+            connectionFactory,
+            services.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider,
+            (IMessageSerializer) services.GetService(
+                typeof(IMessageSerializer))!,
+            moduleBuilder.Options,
+            ambientTransactionMode,
+            services.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
     /// <summary>

@@ -45,11 +45,11 @@ public sealed class MartenProjectionStorageModule : IProjectionStorageModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IProjectionTransactionRunner),
             serviceProvider => new MartenProjectionTransactionRunner(
-                (IDocumentStore)(serviceProvider.GetService(typeof(IDocumentStore)) ?? throw new LiteBusDependencyResolutionException(typeof(IDocumentStore))),
-                (IMessageSerializer)(serviceProvider.GetService(typeof(IMessageSerializer)) ?? throw new LiteBusDependencyResolutionException(typeof(IMessageSerializer))),
+                (IDocumentStore) (serviceProvider.GetService(typeof(IDocumentStore)) ?? throw new LiteBusDependencyResolutionException(typeof(IDocumentStore))),
+                (IMessageSerializer) (serviceProvider.GetService(typeof(IMessageSerializer)) ?? throw new LiteBusDependencyResolutionException(typeof(IMessageSerializer))),
                 options,
-                (ProjectionOptions?)serviceProvider.GetService(typeof(ProjectionOptions)),
-                (TimeProvider?)serviceProvider.GetService(typeof(TimeProvider))),
+                (ProjectionOptions?) serviceProvider.GetService(typeof(ProjectionOptions)),
+                (TimeProvider?) serviceProvider.GetService(typeof(TimeProvider))),
             InstanceLifetime.Singleton));
     }
 }

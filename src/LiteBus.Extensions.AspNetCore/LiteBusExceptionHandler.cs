@@ -299,13 +299,31 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
     {
         if (httpContext.RequestServices.GetService<RefusalProblemOptions>() is RefusalProblemOptions registered)
         {
-            return registered;
+            // The unhandled-exception detail opt-in is an explicit request to write the exception message, so it
+            // rounds the registered fault-reason opt-in up instead of being overridden by a registration that never
+            // considered it. The registered instance is shared, so the merge copies it rather than mutating it.
+            if (!_options.IncludeUnhandledExceptionDetails || registered.IncludeFaultReason)
+            {
+                return registered;
+            }
+
+            return new RefusalProblemOptions
+            {
+                TypeFormatter = registered.TypeFormatter,
+                ValidationErrors = registered.ValidationErrors,
+                Enricher = registered.Enricher,
+                UnmappedRefusalCode = registered.UnmappedRefusalCode,
+                UnmappedValidationCode = registered.UnmappedValidationCode,
+                IncludeRefusalCode = registered.IncludeRefusalCode,
+                IncludeFaultReason = true,
+            };
         }
 
         return new RefusalProblemOptions
         {
             UnmappedRefusalCode = _options.UnmappedRefusalCode,
-            UnmappedValidationCode = _options.UnmappedValidationCode
+            UnmappedValidationCode = _options.UnmappedValidationCode,
+            IncludeFaultReason = _options.IncludeUnhandledExceptionDetails
         };
     }
 }

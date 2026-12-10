@@ -74,44 +74,60 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
         ArgumentNullException.ThrowIfNull(writes);
+        cancellationToken.ThrowIfCancellationRequested();
 
         lock (_store.SyncRoot)
         {
-            if (!_store.TryMarkProcessed(projectionName, eventId))
+            if (_store.IsProcessed(projectionName, eventId))
             {
                 return Task.CompletedTask;
             }
 
-            foreach (var write in writes)
-            {
-                ArgumentNullException.ThrowIfNull(write);
+            // The event is marked processed only after every write succeeds, and a failed attempt restores the
+            // snapshot taken here so no partial write or marker survives it.
+            var snapshot = _store.CaptureSnapshot();
 
-                switch (write)
+            try
+            {
+                foreach (var write in writes)
                 {
-                    case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
-                        ArgumentNullException.ThrowIfNull(upsert.Value);
-                        _store.Upsert(upsert.Key, upsert.Value);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertAbsent:
-                        ArgumentNullException.ThrowIfNull(insertAbsent.Value);
-                        _store.TryInsertIfAbsent(insertAbsent.Key, insertAbsent.Value);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
-                        ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
-                        _store.TryUpsertIfNewer(upsertIfNewer.Key, upsertIfNewer.Value, upsertIfNewer.SourceVersion);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.Delete delete:
-                        _store.Remove<TReadModel, TKey>(delete.Key);
-                        break;
-                    case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
-                        ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
-                        var compiled = deleteWhere.Predicate.Compile();
-                        _store.RemoveWhere<TReadModel, TKey>(compiled);
-                        break;
-                    default:
-                        throw new InvalidOperationException(
-                            $"Projection '{projectionName}' emitted an unknown write of type '{write.GetType().FullName}'.");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ArgumentNullException.ThrowIfNull(write);
+
+                    switch (write)
+                    {
+                        case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
+                            ArgumentNullException.ThrowIfNull(upsert.Value);
+                            _store.Upsert(upsert.Key, upsert.Value);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.InsertIfAbsent insertAbsent:
+                            ArgumentNullException.ThrowIfNull(insertAbsent.Value);
+                            _store.TryInsertIfAbsent(insertAbsent.Key, insertAbsent.Value);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer:
+                            ArgumentNullException.ThrowIfNull(upsertIfNewer.Value);
+                            _store.TryUpsertIfNewer(upsertIfNewer.Key, upsertIfNewer.Value, upsertIfNewer.SourceVersion);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.Delete delete:
+                            _store.Remove<TReadModel, TKey>(delete.Key);
+                            break;
+                        case ProjectionWrite<TReadModel, TKey>.DeleteWhere deleteWhere:
+                            ArgumentNullException.ThrowIfNull(deleteWhere.Predicate);
+                            var compiled = deleteWhere.Predicate.Compile();
+                            _store.RemoveWhere<TReadModel, TKey>(compiled);
+                            break;
+                        default:
+                            throw new InvalidOperationException(
+                                $"Projection '{projectionName}' emitted an unknown write of type '{write.GetType().FullName}'.");
+                    }
                 }
+
+                _store.TryMarkProcessed(projectionName, eventId);
+            }
+            catch
+            {
+                _store.RestoreSnapshot(snapshot);
+                throw;
             }
         }
 
@@ -133,6 +149,7 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(message);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var attempts = Math.Max(1, _options.MaxConcurrencyRetries + 1);
 
@@ -140,7 +157,7 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         {
             try
             {
-                ApplyStateful(projectionName, eventId, projection, message);
+                ApplyStateful(projectionName, eventId, projection, message, cancellationToken);
                 return Task.CompletedTask;
             }
             catch (ProjectionConcurrencyException) when (attempt < attempts - 1)
@@ -159,12 +176,14 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
     /// <param name="eventId">The unique event identifier used for deduplication.</param>
     /// <param name="projection">The pure stateful projection instance.</param>
     /// <param name="message">The event to apply.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <exception cref="ProjectionConcurrencyException">A concurrent writer changed a row under this attempt.</exception>
     private void ApplyStateful<TReadModel, TKey, TEvent>(
         string projectionName,
         string eventId,
         IStatefulProjection<TReadModel, TKey, TEvent> projection,
-        TEvent message)
+        TEvent message,
+        CancellationToken cancellationToken)
         where TReadModel : class
         where TKey : notnull
         where TEvent : notnull
@@ -176,49 +195,62 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
                 return;
             }
 
-            var keys = projection.KeysFor(message);
+            // A failed attempt restores the snapshot taken here, so no partial row, version, or marker
+            // survives it and the retry reloads the state the attempt started from.
+            var snapshot = _store.CaptureSnapshot();
 
-            if (keys is null)
+            try
             {
-                throw new InvalidOperationException(
-                    $"Projection '{projectionName}' returned a null key list for event '{message.GetType().FullName}'. Return an empty list when no rows are affected.");
-            }
+                var keys = projection.KeysFor(message);
 
-            foreach (var key in keys)
-            {
-                ArgumentNullException.ThrowIfNull(key);
-
-                var current = _store.Load<TReadModel, TKey>(key);
-                var next = projection.Apply(key, current, message);
-
-                if (next is null)
+                if (keys is null)
                 {
-                    if (current is not null)
+                    throw new InvalidOperationException(
+                        $"Projection '{projectionName}' returned a null key list for event '{message.GetType().FullName}'. Return an empty list when no rows are affected.");
+                }
+
+                foreach (var key in keys)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ArgumentNullException.ThrowIfNull(key);
+
+                    var current = _store.Load<TReadModel, TKey>(key);
+                    var next = projection.Apply(key, current, message);
+
+                    if (next is null)
                     {
-                        _store.Remove<TReadModel, TKey>(key);
+                        if (current is not null)
+                        {
+                            _store.Remove<TReadModel, TKey>(key);
+                        }
+
+                        continue;
                     }
 
-                    continue;
+                    if (next is IVersionedReadModel nextVersioned &&
+                        current is IVersionedReadModel currentVersioned &&
+                        nextVersioned.SourceVersion < currentVersioned.SourceVersion)
+                    {
+                        continue;
+                    }
+
+                    if (next is IVersionedReadModel stamped)
+                    {
+                        _store.UpsertVersioned(key, next, stamped.SourceVersion);
+                    }
+                    else
+                    {
+                        _store.Upsert(key, next);
+                    }
                 }
 
-                if (next is IVersionedReadModel nextVersioned &&
-                    current is IVersionedReadModel currentVersioned &&
-                    nextVersioned.SourceVersion < currentVersioned.SourceVersion)
-                {
-                    continue;
-                }
-
-                if (next is IVersionedReadModel stamped)
-                {
-                    _store.UpsertVersioned(key, next, stamped.SourceVersion);
-                }
-                else
-                {
-                    _store.Upsert(key, next);
-                }
+                _store.TryMarkProcessed(projectionName, eventId);
             }
-
-            _store.TryMarkProcessed(projectionName, eventId);
+            catch
+            {
+                _store.RestoreSnapshot(snapshot);
+                throw;
+            }
         }
     }
 }

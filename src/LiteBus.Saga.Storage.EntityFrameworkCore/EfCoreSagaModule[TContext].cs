@@ -10,6 +10,14 @@ namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 /// <summary>
 ///     Registers the Entity Framework Core durable saga store for <see cref="SagaModuleBuilder" />.
 /// </summary>
+/// <remarks>
+///     The store is scoped: each resolved instance captures the application context registered in the resolving
+///     scope as its ambient context, so saga writes join that scope's open transaction and commit atomically with
+///     the caller's other changes. When the capturing scope has no open transaction, or no application context is
+///     registered, the store uses contexts from <see cref="IDbContextFactory{TContext}" /> as before. Callers that
+///     need the store outside a request or dispatch scope resolve it from a dispatch scope instead of the root
+///     provider.
+/// </remarks>
 /// <typeparam name="TContext">The application database context type implementing <see cref="ISagaDbContext" />.</typeparam>
 public sealed class EfCoreSagaModule<TContext> : ISagaStorageModule
     where TContext : DbContext, ISagaDbContext
@@ -52,9 +60,10 @@ public sealed class EfCoreSagaModule<TContext> : ISagaStorageModule
                     ?? throw new LiteBusDependencyResolutionException(typeof(IMessageSerializer));
 
                 var clock = serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider;
+                var ambientContext = serviceProvider.GetService(typeof(TContext)) as TContext;
 
-                return new EfCoreSagaStore<TContext>(factory, serializer, options, clock);
+                return new EfCoreSagaStore<TContext>(factory, serializer, options, clock, ambientContext);
             },
-            InstanceLifetime.Singleton));
+            InstanceLifetime.Scoped));
     }
 }

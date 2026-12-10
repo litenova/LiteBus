@@ -1,18 +1,23 @@
 using System.Collections;
 using System.Reflection;
 using System.Reflection.Emit;
+using LiteBus.Commands;
+using LiteBus.Commands.Abstractions;
+using LiteBus.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Registry;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Diagnostics;
 using LiteBus.Runtime.Abstractions.Exceptions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LiteBus.Mediator.UnitTests;
 
 /// <summary>
 ///     Verifies exception-level refusal registration and delegate exception translation.
 /// </summary>
+[Collection("Sequential")]
 public sealed class RefusalMappingTests
 {
     /// <summary>
@@ -184,6 +189,79 @@ public sealed class RefusalMappingTests
         var act = () => builder.UseRefusalExceptionTranslator<OrderLimitExceededException>(null!);
 
         act.Should().Throw<ArgumentNullException>();
+    }
+
+    /// <summary>
+    ///     Verifies that throwing an exception an assembly scan registered with the Invalid kind ends the
+    ///     mediation as that invalid refusal, not as a fault.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task An_attributed_invalid_exception_ends_mediation_as_the_declared_refusal()
+    {
+        var provider = BuildAttributionProvider();
+        var command = new OrderLimitCommand { Failure = "limit" };
+
+        var result = await provider.GetRequiredService<ICommandMediator>()
+            .TrySendAsync(command).ConfigureAwait(false);
+
+        result.Outcome.Should().Be(MediationOutcome.Invalid);
+        result.Code.Should().Be("shop.order-limit");
+        result.Reason.Should().Be("The order exceeds its limit.");
+
+        var act = async () => await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(command).ConfigureAwait(false);
+
+        var thrown = await act.Should().ThrowAsync<LiteBusMessageInvalidException>().ConfigureAwait(false);
+        thrown.Which.Failures.Should().ContainSingle(failure => failure.Code == "shop.order-limit");
+    }
+
+    /// <summary>
+    ///     Verifies that throwing an exception an assembly scan registered with a kind other than Invalid ends
+    ///     the mediation as a denial carrying the declared code, not as a fault.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task An_attributed_conflict_exception_ends_mediation_as_a_denial()
+    {
+        var provider = BuildAttributionProvider();
+        var command = new OrderLimitCommand { Failure = "payment" };
+
+        var result = await provider.GetRequiredService<ICommandMediator>()
+            .TrySendAsync(command).ConfigureAwait(false);
+
+        result.Outcome.Should().Be(MediationOutcome.Denied);
+        result.Code.Should().Be("shop.payment-conflict");
+        result.Reason.Should().Be("The payment conflicts with another attempt.");
+
+        var act = async () => await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(command).ConfigureAwait(false);
+
+        var thrown = await act.Should().ThrowAsync<LiteBusMessageDeniedException>().ConfigureAwait(false);
+        thrown.Which.Code.Should().Be("shop.payment-conflict");
+    }
+
+    /// <summary>
+    ///     Builds a provider whose messaging composition registers the attributed exceptions in this assembly and
+    ///     whose handler throws the one the command selects.
+    /// </summary>
+    /// <returns>The configured service provider.</returns>
+    private static ServiceProvider BuildAttributionProvider()
+    {
+        return new ServiceCollection()
+            .AddLiteBus(registry =>
+            {
+                registry.AddMessaging(messaging => messaging.Refusals.AddFromAssembly(
+                    typeof(RefusalMappingTests).Assembly,
+                    TestOwner));
+
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<OrderLimitCommand>();
+                    builder.Register<OrderLimitCommandHandler>();
+                });
+            })
+            .BuildServiceProvider();
     }
 
     /// <summary>
@@ -361,6 +439,26 @@ public sealed class RefusalMappingTests
         IEnumerator IEnumerable.GetEnumerator()
         {
             return GetEnumerator();
+        }
+    }
+
+    private sealed class OrderLimitCommand : ICommand<string>
+    {
+        public string? Failure { get; set; }
+    }
+
+    private sealed class OrderLimitCommandHandler : ICommandHandler<OrderLimitCommand, string>
+    {
+        public Task<string> HandleAsync(OrderLimitCommand message, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+
+            if (message.Failure == "payment")
+            {
+                throw new PaymentConflictException();
+            }
+
+            throw new OrderLimitExceededException(5);
         }
     }
 }

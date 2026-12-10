@@ -37,6 +37,7 @@
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Abstractions\LiteBus.Outbox.Abstractions.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Auditing\LiteBus.Auditing.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Messaging.Abstractions\LiteBus.Messaging.Abstractions.csproj" />
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Saga.Abstractions\LiteBus.Saga.Abstractions.csproj" />
     </ItemGroup>
     <ItemGroup>

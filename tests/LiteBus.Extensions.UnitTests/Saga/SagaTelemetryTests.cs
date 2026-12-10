@@ -10,7 +10,7 @@ namespace LiteBus.Extensions.UnitTests.Saga;
 public sealed class SagaTelemetryTests
 {
     /// <summary>
-    ///     Verifies starting a saga records the started counter with definition and correlation tags.
+    ///     Verifies starting a saga records the started counter with the definition tag and without the high-cardinality correlation tag.
     /// </summary>
     [Fact]
     public void RecordStarted_ShouldEmitStartedCounterWithSagaTags()
@@ -21,7 +21,7 @@ public sealed class SagaTelemetryTests
         measurements[0].InstrumentName.Should().Be("litebus.saga.started");
         measurements[0].Value.Should().Be(1);
         measurements[0].Tags.Should().Contain("litebus.saga.definition", "erasure");
-        measurements[0].Tags.Should().Contain("litebus.saga.correlation", "workspace-1");
+        measurements[0].Tags.Should().NotContainKey("litebus.saga.correlation");
     }
 
     /// <summary>

@@ -57,6 +57,11 @@ public sealed class RecurringCommandModule<TCommand> : IModule, IRequires<Comman
             typeof(InMemoryRecurringOccurrenceStore),
             InstanceLifetime.Singleton));
 
+        configuration.DependencyRegistry.Register(DependencyDescriptor.ForDefaultPort(
+            typeof(ITimeZoneResolver),
+            typeof(SystemTimeZoneResolver),
+            InstanceLifetime.Singleton));
+
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(RecurringCommandDeclaration<TCommand>),
             _declaration));

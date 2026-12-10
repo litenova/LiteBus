@@ -106,12 +106,18 @@ internal sealed class SagaOrchestratorRegistration
     /// <summary>
     ///     Registers the orchestrator instance and its runner factory with the module dependency registry.
     /// </summary>
+    /// <remarks>
+    ///     The runner is scoped, not a singleton: its factory captures the saga store resolved from the calling
+    ///     scope, and a scoped ambient-transaction store must come from that same scope. The trigger and wakeup
+    ///     dispatch handlers are scoped and resolve the runner inside the dispatch scope, so the store they hand the
+    ///     runner joins the scope transaction when one is open.
+    /// </remarks>
     /// <param name="registry">The module dependency registry.</param>
     internal void RegisterServices(IDependencyRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
 
         registry.Register(new DependencyDescriptor(_orchestratorType, _orchestratorInstance));
-        registry.Register(new DependencyDescriptor(_runnerType, _runnerFactory, InstanceLifetime.Singleton));
+        registry.Register(new DependencyDescriptor(_runnerType, _runnerFactory, InstanceLifetime.Scoped));
     }
 }

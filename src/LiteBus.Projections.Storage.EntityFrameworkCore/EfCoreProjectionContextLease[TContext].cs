@@ -43,8 +43,14 @@ internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
     /// <returns>A task that completes when disposal finishes.</returns>
     public async ValueTask DisposeAsync()
     {
-        await Context.DisposeAsync().ConfigureAwait(false);
-        Scope?.Dispose();
+        try
+        {
+            await Context.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            Scope?.Dispose();
+        }
     }
 
     /// <summary>
@@ -76,10 +82,21 @@ internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
             cancellationToken.ThrowIfCancellationRequested();
 
             var scope = scopeFactory.CreateScope();
-            var dbContext = scope.ServiceProvider.GetService(typeof(TContext)) as TContext
-                ?? throw new LiteBusDependencyResolutionException(typeof(TContext));
 
-            return Task.FromResult(new EfCoreProjectionContextLease<TContext>(dbContext, scope));
+            try
+            {
+                var dbContext = scope.ServiceProvider.GetService(typeof(TContext)) as TContext
+                    ?? throw new LiteBusDependencyResolutionException(typeof(TContext));
+
+                return Task.FromResult(new EfCoreProjectionContextLease<TContext>(dbContext, scope));
+            }
+            catch
+            {
+                // The scope owns nothing usable when resolution fails, so disposing it here keeps the failed
+                // lease attempt from leaking the scope it already opened.
+                scope.Dispose();
+                throw;
+            }
         };
     }
 

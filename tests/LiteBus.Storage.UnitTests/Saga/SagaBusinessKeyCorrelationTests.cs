@@ -190,11 +190,11 @@ public sealed class SagaBusinessKeyCorrelationTests
     }
 
     /// <summary>
-    ///     Verifies a starting message with a blank business key leaves the saga scope inactive without falling back
-    ///     to the envelope correlation.
+    ///     Verifies a starting message with a blank business key suppresses the dispatch without falling back
+    ///     to the envelope correlation, so the handler never runs without a saga scope.
     /// </summary>
     [Fact]
-    public async Task BeforeDispatchAsync_WhenStarterKeyIsBlank_LeavesScopeInactive()
+    public async Task BeforeDispatchAsync_WhenStarterKeyIsBlank_SuppressesDispatch()
     {
         var serializer = new SystemTextJsonMessageSerializer();
         var contracts = new MessageContractRegistry();
@@ -212,7 +212,7 @@ public sealed class SagaBusinessKeyCorrelationTests
         hook.Hook.PrepareDispatchScope(envelope);
 
         hook.Context.IsActive.Should().BeFalse();
-        hook.Hook.ShouldDispatch(envelope).Should().BeTrue();
+        hook.Hook.ShouldDispatch(envelope).Should().BeFalse();
 
         var instance = await hook.Store.LoadAsync<BusinessKeySagaState>(new SagaCorrelation
         {

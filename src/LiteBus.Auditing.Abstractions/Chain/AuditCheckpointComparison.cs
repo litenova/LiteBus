@@ -31,8 +31,9 @@ public sealed record AuditCheckpointComparison(
     ///     Gets a value indicating whether the source could not be reached.
     /// </summary>
     /// <value>
-    ///     <see langword="true" /> when the source was unreachable. An unreachable source is a warning, not a break:
-    ///     the verification stays intact but the comparison records the gap, separate from a source that disagrees.
+    ///     <see langword="true" /> when the source was unreachable. An unreachable source also produces a coverage
+    ///     break: the verification is not intact, but the chain itself is not reported as altered, and the comparison
+    ///     records the gap separate from a source that disagrees.
     /// </value>
     public bool SourceUnreachable { get; init; }
 }

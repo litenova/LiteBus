@@ -79,4 +79,15 @@ public static class AuthorizationPolicyRefusalCodes
     ///     requires.
     /// </summary>
     public const string NotSentBy = "authorization.not-sent-by";
+
+    /// <summary>
+    ///     The fault code reported when an authorization port or delegate throws while a policy evaluates.
+    /// </summary>
+    /// <remarks>
+    ///     A port that throws — a permission lookup, a condition, a decision point, a sign-in source or window, or a
+    ///     <see cref="MessagePolicy.When" /> delegate — is a configuration or dependency failure, not a refusal the
+    ///     caller can act on. The policy guard raises <see cref="MessageFaultException" /> carrying this code and the
+    ///     thrown failure as its cause, and refusal classifiers and translators are never offered it.
+    /// </remarks>
+    public const string EvaluationFault = "authorization.evaluation-fault";
 }

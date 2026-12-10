@@ -413,9 +413,40 @@ public sealed class SqliteOutboxOptionsAndEdgeTests : IClassFixture<SqliteOutbox
         var module = new SqliteOutboxModule(_ => { });
         var configuration = new FakeModuleConfiguration();
 
-        var exception = Assert.Throws<OutboxSqliteStorageConfigurationException>(() => module.Build(configuration));
+        var exception = Assert.Throws<OutboxSqliteStorageConfigurationException>(() =>
+        {
+            module.Build(configuration);
+            foreach (var validate in configuration.CompositionValidations)
+            {
+                validate();
+            }
+        });
 
         Assert.Contains("connection factory", exception.Message);
+    }
+
+    /// <summary>
+    ///     Verifies building without a factory succeeds once shared SQLite defaults are present, and running the
+    ///     recorded composition validations registers the outbox stores from those defaults.
+    /// </summary>
+    [Fact]
+    public void Module_Build_WhenSharedDefaultsRegisteredLater_ShouldRegisterStoresFromValidations()
+    {
+        using var factory = new SqliteConnectionFactory("Data Source=:memory:");
+        var module = new SqliteOutboxModule(_ => { });
+        var configuration = new FakeModuleConfiguration();
+
+        module.Build(configuration);
+        configuration.SetContext(new SqliteStorageDefaults { ConnectionFactory = factory });
+
+        foreach (var validate in configuration.CompositionValidations)
+        {
+            validate();
+        }
+
+        var registered = configuration.Registry.Descriptors.Select(descriptor => descriptor.DependencyType).ToArray();
+        Assert.Contains(typeof(IOutboxStore), registered);
+        Assert.Contains(typeof(SqliteOutboxStoreRegistration), registered);
     }
 
     /// <summary>

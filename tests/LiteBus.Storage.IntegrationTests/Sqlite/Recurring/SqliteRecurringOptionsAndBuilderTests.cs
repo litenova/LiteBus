@@ -479,9 +479,43 @@ public sealed class SqliteRecurringOptionsAndBuilderTests
     {
         var module = new SqliteRecurringLeaseModule(sqlite => sqlite.UseOptions(new SqliteRecurringLeaseOptions()));
         var configuration = new FakeModuleConfiguration();
-        var act = () => module.Build(configuration);
+        var act = () =>
+        {
+            module.Build(configuration);
+            foreach (var validate in configuration.CompositionValidations)
+            {
+                validate();
+            }
+        };
 
         act.Should().Throw<DurableStorageConfigurationException>();
+
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Verifies that building without a connection succeeds once shared SQLite defaults are present, and running
+    ///     the recorded composition validations registers the lease and occurrence stores from those defaults.
+    /// </summary>
+    /// <returns>A task that completes after the registrations are asserted.</returns>
+    [Fact]
+    public async Task Module_BuildWithSharedDefaultsRegisteredLater_ShouldRegisterLeaseAndOccurrenceStores()
+    {
+        using var factory = new SqliteConnectionFactory("Data Source=:memory:");
+        var module = new SqliteRecurringLeaseModule(sqlite => sqlite.UseOptions(new SqliteRecurringLeaseOptions()));
+        var configuration = new FakeModuleConfiguration();
+
+        module.Build(configuration);
+        configuration.SetContext(new SqliteStorageDefaults { ConnectionFactory = factory });
+
+        foreach (var validate in configuration.CompositionValidations)
+        {
+            validate();
+        }
+
+        configuration.DependencyRegistry.Any(descriptor => descriptor.DependencyType == typeof(IRecurringCommandLease)).Should().BeTrue();
+        configuration.DependencyRegistry.Any(descriptor => descriptor.DependencyType == typeof(IRecurringOccurrenceStore)).Should().BeTrue();
+        configuration.DependencyRegistry.Any(descriptor => descriptor.DependencyType == typeof(SqliteRecurringLeaseRegistration)).Should().BeTrue();
 
         await Task.CompletedTask.ConfigureAwait(false);
     }

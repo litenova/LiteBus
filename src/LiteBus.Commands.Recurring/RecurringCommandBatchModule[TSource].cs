@@ -55,6 +55,11 @@ public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<Co
             typeof(InMemoryRecurringOccurrenceStore),
             InstanceLifetime.Singleton));
 
+        configuration.DependencyRegistry.Register(DependencyDescriptor.ForDefaultPort(
+            typeof(ITimeZoneResolver),
+            typeof(SystemTimeZoneResolver),
+            InstanceLifetime.Singleton));
+
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(TSource),
             typeof(TSource),

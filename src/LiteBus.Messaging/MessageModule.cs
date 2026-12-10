@@ -89,7 +89,8 @@ public sealed class MessageModule : IModule
             moduleBuilder.MessageSampleFactory,
             moduleBuilder.MessageSamples,
             moduleBuilder.SampleProviders,
-            moduleBuilder.FaultRefusalClassifiers);
+            moduleBuilder.FaultRefusalClassifiers,
+            moduleBuilder.RequiredDeclarations);
         RegisterRefusalCatalog(configuration, refusalCatalog);
         ModuleRegistration.RegisterNewHandlers(configuration, messageRegistry, startIndex);
 
@@ -138,11 +139,13 @@ public sealed class MessageModule : IModule
         // cost one traversal of the registry. It is built even when no check was registered, so a misregistered
         // section contributor still fails composition instead of surfacing on first resolve.
         var compositionChecks = moduleBuilder.CompositionChecks;
+        var requiredDeclarations = moduleBuilder.RequiredDeclarations;
         configuration.RegisterCompositionValidation(() => RunCompositionChecks(
             messageRegistry,
             messageContractRegistry,
             configuration.DependencyRegistry,
-            compositionChecks));
+            compositionChecks,
+            requiredDeclarations));
     }
 
     /// <summary>
@@ -210,6 +213,13 @@ public sealed class MessageModule : IModule
         foreach (var requirement in moduleBuilder.RequiredDeclarations)
         {
             summary.RecordRequiredDeclaration($"{requirement.ValueType.Name} of {requirement.ScopeDescription}");
+        }
+
+        foreach (var safeguard in CompositionModel.RelaxedSafeguardsFor(
+                     reader,
+                     moduleBuilder.RequiredDeclarations.Select(static requirement => requirement.ValueType).ToList()))
+        {
+            summary.RecordRelaxedSafeguard(safeguard);
         }
     }
 
@@ -302,6 +312,7 @@ public sealed class MessageModule : IModule
     /// <param name="contracts">The contract registry holding every registered message contract.</param>
     /// <param name="dependencyRegistry">The dependency registry holding every composed descriptor.</param>
     /// <param name="checks">The checks the application registered through <c>ValidateComposition</c>.</param>
+    /// <param name="requiredDeclarations">The declaration requirements the composition enforces.</param>
     /// <remarks>
     ///     Checks run in registration order and the first to throw ends composition. Aggregating them would report
     ///     more at once, but a check is free to name every offender itself, and a convention violation is usually one
@@ -311,9 +322,14 @@ public sealed class MessageModule : IModule
         IMessageReader reader,
         MessageContractRegistry contracts,
         IDependencyRegistry dependencyRegistry,
-        IReadOnlyList<Action<ICompositionModel>> checks)
+        IReadOnlyList<Action<ICompositionModel>> checks,
+        IReadOnlyList<DeclarationRequirement> requiredDeclarations)
     {
-        var model = CompositionModel.CreateForValidation(reader, contracts, [.. dependencyRegistry]);
+        var model = CompositionModel.CreateForValidation(
+            reader,
+            contracts,
+            [.. dependencyRegistry],
+            requiredDeclarations.Select(static requirement => requirement.ValueType).ToList());
 
         foreach (var check in checks)
         {
@@ -335,6 +351,7 @@ public sealed class MessageModule : IModule
     /// <param name="messageSamples">The per-type samples registered for the built-in factory.</param>
     /// <param name="sampleProviders">The ordered sample value providers registered for the built-in factory.</param>
     /// <param name="faultRefusalClassifiers">The classifier implementation types and instances, in registration order.</param>
+    /// <param name="requiredDeclarations">The declaration requirements the composition enforces.</param>
     private static void RegisterMessagingServices(
         IModuleConfiguration configuration,
         IMessageRegistry messageRegistry,
@@ -346,7 +363,8 @@ public sealed class MessageModule : IModule
         object? messageSampleFactory,
         MessageSampleRegistry messageSamples,
         IReadOnlyList<IMessageSampleValueProvider> sampleProviders,
-        IReadOnlyList<object> faultRefusalClassifiers)
+        IReadOnlyList<object> faultRefusalClassifiers,
+        IReadOnlyList<DeclarationRequirement> requiredDeclarations)
     {
         // Register message registry as singleton.
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -376,7 +394,8 @@ public sealed class MessageModule : IModule
                 messageRegistry,
                 messageContractRegistry,
                 [.. configuration.DependencyRegistry],
-                provider),
+                provider,
+                requiredDeclarations.Select(static requirement => requirement.ValueType).ToList()),
             InstanceLifetime.Singleton));
 
         // The read-only view applications use to read their own declarations, so a generic guard does not have to

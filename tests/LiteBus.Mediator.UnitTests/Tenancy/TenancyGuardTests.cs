@@ -179,6 +179,51 @@ public sealed class TenancyGuardTests : LiteBusTestBase
     }
 
     /// <summary>
+    ///     Verifies that enabling tenancy without requiring the declaration records a relaxed safeguard naming the
+    ///     gradual-adoption openness, in both the startup summary and the composition model export.
+    /// </summary>
+    [Fact]
+    public void UseTenancy_without_a_declaration_requirement_records_a_relaxed_safeguard()
+    {
+        var provider = BuildProvider(typeof(DraftWorkspaceNoticeCommand), typeof(DraftWorkspaceNoticeCommandHandler));
+
+        var summary = provider.GetRequiredService<LiteBusCompositionSummary>();
+
+        summary.RelaxedSafeguards.Should().ContainSingle(
+            safeguard => safeguard.Contains("Tenancy guard allows messages with no tenancy declaration", StringComparison.Ordinal));
+        provider.GetRequiredService<ICompositionModel>().ToJson().Should()
+            .Contain("relaxedSafeguards")
+            .And.Contain("Tenancy guard allows messages with no tenancy declaration");
+    }
+
+    /// <summary>
+    ///     Verifies that requiring the tenancy declaration closes the relaxed safeguard.
+    /// </summary>
+    [Fact]
+    public void UseTenancy_with_a_declaration_requirement_records_no_tenancy_safeguard()
+    {
+        var provider = new ServiceCollection()
+            .AddLiteBus(registry =>
+            {
+                registry.AddMessaging(messaging => messaging
+                    .UseTenancy()
+                    .RequireDeclaration<TenancyDeclaration>());
+
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<PostWorkspaceEntryCommand>();
+                    builder.Register<PostWorkspaceEntryCommandHandler>();
+                });
+            })
+            .BuildServiceProvider();
+
+        var summary = provider.GetRequiredService<LiteBusCompositionSummary>();
+
+        summary.RelaxedSafeguards.Should().NotContain(
+            safeguard => safeguard.Contains("Tenancy guard allows", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     ///     Verifies that composition fails for a message stating no tenancy position when the declaration is required.
     /// </summary>
     [Fact]

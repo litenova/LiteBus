@@ -99,9 +99,20 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
     private readonly ILogger<RecurringCommandBatchBackgroundService<TSource>> _logger;
 
     /// <summary>
+    ///     Builds the stable key identifying one scheduled occurrence.
+    /// </summary>
+    private readonly IRecurringOccurrenceKey _occurrenceKey;
+
+    /// <summary>
+    ///     The name identifying this batch source in lease and occurrence records.
+    /// </summary>
+    private readonly string _loopName;
+
+    /// <summary>
     ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
     /// </summary>
     private readonly RecurringCommandDueRun _dueRun;
+
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringCommandBatchBackgroundService{TSource}" /> class.
@@ -126,12 +137,15 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
         _logger = logger ?? NullLogger<RecurringCommandBatchBackgroundService<TSource>>.Instance;
+        _occurrenceKey = _options.OccurrenceKey ?? DefaultRecurringOccurrenceKey.Instance;
+        _loopName = typeof(TSource).FullName ?? typeof(TSource).Name;
         _dueRun = new RecurringCommandDueRun(
             _options,
             _timeProvider,
             _logger,
             typeof(TSource).Name,
-            typeof(TSource).FullName ?? typeof(TSource).Name);
+            _loopName,
+            scheduleState: new RecurringCommandScheduleState());
     }
 
     /// <inheritdoc />
@@ -143,7 +157,8 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
             _timeProvider,
             _logger,
             typeof(TSource).Name,
-            typeof(TSource).FullName ?? typeof(TSource).Name);
+            _loopName,
+            scheduleState: _dueRun.ScheduleState);
 
         return loop.RunAsync(CreatePass, stoppingToken);
     }
@@ -155,12 +170,7 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
         await using var configuredRunScope = runScope.ConfigureAwait(false);
         var passAsync = CreatePass(runScope.ServiceProvider);
 
-        await _dueRun.RunAsync(
-                runScope.ServiceProvider,
-                now,
-                async token => await passAsync(token).ConfigureAwait(false),
-                cancellationToken)
-            .ConfigureAwait(false);
+        await _dueRun.RunAsync(runScope.ServiceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -313,13 +323,24 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
             }
         }
 
-        CommandBatchSettings? settings = identity is null
-            ? null
-            : new CommandBatchSettings { Mediation = new CommandMediationSettings { Identity = identity } };
+        var cause = RecurringScheduleCause.Create(
+            _loopName,
+            null,
+            _timeProvider.GetUtcNow(),
+            _occurrenceKey);
+        var settings = new CommandBatchSettings
+        {
+            Mediation = new CommandMediationSettings { Identity = identity, Cause = cause }
+        };
 
-        var result = await batchMediator
-            .TrySendManyAsync(commands, settings, cancellationToken)
-            .ConfigureAwait(false);
+        CommandBatchResult result;
+
+        using (RootMediationScope.Begin())
+        {
+            result = await batchMediator
+                .TrySendManyAsync(commands, settings, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         if (result.Outcome == CommandBatchOutcome.Committed)
         {
@@ -384,11 +405,20 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
                         + "Return RecurringCommandBatch.Empty when there is nothing to send, and never a null command.");
                 }
 
-                CommandMediationSettings? settings = item.Identity is null
-                    ? null
-                    : new CommandMediationSettings { Identity = item.Identity };
+                var settings = new CommandMediationSettings
+                {
+                    Identity = item.Identity,
+                    Cause = RecurringScheduleCause.Create(
+                        _loopName,
+                        null,
+                        _timeProvider.GetUtcNow(),
+                        _occurrenceKey)
+                };
 
-                await mediator.SendAsync(command, settings, cancellationToken).ConfigureAwait(false);
+                using (RootMediationScope.Begin())
+                {
+                    await mediator.SendAsync(command, settings, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {

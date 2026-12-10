@@ -103,6 +103,10 @@ internal static class SagaTelemetry
     /// <summary>
     ///     Records that a saga instance started.
     /// </summary>
+    /// <remarks>
+    ///     Counters carry no correlation identifier tag: one value per saga instance would explode metric cardinality.
+    ///     The correlation identifier stays on the activity spans instead, which are sampled per instance.
+    /// </remarks>
     /// <param name="sagaDefinitionId">The saga definition identifier the instance belongs to.</param>
     /// <param name="correlationId">The correlation identifier of the saga instance.</param>
     public static void RecordStarted(string sagaDefinitionId, string correlationId)
@@ -112,8 +116,7 @@ internal static class SagaTelemetry
 
         StartedCounter.Add(
             1,
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId),
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.CorrelationIdAttributeName, correlationId));
+            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId));
     }
 
     /// <summary>
@@ -131,7 +134,6 @@ internal static class SagaTelemetry
         StepCompletedCounter.Add(
             1,
             new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId),
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.CorrelationIdAttributeName, correlationId),
             new KeyValuePair<string, object?>(LiteBusSagaTelemetry.StepKeyAttributeName, stepKey));
     }
 
@@ -150,7 +152,6 @@ internal static class SagaTelemetry
         HeldCounter.Add(
             1,
             new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId),
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.CorrelationIdAttributeName, correlationId),
             new KeyValuePair<string, object?>(LiteBusSagaTelemetry.ReasonAttributeName, reason));
     }
 
@@ -166,8 +167,7 @@ internal static class SagaTelemetry
 
         CompletedCounter.Add(
             1,
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId),
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.CorrelationIdAttributeName, correlationId));
+            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId));
     }
 
     /// <summary>
@@ -185,7 +185,6 @@ internal static class SagaTelemetry
         FaultedCounter.Add(
             1,
             new KeyValuePair<string, object?>(LiteBusSagaTelemetry.SagaDefinitionAttributeName, sagaDefinitionId),
-            new KeyValuePair<string, object?>(LiteBusSagaTelemetry.CorrelationIdAttributeName, correlationId),
             new KeyValuePair<string, object?>(LiteBusSagaTelemetry.ReasonAttributeName, reason));
     }
 }

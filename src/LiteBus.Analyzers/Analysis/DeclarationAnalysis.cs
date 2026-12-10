@@ -907,7 +907,9 @@ internal static class DeclarationAnalysis
     ///     main handler there is not reported: the assembly that handles it judges it, and a message with no handler
     ///     anywhere is not an analyzer concern. A referenced message handled here is reported at its handler, because
     ///     the message has no source location in this compilation. Declarations count from this compilation's sources
-    ///     only, and <c>RequireDeclaration</c> covers at composition what no handler compilation judges.
+    ///     and from eligible referenced assemblies, so a contracts assembly that carries the message and its
+    ///     definition satisfies a handler declared here, and <c>RequireDeclaration</c> covers at composition what
+    ///     no handler compilation judges.
     /// </remarks>
     internal static ImmutableArray<MessageTypeRegistration> CollectUndeclared(
         Compilation compilation,
@@ -916,7 +918,7 @@ internal static class DeclarationAnalysis
         INamedTypeSymbol valueType,
         CancellationToken cancellationToken)
     {
-        var declaredByDefinition = CollectDefinedMessageTypes(collector, symbols, valueType, cancellationToken);
+        var declaredByDefinition = CollectDefinedMessageTypes(compilation, collector, symbols, valueType, cancellationToken);
         var declaringAttributes =
             CollectDeclaringAttributes(compilation, collector, symbols, valueType, cancellationToken);
 
@@ -1120,15 +1122,28 @@ internal static class DeclarationAnalysis
     }
 
     /// <summary>
-    ///     Collects the message types a definition or a catalog source in the analyzed assembly declares the value
-    ///     type for.
+    ///     Collects the message types a definition or a catalog source declares the value type for.
     /// </summary>
+    /// <param name="compilation">The compilation being analyzed.</param>
     /// <param name="collector">The collector holding the compilation's facts.</param>
     /// <param name="symbols">The resolved declaration symbols.</param>
     /// <param name="valueType">The metadata value type in question.</param>
     /// <param name="cancellationToken">The analysis cancellation token.</param>
     /// <returns>The message types covered by a definition or a source.</returns>
+    /// <remarks>
+    ///     Definitions and sources in this compilation's sources count first. Eligible referenced assemblies count
+    ///     as well, through the same traversal <c>CollectReferencedMessages</c> uses, so a contracts assembly that
+    ///     defines a message and its keyed <c>IMessageDefinition&lt;TMessage, TValue&gt;</c> definition does not leave
+    ///     the handler compilation reporting that message. A describing definition in a referenced assembly has no
+    ///     readable body here, so <c>DescribeDeclares</c> treats it as covering its described message, as it treats
+    ///     every unreadable body. A catalog source in a referenced assembly likewise has no readable body here: it
+    ///     can only name messages visible to its own assembly, so its presence is treated as declaring every
+    ///     referenced message of a declarable kind. That is a deliberate false negative when the source declares
+    ///     only some of them; composition still enforces each declaration at startup, while a false positive would
+    ///     fail a build over a declaration that is already there.
+    /// </remarks>
     private static ImmutableHashSet<INamedTypeSymbol> CollectDefinedMessageTypes(
+        Compilation compilation,
         DeclarationCollector collector,
         DeclarationSymbols symbols,
         INamedTypeSymbol valueType,
@@ -1166,7 +1181,112 @@ internal static class DeclarationAnalysis
             }
         }
 
+        CollectReferencedDefinedMessageTypes(compilation, collector, symbols, valueType, builder, cancellationToken);
+
         return builder.ToImmutable();
+    }
+
+    /// <summary>
+    ///     Adds the message types a definition or a catalog source in an eligible referenced assembly declares the
+    ///     value type for.
+    /// </summary>
+    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="collector">The collector holding the compilation's facts.</param>
+    /// <param name="symbols">The resolved declaration symbols.</param>
+    /// <param name="valueType">The metadata value type in question.</param>
+    /// <param name="builder">The defined message types collected so far.</param>
+    /// <param name="cancellationToken">The analysis cancellation token.</param>
+    /// <remarks>
+    ///     The walk is the reference-assembly traversal <c>CollectReferencedMessages</c> already uses: referenced
+    ///     assemblies in name order, the eligibility filter that keeps framework and LiteBus assemblies out, and
+    ///     every declared type in the assembly. The keyed shape names its value type in the contract, so it settles
+    ///     the question exactly. The describing shape and the catalog source name their declarations only in a body
+    ///     this compilation cannot read, so they follow the unreadable-body rule stated on
+    ///     <see cref="CollectDefinedMessageTypes" />.
+    /// </remarks>
+    private static void CollectReferencedDefinedMessageTypes(
+        Compilation compilation,
+        DeclarationCollector collector,
+        DeclarationSymbols symbols,
+        INamedTypeSymbol valueType,
+        ImmutableHashSet<INamedTypeSymbol>.Builder builder,
+        CancellationToken cancellationToken)
+    {
+        if (symbols.DefinitionContract is null &&
+            symbols.DescribingContract is null &&
+            symbols.CatalogSourceContract is null)
+        {
+            return;
+        }
+
+        var hasReferencedCatalogSource = false;
+
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols
+                     .OrderBy(candidate => candidate.Name, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!HandlerAnalysis.ShouldScanReferencedAssembly(assembly, compilation.Assembly))
+            {
+                continue;
+            }
+
+            foreach (var type in ContractRegistrationAnalysis.GetDeclaredTypes(assembly))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (symbols.CatalogSourceContract is not null &&
+                    ImplementsCatalogSource(type, symbols.CatalogSourceContract))
+                {
+                    hasReferencedCatalogSource = true;
+                }
+
+                foreach (var contract in type.AllInterfaces)
+                {
+                    if (!contract.IsGenericType)
+                    {
+                        continue;
+                    }
+
+                    if (symbols.DefinitionContract is not null &&
+                        SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, symbols.DefinitionContract) &&
+                        contract.TypeArguments.Length == 2 &&
+                        SymbolEqualityComparer.Default.Equals(contract.TypeArguments[1], valueType) &&
+                        contract.TypeArguments[0] is INamedTypeSymbol described)
+                    {
+                        builder.Add(described);
+                        continue;
+                    }
+
+                    if (symbols.DescribingContract is not null &&
+                        symbols.Declarations is not null &&
+                        SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, symbols.DescribingContract) &&
+                        contract.TypeArguments.Length == 1 &&
+                        contract.TypeArguments[0] is INamedTypeSymbol describedByBody &&
+                        DescribeDeclares(type, valueType, symbols, collector, cancellationToken))
+                    {
+                        builder.Add(describedByBody);
+                    }
+                }
+            }
+        }
+
+        if (!hasReferencedCatalogSource)
+        {
+            return;
+        }
+
+        foreach (var kind in DeclarableKinds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            foreach (var message in CollectReferencedMessages(compilation, symbols, kind, cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                builder.Add(message);
+            }
+        }
     }
 
     /// <summary>

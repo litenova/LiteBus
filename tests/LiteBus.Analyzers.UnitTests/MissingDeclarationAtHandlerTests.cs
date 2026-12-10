@@ -275,6 +275,227 @@ public sealed class MissingDeclarationAtHandlerTests
             "CreateUserCommand");
     }
 
+
+    /// <summary>
+    ///     Verifies that a referenced message whose keyed definition lives in the contracts assembly produces
+    ///     no LB1020 at its handler in the analyzed compilation.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedKeyedDefinitionInContractsAssembly_ProducesNoDiagnostic()
+    {
+        const string contractsSource = """
+                                       using App;
+                                       using LiteBus.Commands.Abstractions;
+                                       using LiteBus.Messaging.Abstractions;
+
+                                       public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+                                       public sealed class ProcessPaymentCommandDefinition : IMessageDefinition<ProcessPaymentCommand, RequiredPermission>
+                                       {
+                                           public RequiredPermission Value => new("payments.process");
+                                       }
+
+                                       namespace App
+                                       {
+                                           public sealed record RequiredPermission(string Name);
+                                       }
+                                       """;
+
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymentCommand>
+                              {
+                                  public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        var contractsReference = CompileContracts(contractsSource);
+
+        return VerifyLB1020WithReferencesAsync(source, [contractsReference]);
+    }
+
+    /// <summary>
+    ///     Verifies that a referenced message whose audit definition lives in the contracts assembly produces
+    ///     no LB1018 at its handler in the analyzed compilation.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedAuditDefinitionInContractsAssembly_ProducesNoDiagnostic()
+    {
+        const string contractsSource = """
+                                       using LiteBus.Auditing.Abstractions;
+                                       using LiteBus.Commands.Abstractions;
+
+                                       public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+                                       public sealed class ProcessPaymentCommandDefinition : IAuditDefinition<ProcessPaymentCommand>
+                                       {
+                                           public AuditDeclaration Audit => AuditDeclaration.Audited("payments.process");
+                                       }
+                                       """;
+
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymentCommand>
+                              {
+                                  public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        var contractsReference = CompileContracts(contractsSource);
+
+        return VerifyAuditWithReferencesAsync(source, [contractsReference]);
+    }
+
+    /// <summary>
+    ///     Verifies that a referenced message declared by a catalog source in the contracts assembly produces
+    ///     no LB1020 at its handler in the analyzed compilation.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedCatalogSourceInContractsAssembly_ProducesNoDiagnostic()
+    {
+        const string contractsSource = """
+                                       using App;
+                                       using LiteBus.Commands.Abstractions;
+                                       using LiteBus.Messaging.Abstractions;
+
+                                       public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+                                       public sealed class PaymentDeclarations : IMultiMessageDefinition
+                                       {
+                                           public void Describe(IMessageDeclarationCatalog catalog)
+                                           {
+                                               catalog.Describe<ProcessPaymentCommand>(declarations => declarations.Declare(new RequiredPermission("payments.process")));
+                                           }
+                                       }
+
+                                       namespace App
+                                       {
+                                           public sealed record RequiredPermission(string Name);
+                                       }
+                                       """;
+
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymentCommand>
+                              {
+                                  public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        var contractsReference = CompileContracts(contractsSource);
+
+        return VerifyLB1020WithReferencesAsync(source, [contractsReference]);
+    }
+
+    /// <summary>
+    ///     Verifies that a referenced message whose describing definition lives in the contracts assembly
+    ///     produces no LB1020 at its handler in the analyzed compilation.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedDescribingDefinitionInContractsAssembly_ProducesNoDiagnostic()
+    {
+        const string contractsSource = """
+                                       using App;
+                                       using LiteBus.Commands.Abstractions;
+                                       using LiteBus.Messaging.Abstractions;
+
+                                       public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+                                       public sealed class ProcessPaymentCommandDefinition : IMessageDefinition<ProcessPaymentCommand>
+                                       {
+                                           public void Describe(IMessageDeclarations declarations)
+                                           {
+                                               declarations.Declare(new RequiredPermission("payments.process"));
+                                           }
+                                       }
+
+                                       namespace App
+                                       {
+                                           public sealed record RequiredPermission(string Name);
+                                       }
+                                       """;
+
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymentCommand>
+                              {
+                                  public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        var contractsReference = CompileContracts(contractsSource);
+
+        return VerifyLB1020WithReferencesAsync(source, [contractsReference]);
+    }
+
+    /// <summary>
+    ///     Verifies that a referenced keyed definition for another value type does not cover the required
+    ///     declaration, so the handler still produces one LB1020.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedDefinitionForAnotherValue_ProducesDiagnosticAtHandler()
+    {
+        const string contractsSource = """
+                                       using App;
+                                       using LiteBus.Commands.Abstractions;
+                                       using LiteBus.Messaging.Abstractions;
+
+                                       public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+                                       public sealed class ProcessPaymentCommandDefinition : IMessageDefinition<ProcessPaymentCommand, OtherPermission>
+                                       {
+                                           public OtherPermission Value => new("payments.other");
+                                       }
+
+                                       namespace App
+                                       {
+                                           public sealed record RequiredPermission(string Name);
+
+                                           public sealed record OtherPermission(string Name);
+                                       }
+                                       """;
+
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class {|#0:ProcessPaymentCommandHandler|} : ICommandHandler<ProcessPaymentCommand>
+                              {
+                                  public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        var contractsReference = CompileContracts(contractsSource);
+
+        return VerifyLB1020WithReferencesAsync(
+            source,
+            [contractsReference],
+            (DiagnosticDescriptors.MissingDeclaration, 0, ["ProcessPaymentCommand", "RequiredPermission"]));
+    }
+
     /// <summary>
     ///     Compiles contracts source into a referenced assembly for handler-scoped declaration tests.
     /// </summary>
@@ -282,9 +503,19 @@ public sealed class MissingDeclarationAtHandlerTests
     /// <returns>The metadata reference for the emitted assembly.</returns>
     private static MetadataReference CompileContracts(string source)
     {
-        var commandsReference = MetadataReference.CreateFromFile(typeof(ICommand).Assembly.Location);
+        var referenceLocations = new[]
+        {
+            typeof(ICommand).Assembly.Location,
+            typeof(IMessageDefinition).Assembly.Location,
+            typeof(IAuditDefinition<>).Assembly.Location
+        };
 
-        return AnalyzerTest.CompileToMetadataReference("ContractsAssembly", source, commandsReference);
+        var references = referenceLocations
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(location => MetadataReference.CreateFromFile(location))
+            .ToArray();
+
+        return AnalyzerTest.CompileToMetadataReference("ContractsAssembly", source, references);
     }
 
     /// <summary>

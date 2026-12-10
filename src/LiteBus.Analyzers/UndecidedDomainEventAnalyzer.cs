@@ -30,10 +30,25 @@ namespace LiteBus.Analyzers;
 ///         the same evidence the subscribed staging rule relies on. A translator scan naming another assembly cannot
 ///         be verified from this compilation, so only translator implementations visible here silence the rule.
 ///     </para>
+///     <para>
+///         Set <c>litebus_require_domain_event_decision = true</c> in <c>.editorconfig</c> to report this rule in a
+///         domain assembly whose composition root, and its <c>RequireDomainEventDecision()</c> call, live in another
+///         assembly. The option is the build-time opt-in for that split, mirroring
+///         <c>litebus_forbid_nested_commands</c>: an analyzer cannot see a composition call made in another
+///         compilation, so the option pairs the build check with the runtime guarantee. When the option is present
+///         for a syntax tree it decides reporting for that tree, ahead of the global option and ahead of the
+///         in-compilation <c>RequireDomainEventDecision()</c> call. When it is absent everywhere, the call decides,
+///         as it did before the option existed.
+///     </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
 {
+    /// <summary>
+    ///     The <c>.editorconfig</c> key that reports undecided domain events in this compilation.
+    /// </summary>
+    internal const string RequireDomainEventDecisionOption = "litebus_require_domain_event_decision";
+
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [DiagnosticDescriptors.UndecidedDomainEvent];
@@ -266,7 +281,7 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
     /// <param name="state">The per-compilation decision and subscription facts.</param>
     private static void AnalyzeCompilationEnd(CompilationAnalysisContext context, CompilationState state)
     {
-        if (state.RequireFound == 0 || state.Candidates.IsEmpty)
+        if (state.Candidates.IsEmpty)
         {
             return;
         }
@@ -285,7 +300,9 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         {
             context.CancellationToken.ThrowIfCancellationRequested();
 
-            if (state.Decided.ContainsKey(symbol) || state.Subscribed.ContainsKey(symbol))
+            if (state.Decided.ContainsKey(symbol) ||
+                state.Subscribed.ContainsKey(symbol) ||
+                !ShouldReport(context, state, location))
             {
                 continue;
             }
@@ -295,6 +312,51 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
                 location,
                 ContractRegistrationAnalysis.GetClosedRegistrationTypeDisplay(symbol)));
         }
+    }
+
+    /// <summary>
+    ///     Determines whether an undecided domain event is reported in this compilation.
+    /// </summary>
+    /// <param name="context">The compilation analysis context.</param>
+    /// <param name="state">The per-compilation decision and subscription facts.</param>
+    /// <param name="location">The candidate declaration location.</param>
+    /// <returns><see langword="true" /> when the candidate is reported; otherwise, <see langword="false" />.</returns>
+    /// <remarks>
+    ///     Both the per-tree <c>.editorconfig</c> entry and the global options are read, the same two sources
+    ///     <c>NestedMediationInCommandHandlerAnalyzer</c> reads for <c>litebus_forbid_nested_commands</c>. The
+    ///     per-tree value wins when present, so one file can leave a project-wide setting. A present option decides
+    ///     ahead of the in-compilation <c>RequireDomainEventDecision()</c> call; when no option is present, the call
+    ///     decides, so a domain assembly that opts in from <c>.editorconfig</c> is checked even though its
+    ///     composition root lives in another assembly.
+    /// </remarks>
+    private static bool ShouldReport(CompilationAnalysisContext context, CompilationState state, Location location)
+    {
+        var provider = context.Options.AnalyzerConfigOptionsProvider;
+
+        if (location.SourceTree is not null &&
+            provider.GetOptions(location.SourceTree).TryGetValue(RequireDomainEventDecisionOption, out var treeValue) &&
+            treeValue is not null)
+        {
+            return IsEnabledOptionValue(treeValue);
+        }
+
+        if (provider.GlobalOptions.TryGetValue(RequireDomainEventDecisionOption, out var globalValue) &&
+            globalValue is not null)
+        {
+            return IsEnabledOptionValue(globalValue);
+        }
+
+        return state.RequireFound > 0;
+    }
+
+    /// <summary>
+    ///     Determines whether a configured option value enables reporting.
+    /// </summary>
+    /// <param name="value">The raw configuration value.</param>
+    /// <returns><see langword="true" /> when the value is <c>true</c>, ignoring case and surrounding whitespace; otherwise, <see langword="false" />.</returns>
+    private static bool IsEnabledOptionValue(string value)
+    {
+        return string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

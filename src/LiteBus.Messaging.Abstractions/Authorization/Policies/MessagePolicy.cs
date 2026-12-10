@@ -644,6 +644,7 @@ public abstract record MessagePolicy
         }
     }
 
+#pragma warning disable CA1031 // An authorization port is application code at the mediation boundary; any failure it throws becomes a fault rather than a recoverable refusal.
     /// <summary>
     ///     Decides a recent sign-in evaluation for a signed-in caller against a resolved window.
     /// </summary>
@@ -666,9 +667,19 @@ public abstract record MessagePolicy
 
         if (context.Services.GetService(typeof(ISignInInstantSource)) is ISignInInstantSource source)
         {
-            signedInAt = await source
-                .GetSignInInstantAsync(context, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                signedInAt = await source
+                    .GetSignInInstantAsync(context, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    "The sign-in instant source failed, so a recent sign-in cannot be confirmed.",
+                    ex);
+            }
         }
         else
         {
@@ -737,9 +748,22 @@ public abstract record MessagePolicy
             }
 
             var tenantId = context.Identity.TenantId!;
-            var valid = await validator
-                .IsValidAsync(tenantId, context.Services, cancellationToken)
-                .ConfigureAwait(false);
+
+            bool valid;
+
+            try
+            {
+                valid = await validator
+                    .IsValidAsync(tenantId, context.Services, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    "The tenant identifier validator failed, so the tenant cannot be confirmed.",
+                    ex);
+            }
 
             return valid
                 ? PolicyResult.Allow
@@ -769,9 +793,21 @@ public abstract record MessagePolicy
                     $"No permission lookup is registered, so the '{RequiredPermission}' permission cannot be granted.");
             }
 
-            var holds = await lookup
-                .HasPermissionAsync(context.Identity, RequiredPermission, context, cancellationToken)
-                .ConfigureAwait(false);
+            bool holds;
+
+            try
+            {
+                holds = await lookup
+                    .HasPermissionAsync(context.Identity, RequiredPermission, context, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    $"The permission lookup failed, so the '{RequiredPermission}' permission cannot be granted.",
+                    ex);
+            }
 
             return holds
                 ? PolicyResult.Allow
@@ -856,9 +892,21 @@ public abstract record MessagePolicy
                     "The message requires a signed-in caller.");
             }
 
-            var window = await Window
-                .GetWindowAsync(context, cancellationToken)
-                .ConfigureAwait(false);
+            TimeSpan window;
+
+            try
+            {
+                window = await Window
+                    .GetWindowAsync(context, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    "The sign-in window could not be resolved, so a recent sign-in cannot be confirmed.",
+                    ex);
+            }
 
             return await EvaluateWindowAsync(context, ClaimType, window, cancellationToken).ConfigureAwait(false);
         }
@@ -893,9 +941,21 @@ public abstract record MessagePolicy
                     $"No '{typeof(TWindow).Name}' sign-in window is registered, so the allowed sign-in age cannot be resolved.");
             }
 
-            var maxAge = await window
-                .GetWindowAsync(context, cancellationToken)
-                .ConfigureAwait(false);
+            TimeSpan maxAge;
+
+            try
+            {
+                maxAge = await window
+                    .GetWindowAsync(context, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    $"The '{typeof(TWindow).Name}' sign-in window failed, so a recent sign-in cannot be confirmed.",
+                    ex);
+            }
 
             return await EvaluateWindowAsync(context, ClaimType, maxAge, cancellationToken).ConfigureAwait(false);
         }
@@ -993,7 +1053,17 @@ public abstract record MessagePolicy
                     $"No '{typeof(TCondition).Name}' condition is registered, so the policy cannot be evaluated.");
             }
 
-            return await condition.EvaluateAsync(context, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await condition.EvaluateAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    $"The '{typeof(TCondition).Name}' condition failed, so the policy cannot be evaluated.",
+                    ex);
+            }
         }
     }
 
@@ -1031,7 +1101,17 @@ public abstract record MessagePolicy
                 ResourceId,
                 context.HandledAt);
 
-            return await decisionPoint.DecideAsync(request, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await decisionPoint.DecideAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    $"The '{typeof(TDecisionPoint).Name}' decision point failed, so the '{Action}' action cannot be decided.",
+                    ex);
+            }
         }
     }
 
@@ -1146,15 +1226,25 @@ public abstract record MessagePolicy
     private sealed record WhenPolicy(Func<AuthorizationContext, bool> Condition, MessagePolicy Inner) : MessagePolicy
     {
         /// <inheritdoc />
-        public override ValueTask<PolicyResult> EvaluateAsync(
+        public override async ValueTask<PolicyResult> EvaluateAsync(
             AuthorizationContext context,
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(context);
 
-            return Condition(context)
-                ? Inner.EvaluateAsync(context, cancellationToken)
-                : new ValueTask<PolicyResult>(PolicyResult.Allow);
+            try
+            {
+                return Condition(context)
+                    ? await Inner.EvaluateAsync(context, cancellationToken).ConfigureAwait(false)
+                    : PolicyResult.Allow;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return PolicyResult.Fault(
+                    AuthorizationPolicyRefusalCodes.EvaluationFault,
+                    "The condition delegate failed, so the policy cannot be evaluated.",
+                    ex);
+            }
         }
     }
 
@@ -1235,4 +1325,5 @@ public abstract record MessagePolicy
             return result;
         }
     }
+#pragma warning restore CA1031
 }

@@ -97,7 +97,7 @@ internal static class RefusalProblemDetailsFactory
         {
             Status = mapping.StatusCode,
             Title = mapping.Title,
-            Detail = BuildDetail(outcome, reason, code),
+            Detail = BuildDetail(outcome, reason, code, options),
             Type = unmappedServerError ? UnmappedServerErrorType : options.TypeFormatter.Format(code, outcome),
             Instance = httpContext.Request.Path.Value,
         };
@@ -229,8 +229,15 @@ internal static class RefusalProblemDetailsFactory
     /// <param name="outcome">How the mediation ended.</param>
     /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
     /// <param name="code">The machine-readable code the decision supplied.</param>
+    /// <param name="options">How the refusal is rendered as a problem response.</param>
     /// <returns>The safe problem detail.</returns>
-    private static string BuildDetail(MediationOutcome outcome, string? reason, string? code)
+    /// <remarks>
+    ///     A failed mediation answers with the generic fault detail unless
+    ///     <see cref="RefusalProblemOptions.IncludeFaultReason" /> is set, because the fault reason is written for an
+    ///     operator and can name internal dependencies. Denied and invalid reasons keep the reason the decision
+    ///     supplied either way.
+    /// </remarks>
+    private static string BuildDetail(MediationOutcome outcome, string? reason, string? code, RefusalProblemOptions options)
     {
         return code switch
         {
@@ -238,12 +245,14 @@ internal static class RefusalProblemDetailsFactory
                 "A request with the same idempotency key is still being processed. Retry the request.",
             IdempotencyRefusalCodes.FingerprintMismatch =>
                 "The idempotency key was already used for a different request.",
-            _ => reason ?? outcome switch
-            {
-                MediationOutcome.Invalid => "The request failed validation.",
-                MediationOutcome.Failed => "The mediation failed with a fault.",
-                _ => "The request was denied.",
-            },
+            _ => outcome == MediationOutcome.Failed && !options.IncludeFaultReason
+                ? "The mediation failed with a fault."
+                : reason ?? outcome switch
+                {
+                    MediationOutcome.Invalid => "The request failed validation.",
+                    MediationOutcome.Failed => "The mediation failed with a fault.",
+                    _ => "The request was denied.",
+                },
         };
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -61,6 +62,16 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     ///     The section of a registered-sample exception message kept in a failure reason.
     /// </summary>
     private const int MaxSampleExceptionLength = 200;
+
+    /// <summary>
+    ///     The deepest nesting a sample value may reach before the type is reported unsampleable.
+    /// </summary>
+    /// <remarks>
+    ///     A self-expanding generic type such as <c>Wrap&lt;T&gt;</c> holding a <c>Wrap&lt;Wrap&lt;T&gt;&gt;</c> is a
+    ///     different closed type at every level, so cycle protection by exact type never triggers and sampling would
+    ///     recurse until the stack overflows. The bound turns that shape into a reported failure instead.
+    /// </remarks>
+    private const int MaxDepth = 32;
 
     /// <summary>
     ///     The GUID every sampled GUID value carries.
@@ -140,7 +151,13 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <inheritdoc />
-    public ValueTask<object?> CreateSampleAsync(Type messageType, CancellationToken cancellationToken = default)
+    [RequiresUnreferencedCode("Sample creation inspects CLR types via reflection.")]
+    public ValueTask<object?> CreateSampleAsync(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicProperties)]
+        Type messageType,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(messageType);
@@ -149,7 +166,13 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <inheritdoc />
-    public ValueTask<MessageSampleFailure?> DescribeFailureAsync(Type messageType, CancellationToken cancellationToken = default)
+    [RequiresUnreferencedCode("Sample creation inspects CLR types via reflection.")]
+    public ValueTask<MessageSampleFailure?> DescribeFailureAsync(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicProperties)]
+        Type messageType,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(messageType);
@@ -182,6 +205,13 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// <returns>The sample value, or <see langword="null" /> when the type cannot be sampled.</returns>
     private object? TryCreateSample(Type type, bool fillNested, SamplingContext context, string? memberName = null, int depth = 0)
     {
+        if (depth >= MaxDepth)
+        {
+            context.ReportFailure(type, $"sampling exceeded the maximum depth of {MaxDepth}");
+
+            return null;
+        }
+
         if (_samples is not null && _samples.TryGetValue(type, out var registered))
         {
             return TryCreateRegistered(type, registered, context);
@@ -825,7 +855,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 
             return null;
         }
-        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or TargetInvocationException or MemberAccessException)
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or TargetInvocationException or MemberAccessException or MissingMethodException)
         {
             context.ReportFailure(type, "the collection cannot be constructed");
 

@@ -22,7 +22,12 @@ public interface IRecurringCommandRunner
     /// <returns>A task that completes after each due registration has run at most once.</returns>
     /// <remarks>
     ///     Registrations run sequentially in registration order. A registration that reports more work still runs only
-    ///     once. An exception propagates to the caller and leaves that registration due for a later call.
+    ///     once in this call and stays due, so the next call continues draining it without waiting for a fresh
+    ///     occurrence. One registration failing never stops the rest: its failure is logged, the remaining due
+    ///     registrations still run, and the failure is rethrown after the pass completes — as itself when one
+    ///     registration failed, or as an <see cref="AggregateException" /> when several did. A failed registration
+    ///     stays due for a later call. Cancellation stops the pass at once and propagates without running the
+    ///     remaining registrations.
     /// </remarks>
     Task RunDueOnceAsync(CancellationToken cancellationToken = default);
 }

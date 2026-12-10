@@ -360,6 +360,61 @@ internal sealed class FixedTenantValidator : ITenantIdentifierValidator
 }
 
 /// <summary>
+///     A permission lookup that fails instead of answering.
+/// </summary>
+internal sealed class ThrowingPermissionLookup : IPermissionLookup
+{
+    /// <inheritdoc />
+    public ValueTask<bool> HasPermissionAsync(
+        ExecutionIdentity identity,
+        string permission,
+        AuthorizationContext context,
+        CancellationToken cancellationToken)
+    {
+        return ValueTask.FromException<bool>(new InvalidOperationException("The permission store is unavailable."));
+    }
+}
+
+/// <summary>
+///     A condition that fails instead of deciding.
+/// </summary>
+internal sealed class ThrowingPolicyCondition : IAuthorizationCondition
+{
+    /// <inheritdoc />
+    public ValueTask<PolicyResult> EvaluateAsync(AuthorizationContext context, CancellationToken cancellationToken)
+    {
+        return ValueTask.FromException<PolicyResult>(new InvalidOperationException("The condition store is unavailable."));
+    }
+}
+
+/// <summary>
+///     A fault refusal classifier that would recognize the failure the throwing ports raise.
+/// </summary>
+/// <remarks>
+///     Registered beside a throwing port to prove a policy fault is never offered to classifiers: the mediation
+///     still ends as a fault, never as the refusal this classifier produces for the raw exception.
+/// </remarks>
+internal sealed class ThrowingPortFaultClassifier : IFaultRefusalClassifier
+{
+    /// <inheritdoc />
+    public bool TryClassify(Exception exception, out Refusal refusal)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        if (exception is InvalidOperationException)
+        {
+            refusal = Refusal.Denied("the port failure classified as a refusal.", "test.port-failure");
+
+            return true;
+        }
+
+        refusal = default;
+
+        return false;
+    }
+}
+
+/// <summary>
 ///     The loaded invoice a resource condition shares with its handler.
 /// </summary>
 /// <param name="Id">The invoice identifier.</param>

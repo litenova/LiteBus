@@ -52,15 +52,6 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
       },
-      "litebus.events": {
-        "type": "Project",
-        "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging": "[8.0.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
-        }
-      },
       "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
@@ -93,7 +84,6 @@
       "litebus.projections": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events": "[8.0.0, )",
           "LiteBus.Events.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",
@@ -180,15 +170,6 @@
           "LiteBus.Runtime.Abstractions": "[8.0.0, )"
         }
       },
-      "litebus.events": {
-        "type": "Project",
-        "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging": "[8.0.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
-        }
-      },
       "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
@@ -220,7 +201,6 @@
       "litebus.projections": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events": "[8.0.0, )",
           "LiteBus.Events.Abstractions": "[8.0.0, )",
           "LiteBus.Messaging": "[8.0.0, )",
           "LiteBus.Messaging.Abstractions": "[8.0.0, )",

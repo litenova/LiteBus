@@ -142,7 +142,7 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
     /// <param name="options">The auditing configuration to snapshot.</param>
     /// <param name="resolution">The requested and effective capture modes.</param>
     /// <param name="checkpointPolicy">The checkpoint policy description, or <see langword="null" /> when the chain is off.</param>
-    /// <param name="recording">The record-production settings: axes and record writer.</param>
+    /// <param name="recording">The record-production settings: axes, record writer, and actor resolver.</param>
     internal AuditingCompositionSection(
         AuditingOptions options,
         AuditCaptureResolution resolution,
@@ -213,6 +213,11 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
         {
             data["axes"] = Axes(_recording);
             data["recordWriter"] = _recording.RecordWriterDescription ?? "built-in";
+
+            // No actor resolver is a real attribution rule, not an absence of one: the built-in writer then
+            // attributes an authenticated principal from the execution identity. Naming it keeps the rule
+            // visible beside the writer that applies it.
+            data["actorResolver"] = _recording.ActorResolverDescription ?? "principal";
         }
 
         return data;

@@ -88,6 +88,7 @@ internal sealed class CompositionModel : ICompositionModel
             [typeof(IMessageSampleFactory)] = typeof(DefaultMessageSampleFactory),
             [typeof(IPermissionLookup)] = null,
             [typeof(ISignInInstantSource)] = null,
+            [typeof(IRecentSignInWindow)] = null,
             [typeof(ITenantMetadataProvider)] = typeof(DefaultTenantMetadataProvider),
             [typeof(ITenantIdentifierValidator)] = typeof(DefaultTenantIdentifierValidator),
         };
@@ -133,6 +134,11 @@ internal sealed class CompositionModel : ICompositionModel
     private readonly IReadOnlyList<CompositionHandlerEntry> _handlers;
 
     /// <summary>
+    ///     The safeguards the composition leaves relaxed, in ordinal order.
+    /// </summary>
+    private readonly IReadOnlyList<string> _relaxedSafeguards;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CompositionModel" /> class.
     /// </summary>
     /// <param name="messages">Every registered message and what it declares.</param>
@@ -143,6 +149,7 @@ internal sealed class CompositionModel : ICompositionModel
     /// <param name="ports">The resolved implementation of every port.</param>
     /// <param name="sections">The sections features contributed to the composition.</param>
     /// <param name="handlers">The handler entries, ordered for a stable snapshot.</param>
+    /// <param name="relaxedSafeguards">The safeguards the composition leaves relaxed, in ordinal order.</param>
     private CompositionModel(
         IMessageCatalog messages,
         IReadOnlyDictionary<Type, IReadOnlyList<MessageDeclarationRecord>> declarations,
@@ -151,7 +158,8 @@ internal sealed class CompositionModel : ICompositionModel
         IReadOnlyList<ContractRegistration> contracts,
         IReadOnlyList<CompositionPortEntry> ports,
         IReadOnlyList<ICompositionSectionSource> sections,
-        IReadOnlyList<CompositionHandlerEntry> handlers)
+        IReadOnlyList<CompositionHandlerEntry> handlers,
+        IReadOnlyList<string> relaxedSafeguards)
     {
         ArgumentNullException.ThrowIfNull(messages);
         ArgumentNullException.ThrowIfNull(declarations);
@@ -160,6 +168,8 @@ internal sealed class CompositionModel : ICompositionModel
         ArgumentNullException.ThrowIfNull(contracts);
         ArgumentNullException.ThrowIfNull(ports);
         ArgumentNullException.ThrowIfNull(sections);
+        ArgumentNullException.ThrowIfNull(handlers);
+        ArgumentNullException.ThrowIfNull(relaxedSafeguards);
 
         _messages = messages;
         _declarations = declarations;
@@ -169,6 +179,7 @@ internal sealed class CompositionModel : ICompositionModel
         _ports = ports;
         _sections = sections;
         _handlers = handlers;
+        _relaxedSafeguards = relaxedSafeguards;
     }
 
     /// <inheritdoc />
@@ -193,11 +204,27 @@ internal sealed class CompositionModel : ICompositionModel
     public IReadOnlyList<ICompositionSectionSource> Sections => _sections;
 
     /// <summary>
+    ///     Gets the safeguards the composition leaves relaxed, each naming behavior that stays permissive.
+    /// </summary>
+    /// <value>The relaxed safeguard descriptions in ordinal order.</value>
+    /// <remarks>
+    ///     A tenancy guard enabled without a tenancy declaration requirement allows a message that states no
+    ///     tenancy position, which keeps gradual adoption possible; the note names that openness so a reviewer
+    ///     sees it in the model and the startup summary instead of discovering it at mediation. The runtime guard
+    ///     still allows undeclared messages; requiring the declaration is what closes the gap.
+    /// </remarks>
+    public IReadOnlyList<string> RelaxedSafeguards => _relaxedSafeguards;
+
+    /// <summary>
     ///     Builds the composition model handed to <c>ValidateComposition</c> checks.
     /// </summary>
     /// <param name="reader">The registry holding every registered message descriptor.</param>
     /// <param name="contracts">The contract registry holding every registered message contract.</param>
     /// <param name="descriptors">The dependency descriptors every module registered.</param>
+    /// <param name="requiredDeclarationTypes">
+    ///     The declaration value types composition requires, across every scope, or <see langword="null" /> when the
+    ///     caller carries no requirements.
+    /// </param>
     /// <returns>The model the checks assert over.</returns>
     /// <remarks>
     ///     Runs during composition validation, before any container exists, so ports are reported as LiteBus
@@ -208,13 +235,14 @@ internal sealed class CompositionModel : ICompositionModel
     internal static CompositionModel CreateForValidation(
         IMessageReader reader,
         MessageContractRegistry contracts,
-        IReadOnlyCollection<DependencyDescriptor> descriptors)
+        IReadOnlyCollection<DependencyDescriptor> descriptors,
+        IReadOnlyCollection<Type>? requiredDeclarationTypes = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(contracts);
         ArgumentNullException.ThrowIfNull(descriptors);
 
-        return CreateShared(reader, contracts, descriptors, PortsForValidation(descriptors));
+        return CreateShared(reader, contracts, descriptors, PortsForValidation(descriptors), requiredDeclarationTypes);
     }
 
     /// <summary>
@@ -224,6 +252,10 @@ internal sealed class CompositionModel : ICompositionModel
     /// <param name="contracts">The contract registry holding every registered message contract.</param>
     /// <param name="descriptors">The dependency descriptors every module registered.</param>
     /// <param name="serviceProvider">The provider used to resolve the effective port implementations.</param>
+    /// <param name="requiredDeclarationTypes">
+    ///     The declaration value types composition requires, across every scope, or <see langword="null" /> when the
+    ///     caller carries no requirements.
+    /// </param>
     /// <returns>The model hosts log and tests assert over.</returns>
     /// <remarks>
     ///     <para>
@@ -245,14 +277,15 @@ internal sealed class CompositionModel : ICompositionModel
         IMessageReader reader,
         MessageContractRegistry contracts,
         IReadOnlyCollection<DependencyDescriptor> descriptors,
-        IServiceProvider serviceProvider)
+        IServiceProvider serviceProvider,
+        IReadOnlyCollection<Type>? requiredDeclarationTypes = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(contracts);
         ArgumentNullException.ThrowIfNull(descriptors);
         ArgumentNullException.ThrowIfNull(serviceProvider);
 
-        return CreateShared(reader, contracts, descriptors, PortsForResolved(descriptors, serviceProvider));
+        return CreateShared(reader, contracts, descriptors, PortsForResolved(descriptors, serviceProvider), requiredDeclarationTypes);
     }
 
     /// <summary>
@@ -262,6 +295,10 @@ internal sealed class CompositionModel : ICompositionModel
     /// <param name="contracts">The contract registry holding every registered message contract.</param>
     /// <param name="descriptors">The dependency descriptors every module registered.</param>
     /// <param name="ports">The port entries the construction path resolved.</param>
+    /// <param name="requiredDeclarationTypes">
+    ///     The declaration value types composition requires, across every scope, or <see langword="null" /> when the
+    ///     caller carries no requirements.
+    /// </param>
     /// <returns>The model.</returns>
     /// <remarks>
     ///     Everything but ports is built the same way on both construction paths, so the two models for one
@@ -271,7 +308,8 @@ internal sealed class CompositionModel : ICompositionModel
         IMessageReader reader,
         MessageContractRegistry contracts,
         IReadOnlyCollection<DependencyDescriptor> descriptors,
-        IReadOnlyList<CompositionPortEntry> ports)
+        IReadOnlyList<CompositionPortEntry> ports,
+        IReadOnlyCollection<Type>? requiredDeclarationTypes)
     {
         var messages = new MessageCatalog(reader);
 
@@ -283,7 +321,70 @@ internal sealed class CompositionModel : ICompositionModel
             ContractsFor(contracts),
             ports,
             SectionsFor(descriptors),
-            HandlersFor(reader));
+            HandlersFor(reader),
+            RelaxedSafeguardsFor(reader, requiredDeclarationTypes));
+    }
+
+    /// <summary>
+    ///     The relaxed safeguard recorded when tenancy is enabled without a tenancy declaration requirement.
+    /// </summary>
+    internal const string TenancyRelaxedSafeguard =
+        "Tenancy guard allows messages with no tenancy declaration; call RequireDeclaration<TenancyDeclaration>() so every message states its tenancy position.";
+
+    /// <summary>
+    ///     Lists the safeguards the composition leaves relaxed for one registry and declaration requirements.
+    /// </summary>
+    /// <param name="reader">The registry holding every registered message descriptor.</param>
+    /// <param name="requiredDeclarationTypes">
+    ///     The declaration value types composition requires, across every scope, or <see langword="null" /> when the
+    ///     caller carries no requirements.
+    /// </param>
+    /// <returns>The relaxed safeguard descriptions in ordinal order.</returns>
+    /// <remarks>
+    ///     A tenancy guard without a tenancy declaration requirement allows a message declaring no tenancy
+    ///     position, which is the gradual-adoption behavior the guard keeps; the note names it so the openness is
+    ///     visible in the composition model and the startup summary rather than discovered at mediation.
+    /// </remarks>
+    internal static IReadOnlyList<string> RelaxedSafeguardsFor(
+        IMessageReader reader,
+        IReadOnlyCollection<Type>? requiredDeclarationTypes)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        List<string> safeguards = [];
+
+        if (HasTenancyGuard(reader)
+            && (requiredDeclarationTypes is null || !requiredDeclarationTypes.Contains(typeof(TenancyDeclaration))))
+        {
+            safeguards.Add(TenancyRelaxedSafeguard);
+        }
+
+        safeguards.Sort(StringComparer.Ordinal);
+
+        return safeguards;
+    }
+
+    /// <summary>
+    ///     Determines whether the registry carries the tenancy guard for any registered message.
+    /// </summary>
+    /// <param name="reader">The registry holding every registered message descriptor.</param>
+    /// <returns><see langword="true" /> when a tenancy guard closes over a registered message.</returns>
+    private static bool HasTenancyGuard(IMessageReader reader)
+    {
+        foreach (var descriptor in reader)
+        {
+            foreach (var handler in descriptor.PreStageHandlers.Concat(descriptor.IndirectPreStageHandlers))
+            {
+                var handlerType = handler.HandlerType;
+
+                if (handlerType.IsGenericType && handlerType.GetGenericTypeDefinition() == typeof(TenancyGuard<>))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -303,6 +404,7 @@ internal sealed class CompositionModel : ICompositionModel
             ["messages"] = MessagesForJson(),
             ["declaredPolicies"] = _declaredPolicies.ToList(),
             ["registeredPolicies"] = _registeredPolicies.ToList(),
+            ["relaxedSafeguards"] = _relaxedSafeguards.ToList(),
             ["contracts"] = ContractsForJson(),
             ["ports"] = PortsForJson(),
             ["handlers"] = HandlersForJson(),

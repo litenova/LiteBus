@@ -95,6 +95,15 @@ public sealed class MessageModuleBuilder
         _messageRegistry = messageRegistry;
         Contracts = contracts;
         Refusals = refusals ?? RefusalCatalog.CreateDefault();
+
+        // The build step publishes the collected translators when the module builds, after every configuration
+        // action has run, so translations recorded on the catalog by then are included. Registering it here rather
+        // than on the first explicit translator call keeps attribute translations working when a composition
+        // registers no explicit translator at all.
+        if (Refusals is RefusalCatalog)
+        {
+            EnsureRefusalExceptionTranslatorRegistration();
+        }
     }
 
     /// <summary>
@@ -1274,7 +1283,7 @@ public sealed class MessageModuleBuilder
         where TException : Exception
     {
         ArgumentNullException.ThrowIfNull(translate);
-        _refusalExceptionTranslators.Add(new DelegateRefusalExceptionTranslator<TException>(translate, (IRefusalReader)Refusals));
+        _refusalExceptionTranslators.Add(new DelegateRefusalExceptionTranslator<TException>(translate, (IRefusalReader) Refusals));
         EnsureRefusalExceptionTranslatorRegistration();
         return this;
     }
@@ -1323,7 +1332,7 @@ public sealed class MessageModuleBuilder
                 return new ValueTask<Refusal?>(_translate(recognized, _refusals));
             }
 
-            return new ValueTask<Refusal?>((Refusal?)null);
+            return new ValueTask<Refusal?>((Refusal?) null);
         }
     }
 
@@ -1374,6 +1383,104 @@ public sealed class MessageModuleBuilder
                     typeof(IRefusalExceptionTranslator),
                     entry));
             }
+        }
+
+        // Registered last, so an explicit translator the composition wrote for the same exception still wins: the
+        // strategies consult translators in registration order and the first translation wins.
+        if (Refusals is RefusalCatalog catalog && catalog.ExceptionTranslations.Count > 0)
+        {
+            configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
+                typeof(IRefusalExceptionTranslator),
+                new AttributeRefusalExceptionTranslator(catalog.ExceptionTranslations)));
+        }
+    }
+
+    /// <summary>
+    ///     Translates an exception into the refusal its <see cref="RefusalMappingAttribute" /> declares.
+    /// </summary>
+    /// <remarks>
+    ///     Registered after every explicitly configured translator, so a more specific translator the composition
+    ///     wrote wins over the declared mapping. An <see cref="RefusalKind.InvalidKind" /> ends the mediation as an
+    ///     invalid refusal; every other kind ends it as a denial. When several declared mappings match one thrown
+    ///     exception, the mapping declared nearest the thrown type wins, so a subclass of an attributed exception
+    ///     translates through its own declaration when it carries one.
+    /// </remarks>
+    private sealed class AttributeRefusalExceptionTranslator : IRefusalExceptionTranslator
+    {
+        /// <summary>
+        ///     The declared translations, in registration order.
+        /// </summary>
+        private readonly IReadOnlyList<RefusalCatalog.ExceptionTranslation> _translations;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="AttributeRefusalExceptionTranslator" /> class.
+        /// </summary>
+        /// <param name="translations">The declared exception translations collected from the refusal catalog.</param>
+        public AttributeRefusalExceptionTranslator(IReadOnlyList<RefusalCatalog.ExceptionTranslation> translations)
+        {
+            ArgumentNullException.ThrowIfNull(translations);
+
+            _translations = translations;
+        }
+
+        /// <inheritdoc />
+        public ValueTask<Refusal?> TranslateAsync(Exception exception, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+
+            RefusalCatalog.ExceptionTranslation? best = null;
+            var bestDistance = int.MaxValue;
+
+            foreach (var translation in _translations)
+            {
+                if (!translation.ExceptionType.IsInstanceOfType(exception))
+                {
+                    continue;
+                }
+
+                var distance = InheritanceDistance(exception.GetType(), translation.ExceptionType);
+
+                if (distance < bestDistance)
+                {
+                    best = translation;
+                    bestDistance = distance;
+                }
+            }
+
+            if (best is null)
+            {
+                return new ValueTask<Refusal?>((Refusal?) null);
+            }
+
+            var reason = string.IsNullOrWhiteSpace(exception.Message) ? best.Title : exception.Message;
+            var refusal = best.Kind is RefusalKind.InvalidKind
+                ? Refusal.Invalid(reason, best.Code)
+                : Refusal.Denied(reason, best.Code);
+
+            return new ValueTask<Refusal?>(refusal);
+        }
+
+        /// <summary>
+        ///     Counts the inheritance steps from a thrown exception type up to the type a mapping declares.
+        /// </summary>
+        /// <param name="thrownType">The type of the exception that was thrown.</param>
+        /// <param name="mappedType">The exception type a declared mapping covers.</param>
+        /// <returns>The step count, zero for an exact match.</returns>
+        private static int InheritanceDistance(Type thrownType, Type mappedType)
+        {
+            var distance = 0;
+
+            for (Type? current = thrownType; current is not null; current = current.BaseType)
+            {
+                if (current == mappedType)
+                {
+                    return distance;
+                }
+
+                distance++;
+            }
+
+            return int.MaxValue;
         }
     }
 

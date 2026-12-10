@@ -75,6 +75,10 @@
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.Sqlite\LiteBus.Outbox.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Outbox\LiteBus.Outbox.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Queries\LiteBus.Queries.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections\LiteBus.Projections.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Storage.EntityFrameworkCore\LiteBus.Projections.Storage.EntityFrameworkCore.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Projections.Storage.Marten\LiteBus.Projections.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.InboxIntegration\LiteBus.Saga.InboxIntegration.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.EntityFrameworkCore\LiteBus.Saga.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga.Storage.Marten\LiteBus.Saga.Storage.Marten.csproj"/>

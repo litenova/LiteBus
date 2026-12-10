@@ -235,7 +235,9 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
     /// <returns>The actor, or <see langword="null" /> when no principal or no usable identifier claim is present.</returns>
     /// <remarks>
     ///     The principal is read from the completion context identity, which the pipeline copied from the mediation
-    ///     execution context, rather than from ambient state. The identifier is read from the
+    ///     execution context, rather than from ambient state. Only an authenticated principal attributes a user: a
+    ///     principal whose identity is not authenticated may carry claims that no authentication scheme established,
+    ///     so attributing them would put an unverified identity into evidence. The identifier is read from the
     ///     <see cref="ClaimTypes.NameIdentifier" /> claim, falling back to the <c>sub</c> claim, and reported as
     ///     <see cref="AuditActor.User" /> with the display name read from the <see cref="ClaimTypes.Name" /> claim.
     ///     This fallback applies only when the application registered no <see cref="IAuditActorResolver" />: an
@@ -248,7 +250,7 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
 
         var principal = identity.Principal;
 
-        if (principal is null)
+        if (principal is null || principal.Identity?.IsAuthenticated is not true)
         {
             return null;
         }

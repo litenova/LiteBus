@@ -22,8 +22,8 @@ public sealed class InMemoryProjectionStorageModule : IProjectionStorageModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IProjectionTransactionRunner),
             static services => new InMemoryProjectionRunner(
-                (InMemoryProjectionStore)services.GetService(typeof(InMemoryProjectionStore))!,
-                (ProjectionOptions?)services.GetService(typeof(ProjectionOptions))),
+                (InMemoryProjectionStore) services.GetService(typeof(InMemoryProjectionStore))!,
+                (ProjectionOptions?) services.GetService(typeof(ProjectionOptions))),
             InstanceLifetime.Singleton));
     }
 }

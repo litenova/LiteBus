@@ -181,6 +181,161 @@ public sealed class EfCoreSqliteUnitOfWorkTests
         result.Should().BeSameAs(builder);
     }
 
+    /// <summary>
+    ///     Confirms disposing without commit rolls back the staged context and ambient writes together.
+    /// </summary>
+    [Fact]
+    public async Task DisposeAsync_WithoutCommit_ShouldRollBackStagedWrites()
+    {
+        var path = CreateDatabasePath();
+        try
+        {
+            await EnsureSchemaAsync(path).ConfigureAwait(false);
+
+            using var factory = new SqliteConnectionFactory($"Data Source={path}");
+            using var dbContext = CreateDbContext(path);
+            var unitOfWork = new EfCoreSqliteUnitOfWork<SqliteProbeDbContext>(dbContext, factory);
+
+            await unitOfWork.BeginAsync().ConfigureAwait(false);
+
+            dbContext.Probes.Add(new SqliteProbe { Payload = "disposed" });
+            unitOfWork.TryGetCurrent(out var connection, out var transaction).Should().BeTrue();
+            using (var command = connection!.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = "INSERT INTO ambient_probes (payload) VALUES ('disposed');";
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            await unitOfWork.DisposeAsync().ConfigureAwait(false);
+
+            unitOfWork.TryGetCurrent(out _, out _).Should().BeFalse();
+
+            using var verifier = CreateDbContext(path);
+            (await verifier.Probes.ToListAsync().ConfigureAwait(false)).Should().BeEmpty();
+            (await CountAmbientProbesAsync(path).ConfigureAwait(false)).Should().Be(0);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(path);
+        }
+    }
+
+    /// <summary>
+    ///     Confirms a second begin on the active unit of work keeps the current transaction instead of starting
+    ///     another one, and begin works again after commit.
+    /// </summary>
+    [Fact]
+    public async Task BeginAsync_WhenTransactionAlreadyActive_ShouldKeepTheCurrentTransaction()
+    {
+        var path = CreateDatabasePath();
+        try
+        {
+            await EnsureSchemaAsync(path).ConfigureAwait(false);
+
+            using var factory = new SqliteConnectionFactory($"Data Source={path}");
+            using var dbContext = CreateDbContext(path);
+            using var unitOfWork = new EfCoreSqliteUnitOfWork<SqliteProbeDbContext>(dbContext, factory);
+
+            await unitOfWork.BeginAsync().ConfigureAwait(false);
+            unitOfWork.TryGetCurrent(out var firstConnection, out var firstTransaction).Should().BeTrue();
+
+            await unitOfWork.BeginAsync().ConfigureAwait(false);
+
+            unitOfWork.TryGetCurrent(out var secondConnection, out var secondTransaction).Should().BeTrue();
+            secondConnection.Should().BeSameAs(firstConnection);
+            secondTransaction.Should().BeSameAs(firstTransaction);
+
+            dbContext.Probes.Add(new SqliteProbe { Payload = "begun-twice" });
+            using (var command = secondConnection!.CreateCommand())
+            {
+                command.Transaction = secondTransaction;
+                command.CommandText = "INSERT INTO ambient_probes (payload) VALUES ('begun-twice');";
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            await unitOfWork.CommitAsync().ConfigureAwait(false);
+
+            using var verifier = CreateDbContext(path);
+            var probes = await verifier.Probes.ToListAsync().ConfigureAwait(false);
+            probes.Should().ContainSingle().Which.Payload.Should().Be("begun-twice");
+            (await CountAmbientProbesAsync(path).ConfigureAwait(false)).Should().Be(1);
+
+            await unitOfWork.BeginAsync().ConfigureAwait(false);
+            unitOfWork.TryGetCurrent(out _, out _).Should().BeTrue();
+            await unitOfWork.RollbackAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(path);
+        }
+    }
+
+    /// <summary>
+    ///     Confirms a second unit of work waits on the per-database write gate until the holder commits, then
+    ///     commits its own writes after the holder's.
+    /// </summary>
+    [Fact]
+    public async Task BeginAsync_WhenAnotherUnitOfWorkHoldsTheWriteGate_ShouldWaitUntilItCommits()
+    {
+        var path = CreateDatabasePath();
+        try
+        {
+            await EnsureSchemaAsync(path).ConfigureAwait(false);
+
+            using var factory = new SqliteConnectionFactory($"Data Source={path}");
+            using var firstContext = CreateDbContext(path);
+            using var secondContext = CreateDbContext(path);
+            using var firstUnitOfWork = new EfCoreSqliteUnitOfWork<SqliteProbeDbContext>(firstContext, factory);
+            using var secondUnitOfWork = new EfCoreSqliteUnitOfWork<SqliteProbeDbContext>(secondContext, factory);
+
+            await firstUnitOfWork.BeginAsync().ConfigureAwait(false);
+
+            firstContext.Probes.Add(new SqliteProbe { Payload = "first" });
+            firstUnitOfWork.TryGetCurrent(out var firstConnection, out var firstTransaction).Should().BeTrue();
+            using (var command = firstConnection!.CreateCommand())
+            {
+                command.Transaction = firstTransaction;
+                command.CommandText = "INSERT INTO ambient_probes (payload) VALUES ('first');";
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            var secondBegin = secondUnitOfWork.BeginAsync();
+
+            // The write gate is held by the first unit of work, so the second begin cannot complete yet; the
+            // fixed delay only proves that non-completion, never that the begin eventually happens.
+            await Task.Delay(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
+            secondBegin.IsCompleted.Should().BeFalse();
+
+            await firstUnitOfWork.CommitAsync().ConfigureAwait(false);
+            await secondBegin.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+            secondContext.Probes.Add(new SqliteProbe { Payload = "second" });
+            secondUnitOfWork.TryGetCurrent(out var secondConnection, out var secondTransaction).Should().BeTrue();
+            using (var command = secondConnection!.CreateCommand())
+            {
+                command.Transaction = secondTransaction;
+                command.CommandText = "INSERT INTO ambient_probes (payload) VALUES ('second');";
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            await secondUnitOfWork.CommitAsync().ConfigureAwait(false);
+
+            using var verifier = CreateDbContext(path);
+            var payloads = await verifier.Probes
+                .OrderBy(probe => probe.Id)
+                .Select(probe => probe.Payload)
+                .ToListAsync()
+                .ConfigureAwait(false);
+            payloads.Should().Equal("first", "second");
+            (await CountAmbientProbesAsync(path).ConfigureAwait(false)).Should().Be(2);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(path);
+        }
+    }
+
     private static string CreateDatabasePath()
     {
         return Path.Combine(Path.GetTempPath(), $"litebus-efcore-sqlite-{Guid.NewGuid():N}.db");

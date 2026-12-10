@@ -73,8 +73,9 @@ public sealed record AuditChainVerification
     /// </summary>
     /// <remarks>
     ///     A source that could not be reached is reported here with
-    ///     <see cref="AuditCheckpointComparison.SourceUnreachable" />, as a warning rather than a break: the
-    ///     verification stays intact but the gap is visible, separate from a source that disagrees.
+    ///     <see cref="AuditCheckpointComparison.SourceUnreachable" /> and as a coverage break: the verification is
+    ///     not intact, but the chain itself is not reported as altered, and the gap stays separate from a source
+    ///     that disagrees.
     /// </remarks>
     public IReadOnlyList<AuditCheckpointComparison> Comparisons { get; init; } = [];
 }

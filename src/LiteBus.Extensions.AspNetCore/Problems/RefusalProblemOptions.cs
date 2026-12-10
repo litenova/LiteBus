@@ -51,4 +51,15 @@ public sealed class RefusalProblemOptions
     /// </summary>
     /// <value>The default is <see langword="true" />.</value>
     public bool IncludeRefusalCode { get; set; } = true;
+
+    /// <summary>
+    ///     Gets or sets a value indicating whether a failed mediation's fault reason is written as the problem
+    ///     <c>detail</c>.
+    /// </summary>
+    /// <value>
+    ///     The default is <see langword="false" />: a failed answer carries the generic
+    ///     fault detail and never the fault reason, because that reason is written for an operator and can name
+    ///     internal dependencies. Set <see langword="true" /> only where the fault reason is safe to show callers.
+    /// </value>
+    public bool IncludeFaultReason { get; set; }
 }

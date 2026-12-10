@@ -288,6 +288,17 @@ internal sealed class LinkTestStore : IAuditChainStore<LinkTestDocument>
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <summary>
+    ///     Gets or sets a value indicating whether every append loses the head race, as sustained contention
+    ///     between writers would.
+    /// </summary>
+    public bool AlwaysConflictOnAppend { get; set; }
+
+    /// <summary>
+    ///     Gets the number of append attempts the store has rejected as head conflicts.
+    /// </summary>
+    public int ConflictedAppendAttempts { get; private set; }
+
     /// <inheritdoc />
     public ValueTask<AuditSegmentHead?> ReadHeadAsync(string segment, CancellationToken cancellationToken)
     {
@@ -316,10 +327,18 @@ internal sealed class LinkTestStore : IAuditChainStore<LinkTestDocument>
 
         lock (_lock)
         {
+            if (AlwaysConflictOnAppend)
+            {
+                ConflictedAppendAttempts++;
+                throw new AuditHeadConflictException(
+                    $"The audit head for segment '{segment}' changed between read and write.");
+            }
+
             _heads.TryGetValue(segment, out var current);
 
             if ((current?.Version ?? 0) != expected.Version)
             {
+                ConflictedAppendAttempts++;
                 throw new AuditHeadConflictException(
                     $"The audit head for segment '{segment}' changed between read and write.");
             }

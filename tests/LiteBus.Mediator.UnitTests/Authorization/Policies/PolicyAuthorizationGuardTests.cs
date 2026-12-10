@@ -531,6 +531,92 @@ public sealed class PolicyAuthorizationGuardTests : LiteBusTestBase
     }
 
     /// <summary>
+    ///     Verifies that a permission lookup that throws fails the mediation as a fault carrying the thrown failure
+    ///     as its cause, and that a registered refusal classifier never turns that fault into a refusal.
+    /// </summary>
+    [Fact]
+    public async Task A_throwing_permission_lookup_fails_as_a_fault_not_a_refusal()
+    {
+        var provider = BuildProvider(
+            new PolicyEvaluationRecorder(),
+            new PolicyTestOptions(),
+            policies => policies
+                .Add("vaults.open", MessagePolicy.Permission("vaults.open"))
+                .UsePermissionLookup<ThrowingPermissionLookup>(),
+            configureServices: null,
+            configureMessaging: messaging => messaging.UseFaultRefusalClassifierInstance(new ThrowingPortFaultClassifier()),
+            types: [typeof(OpenPolicyVaultCommand), typeof(OpenPolicyVaultCommandHandler)]);
+        var command = new OpenPolicyVaultCommand();
+
+        var act = async () => await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(command).ConfigureAwait(false);
+
+        var thrown = await act.Should().ThrowAsync<MessageFaultException>().ConfigureAwait(false);
+        thrown.Which.Code.Should().Be(AuthorizationPolicyRefusalCodes.EvaluationFault);
+        thrown.Which.InnerException.Should().BeOfType<InvalidOperationException>();
+        command.HandlerRan.Should().BeFalse();
+
+        var tryAct = async () => await provider.GetRequiredService<ICommandMediator>()
+            .TrySendAsync(command).ConfigureAwait(false);
+
+        await tryAct.Should().ThrowAsync<MessageFaultException>().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Verifies that a contributed condition that throws fails the mediation as a fault with the thrown failure
+    ///     as its cause, rather than escaping as a recoverable exception a classifier could refuse.
+    /// </summary>
+    [Fact]
+    public async Task A_throwing_condition_fails_as_a_fault_not_a_refusal()
+    {
+        var provider = BuildProvider(
+            new PolicyEvaluationRecorder(),
+            new PolicyTestOptions(),
+            policies => policies
+                .Add("vaults.open", MessagePolicy.Allow())
+                .AddCondition<ThrowingPolicyCondition>(),
+            typeof(OpenPolicyVaultCommand),
+            typeof(OpenPolicyVaultCommandHandler));
+        var command = new OpenPolicyVaultCommand();
+
+        var act = async () => await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(command).ConfigureAwait(false);
+
+        var thrown = await act.Should().ThrowAsync<MessageFaultException>().ConfigureAwait(false);
+        thrown.Which.Code.Should().Be(AuthorizationPolicyRefusalCodes.EvaluationFault);
+        thrown.Which.InnerException.Should().BeOfType<InvalidOperationException>();
+        command.HandlerRan.Should().BeFalse();
+    }
+
+    /// <summary>
+    ///     Verifies that a <c>When</c> delegate that throws fails the mediation as a fault with the thrown failure
+    ///     as its cause.
+    /// </summary>
+    [Fact]
+    public async Task A_throwing_when_delegate_fails_as_a_fault()
+    {
+        var provider = BuildProvider(
+            new PolicyEvaluationRecorder(),
+            new PolicyTestOptions(),
+            policies => policies.Add(
+                "vaults.open",
+                MessagePolicy.When(
+                    _ => throw new InvalidOperationException("The condition delegate failed."),
+                    MessagePolicy.Allow())),
+            typeof(OpenPolicyVaultCommand),
+            typeof(OpenPolicyVaultCommandHandler));
+        var command = new OpenPolicyVaultCommand();
+
+        var act = async () => await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(command).ConfigureAwait(false);
+
+        var thrown = await act.Should().ThrowAsync<MessageFaultException>().ConfigureAwait(false);
+        thrown.Which.Code.Should().Be(AuthorizationPolicyRefusalCodes.EvaluationFault);
+        thrown.Which.InnerException.Should().BeOfType<InvalidOperationException>();
+        command.HandlerRan.Should().BeFalse();
+    }
+
+    /// <summary>
     ///     Builds a provider registering the given types with the recorder, options, and policies under test.
     /// </summary>
     /// <param name="recorder">Records the evaluations the guard performs.</param>
@@ -564,6 +650,49 @@ public sealed class PolicyAuthorizationGuardTests : LiteBusTestBase
         Action<IServiceCollection>? configureServices,
         params Type[] types)
     {
+        return BuildProviderCore(recorder, options, configurePolicies, configureServices, null, types);
+    }
+
+    /// <summary>
+    ///     Builds a provider additionally configuring the messaging builder, for registrations such as fault
+    ///     refusal classifiers that live beside the policies.
+    /// </summary>
+    /// <param name="recorder">Records the evaluations the guard performs.</param>
+    /// <param name="options">The permissions the fake lookup grants.</param>
+    /// <param name="configurePolicies">Collects the policies, conditions, and lookup under test.</param>
+    /// <param name="configureServices">Registers additional services the policies resolve, or <see langword="null" /> for none.</param>
+    /// <param name="configureMessaging">Additional messaging configuration, such as a fault refusal classifier.</param>
+    /// <param name="types">The command and handler types to register.</param>
+    /// <returns>The configured service provider.</returns>
+    private static ServiceProvider BuildProvider(
+        PolicyEvaluationRecorder recorder,
+        PolicyTestOptions options,
+        Action<MessagePolicyBuilder> configurePolicies,
+        Action<IServiceCollection>? configureServices,
+        Action<MessageModuleBuilder> configureMessaging,
+        params Type[] types)
+    {
+        return BuildProviderCore(recorder, options, configurePolicies, configureServices, configureMessaging, types);
+    }
+
+    /// <summary>
+    ///     Builds a provider from the collected policy, service, and messaging configuration.
+    /// </summary>
+    /// <param name="recorder">Records the evaluations the guard performs.</param>
+    /// <param name="options">The permissions the fake lookup grants.</param>
+    /// <param name="configurePolicies">Collects the policies, conditions, and lookup under test.</param>
+    /// <param name="configureServices">Registers additional services the policies resolve, or <see langword="null" /> for none.</param>
+    /// <param name="configureMessaging">Additional messaging configuration, or <see langword="null" /> for none.</param>
+    /// <param name="types">The command and handler types to register.</param>
+    /// <returns>The configured service provider.</returns>
+    private static ServiceProvider BuildProviderCore(
+        PolicyEvaluationRecorder recorder,
+        PolicyTestOptions options,
+        Action<MessagePolicyBuilder> configurePolicies,
+        Action<IServiceCollection>? configureServices,
+        Action<MessageModuleBuilder>? configureMessaging,
+        Type[] types)
+    {
         var services = new ServiceCollection();
         services.AddSingleton(recorder);
         services.AddSingleton(options);
@@ -572,7 +701,11 @@ public sealed class PolicyAuthorizationGuardTests : LiteBusTestBase
         return services
             .AddLiteBus(registry =>
             {
-                registry.AddMessaging(messaging => messaging.AddAuthorizationPolicies(configurePolicies));
+                registry.AddMessaging(messaging =>
+                {
+                    messaging.AddAuthorizationPolicies(configurePolicies);
+                    configureMessaging?.Invoke(messaging);
+                });
 
                 registry.AddCommands(builder =>
                 {

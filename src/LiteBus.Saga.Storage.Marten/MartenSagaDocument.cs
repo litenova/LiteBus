@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using LiteBus.Saga.Abstractions;
 using Marten.Schema;
 
@@ -62,6 +63,24 @@ public sealed class MartenSagaDocument
     ///     <see cref="SagaStatus.Completed" />; no separate completion flag is stored.
     /// </summary>
     public SagaStatus Status { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the pre-version-2 completion flag carried by documents written before the lifecycle state
+    ///     columns existed. New writes leave it <see langword="null" />; a stored <see langword="true" /> is read
+    ///     back through <see cref="EffectiveStatus" /> and cleared on the next save.
+    /// </summary>
+    [JsonPropertyName("isCompleted")]
+    public bool? LegacyIsCompleted { get; set; }
+
+    /// <summary>
+    ///     Gets the lifecycle state a reader must observe for this document. A pre-version-2 document stored only
+    ///     the completion flag, so a running status with a <see cref="LegacyIsCompleted" /> value of
+    ///     <see langword="true" /> loads as <see cref="SagaStatus.Completed" />.
+    /// </summary>
+    public SagaStatus EffectiveStatus =>
+        Status == SagaStatus.Running && LegacyIsCompleted == true
+            ? SagaStatus.Completed
+            : Status;
 
     /// <summary>
     ///     Gets or sets the optional reason stored alongside a non-running lifecycle state.

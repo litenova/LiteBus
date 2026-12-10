@@ -92,6 +92,7 @@ public sealed class ProjectionModuleWiringTests : LiteBusTestBase
         var registry = configuration.Registry.Descriptors
             .Select(descriptor => descriptor.Instance)
             .OfType<IProjectionRegistry>()
+            .Distinct()
             .Should().ContainSingle().Subject;
 
         registry.Find("wiring.shop-lines").Should().NotBeNull();
@@ -145,6 +146,36 @@ public sealed class ProjectionModuleWiringTests : LiteBusTestBase
         projections.Find("wiring.shop-count")!.SubscriberName.Should().Be("wiring.shop-count");
     }
 
+    [Fact]
+    public void Build_WithRegisteredProjections_ShouldRegisterCompositionSection()
+    {
+        var configuration = BuildConfiguration(target =>
+        {
+            target.UseInMemoryStorage();
+            target.RegisterStateless<WiringShopProjection, WiringOrderLine, string, WiringOrderPlaced>("wiring.shop-lines");
+        });
+
+        var registry = ProjectionRegistryFrom(configuration);
+        var section = configuration.Registry.Descriptors.Should().ContainSingle(candidate =>
+            candidate.DependencyType == typeof(ICompositionSectionSource)).Subject;
+
+        section.Instance.Should().BeSameAs(registry);
+        ((ICompositionSectionSource) section.Instance!).SectionName.Should().Be("projections");
+    }
+
+    [Fact]
+    public void Build_WhenSameProjectionTypeRegisteredUnderTwoNames_ShouldThrow()
+    {
+        var act = () => BuildConfiguration(target =>
+        {
+            target.UseInMemoryStorage();
+            target.RegisterStateless<WiringShopProjection, WiringOrderLine, string, WiringOrderPlaced>("wiring.one");
+            target.RegisterStateless<WiringShopProjection, WiringOrderLine, string, WiringOrderPlaced>("wiring.two");
+        });
+
+        act.Should().Throw<LiteBusConfigurationException>().WithMessage("*multiple projection names*");
+    }
+
     private static RecordingModuleConfiguration BuildConfiguration(Action<ProjectionModuleBuilder> configure)
     {
         var module = new ProjectionModule(configure);
@@ -164,9 +195,12 @@ public sealed class ProjectionModuleWiringTests : LiteBusTestBase
 
     private static IProjectionRegistry ProjectionRegistryFrom(RecordingModuleConfiguration configuration)
     {
+        // The registry instance is registered twice: once as IProjectionRegistry and once as the
+        // projections composition section collection item.
         return configuration.Registry.Descriptors
             .Select(descriptor => descriptor.Instance)
             .OfType<IProjectionRegistry>()
+            .Distinct()
             .Should().ContainSingle().Subject;
     }
 
@@ -298,7 +332,7 @@ public sealed class ProjectionModuleWiringTests : LiteBusTestBase
 
         public T GetContext<T>() where T : class
         {
-            return (T)_contexts[typeof(T)];
+            return (T) _contexts[typeof(T)];
         }
 
         public void SetContext<T>(T context) where T : class
@@ -310,7 +344,7 @@ public sealed class ProjectionModuleWiringTests : LiteBusTestBase
         {
             if (_contexts.TryGetValue(typeof(T), out var value))
             {
-                context = (T)value;
+                context = (T) value;
                 return true;
             }
 
@@ -322,7 +356,7 @@ public sealed class ProjectionModuleWiringTests : LiteBusTestBase
         {
             if (_contexts.TryGetValue(typeof(T), out var value))
             {
-                return (T)value;
+                return (T) value;
             }
 
             var created = factory();

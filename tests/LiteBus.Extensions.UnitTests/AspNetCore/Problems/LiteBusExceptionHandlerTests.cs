@@ -283,7 +283,7 @@ public sealed class LiteBusExceptionHandlerTests
         Assert.Equal(500, httpContext.Response.StatusCode);
         Assert.Equal("Internal server error", problem.RootElement.GetProperty("title").GetString());
         Assert.Equal("urn:litebus:tenancy:lookup-failed", problem.RootElement.GetProperty("type").GetString());
-        Assert.Equal("The tenant lookup failed.", problem.RootElement.GetProperty("detail").GetString());
+        Assert.Equal("The mediation failed with a fault.", problem.RootElement.GetProperty("detail").GetString());
         Assert.Equal("tenancy.lookup-failed", problem.RootElement.GetProperty("code").GetString());
         Assert.False(problem.RootElement.TryGetProperty("errors", out _));
 
@@ -308,6 +308,25 @@ public sealed class LiteBusExceptionHandlerTests
         Assert.Equal("urn:litebus:mediation:failed", problem.RootElement.GetProperty("type").GetString());
         Assert.Equal("The mediation failed with a fault.", problem.RootElement.GetProperty("detail").GetString());
         Assert.False(problem.RootElement.TryGetProperty("code", out _));
+    }
+
+    [Fact]
+    public async Task TryHandleAsync_MessageFaultExceptionWithFaultReasonIncluded_WritesTheFaultReason()
+    {
+        var handler = new LiteBusExceptionHandler(
+            new LiteBusExceptionHandlerOptions(), NullLogger<LiteBusExceptionHandler>.Instance);
+        var httpContext = CreateHttpContext(options: new RefusalProblemOptions { IncludeFaultReason = true });
+        var exception = new MessageFaultException(typeof(object), "tenancy.lookup-failed", "The tenant lookup failed.");
+
+        using var problem = await HandleToProblemAsync(handler, httpContext, exception).ConfigureAwait(false);
+
+        Assert.Equal("The tenant lookup failed.", problem.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public void RefusalProblemOptions_IncludeFaultReason_DefaultsToFalse()
+    {
+        Assert.False(new RefusalProblemOptions().IncludeFaultReason);
     }
 
     [Fact]

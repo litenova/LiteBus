@@ -298,6 +298,6 @@ public sealed class ProjectionModuleBuilder
     /// </remarks>
     private static Func<object, string>? WrapSelector<TEvent>(Func<TEvent, string>? eventIdSelector)
     {
-        return eventIdSelector is null ? null : message => eventIdSelector((TEvent)message);
+        return eventIdSelector is null ? null : message => eventIdSelector((TEvent) message);
     }
 }

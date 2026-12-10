@@ -27,8 +27,9 @@ namespace LiteBus.Auditing.Verification;
 ///         container and read for its latest checkpoint, with the store's own source first. Each source produces one
 ///         <see cref="AuditCheckpointComparison" />: a source that disagrees produces hash, count, and signature
 ///         breaks beside its comparison, while a source that cannot be reached produces a comparison with
-///         <see cref="AuditCheckpointComparison.SourceUnreachable" /> and no break, so an operational gap stays
-///         separate from an integrity break.
+///         <see cref="AuditCheckpointComparison.SourceUnreachable" /> and a coverage break, so the verification is
+///         not intact while the chain itself is not reported as altered and the operational gap stays separate from
+///         an integrity break.
 ///     </para>
 ///     <para>
 ///         A verification request may trust a sequence: only the records after it are checked and no gap is reported
@@ -190,15 +191,17 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
 
     /// <summary>
     ///     Builds the verification for a trusted sequence that holds no document: one
-    ///     <see cref="AuditChainBreakKind.CheckpointMissing" /> break and no chain pass.
+    ///     <see cref="AuditChainBreakKind.CheckpointMissing" /> break, one coverage break per unreachable source,
+    ///     and no chain pass.
     /// </summary>
     /// <param name="segment">The segment under verification.</param>
     /// <param name="fromSequence">The trusted sequence that holds no document.</param>
     /// <param name="loaded">The checkpoint each source holds.</param>
     /// <returns>The verification reporting the missing trusted checkpoint.</returns>
     /// <remarks>
-    ///     The suffix cannot be verified without the trusted hash, so no chain, unlinked, unpublished, stale, or
-    ///     source comparison runs: the missing trusted position is the one finding.
+    ///     The suffix cannot be verified without the trusted hash, so no chain, unlinked, unpublished, or stale
+    ///     check runs. The missing trusted position stays the primary finding, and every source that could not be
+    ///     reached still reports its coverage break beside it.
     /// </remarks>
     private static AuditChainVerification BuildMissingTrustedVerification(
         string segment,
@@ -206,6 +209,13 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         IReadOnlyList<LoadedCheckpoint> loaded)
     {
         List<AuditCheckpointComparison> comparisons = new(loaded.Count);
+        List<AuditChainBreak> breaks =
+        [
+            new AuditChainBreak(
+                fromSequence,
+                AuditChainBreakKind.CheckpointMissing,
+                $"The checkpoint at sequence {fromSequence} of segment '{segment}' does not exist, so the records after it cannot be verified."),
+        ];
         AuditCheckpoint? storedCheckpoint = null;
 
         for (var index = 0; index < loaded.Count; index++)
@@ -218,6 +228,7 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
                 {
                     SourceUnreachable = true,
                 });
+                breaks.Add(UnreachableSourceBreak(segment, entry.SourceName));
 
                 continue;
             }
@@ -230,13 +241,10 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             }
         }
 
-        List<AuditChainBreak> breaks =
-        [
-            new AuditChainBreak(
-                fromSequence,
-                AuditChainBreakKind.CheckpointMissing,
-                $"The checkpoint at sequence {fromSequence} of segment '{segment}' does not exist, so the records after it cannot be verified."),
-        ];
+        breaks.Sort(static (left, right) =>
+            left.Sequence != right.Sequence
+                ? left.Sequence.CompareTo(right.Sequence)
+                : left.Kind.CompareTo(right.Kind));
 
         return new AuditChainVerification
         {
@@ -361,6 +369,7 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
                 {
                     SourceUnreachable = true,
                 });
+                breaks.Add(UnreachableSourceBreak(segment, entry.SourceName));
 
                 continue;
             }
@@ -472,6 +481,25 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             storedCheckpoint,
             matchesStoredCheckpoint,
             storedSignatureValid);
+    }
+
+    /// <summary>
+    ///     Builds the coverage break for a checkpoint source that could not be reached.
+    /// </summary>
+    /// <param name="segment">The segment under verification, named in the break.</param>
+    /// <param name="sourceName">The name of the source that could not be reached.</param>
+    /// <returns>The break reporting the unreachable source.</returns>
+    /// <remarks>
+    ///     An unreachable source holds no checkpoint sequence the break could sit at, so the break sits at sequence
+    ///     zero, as an unlinked record does. The break is coverage, not integrity: the chain was not altered, but
+    ///     the external anchor that would prove it could not be checked.
+    /// </remarks>
+    private static AuditChainBreak UnreachableSourceBreak(string segment, string sourceName)
+    {
+        return new AuditChainBreak(
+            0,
+            AuditChainBreakKind.CheckpointSourceUnreachable,
+            $"The checkpoint source '{sourceName}' could not be reached while verifying segment '{segment}', so its checkpoint could not be compared against the chain.");
     }
 
     /// <summary>

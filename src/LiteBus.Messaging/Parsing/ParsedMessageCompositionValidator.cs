@@ -24,9 +24,11 @@ namespace LiteBus.Messaging.Parsing;
 ///         meets several at once and fixing them one restart at a time would make the feature unusable.
 ///     </para>
 ///     <para>
-///         Parsed types are compared by generic type definition, so an open generic handler requesting
-///         <c>IParsedMessage&lt;Parsed&lt;T&gt;&gt;</c> matches an open generic parser producing the same shape.
-///         The two close over the same runtime message, which is what makes them the same slot.
+///         Parsed types compare exactly when closed: a handler requesting <c>Parsed&lt;string&gt;</c> matches only
+///         a parser producing <c>Parsed&lt;string&gt;</c>, never one producing <c>Parsed&lt;int&gt;</c>. An open
+///         generic request such as <c>IParsedMessage&lt;Parsed&lt;T&gt;&gt;</c> compares by generic type
+///         definition, so it matches an open generic parser producing the same shape; the two close over the
+///         same runtime message, which is what makes them the same slot.
 ///     </para>
 /// </remarks>
 internal static class ParsedMessageCompositionValidator
@@ -84,7 +86,7 @@ internal static class ParsedMessageCompositionValidator
     ///     Collects every parsed payload type the handlers of one message request through their constructors.
     /// </summary>
     /// <param name="descriptor">The message descriptor whose handlers are inspected.</param>
-    /// <returns>The distinct requested payload types, normalized to generic type definitions.</returns>
+    /// <returns>The distinct requested payload types.</returns>
     /// <remarks>
     ///     Every role is inspected, not only the main handler: a post-handler or completion handler observing the
     ///     parsed value needs the same parser the main handler does. The parser runs in the validator stage either
@@ -153,13 +155,21 @@ internal static class ParsedMessageCompositionValidator
     }
 
     /// <summary>
-    ///     Normalizes a parsed type so the same shape compares equal with different type arguments.
+    ///     Normalizes a parsed type so the same open generic shape compares equal with different type arguments.
     /// </summary>
     /// <param name="parsed">The parsed type to normalize.</param>
-    /// <returns>The generic type definition for a generic type, otherwise the type itself.</returns>
+    /// <returns>
+    ///     The generic type definition for a type carrying generic parameters, otherwise the type itself.
+    /// </returns>
+    /// <remarks>
+    ///     Closed generic types keep their type arguments, so <c>Parsed&lt;string&gt;</c> and <c>Parsed&lt;int&gt;</c>
+    ///     stay different slots; only a type that still carries generic parameters compares by definition.
+    /// </remarks>
     private static Type NormalizeParsedType(Type parsed)
     {
-        return parsed.IsGenericType ? parsed.GetGenericTypeDefinition() : parsed;
+        return parsed.ContainsGenericParameters && parsed.IsGenericType
+            ? parsed.GetGenericTypeDefinition()
+            : parsed;
     }
 
     /// <summary>

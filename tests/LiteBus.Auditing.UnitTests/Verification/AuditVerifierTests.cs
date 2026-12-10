@@ -289,7 +289,7 @@ public sealed class AuditVerifierTests
     }
 
     [Fact]
-    public async Task An_unreachable_source_is_a_warning_not_a_break()
+    public async Task An_unreachable_source_is_a_coverage_break_not_an_integrity_break()
     {
         var scheme = VerificationTestData.TestScheme("sha256-v1");
         var timeProvider = new VerificationTestTimeProvider(DateTimeOffset.UtcNow);
@@ -311,7 +311,12 @@ public sealed class AuditVerifierTests
             .VerifyAsync(new AuditChainVerificationRequest(Segment), CancellationToken.None)
             .ConfigureAwait(false);
 
-        verification.IsIntact.Should().BeTrue();
+        verification.IsIntact.Should().BeFalse();
+        verification.IsChainIntact.Should().BeTrue();
+        verification.Breaks.Should().ContainSingle().Subject.Kind
+            .Should().Be(AuditChainBreakKind.CheckpointSourceUnreachable);
+        verification.Breaks.Should().ContainSingle().Subject.Category
+            .Should().Be(AuditChainBreakCategory.Coverage);
         verification.Comparisons.Should().HaveCount(2);
         verification.Comparisons[0].SourceUnreachable.Should().BeFalse();
         verification.Comparisons[0].HashMatches.Should().BeTrue();
@@ -355,8 +360,10 @@ public sealed class AuditVerifierTests
             .ConfigureAwait(false);
 
         verification.IsIntact.Should().BeFalse();
-        verification.Breaks.Should().ContainSingle().Subject.Kind
-            .Should().Be(AuditChainBreakKind.CheckpointHashMismatch);
+        verification.IsChainIntact.Should().BeFalse();
+        verification.Breaks.Should().HaveCount(2);
+        verification.Breaks.Should().ContainSingle(breakItem => breakItem.Kind == AuditChainBreakKind.CheckpointHashMismatch);
+        verification.Breaks.Should().ContainSingle(breakItem => breakItem.Kind == AuditChainBreakKind.CheckpointSourceUnreachable);
         verification.Comparisons.Should().HaveCount(3);
         verification.Comparisons[1].SourceUnreachable.Should().BeFalse();
         verification.Comparisons[1].HashMatches.Should().BeFalse();
@@ -813,6 +820,36 @@ public sealed class AuditVerifierTests
         single.Sequence.Should().Be(10);
         single.Kind.Should().Be(AuditChainBreakKind.CheckpointMissing);
         verification.RecordCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Verify_from_a_missing_trusted_sequence_still_reports_an_unreachable_source()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var timeProvider = new VerificationTestTimeProvider(DateTimeOffset.UtcNow);
+        var store = new VerificationTestStore(timeProvider);
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 3).ConfigureAwait(false);
+        store.SeedLinked(Segment, documents);
+        var checkpoint = VerificationTestData.CheckpointFor(Segment, documents);
+        var storedSource = new VerificationTestSource();
+        storedSource.SetCheckpoint(checkpoint);
+        var serviceProvider = new VerificationTestServiceProvider();
+        serviceProvider.Add<VerificationTestSource>(storedSource);
+        serviceProvider.Add<VerificationUnreachableSource>(new VerificationUnreachableSource());
+        var options = VerificationTestData.ChainOptions(
+            sourceTypes: [typeof(VerificationTestSource), typeof(VerificationUnreachableSource)]);
+        var verifier = new AuditVerifier<VerificationTestDocument>(
+            store, new VerificationTestSchemeRegistry([scheme]), options, serviceProvider, timeProvider);
+
+        var verification = await verifier
+            .VerifyAsync(new AuditChainVerificationRequest(Segment, FromSequence: 10), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        verification.IsIntact.Should().BeFalse();
+        verification.Breaks.Should().HaveCount(2);
+        verification.Breaks.Should().ContainSingle(breakItem => breakItem.Kind == AuditChainBreakKind.CheckpointMissing);
+        verification.Breaks.Should().ContainSingle(breakItem => breakItem.Kind == AuditChainBreakKind.CheckpointSourceUnreachable);
+        verification.Comparisons[1].SourceUnreachable.Should().BeTrue();
     }
 
     [Fact]

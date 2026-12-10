@@ -41,7 +41,8 @@ public sealed class PostgreSqlSagaSchemaUpgradeTests : IClassFixture<PostgreSqlF
         };
 
         await CreateVersion1TableAsync(_fixture.DataSource, options).ConfigureAwait(false);
-        await InsertVersion1RowAsync(_fixture.DataSource, options, "order-upgrade", "orders").ConfigureAwait(false);
+        await InsertVersion1RowAsync(_fixture.DataSource, options, "order-upgrade", "orders", isCompleted: false).ConfigureAwait(false);
+        await InsertVersion1RowAsync(_fixture.DataSource, options, "order-upgrade-completed", "orders", isCompleted: true).ConfigureAwait(false);
 
         await PostgreSqlSagaSchema.EnsureAsync(_fixture.DataSource, options).ConfigureAwait(false);
         await PostgreSqlSagaSchema.ValidateAsync(_fixture.DataSource, options).ConfigureAwait(false);
@@ -63,6 +64,17 @@ public sealed class PostgreSqlSagaSchemaUpgradeTests : IClassFixture<PostgreSqlF
         var saved = await store.LoadAsync<TestSagaState>(correlation, CancellationToken.None).ConfigureAwait(false);
         saved!.State.Step.Should().Be(2);
         saved.Version.Should().Be(2);
+
+        var completedCorrelation = new SagaCorrelation
+        {
+            CorrelationId = "order-upgrade-completed",
+            SagaDefinitionId = "orders"
+        };
+        var completed = await store.LoadAsync<TestSagaState>(completedCorrelation, CancellationToken.None).ConfigureAwait(false);
+
+        completed.Should().NotBeNull();
+        completed!.Status.Should().Be(SagaStatus.Completed);
+        completed.IsCompleted.Should().BeTrue();
     }
 
     /// <summary>
@@ -142,7 +154,8 @@ public sealed class PostgreSqlSagaSchemaUpgradeTests : IClassFixture<PostgreSqlF
         NpgsqlDataSource dataSource,
         PostgreSqlSagaStoreOptions options,
         string correlationId,
-        string sagaDefinitionId)
+        string sagaDefinitionId,
+        bool isCompleted)
     {
         var tableName = PostgreSqlIdentifier.Qualify(options.SchemaName, options.TableName);
         var now = DateTimeOffset.UtcNow;
@@ -155,12 +168,13 @@ public sealed class PostgreSqlSagaSchemaUpgradeTests : IClassFixture<PostgreSqlF
                 command.CommandText = $"""
                     INSERT INTO {tableName}
                         (correlation_id, saga_type, tenant_id, state_json, optimistic_lock_version, is_completed, created_at, updated_at)
-                    VALUES (@correlationId, @sagaType, @tenantId, @stateJson, 1, false, @createdAt, @updatedAt);
+                    VALUES (@correlationId, @sagaType, @tenantId, @stateJson, 1, @isCompleted, @createdAt, @updatedAt);
                     """;
                 command.Parameters.AddWithValue("correlationId", correlationId);
                 command.Parameters.AddWithValue("sagaType", sagaDefinitionId);
                 command.Parameters.AddWithValue("tenantId", string.Empty);
                 command.Parameters.AddWithValue("stateJson", NpgsqlTypes.NpgsqlDbType.Jsonb, """{"Step":1}""");
+                command.Parameters.AddWithValue("isCompleted", isCompleted);
                 command.Parameters.AddWithValue("createdAt", now);
                 command.Parameters.AddWithValue("updatedAt", now);
                 await command.ExecuteNonQueryAsync().ConfigureAwait(false);

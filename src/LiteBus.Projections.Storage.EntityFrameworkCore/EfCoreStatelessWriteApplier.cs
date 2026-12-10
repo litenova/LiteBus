@@ -109,8 +109,10 @@ internal static class EfCoreStatelessWriteApplier
         if (existing is null)
         {
             dbContext.Set<TReadModel>().Add(value);
+            return;
         }
-        else if (!insertOnly)
+
+        if (RestoreStagedDeletion<TContext, TReadModel>(dbContext, existing) || !insertOnly)
         {
             dbContext.Entry(existing).CurrentValues.SetValues(value);
         }
@@ -145,6 +147,14 @@ internal static class EfCoreStatelessWriteApplier
             return;
         }
 
+        // A row deleted earlier in the same write list counts as absent, so the guarded write replaces it
+        // without comparing versions against the staged deletion.
+        if (RestoreStagedDeletion<TContext, TReadModel>(dbContext, existing))
+        {
+            dbContext.Entry(existing).CurrentValues.SetValues(upsertIfNewer.Value);
+            return;
+        }
+
         if (existing is IVersionedReadModel stored &&
             stored.SourceVersion >= upsertIfNewer.SourceVersion)
         {
@@ -152,6 +162,35 @@ internal static class EfCoreStatelessWriteApplier
         }
 
         dbContext.Entry(existing).CurrentValues.SetValues(upsertIfNewer.Value);
+    }
+
+    /// <summary>
+    ///     Restores one entity staged for deletion earlier in the same write list to its tracked state.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <param name="dbContext">The database context for this attempt.</param>
+    /// <param name="entity">The tracked entity found for the write key.</param>
+    /// <returns><see langword="true" /> when the entity was staged for deletion and is tracked again.</returns>
+    /// <remarks>
+    ///     A later write for a key deleted earlier in the same write list must update the stored row. Adding a
+    ///     second instance with the same key would fail tracking, and inserting it would collide with the row
+    ///     the staged deletion has not removed yet, so the tracked entity returns to
+    ///     <see cref="EntityState.Unchanged" /> and the caller copies the incoming values into it.
+    /// </remarks>
+    private static bool RestoreStagedDeletion<TContext, TReadModel>(TContext dbContext, TReadModel entity)
+        where TContext : DbContext
+        where TReadModel : class
+    {
+        var entry = dbContext.Entry(entity);
+
+        if (entry.State != EntityState.Deleted)
+        {
+            return false;
+        }
+
+        entry.State = EntityState.Unchanged;
+        return true;
     }
 
     /// <summary>

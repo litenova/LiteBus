@@ -53,6 +53,56 @@ public class InMemoryProjectionStore
     internal object SyncRoot => _sync;
 
     /// <summary>
+    ///     Captures copies of every row, source version, and processed marker for one transaction attempt.
+    /// </summary>
+    /// <returns>An opaque snapshot that <see cref="RestoreSnapshot" /> puts back when the attempt fails.</returns>
+    internal object CaptureSnapshot()
+    {
+        lock (_sync)
+        {
+            return new TransactionSnapshot(
+                new Dictionary<RowKey, object?>(_rows),
+                new Dictionary<RowKey, long>(_versions),
+                new HashSet<ProcessedKey>(_processed));
+        }
+    }
+
+    /// <summary>
+    ///     Puts back the rows, source versions, and processed markers captured by <see cref="CaptureSnapshot" />.
+    /// </summary>
+    /// <param name="snapshot">The snapshot taken at the start of the failed attempt.</param>
+    internal void RestoreSnapshot(object snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var state = (TransactionSnapshot) snapshot;
+
+        lock (_sync)
+        {
+            _rows.Clear();
+
+            foreach (var pair in state.Rows)
+            {
+                _rows[pair.Key] = pair.Value;
+            }
+
+            _versions.Clear();
+
+            foreach (var pair in state.Versions)
+            {
+                _versions[pair.Key] = pair.Value;
+            }
+
+            _processed.Clear();
+
+            foreach (var marker in state.Processed)
+            {
+                _processed.Add(marker);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Determines whether an event has already been processed by a projection.
     /// </summary>
     /// <param name="projectionName">The stable projection name.</param>
@@ -101,7 +151,7 @@ public class InMemoryProjectionStore
 
         lock (_sync)
         {
-            return _rows.TryGetValue(new RowKey(typeof(TReadModel), key), out var value) ? (TReadModel?)value : null;
+            return _rows.TryGetValue(new RowKey(typeof(TReadModel), key), out var value) ? (TReadModel?) value : null;
         }
     }
 
@@ -293,7 +343,7 @@ public class InMemoryProjectionStore
         {
             return _rows
                 .Where(pair => pair.Key.ReadModelType == typeof(TReadModel) && pair.Value is TReadModel)
-                .Select(pair => new KeyValuePair<TKey, TReadModel>((TKey)pair.Key.Key, (TReadModel)pair.Value!))
+                .Select(pair => new KeyValuePair<TKey, TReadModel>((TKey) pair.Key.Key, (TReadModel) pair.Value!))
                 .ToArray();
         }
     }
@@ -311,4 +361,15 @@ public class InMemoryProjectionStore
     /// <param name="ProjectionName">The stable projection name.</param>
     /// <param name="EventId">The unique event identifier.</param>
     private sealed record ProcessedKey(string ProjectionName, string EventId);
+
+    /// <summary>
+    ///     One captured transaction state: copies of the rows, source versions, and processed markers.
+    /// </summary>
+    /// <param name="Rows">The read-model rows at capture time, keyed by read-model type and primary key.</param>
+    /// <param name="Versions">The monotonic source versions at capture time.</param>
+    /// <param name="Processed">The processed-event markers at capture time.</param>
+    private sealed record TransactionSnapshot(
+        Dictionary<RowKey, object?> Rows,
+        Dictionary<RowKey, long> Versions,
+        HashSet<ProcessedKey> Processed);
 }

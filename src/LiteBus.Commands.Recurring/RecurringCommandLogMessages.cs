@@ -198,6 +198,15 @@ internal static class RecurringCommandLogMessages
             "Recurring command {CommandType} has no IRecurringOccurrenceStore registered; occurrences are tracked in process memory only and a miss across a restart is best-effort.");
 
     /// <summary>
+    ///     The delegate that writes a deterministic-run registration failure event.
+    /// </summary>
+    private static readonly Action<ILogger, string, Exception> RegistrationFailedMessage =
+        LoggerMessage.Define<string>(
+            LogLevel.Error,
+            new EventId(2123, nameof(RegistrationFailed)),
+            "Recurring registration {RegistrationType} failed during a deterministic run. The remaining registrations still ran; the failure is rethrown to the caller after the pass.");
+
+    /// <summary>
     ///     Writes the loop start event.
     /// </summary>
     /// <param name="logger">The logger receiving the event.</param>
@@ -441,5 +450,16 @@ internal static class RecurringCommandLogMessages
     internal static void OccurrenceStoreFallback(ILogger logger, string commandType)
     {
         OccurrenceStoreFallbackMessage(logger, commandType, null);
+    }
+
+    /// <summary>
+    ///     Writes a deterministic-run registration failure event.
+    /// </summary>
+    /// <param name="logger">The logger receiving the event.</param>
+    /// <param name="registrationType">The name of the registration that failed.</param>
+    /// <param name="exception">The exception the registration threw.</param>
+    internal static void RegistrationFailed(ILogger logger, string registrationType, Exception exception)
+    {
+        RegistrationFailedMessage(logger, registrationType, exception);
     }
 }

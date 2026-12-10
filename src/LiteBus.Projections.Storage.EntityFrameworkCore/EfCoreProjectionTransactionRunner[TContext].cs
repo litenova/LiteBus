@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using LiteBus.Projections;
 using LiteBus.Projections.Abstractions;
 using LiteBus.Storage.EntityFrameworkCore;
+using LiteBus.Storage.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,8 +16,9 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 /// </summary>
 /// <typeparam name="TContext">The application database context type implementing <see cref="IProjectionDbContext" />.</typeparam>
 /// <remarks>
-///     Each projection runs in its own transaction with per-event deduplication, and stateful projections retry
-///     conflicts with a fresh context up to <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries.
+///     Each projection runs in its own transaction with per-event deduplication. Optimistic concurrency
+///     conflicts and unique violations from a concurrent first write retry with a fresh context up to
+///     <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries.
 /// </remarks>
 public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTransactionRunner
     where TContext : DbContext, IProjectionDbContext
@@ -165,7 +167,9 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
                 await EfCoreProjectionAttemptExecutor.ExecuteAsync(lease.Context, _clock, provider, projectionName, eventId, applyAsync, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (DbUpdateConcurrencyException exception)
+            // A unique violation is the concurrent first-write race: two deliveries insert the same new key, and
+            // the loser retries against the winner's committed row instead of failing the projection.
+            catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || EfCoreUniqueViolation.IsUniqueViolation(exception))
             {
                 if (attempt >= attempts - 1)
                 {

@@ -35,7 +35,13 @@ public sealed partial class InternalsVisibleToPolicyTests
 
             foreach (var grant in XDocument.Parse(text).Descendants("InternalsVisibleTo"))
             {
-                var include = (string?) grant.Attribute("Include") ?? string.Empty;
+                var include = (string?) grant.Attribute("Include");
+
+                if (include is null)
+                {
+                    continue;
+                }
+
                 var assemblyName = include.Split(',')[0].Trim();
 
                 if (!solutionProjects.Contains(assemblyName))

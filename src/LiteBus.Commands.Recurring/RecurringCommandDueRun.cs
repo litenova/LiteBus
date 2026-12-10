@@ -74,19 +74,14 @@ internal sealed class RecurringCommandDueRun
     private readonly InMemoryRecurringOccurrenceStore _fallbackStore = new();
 
     /// <summary>
-    ///     The next interval or scheduled instant at which this registration is due.
+    ///     The next-run schedule state shared with the hosted loop of this registration.
     /// </summary>
-    private DateTimeOffset? _nextRunAt;
+    private readonly RecurringCommandScheduleState _scheduleState;
 
     /// <summary>
     ///     The occurrence store resolved from the run scope, or the process-local fallback.
     /// </summary>
     private IRecurringOccurrenceStore? _occurrenceStore;
-
-    /// <summary>
-    ///     Indicates whether the first due instant has been computed.
-    /// </summary>
-    private bool _initialized;
 
     /// <summary>
     ///     Indicates whether the missing-store fallback has already been logged.
@@ -103,6 +98,10 @@ internal sealed class RecurringCommandDueRun
     /// <param name="loopName">Identifies this registration in lease and occurrence records.</param>
     /// <param name="occurrenceProvider">Computes per-tenant occurrences, or null to use the shared schedule or interval.</param>
     /// <param name="perTenantLeasing">Whether the pass acquires its own lease per tenant.</param>
+    /// <param name="scheduleState">
+    ///     The next-run schedule state shared with the hosted loop, or <see langword="null" /> for a state owned by
+    ///     this deterministic run alone.
+    /// </param>
     public RecurringCommandDueRun(
         RecurringCommandHostOptions options,
         TimeProvider timeProvider,
@@ -110,7 +109,8 @@ internal sealed class RecurringCommandDueRun
         string displayName,
         string loopName,
         Func<DateTimeOffset, CancellationToken, ValueTask<DateTimeOffset?>>? occurrenceProvider = null,
-        bool perTenantLeasing = false)
+        bool perTenantLeasing = false,
+        RecurringCommandScheduleState? scheduleState = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -128,20 +128,38 @@ internal sealed class RecurringCommandDueRun
         _loopName = loopName;
         _startedAt = timeProvider.GetUtcNow();
         _occurrenceKey = options.OccurrenceKey ?? DefaultRecurringOccurrenceKey.Instance;
+        _scheduleState = scheduleState ?? new RecurringCommandScheduleState();
     }
+
+    /// <summary>
+    ///     Gets the next-run schedule state shared with the hosted loop of this registration.
+    /// </summary>
+    /// <value>The state both execution paths evaluate and advance under the shared gate.</value>
+    internal RecurringCommandScheduleState ScheduleState => _scheduleState;
 
     /// <summary>
     ///     Runs the supplied pass once when this registration is due at <paramref name="now" />.
     /// </summary>
     /// <param name="serviceProvider">The run scope that supplies leases and occurrence storage.</param>
     /// <param name="now">The instant against which the next occurrence is evaluated.</param>
-    /// <param name="passAsync">The pass to invoke at most once.</param>
+    /// <param name="passAsync">The pass to invoke at most once, reporting whether it did as much work as it was allowed to.</param>
     /// <param name="cancellationToken">A token that stops the run and any send in progress.</param>
-    /// <returns>A task that completes when the pass has run or has been found not due.</returns>
-    public async Task RunAsync(
+    /// <returns>
+    ///     <see langword="true" /> when the pass ran and reported more work, so this registration stays due and the
+    ///     next call continues draining the same occurrence. <see langword="false" /> when the pass did not run, ran
+    ///     to completion, or was skipped, in which case the schedule advanced as before.
+    /// </returns>
+    /// <remarks>
+    ///     The pass runs under the shared schedule gate, so a pass of the hosted loop cannot interleave with this
+    ///     run: whichever path runs an occurrence advances the shared next due instant before releasing the gate,
+    ///     and the other path observes the advanced instant on its next evaluation. A pass that reports more work
+    ///     leaves the shared instant due: the occurrence is neither recorded nor advanced past, so the next call
+    ///     drains the backlog instead of waiting for a fresh occurrence.
+    /// </remarks>
+    public async Task<bool> RunAsync(
         IServiceProvider serviceProvider,
         DateTimeOffset now,
-        Func<CancellationToken, Task> passAsync,
+        Func<CancellationToken, Task<bool>> passAsync,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);
@@ -149,23 +167,52 @@ internal sealed class RecurringCommandDueRun
 
         if (!_options.Enabled)
         {
-            return;
+            return false;
         }
 
-        if (!_initialized)
+        await _scheduleState.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return await RunGatedAsync(serviceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _scheduleState.Gate.Release();
+        }
+    }
+
+    /// <summary>
+    ///     Evaluates the shared schedule and runs the pass while the schedule gate is held.
+    /// </summary>
+    /// <param name="serviceProvider">The run scope that supplies leases and occurrence storage.</param>
+    /// <param name="now">The instant against which the next occurrence is evaluated.</param>
+    /// <param name="passAsync">The pass to invoke at most once, reporting whether it did as much work as it was allowed to.</param>
+    /// <param name="cancellationToken">A token that stops the run and any send in progress.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the pass ran and reported more work; otherwise <see langword="false" />.
+    /// </returns>
+    private async Task<bool> RunGatedAsync(
+        IServiceProvider serviceProvider,
+        DateTimeOffset now,
+        Func<CancellationToken, Task<bool>> passAsync,
+        CancellationToken cancellationToken)
+    {
+        if (!_scheduleState.Initialized)
         {
             await InitializeAsync(serviceProvider, cancellationToken).ConfigureAwait(false);
         }
 
-        if (_nextRunAt is null || _nextRunAt.Value > now)
+        if (_scheduleState.NextRunAt is null || _scheduleState.NextRunAt.Value > now)
         {
-            return;
+            return false;
         }
 
-        var scheduledOccurrence = _occurrenceProvider is null ? _nextRunAt : null;
+        var scheduledOccurrence = _occurrenceProvider is null ? _scheduleState.NextRunAt : null;
         var leaseName = _options.LeaseName ?? _loopName;
         IRecurringCommandLeaseHandle? lease = null;
         var passCompleted = false;
+        var hasMoreWork = false;
 
         try
         {
@@ -192,14 +239,14 @@ internal sealed class RecurringCommandDueRun
             {
                 if (lease is null)
                 {
-                    await passAsync(cancellationToken).ConfigureAwait(false);
+                    hasMoreWork = await passAsync(cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
                     using var linkedLoss = CancellationTokenSource.CreateLinkedTokenSource(
                         cancellationToken,
                         lease.LeaseLost);
-                    await passAsync(linkedLoss.Token).ConfigureAwait(false);
+                    hasMoreWork = await passAsync(linkedLoss.Token).ConfigureAwait(false);
                 }
 
                 passCompleted = true;
@@ -213,8 +260,17 @@ internal sealed class RecurringCommandDueRun
             }
         }
 
+        if (hasMoreWork)
+        {
+            // The pass did as much as it was allowed to and the rest of the backlog belongs to this same
+            // occurrence: neither record it nor advance the schedule, so the next call runs the pass again at once.
+            return true;
+        }
+
         await AdvanceAsync(serviceProvider, now, scheduledOccurrence, passCompleted, cancellationToken)
             .ConfigureAwait(false);
+
+        return false;
     }
 
     /// <summary>
@@ -229,7 +285,7 @@ internal sealed class RecurringCommandDueRun
 
         if (_occurrenceProvider is not null)
         {
-            _nextRunAt = await _occurrenceProvider(_startedAt, cancellationToken).ConfigureAwait(false);
+            _scheduleState.NextRunAt = await _occurrenceProvider(_startedAt, cancellationToken).ConfigureAwait(false);
         }
         else if (_schedule is not null)
         {
@@ -244,14 +300,14 @@ internal sealed class RecurringCommandDueRun
                 .ConfigureAwait(false);
 
             LogMissedPlan(plan);
-            _nextRunAt = plan.CatchUp ?? plan.Next;
+            _scheduleState.NextRunAt = plan.CatchUp ?? plan.Next;
         }
         else
         {
-            _nextRunAt = _startedAt + _options.StartupDelay;
+            _scheduleState.NextRunAt = _startedAt + _options.StartupDelay;
         }
 
-        _initialized = true;
+        _scheduleState.Initialized = true;
     }
 
     /// <summary>
@@ -272,13 +328,13 @@ internal sealed class RecurringCommandDueRun
     {
         if (_occurrenceProvider is not null)
         {
-            _nextRunAt = await _occurrenceProvider(now, cancellationToken).ConfigureAwait(false);
+            _scheduleState.NextRunAt = await _occurrenceProvider(now, cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (_schedule is null)
         {
-            _nextRunAt = now + _options.Interval;
+            _scheduleState.NextRunAt = now + _options.Interval;
             return;
         }
 
@@ -311,7 +367,7 @@ internal sealed class RecurringCommandDueRun
             RecurringCommandLogMessages.CatchUpPassFired(_logger, _displayName, plan.CatchUp.Value);
         }
 
-        _nextRunAt = plan.CatchUp ?? plan.Next;
+        _scheduleState.NextRunAt = plan.CatchUp ?? plan.Next;
     }
 
     /// <summary>

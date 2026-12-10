@@ -47,6 +47,40 @@ public sealed class EfCoreProjectionBatchLoadTests
     }
 
     /// <summary>
+    ///     Confirms a key list larger than one batch loads in chunks of 500 keys and stages every row.
+    /// </summary>
+    [Fact]
+    public async Task RunStatefulAsync_WhenKeysExceedOneBatch_ShouldLoadInChunksAndStageEveryRow()
+    {
+        var path = CreateDatabasePath();
+        try
+        {
+            await EnsureSchemaAsync(path).ConfigureAwait(false);
+            var counter = new ReadModelSelectCounter();
+            var runner = CreateRunner(path, counter);
+            var keys = Enumerable.Range(0, 501).Select(index => $"order-{index}").ToArray();
+
+            await runner.RunStatefulAsync<BatchTotalRow, string, BatchPlacedEvent>(
+                "batch-totals",
+                "event-1",
+                new BatchTotalProjection(),
+                new BatchPlacedEvent(keys, 10)).ConfigureAwait(false);
+
+            counter.ReadModelSelects.Should().Be(2);
+            using var verifier = CreateDbContext(path);
+            (await verifier.BatchTotals.CountAsync().ConfigureAwait(false)).Should().Be(501);
+            var last = await verifier.BatchTotals.FindAsync("order-500").ConfigureAwait(false);
+            last.Should().NotBeNull();
+            last!.Total.Should().Be(10);
+            (await verifier.ProjectionProcessedEvents.CountAsync().ConfigureAwait(false)).Should().Be(1);
+        }
+        finally
+        {
+            DeleteDatabaseFiles(path);
+        }
+    }
+
+    /// <summary>
     ///     Confirms an event with no keys claims the event without querying read models.
     /// </summary>
     [Fact]

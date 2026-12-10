@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LiteBus.Commands;
 using LiteBus.Commands.Abstractions;
 using LiteBus.Events;
@@ -11,6 +12,7 @@ using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Diagnostics;
 using LiteBus.Runtime.Abstractions.Exceptions;
 using LiteBus.Runtime.Abstractions.Hosting;
+using LiteBus.Mediator.UnitTests.Identity;
 using LiteBus.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using LiteBus.Auditing.Abstractions;
@@ -139,6 +141,35 @@ public sealed class AuditActorTests : LiteBusTestBase
         // Degraded, not unhealthy: a trail with no actor still records what happened, so it is worth writing.
         audit.Status.Should().Be(DiagnosticStatus.Degraded);
         audit.Data!["actorResolverRegistered"].Should().Be(false);
+    }
+
+    [Fact]
+    public async Task An_unauthenticated_principal_is_not_attributed()
+    {
+        var trail = new RecordingAuditTrail();
+        var provider = new ServiceCollection()
+            .AddLiteBus(registry =>
+            {
+                registry.AddAuditing(auditing => auditing.UseTrailInstance(trail).ForCommands());
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<AuditedIdentityCommand>();
+                    builder.Register<AuditedIdentityCommandHandler>();
+                });
+            })
+            .BuildServiceProvider();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "user-7")]));
+
+        await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(
+                new AuditedIdentityCommand(),
+                new CommandMediationSettings { Identity = ExecutionIdentity.For(principal, "tenant-1") })
+            .ConfigureAwait(false);
+
+        // The identity carries no authentication scheme, so its claims establish nobody: the record is written
+        // without an actor rather than attributing it to an unverified identifier.
+        trail.Records.Should().ContainSingle().Which.Actor.Should().BeNull();
     }
 
     [Fact]

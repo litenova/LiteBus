@@ -180,7 +180,7 @@ public sealed class ProjectionModuleBuilderMartenExtensionsTests
 
         public T GetContext<T>() where T : class
         {
-            return (T)this.contexts[typeof(T)];
+            return (T) this.contexts[typeof(T)];
         }
 
         public void SetContext<T>(T context) where T : class
@@ -192,7 +192,7 @@ public sealed class ProjectionModuleBuilderMartenExtensionsTests
         {
             if (this.contexts.TryGetValue(typeof(T), out var value))
             {
-                context = (T)value;
+                context = (T) value;
                 return true;
             }
 
@@ -204,7 +204,7 @@ public sealed class ProjectionModuleBuilderMartenExtensionsTests
         {
             if (this.contexts.TryGetValue(typeof(T), out var value))
             {
-                return (T)value;
+                return (T) value;
             }
 
             var created = factory();

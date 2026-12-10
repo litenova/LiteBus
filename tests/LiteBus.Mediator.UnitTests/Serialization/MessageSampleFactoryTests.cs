@@ -799,6 +799,74 @@ public sealed class MessageSampleFactoryTests
     }
 
     /// <summary>
+    ///     Diagnoses a self-expanding generic type instead of recursing until the stack overflows.
+    /// </summary>
+    [Fact]
+    public async Task CreateSample_SelfExpandingGeneric_ShouldDiagnoseAtMaximumDepth()
+    {
+        var factory = new DefaultMessageSampleFactory();
+
+        var sample = await factory.CreateSampleAsync(typeof(ExpandingWrap<string>)).ConfigureAwait(false);
+        var failure = await factory.DescribeFailureAsync(typeof(ExpandingWrap<string>)).ConfigureAwait(false);
+
+        sample.Should().BeNull();
+        failure.Should().NotBeNull();
+        failure!.Reason.Should().Contain("maximum depth");
+    }
+
+    /// <summary>
+    ///     Diagnoses a list subtype with no parameterless constructor instead of throwing.
+    /// </summary>
+    [Fact]
+    public async Task CreateSample_ListSubtypeWithoutParameterlessConstructor_ShouldDiagnose()
+    {
+        var factory = new DefaultMessageSampleFactory();
+
+        var sample = await factory.CreateSampleAsync(typeof(CapacityStringList)).ConfigureAwait(false);
+        var failure = await factory.DescribeFailureAsync(typeof(CapacityStringList)).ConfigureAwait(false);
+
+        sample.Should().BeNull();
+        failure.Should().NotBeNull();
+        failure!.Reason.Should().Contain("the collection cannot be constructed");
+    }
+
+    /// <summary>
+    ///     A generic type whose constructor argument is the same type closed over itself.
+    /// </summary>
+    /// <typeparam name="TValue">The innermost value type.</typeparam>
+    private sealed class ExpandingWrap<TValue>
+    {
+        /// <summary>
+        ///     Initializes a wrap around a doubly wrapped value.
+        /// </summary>
+        /// <param name="inner">The inner wrap.</param>
+        public ExpandingWrap(ExpandingWrap<ExpandingWrap<TValue>> inner)
+        {
+            Inner = inner;
+        }
+
+        /// <summary>
+        ///     Gets the inner wrap.
+        /// </summary>
+        public ExpandingWrap<ExpandingWrap<TValue>> Inner { get; }
+    }
+
+    /// <summary>
+    ///     A list subtype constructible only with a capacity.
+    /// </summary>
+    private sealed class CapacityStringList : List<string>
+    {
+        /// <summary>
+        ///     Initializes a list with the given capacity.
+        /// </summary>
+        /// <param name="capacity">The initial capacity.</param>
+        public CapacityStringList(int capacity)
+            : base(capacity)
+        {
+        }
+    }
+
+    /// <summary>
     ///     A box guarded beyond any general rule, sampled only when registered.
     /// </summary>
     private sealed class SealedBox

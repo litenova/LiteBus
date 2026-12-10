@@ -302,7 +302,7 @@ public sealed class SqliteSagaStore : ISagaStore
                              AND saga_type = @saga_type
                              AND tenant_id = @tenant_id
                              AND optimistic_lock_version = @expected_version
-                             AND status <> @completed_status;
+                             AND status <> @completed_status AND status <> @faulted_status;
                          """;
 
         using var updateCommand = CreateCommand(connection, transaction, updateSql);
@@ -316,6 +316,7 @@ public sealed class SqliteSagaStore : ISagaStore
             item.StatusReason);
         updateCommand.Parameters.Add("@expected_version", SqliteType.Integer).Value = item.ExpectedVersion;
         updateCommand.Parameters.Add("@completed_status", SqliteType.Integer).Value = (int) SagaStatus.Completed;
+        updateCommand.Parameters.Add("@faulted_status", SqliteType.Integer).Value = (int) SagaStatus.Faulted;
 
         var updated = await updateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -410,7 +411,7 @@ public sealed class SqliteSagaStore : ISagaStore
                              AND saga_type = @saga_type
                              AND tenant_id = @tenant_id
                              AND optimistic_lock_version = @expected_version
-                             AND status <> @completed_status;
+                             AND status <> @completed_status AND status <> @faulted_status;
                          """;
 
         using var updateCommand = CreateCommand(connection, transaction, updateSql);
@@ -424,6 +425,7 @@ public sealed class SqliteSagaStore : ISagaStore
             null);
         updateCommand.Parameters.Add("@expected_version", SqliteType.Integer).Value = item.ExpectedVersion;
         updateCommand.Parameters.Add("@completed_status", SqliteType.Integer).Value = (int) SagaStatus.Completed;
+        updateCommand.Parameters.Add("@faulted_status", SqliteType.Integer).Value = (int) SagaStatus.Faulted;
 
         var updated = await updateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -486,13 +488,14 @@ public sealed class SqliteSagaStore : ISagaStore
                        AND saga_type = @saga_type
                        AND tenant_id = @tenant_id
                        AND optimistic_lock_version = @expected_version
-                       AND status <> @completed_status;
+                       AND status <> @completed_status AND status <> @faulted_status;
                    """;
 
         using var command = CreateCommand(connection, transaction, sql);
         AddCorrelationKeyParameters(command, item.Correlation);
         command.Parameters.Add("@status", SqliteType.Integer).Value = (int) SagaStatus.Completed;
         command.Parameters.Add("@completed_status", SqliteType.Integer).Value = (int) SagaStatus.Completed;
+        command.Parameters.Add("@faulted_status", SqliteType.Integer).Value = (int) SagaStatus.Faulted;
         command.Parameters.Add("@expected_version", SqliteType.Integer).Value = item.ExpectedVersion;
         AddOptionalParameter(
             command,
@@ -554,7 +557,7 @@ public sealed class SqliteSagaStore : ISagaStore
                        AND (@tenant_id IS NULL OR tenant_id = @tenant_id)
                        AND (@is_completed IS NULL OR ((@is_completed = 1 AND status = @completed_status) OR (@is_completed = 0 AND status <> @completed_status)))
                        AND (@status IS NULL OR status = @status)
-                   ORDER BY updated_at DESC
+                   ORDER BY updated_at {(filter.SortOrder == SagaQuerySortOrder.OldestFirst ? "ASC" : "DESC")}
                    LIMIT @take;
                    """;
 

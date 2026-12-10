@@ -23,6 +23,7 @@ public sealed record AuditChainBreak(long Sequence, AuditChainBreakKind Kind, st
         AuditChainBreakKind.CheckpointMissing => AuditChainBreakCategory.Coverage,
         AuditChainBreakKind.CheckpointStale => AuditChainBreakCategory.Coverage,
         AuditChainBreakKind.CheckpointUnpublished => AuditChainBreakCategory.Coverage,
+        AuditChainBreakKind.CheckpointSourceUnreachable => AuditChainBreakCategory.Coverage,
         AuditChainBreakKind.Unlinked => AuditChainBreakCategory.Coverage,
         AuditChainBreakKind.Gap => AuditChainBreakCategory.Integrity,
         AuditChainBreakKind.Duplicate => AuditChainBreakCategory.Integrity,

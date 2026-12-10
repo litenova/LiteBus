@@ -34,6 +34,30 @@ public sealed class UndecidedDomainEventAnalyzerTests
         """;
 
     /// <summary>
+    ///     An <c>.editorconfig</c> that opts this compilation in to LB1031 with no composition call.
+    /// </summary>
+    private const string RequireDecisionEnabled = """
+                                                  is_global = true
+                                                  litebus_require_domain_event_decision = true
+                                                  """;
+
+    /// <summary>
+    ///     A per-file <c>.editorconfig</c> section that opts in to LB1031 with no composition call.
+    /// </summary>
+    private const string RequireDecisionEnabledPerTree = """
+                                                       [*.cs]
+                                                       litebus_require_domain_event_decision = true
+                                                       """;
+
+    /// <summary>
+    ///     An <c>.editorconfig</c> that opts this compilation out of LB1031.
+    /// </summary>
+    private const string RequireDecisionDisabled = """
+                                                   is_global = true
+                                                   litebus_require_domain_event_decision = false
+                                                   """;
+
+    /// <summary>
     ///     Verifies a bare domain event produces LB1031 while required decisions are on.
     /// </summary>
     /// <returns>A task that completes when verification finishes.</returns>
@@ -340,5 +364,90 @@ public sealed class UndecidedDomainEventAnalyzerTests
             """;
 
         return AnalyzerTest.VerifyNoDiagnosticsAsync<UndecidedDomainEventAnalyzer>(source);
+    }
+    /// <summary>
+    ///     Verifies a bare domain event with no composition call produces LB1031 when the compilation opts in
+    ///     through <c>.editorconfig</c>.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task BareEventWithEditorConfigOptIn_ProducesDiagnostic()
+    {
+        const string source = """
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            public sealed record {|#0:OrderPlaced|}(int OrderId) : IEvent;
+            """;
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<UndecidedDomainEventAnalyzer>(
+            source,
+            RequireDecisionEnabled,
+            (DiagnosticDescriptors.UndecidedDomainEvent, 0, ["OrderPlaced"]));
+    }
+
+    /// <summary>
+    ///     Verifies a bare domain event with no composition call produces LB1031 when a per-file
+    ///     <c>.editorconfig</c> section opts in.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task BareEventWithPerTreeEditorConfigOptIn_ProducesDiagnostic()
+    {
+        const string source = """
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            public sealed record {|#0:OrderPlaced|}(int OrderId) : IEvent;
+            """;
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<UndecidedDomainEventAnalyzer>(
+            source,
+            RequireDecisionEnabledPerTree,
+            (DiagnosticDescriptors.UndecidedDomainEvent, 0, ["OrderPlaced"]));
+    }
+
+    /// <summary>
+    ///     Verifies a bare domain event with no composition call stays silent when the compilation opts out
+    ///     through <c>.editorconfig</c>.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task BareEventWithEditorConfigOptOut_ProducesNoDiagnostic()
+    {
+        const string source = """
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            public sealed record OrderPlaced(int OrderId) : IEvent;
+            """;
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<UndecidedDomainEventAnalyzer>(source, RequireDecisionDisabled);
+    }
+
+    /// <summary>
+    ///     Verifies a present <c>.editorconfig</c> opt-out decides ahead of an in-compilation
+    ///     <c>RequireDomainEventDecision()</c> call.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task BareEventWithRequireCallButEditorConfigDisabled_ProducesNoDiagnostic()
+    {
+        const string source = """
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            public sealed record OrderPlaced(int OrderId) : IEvent;
+
+            public static class ModuleConfiguration
+            {
+                public static void Configure(LiteBus.Outbox.Abstractions.OutboxModuleBuilder outbox)
+                {
+                    outbox.RequireDomainEventDecision();
+                }
+            }
+            """;
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<UndecidedDomainEventAnalyzer>(source, RequireDecisionDisabled);
     }
 }

@@ -65,5 +65,12 @@ public enum AuditChainBreakKind
     /// <summary>
     ///     A record was staged but remains unlinked past the configured age.
     /// </summary>
-    Unlinked = 11
+    Unlinked = 11,
+
+    /// <summary>
+    ///     An external checkpoint anchor source could not be reached, so the segment could not be compared against
+    ///     the checkpoint that source holds. The chain itself is not reported as altered; the coverage that source
+    ///     would have provided is missing.
+    /// </summary>
+    CheckpointSourceUnreachable = 12
 }

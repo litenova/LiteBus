@@ -181,10 +181,12 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
     /// <param name="identity">The identity the mediation runs for.</param>
     /// <returns>The actor, or <see langword="null" /> when no principal or no usable identifier claim is present.</returns>
     /// <remarks>
-    ///     The identifier is read from the <see cref="ClaimTypes.NameIdentifier" /> claim, falling back to the
-    ///     <c>sub</c> claim, and reported as <see cref="AuditActor.User" /> with the display name read from the
-    ///     <see cref="ClaimTypes.Name" /> claim. It mirrors the completion-stage fallback, so the intent record and
-    ///     the outcome record attribute the attempt to the same actor.
+    ///     Only an authenticated principal attributes a user: a principal whose identity is not authenticated may
+    ///     carry claims that no authentication scheme established, so attributing them would put an unverified
+    ///     identity into evidence. The identifier is read from the <see cref="ClaimTypes.NameIdentifier" /> claim,
+    ///     falling back to the <c>sub</c> claim, and reported as <see cref="AuditActor.User" /> with the display name
+    ///     read from the <see cref="ClaimTypes.Name" /> claim. It mirrors the completion-stage fallback, so the
+    ///     intent record and the outcome record attribute the attempt to the same actor.
     /// </remarks>
     private static AuditActor? ResolveActorFromPrincipal(ExecutionIdentity identity)
     {
@@ -192,7 +194,7 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
 
         var principal = identity.Principal;
 
-        if (principal is null)
+        if (principal is null || principal.Identity?.IsAuthenticated is not true)
         {
             return null;
         }

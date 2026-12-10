@@ -187,6 +187,7 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
     /// </summary>
     private readonly RecurringCommandDueRun _dueRun;
 
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringTenantSweepBackgroundService{TCommand}" /> class.
     /// </summary>
@@ -232,7 +233,8 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
             occurrenceProvider: tenantSchedule is null
                 ? null
                 : (basis, cancellationToken) => ComputeNextSweepOccurrenceAsync(tenantSchedule, basis, cancellationToken),
-            perTenantLeasing: perTenantLeasing);
+            perTenantLeasing: perTenantLeasing,
+            scheduleState: new RecurringCommandScheduleState());
     }
 
     /// <inheritdoc />
@@ -251,7 +253,8 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
             getNextOccurrenceAsync: tenantSchedule is null
                 ? null
                 : (basis, cancellationToken) => ComputeNextSweepOccurrenceAsync(tenantSchedule, basis, cancellationToken),
-            perTenantLeasing: perTenantLeasing);
+            perTenantLeasing: perTenantLeasing,
+            scheduleState: _dueRun.ScheduleState);
 
         return loop.RunAsync(CreatePass, stoppingToken);
     }
@@ -263,12 +266,7 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         await using var configuredRunScope = runScope.ConfigureAwait(false);
         var passAsync = CreatePass(runScope.ServiceProvider);
 
-        await _dueRun.RunAsync(
-                runScope.ServiceProvider,
-                now,
-                async token => await passAsync(token).ConfigureAwait(false),
-                cancellationToken)
-            .ConfigureAwait(false);
+        await _dueRun.RunAsync(runScope.ServiceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -580,7 +578,11 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
                 }
 
                 var command = _commandFactory(tenant);
-                var settings = new CommandMediationSettings { Identity = ExecutionIdentity.ForTenant(tenant) };
+                var settings = new CommandMediationSettings
+                {
+                    Identity = ExecutionIdentity.ForTenant(tenant),
+                    Cause = RecurringScheduleCause.Create(_loopName, tenant, pending, _occurrenceKey)
+                };
 
                 bool more;
 
@@ -732,6 +734,10 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
     ///     <paramref name="mediator" />, <paramref name="command" /> or <paramref name="settings" /> is
     ///     <see langword="null" />.
     /// </exception>
+    /// <remarks>
+    ///     The send runs inside a root mediation scope, so the tenant send never inherits the ambient context of
+    ///     the caller that triggered the pass; its cause travels in the settings instead.
+    /// </remarks>
     private static async Task<bool> SendTenantCommandAsync(
         ICommandMediator mediator,
         TCommand command,
@@ -755,13 +761,22 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
                     + "neither ICommand nor ICommand<TCommandResult>.");
             }
 
-            await mediator.SendAsync(plainCommand, settings, cancellationToken).ConfigureAwait(false);
+            using (RootMediationScope.Begin())
+            {
+                await mediator.SendAsync(plainCommand, settings, cancellationToken).ConfigureAwait(false);
+            }
+
             return false;
         }
 
-        var result = await RecurringCommandContracts
-            .SendAsync(mediator, command, resultContract, settings, cancellationToken)
-            .ConfigureAwait(false);
+        object? result;
+
+        using (RootMediationScope.Begin())
+        {
+            result = await RecurringCommandContracts
+                .SendAsync(mediator, command, resultContract, settings, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         return result is IRecurringWorkReport { HasMoreWork: true };
     }

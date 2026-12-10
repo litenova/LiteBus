@@ -101,6 +101,12 @@ internal sealed class AuditRecordingOptions
     public string? TrailDescription => Describe(Trail, TrailLifetime);
 
     /// <summary>
+    ///     Gets a description of the configured actor resolver, such as <c>MyResolver (Scoped)</c>, or
+    ///     <see langword="null" /> when records are attributed from the execution identity's principal.
+    /// </summary>
+    public string? ActorResolverDescription => Describe(ActorResolver, ActorResolverLifetime);
+
+    /// <summary>
     ///     Adds a composition check over the audit declarations.
     /// </summary>
     /// <param name="check">The check, which throws to fail composition.</param>

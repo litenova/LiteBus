@@ -11,9 +11,11 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 ///     Holds the composite-key accessors the Entity Framework Core projection runner applies per key type.
 /// </summary>
 /// <remarks>
-///     An identical repeat registration is a no-op. A conflicting repeat fails and names both the registered and
-///     the rejected accessor, following the shared registry conflict rule. A deliberate override calls
-///     <see cref="Replace{TKey}(IProjectionKeyAccessor{TKey})" />.
+///     An identical repeat registration, including a repeat of the same accessor type, is a no-op. A conflicting
+///     repeat fails and names both the registered and the rejected accessor, following the shared registry
+///     conflict rule. A deliberate override calls
+///     <see cref="Replace{TKey}(IProjectionKeyAccessor{TKey})" />. Registrations and lookups synchronize on one
+///     lock, so concurrent composition and projection attempts cannot observe a partially updated registry.
 /// </remarks>
 public sealed class ProjectionKeyAccessorRegistry
 {
@@ -21,6 +23,11 @@ public sealed class ProjectionKeyAccessorRegistry
     ///     The accessors keyed by read-model key type.
     /// </summary>
     private readonly Dictionary<Type, object> _accessors = new();
+
+    /// <summary>
+    ///     Guards the accessor dictionary so registration, replacement, and lookup stay atomic.
+    /// </summary>
+    private readonly object _sync = new();
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ProjectionKeyAccessorRegistry" /> class.
@@ -40,21 +47,24 @@ public sealed class ProjectionKeyAccessorRegistry
     {
         ArgumentNullException.ThrowIfNull(accessor);
 
-        if (_accessors.TryGetValue(typeof(TKey), out var existing))
+        lock (_sync)
         {
-            if (ReferenceEquals(existing, accessor))
+            if (_accessors.TryGetValue(typeof(TKey), out var existing))
             {
-                return this;
+                if (ReferenceEquals(existing, accessor) || existing.GetType() == accessor.GetType())
+                {
+                    return this;
+                }
+
+                throw new InvalidOperationException(
+                    $"A key accessor for '{typeof(TKey).FullName}' is already registered as " +
+                    $"'{existing.GetType().FullName}'. Registering '{accessor.GetType().FullName}' conflicts with it. " +
+                    "Call Replace to override the existing registration deliberately.");
             }
 
-            throw new InvalidOperationException(
-                $"A key accessor for '{typeof(TKey).FullName}' is already registered as " +
-                $"'{existing.GetType().FullName}'. Registering '{accessor.GetType().FullName}' conflicts with it. " +
-                "Call Replace to override the existing registration deliberately.");
+            _accessors[typeof(TKey)] = accessor;
+            return this;
         }
-
-        _accessors[typeof(TKey)] = accessor;
-        return this;
     }
 
     /// <summary>
@@ -68,7 +78,11 @@ public sealed class ProjectionKeyAccessorRegistry
     {
         ArgumentNullException.ThrowIfNull(accessor);
 
-        _accessors[typeof(TKey)] = accessor;
+        lock (_sync)
+        {
+            _accessors[typeof(TKey)] = accessor;
+        }
+
         return this;
     }
 
@@ -87,11 +101,20 @@ public sealed class ProjectionKeyAccessorRegistry
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(key);
 
-        if (_accessors.TryGetValue(typeof(TKey), out var boxed))
+        IProjectionKeyAccessor<TKey>? accessor;
+
+        lock (_sync)
         {
-            return ((IProjectionKeyAccessor<TKey>)boxed).ToKeyValues(key)
+            accessor = _accessors.TryGetValue(typeof(TKey), out var boxed)
+                ? (IProjectionKeyAccessor<TKey>) boxed
+                : null;
+        }
+
+        if (accessor is not null)
+        {
+            return accessor.ToKeyValues(key)
                 ?? throw new InvalidOperationException(
-                    $"The key accessor '{boxed.GetType().FullName}' returned a null component list for key type " +
+                    $"The key accessor '{accessor.GetType().FullName}' returned a null component list for key type " +
                     $"'{typeof(TKey).FullName}'. Return the component values in primary-key property order.");
         }
 
@@ -153,7 +176,7 @@ public sealed class ProjectionKeyAccessorRegistry
             MemberInfo? member = keyType.GetProperty(
                     propertyName,
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase)
-                ?? (MemberInfo?)keyType.GetField(
+                ?? (MemberInfo?) keyType.GetField(
                     propertyName,
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
 
@@ -165,7 +188,7 @@ public sealed class ProjectionKeyAccessorRegistry
                     $"that name. Register an '{nameof(IProjectionKeyAccessor<TKey>)}' for the key type.");
             }
 
-            values[index] = member is PropertyInfo property ? property.GetValue(key) : ((FieldInfo)member).GetValue(key);
+            values[index] = member is PropertyInfo property ? property.GetValue(key) : ((FieldInfo) member).GetValue(key);
         }
 
         return values;

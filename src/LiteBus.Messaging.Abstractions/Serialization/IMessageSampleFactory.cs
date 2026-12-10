@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,7 +34,12 @@ public interface IMessageSampleFactory
     /// <param name="messageType">The message type to sample.</param>
     /// <param name="cancellationToken">A token used to cancel sample creation.</param>
     /// <returns>The sample instance, or <see langword="null" /> when the factory cannot sample the type.</returns>
-    ValueTask<object?> CreateSampleAsync(Type messageType, CancellationToken cancellationToken = default);
+    ValueTask<object?> CreateSampleAsync(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicProperties)]
+        Type messageType,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     ///     Describes why a message type cannot be sampled.
@@ -45,7 +51,12 @@ public interface IMessageSampleFactory
     ///     detail. The default implementation answers <see langword="null" />, so an existing custom factory
     ///     keeps working and the check reports its missing samples without a member path.
     /// </returns>
-    ValueTask<MessageSampleFailure?> DescribeFailureAsync(Type messageType, CancellationToken cancellationToken = default)
+    ValueTask<MessageSampleFailure?> DescribeFailureAsync(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors
+            | DynamicallyAccessedMemberTypes.PublicProperties)]
+        Type messageType,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(messageType);
         cancellationToken.ThrowIfCancellationRequested();

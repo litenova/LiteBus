@@ -433,7 +433,7 @@ public static class AuditEntityFrameworkCoreModelExtensions
     }
 
     /// <summary>
-    ///     Adds the segment, sequence, and staged-at index of the default record table.
+    ///     Adds the segment and sequence index of the default record table.
     /// </summary>
     /// <param name="entity">The entity type builder.</param>
     /// <param name="provider">
@@ -442,13 +442,16 @@ public static class AuditEntityFrameworkCoreModelExtensions
     /// </param>
     /// <remarks>
     ///     <para>
-    ///         The index serves both document reads: linked reads filter by segment and sequence, and unlinked
-    ///         reads filter by segment with sequence zero in staged-at order. Unlinked documents all carry
-    ///         sequence zero, so the uniqueness filter covers linked documents only.
+    ///         The index is unique over segment and sequence for linked documents only: unlinked documents all
+    ///         carry sequence zero, so the filter covers linked documents and leaves the staged set free of
+    ///         collisions. Staged-at is not part of the key, because two concurrent writers hold distinct
+    ///         staged-at timestamps and must not bypass uniqueness to share a sequence number. The unique index
+    ///         is the storage-level backstop behind the head version check.
     ///     </para>
     ///     <para>
     ///         MySQL supports no filtered index and the in-memory provider enforces no index, so those two map
-    ///         a plain index and the head version check remains the guard that serializes appends.
+    ///         a plain index over the same columns and the head version check remains the guard that serializes
+    ///         appends there.
     ///     </para>
     /// </remarks>
     private static void ConfigureDocumentIndex(
@@ -457,17 +460,17 @@ public static class AuditEntityFrameworkCoreModelExtensions
     {
         if (provider is null or EfCoreStorageProvider.PostgreSql or EfCoreStorageProvider.SqlServer or EfCoreStorageProvider.Sqlite)
         {
-            entity.HasIndex(document => new { document.Segment, document.Sequence, document.StagedAt })
+            entity.HasIndex(document => new { document.Segment, document.Sequence })
                 .IsUnique()
                 .HasFilter("sequence > 0");
             return;
         }
 
-        entity.HasIndex(document => new { document.Segment, document.Sequence, document.StagedAt });
+        entity.HasIndex(document => new { document.Segment, document.Sequence });
     }
 
     /// <summary>
-    ///     Adds the segment, sequence, and staged-at index of a custom document table.
+    ///     Adds the segment and sequence index of a custom document table.
     /// </summary>
     /// <typeparam name="TDocument">The stored audit document type the application maps.</typeparam>
     /// <param name="entity">The entity type builder.</param>
@@ -476,8 +479,13 @@ public static class AuditEntityFrameworkCoreModelExtensions
     ///     one.
     /// </param>
     /// <remarks>
-    ///     The index is built from property names rather than member access, because the staged-at value is a
-    ///     shadow property and EF Core accepts only simple member access in an index expression.
+    ///     <para>
+    ///         The index is unique over segment and sequence for linked documents only, under the filter
+    ///         <c>sequence &gt; 0</c>: unlinked documents all carry sequence zero, so the filter leaves the
+    ///         staged set free of collisions. Staged-at is not part of the key, because two concurrent writers
+    ///         hold distinct staged-at timestamps and must not bypass uniqueness to share a sequence number.
+    ///         Providers without a filtered index map a plain index over the same two columns.
+    ///     </para>
     /// </remarks>
     private static void ConfigureDocumentIndex<TDocument>(
         EntityTypeBuilder<TDocument> entity,
@@ -486,8 +494,7 @@ public static class AuditEntityFrameworkCoreModelExtensions
     {
         var index = entity.HasIndex(
             nameof(IAuditChainDocument.Segment),
-            nameof(IAuditChainDocument.Sequence),
-            AuditStoreJson.StagedAtPropertyName);
+            nameof(IAuditChainDocument.Sequence));
 
         if (provider is null or EfCoreStorageProvider.PostgreSql or EfCoreStorageProvider.SqlServer or EfCoreStorageProvider.Sqlite)
         {

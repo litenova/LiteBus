@@ -119,9 +119,37 @@ public sealed class PostgreSqlAuditStoreBuilderTests : IClassFixture<PostgreSqlF
     {
         var configuration = new TestModuleConfiguration();
 
-        var build = () => new PostgreSqlAuditModule(_ => { }).Build(configuration);
+        var build = () =>
+        {
+            new PostgreSqlAuditModule(_ => { }).Build(configuration);
+            foreach (var validate in configuration.CompositionValidations)
+            {
+                validate();
+            }
+        };
 
         build.Should().Throw<DurableStorageConfigurationException>().WithMessage("*data source*");
+    }
+
+    /// <summary>
+    ///     Verifies that building without a data source succeeds once shared PostgreSQL defaults are present, and
+    ///     running the recorded composition validations registers the audit store from those defaults.
+    /// </summary>
+    [SkippableFact]
+    public void Build_with_shared_defaults_registered_later_registers_the_audit_store()
+    {
+        var configuration = new TestModuleConfiguration();
+
+        new PostgreSqlAuditModule(_ => { }).Build(configuration);
+        configuration.SetContext(new PostgreSqlStorageDefaults { DataSource = _fixture.DataSource });
+
+        foreach (var validate in configuration.CompositionValidations)
+        {
+            validate();
+        }
+
+        configuration.DependencyRegistry.Should().Contain(
+            descriptor => descriptor.DependencyType == typeof(PostgreSqlAuditStoreRegistration));
     }
 
     [SkippableFact]

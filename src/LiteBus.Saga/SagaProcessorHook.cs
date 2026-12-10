@@ -36,6 +36,15 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
             "Skipping {ContractName} message {MessageId} for saga definition '{SagaDefinitionId}': no saga instance exists for the message business key.");
 
     /// <summary>
+    ///     The delegate that writes a blank business key dispatch event.
+    /// </summary>
+    private static readonly Action<ILogger, string, Guid, Exception?> BlankBusinessKeyMessage =
+        LoggerMessage.Define<string, Guid>(
+            LogLevel.Warning,
+            new EventId(2002, nameof(BlankBusinessKey)),
+            "Skipping {ContractName} message {MessageId}: the registered business-key selector returned a blank key, so no saga instance can be identified and the handler does not run without a saga scope.");
+
+    /// <summary>
     ///     Serializes saga dispatches that target the same tenant, definition, and correlation.
     /// </summary>
     private readonly object _correlationGateSync = new();
@@ -155,6 +164,9 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
 
             if (resolution is null)
             {
+                _suppressedDispatches[envelope.MessageId] = 0;
+                BlankBusinessKey(_logger, envelope.ContractName, envelope.MessageId);
+                _context.Reset();
                 return;
             }
 
@@ -245,7 +257,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
                 return;
             }
 
-            if (loaded?.IsCompleted == true)
+            if (loaded?.IsCompleted == true || loaded?.Status == SagaStatus.Faulted)
             {
                 _context.Reset();
                 ReleaseDispatchGate(envelope.MessageId);
@@ -270,6 +282,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
                 ContinuerSkipped(_logger, envelope.ContractName, envelope.MessageId, correlation.SagaDefinitionId);
                 _context.Reset();
                 ReleaseDispatchGate(envelope.MessageId);
+                return;
             }
         }
         catch
@@ -279,7 +292,10 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
             throw;
         }
 
-        SagaTelemetry.RecordStarted(correlation.SagaDefinitionId, correlation.CorrelationId);
+        if (!IsOrchestrationStateType(stateType))
+        {
+            SagaTelemetry.RecordStarted(correlation.SagaDefinitionId, correlation.CorrelationId);
+        }
         _sagaActivities[envelope.MessageId] = SagaTelemetry.StartSagaActivity(
             correlation.SagaDefinitionId,
             correlation.CorrelationId);
@@ -319,9 +335,9 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     /// <param name="messageType">The registered CLR message type resolved from the envelope contract.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>
-    ///     The business-key resolution, or <see langword="null" /> when the selector returned a blank key and the
-    ///     saga scope must stay inactive. The envelope correlation is not a fallback here: it applies only to a
-    ///     contract with no business-key registration.
+    ///     The business-key resolution, or <see langword="null" /> when the selector returned a blank key. The caller
+    ///     then logs a warning and suppresses the dispatch, so the handler never runs without a saga scope. The
+    ///     envelope correlation is not a fallback here: it applies only to a contract with no business-key registration.
     /// </returns>
     /// <remarks>
     ///     A selector that throws surfaces its exception to the processor retry policy like any other
@@ -358,6 +374,42 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         }
 
         ContinuerSkippedMessage(logger, contractName, messageId, sagaDefinitionId, null);
+    }
+
+    /// <summary>
+    ///     Writes a blank business key dispatch event.
+    /// </summary>
+    /// <param name="logger">The logger used for blank business key diagnostics.</param>
+    /// <param name="contractName">The message contract name of the skipped dispatch.</param>
+    /// <param name="messageId">The durable message identifier of the skipped dispatch.</param>
+    private static void BlankBusinessKey(
+        ILogger<SagaProcessorHook>? logger,
+        string contractName,
+        Guid messageId)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        BlankBusinessKeyMessage(logger, contractName, messageId, null);
+    }
+
+    /// <summary>
+    ///     Determines whether a state type is an orchestrator-owned orchestration state, whose runner records the
+    ///     started counter itself.
+    /// </summary>
+    /// <param name="stateType">The saga state type resolved for the correlation.</param>
+    /// <returns><see langword="true" /> when the runner owns started-counter recording for this state type.</returns>
+    /// <remarks>
+    ///     The hook and the runner both see a missing orchestration row for a new orchestrated saga, because the
+    ///     hook persists only after dispatch. Recording in both places would count one start twice, so the hook
+    ///     records starts only for classic saga state types.
+    /// </remarks>
+    private static bool IsOrchestrationStateType(Type stateType)
+    {
+        return stateType.IsGenericType &&
+            stateType.GetGenericTypeDefinition() == typeof(SagaOrchestration<>);
     }
 
     /// <inheritdoc />
@@ -538,7 +590,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
                 var loaded = await SagaStoreInvoker.LoadAsync(_sagaStore, stateType, correlation, cancellationToken)
                     .ConfigureAwait(false);
 
-                if (loaded?.IsCompleted == true)
+                if (loaded?.IsCompleted == true || loaded?.Status == SagaStatus.Faulted)
                 {
                     return;
                 }

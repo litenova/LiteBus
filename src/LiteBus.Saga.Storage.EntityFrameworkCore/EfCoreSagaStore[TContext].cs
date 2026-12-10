@@ -219,7 +219,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                         state.SagaType == item.Correlation.SagaDefinitionId &&
                         state.TenantId == tenantId &&
                         state.OptimisticLockVersion == item.ExpectedVersion &&
-                        state.Status != SagaStatus.Completed)
+                        state.Status != SagaStatus.Completed && state.Status != SagaStatus.Faulted)
                     .ExecuteUpdateAsync(
                         setters => setters
                             .SetProperty(state => state.StateJson, stateJson)
@@ -300,7 +300,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                         state.SagaType == item.Correlation.SagaDefinitionId &&
                         state.TenantId == tenantId &&
                         state.OptimisticLockVersion == item.ExpectedVersion &&
-                        state.Status != SagaStatus.Completed)
+                        state.Status != SagaStatus.Completed && state.Status != SagaStatus.Faulted)
                     .ExecuteUpdateAsync(
                         setters => setters
                             .SetProperty(state => state.StateJson, stateJson)
@@ -348,7 +348,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                         state.SagaType == item.Correlation.SagaDefinitionId &&
                         state.TenantId == tenantId &&
                         state.OptimisticLockVersion == item.ExpectedVersion &&
-                        state.Status != SagaStatus.Completed)
+                        state.Status != SagaStatus.Completed && state.Status != SagaStatus.Faulted)
                     .ExecuteUpdateAsync(
                         setters => setters
                             .SetProperty(state => state.Status, SagaStatus.Completed)
@@ -409,8 +409,11 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                     query = query.Where(state => state.Status == status);
                 }
 
-                var rows = await query
-                    .OrderByDescending(state => state.UpdatedAt)
+                var orderedQuery = filter.SortOrder == SagaQuerySortOrder.OldestFirst
+                    ? query.OrderBy(state => state.UpdatedAt)
+                    : query.OrderByDescending(state => state.UpdatedAt);
+
+                var rows = await orderedQuery
                     .Take(filter.Take)
                     .Select(state => new
                     {
@@ -482,41 +485,41 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
             {
                 var query = dbContext.Set<SagaStateEntity>().AsQueryable();
 
-            if (filter.SagaDefinitionId is not null)
-            {
-                query = query.Where(state => state.SagaType == filter.SagaDefinitionId);
-            }
+                if (filter.SagaDefinitionId is not null)
+                {
+                    query = query.Where(state => state.SagaType == filter.SagaDefinitionId);
+                }
 
-            if (filter.CorrelationId is not null)
-            {
-                query = query.Where(state => state.CorrelationId == filter.CorrelationId);
-            }
+                if (filter.CorrelationId is not null)
+                {
+                    query = query.Where(state => state.CorrelationId == filter.CorrelationId);
+                }
 
-            if (filter.TenantId is not null)
-            {
-                var normalizedTenantId = NormalizeTenantId(filter.TenantId);
-                query = query.Where(state => state.TenantId == normalizedTenantId);
-            }
+                if (filter.TenantId is not null)
+                {
+                    var normalizedTenantId = NormalizeTenantId(filter.TenantId);
+                    query = query.Where(state => state.TenantId == normalizedTenantId);
+                }
 
-            if (filter.IsCompleted is not null)
-            {
-                query = filter.IsCompleted.Value
-                    ? query.Where(state => state.Status == SagaStatus.Completed)
-                    : query.Where(state => state.Status != SagaStatus.Completed);
-            }
+                if (filter.IsCompleted is not null)
+                {
+                    query = filter.IsCompleted.Value
+                        ? query.Where(state => state.Status == SagaStatus.Completed)
+                        : query.Where(state => state.Status != SagaStatus.Completed);
+                }
 
-            if (filter.CompletedBefore is not null)
-            {
-                var completedBefore = filter.CompletedBefore.Value;
-                query = query.Where(state => state.Status == SagaStatus.Completed && state.UpdatedAt < completedBefore);
-            }
+                if (filter.CompletedBefore is not null)
+                {
+                    var completedBefore = filter.CompletedBefore.Value;
+                    query = query.Where(state => state.Status == SagaStatus.Completed && state.UpdatedAt < completedBefore);
+                }
 
-            if (filter.Take is not null)
-            {
-                query = query
-                    .OrderBy(state => state.UpdatedAt)
-                    .Take(filter.Take.Value);
-            }
+                if (filter.Take is not null)
+                {
+                    query = query
+                        .OrderBy(state => state.UpdatedAt)
+                        .Take(filter.Take.Value);
+                }
 
                 return await EfCoreDurableStoreOperations.DeleteMatchingAsync(dbContext, query, cancellationToken)
                     .ConfigureAwait(false);
@@ -630,7 +633,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
 
             if (existing is null ||
                 existing.OptimisticLockVersion != item.ExpectedVersion ||
-                existing.Status == SagaStatus.Completed)
+                existing.Status is SagaStatus.Completed or SagaStatus.Faulted)
             {
                 throw new SagaConcurrencyException(item.Correlation);
             }
@@ -718,7 +721,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
 
             if (existing is null ||
                 existing.OptimisticLockVersion != item.ExpectedVersion ||
-                existing.Status == SagaStatus.Completed)
+                existing.Status is SagaStatus.Completed or SagaStatus.Faulted)
             {
                 throw new SagaConcurrencyException(item.Correlation);
             }
@@ -776,7 +779,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
 
             if (existing is null ||
                 existing.OptimisticLockVersion != item.ExpectedVersion ||
-                existing.Status == SagaStatus.Completed)
+                existing.Status is SagaStatus.Completed or SagaStatus.Faulted)
             {
                 throw new SagaConcurrencyException(item.Correlation);
             }

@@ -74,6 +74,7 @@ public static class ProjectionEntityFrameworkCoreModelExtensions
         }
 
         entity.Property(marker => marker.ProcessedAt)
-            .HasColumnName("processed_at");
+            .HasColumnName("processed_at")
+            .ConfigureUtcTimestampColumn(provider);
     }
 }

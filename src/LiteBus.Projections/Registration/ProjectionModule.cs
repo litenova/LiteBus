@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Registry;
@@ -118,8 +119,14 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
         var registry = _builder.CollectRegistry();
         var options = _builder.CollectOptions();
 
+        ValidateNoDuplicateProjectionTypes(registry);
+
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IProjectionRegistry),
+            registry));
+
+        configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
+            typeof(ICompositionSectionSource),
             registry));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -147,6 +154,29 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
                 handlerType,
                 handlerType,
                 InstanceLifetime.Scoped));
+        }
+    }
+
+    /// <summary>
+    ///     Rejects one projection implementation type registered under more than one projection name.
+    /// </summary>
+    /// <param name="registry">The registry holding every descriptor collected from configuration callbacks.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     The same projection type appears under multiple names, so its handlers would register twice.
+    /// </exception>
+    private static void ValidateNoDuplicateProjectionTypes(ProjectionRegistry registry)
+    {
+        foreach (var group in registry.List().GroupBy(descriptor => descriptor.ProjectionType))
+        {
+            var names = group.Select(descriptor => descriptor.ProjectionName).ToArray();
+
+            if (names.Length > 1)
+            {
+                throw new LiteBusConfigurationException(
+                    $"Projection type '{group.Key.FullName}' is registered under multiple projection names " +
+                    $"({string.Join(", ", names)}). Register each projection type once under one stable name; " +
+                    "a handler per name would register the same implementation more than once.");
+            }
         }
     }
 

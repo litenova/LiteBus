@@ -258,7 +258,7 @@ public sealed class PostgreSqlSagaStore : ISagaStore
                              AND saga_type = @saga_type
                              AND tenant_id = @tenant_id
                              AND optimistic_lock_version = @expected_version
-                             AND status <> @completed_status;
+                             AND status <> @completed_status AND status <> @faulted_status;
                          """;
 
         using var updateCommand = CreateCommand(connection, transaction, updateSql);
@@ -272,6 +272,7 @@ public sealed class PostgreSqlSagaStore : ISagaStore
             item.StatusReason);
         updateCommand.Parameters.AddWithValue("expected_version", item.ExpectedVersion);
         updateCommand.Parameters.AddWithValue("completed_status", NpgsqlDbType.Integer, (int) SagaStatus.Completed);
+        updateCommand.Parameters.AddWithValue("faulted_status", NpgsqlDbType.Integer, (int) SagaStatus.Faulted);
 
         var updated = await updateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -366,7 +367,7 @@ public sealed class PostgreSqlSagaStore : ISagaStore
                              AND saga_type = @saga_type
                              AND tenant_id = @tenant_id
                              AND optimistic_lock_version = @expected_version
-                             AND status <> @completed_status;
+                             AND status <> @completed_status AND status <> @faulted_status;
                          """;
 
         using var updateCommand = CreateCommand(connection, transaction, updateSql);
@@ -380,6 +381,7 @@ public sealed class PostgreSqlSagaStore : ISagaStore
             null);
         updateCommand.Parameters.AddWithValue("expected_version", item.ExpectedVersion);
         updateCommand.Parameters.AddWithValue("completed_status", NpgsqlDbType.Integer, (int) SagaStatus.Completed);
+        updateCommand.Parameters.AddWithValue("faulted_status", NpgsqlDbType.Integer, (int) SagaStatus.Faulted);
 
         var updated = await updateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -434,13 +436,14 @@ public sealed class PostgreSqlSagaStore : ISagaStore
                        AND saga_type = @saga_type
                        AND tenant_id = @tenant_id
                        AND optimistic_lock_version = @expected_version
-                       AND status <> @completed_status;
+                       AND status <> @completed_status AND status <> @faulted_status;
                    """;
 
         using var command = CreateCommand(connection, transaction, sql);
         AddCorrelationKeyParameters(command, item.Correlation);
         command.Parameters.AddWithValue("status", NpgsqlDbType.Integer, (int) SagaStatus.Completed);
         command.Parameters.AddWithValue("completed_status", NpgsqlDbType.Integer, (int) SagaStatus.Completed);
+        command.Parameters.AddWithValue("faulted_status", NpgsqlDbType.Integer, (int) SagaStatus.Faulted);
         command.Parameters.AddWithValue("expected_version", item.ExpectedVersion);
         AddOptionalParameter(command, "applied_message_id", NpgsqlDbType.Uuid, item.AppliedMessageId);
         command.Parameters.AddWithValue("now", now);
@@ -489,7 +492,7 @@ public sealed class PostgreSqlSagaStore : ISagaStore
                        AND (@tenant_id IS NULL OR tenant_id = @tenant_id)
                        AND (@is_completed IS NULL OR ((@is_completed = true AND status = @completed_status) OR (@is_completed = false AND status <> @completed_status)))
                        AND (@status IS NULL OR status = @status)
-                   ORDER BY updated_at DESC
+                   ORDER BY updated_at {(filter.SortOrder == SagaQuerySortOrder.OldestFirst ? "ASC" : "DESC")}
                    LIMIT @take;
                    """;
 

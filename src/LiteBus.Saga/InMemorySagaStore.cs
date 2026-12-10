@@ -96,7 +96,7 @@ public sealed class InMemorySagaStore : ISagaStore
             {
                 if (item.ExpectedVersion == 0 ||
                     existing.Version != item.ExpectedVersion ||
-                    existing.Status == SagaStatus.Completed)
+                    (existing.Status is SagaStatus.Completed or SagaStatus.Faulted))
                 {
                     throw new SagaConcurrencyException(item.Correlation);
                 }
@@ -143,7 +143,7 @@ public sealed class InMemorySagaStore : ISagaStore
             {
                 if (item.ExpectedVersion == 0 ||
                     existing.Version != item.ExpectedVersion ||
-                    existing.Status == SagaStatus.Completed)
+                    (existing.Status is SagaStatus.Completed or SagaStatus.Faulted))
                 {
                     throw new SagaConcurrencyException(item.Correlation);
                 }
@@ -170,7 +170,7 @@ public sealed class InMemorySagaStore : ISagaStore
 
         if (!_rows.TryGetValue(key, out var existing) ||
             existing.Version != item.ExpectedVersion ||
-            existing.Status == SagaStatus.Completed)
+            (existing.Status is SagaStatus.Completed or SagaStatus.Faulted))
         {
             throw new SagaConcurrencyException(item.Correlation);
         }
@@ -200,9 +200,13 @@ public sealed class InMemorySagaStore : ISagaStore
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(filter.Take, 0);
 
-        var results = _rows
-            .Where(pair => MatchesQuery(pair.Key, pair.Value, filter))
-            .OrderByDescending(pair => pair.Value.UpdatedAt)
+        var matches = _rows.Where(pair => MatchesQuery(pair.Key, pair.Value, filter));
+
+        var ordered = filter.SortOrder == SagaQuerySortOrder.OldestFirst
+            ? matches.OrderBy(pair => pair.Value.UpdatedAt)
+            : matches.OrderByDescending(pair => pair.Value.UpdatedAt);
+
+        var results = ordered
             .Take(filter.Take)
             .Select(pair => ToSummary(pair.Key, pair.Value))
             .ToList();

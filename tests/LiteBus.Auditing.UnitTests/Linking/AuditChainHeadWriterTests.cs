@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteBus.Auditing.Abstractions;
 using LiteBus.Auditing.Linking;
 
 namespace LiteBus.Auditing.UnitTests.Linking;
@@ -80,6 +81,36 @@ public sealed class AuditChainHeadWriterTests
         linked[0].Action.Should().Be("genesis");
         linked[1].Sequence.Should().Be(2);
         linked[1].PreviousHash.Should().Be(linked[0].Hash);
+    }
+
+    [Fact]
+    public async Task AppendNew_gives_up_after_bounded_retries_under_sustained_conflicts()
+    {
+        var store = new LinkTestStore { AlwaysConflictOnAppend = true };
+        var writer = NewWriter(store, Segment);
+
+        var act = () => writer.AppendNewAsync(Segment, NewDocuments("a"), CancellationToken.None).AsTask();
+
+        await act.Should().ThrowAsync<AuditHeadConflictException>().ConfigureAwait(false);
+
+        // One initial attempt and thirty-two retries, then the conflict reaches the caller instead of spinning.
+        store.ConflictedAppendAttempts.Should().Be(33);
+        store.Linked(Segment).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task LinkStaged_gives_up_after_bounded_retries_under_sustained_conflicts()
+    {
+        var store = new LinkTestStore { AlwaysConflictOnAppend = true };
+        var writer = NewWriter(store, Segment);
+
+        await store.StageAsync(Segment, new LinkTestDocument { Action = "a" }, CancellationToken.None).ConfigureAwait(false);
+
+        var act = () => writer.LinkStagedAsync(Segment, null, CancellationToken.None).AsTask();
+
+        await act.Should().ThrowAsync<AuditHeadConflictException>().ConfigureAwait(false);
+        store.ConflictedAppendAttempts.Should().Be(33);
+        store.UnlinkedCount(Segment).Should().Be(1);
     }
 
     [Fact]

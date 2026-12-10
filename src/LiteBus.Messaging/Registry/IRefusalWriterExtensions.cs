@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using LiteBus.Messaging.Abstractions;
+using LiteBus.Messaging.Registry;
 using LiteBus.Runtime.Abstractions.Exceptions;
 
 namespace LiteBus.Messaging;
@@ -29,7 +30,10 @@ public static class IRefusalWriterExtensions
     /// </exception>
     /// <remarks>
     ///     <para>
-    ///         Equivalent to calling <see cref="IRefusalWriter.Map" /> for every attributed exception type found.
+    ///         Equivalent to calling <see cref="IRefusalWriter.Map" /> for every attributed exception type found, and
+    ///         recording the exception translation beside it: when the writer is the shared catalog the messaging
+    ///         builder composed, the messaging module registers a translator for the collected translations at build,
+    ///         so throwing an attributed exception ends the mediation as the declared refusal rather than as a fault.
     ///         Types without the attribute are skipped. Abstract and open generic exception types are skipped the
     ///         same way contract discovery skips unregistrable message shapes: neither can be thrown, so neither
     ///         needs a mapping. An identical repeat is a no-op and a conflicting repeat throws, following the
@@ -69,7 +73,13 @@ public static class IRefusalWriterExtensions
                 continue;
             }
 
-            writer.Map(attribute.Code, ResolveKind(attribute.Kind, type), attribute.Title, attribute.Retryable, owner);
+            var kind = ResolveKind(attribute.Kind, type);
+            writer.Map(attribute.Code, kind, attribute.Title, attribute.Retryable, owner);
+
+            if (writer is RefusalCatalog catalog)
+            {
+                catalog.RegisterExceptionTranslation(type, attribute.Code, kind, attribute.Title);
+            }
         }
 
         return writer;

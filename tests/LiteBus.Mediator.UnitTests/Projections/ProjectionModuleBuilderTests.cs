@@ -22,6 +22,7 @@ public sealed class ProjectionModuleBuilderTests
         var registry = configuration.Registry.Descriptors
             .Select(descriptor => descriptor.Instance)
             .OfType<IProjectionRegistry>()
+            .Distinct()
             .Should().ContainSingle().Subject;
 
         registry.Find("customers").Should().Be(new ProjectionDescriptor(
@@ -48,6 +49,7 @@ public sealed class ProjectionModuleBuilderTests
         var registry = configuration.Registry.Descriptors
             .Select(descriptor => descriptor.Instance)
             .OfType<IProjectionRegistry>()
+            .Distinct()
             .Should().ContainSingle().Subject;
 
         registry.Find("orders")!.IsStateful.Should().BeTrue();
@@ -244,7 +246,7 @@ public sealed class ProjectionModuleBuilderTests
 
         public T GetContext<T>() where T : class
         {
-            return (T)_contexts[typeof(T)];
+            return (T) _contexts[typeof(T)];
         }
 
         public void SetContext<T>(T context) where T : class
@@ -256,7 +258,7 @@ public sealed class ProjectionModuleBuilderTests
         {
             if (_contexts.TryGetValue(typeof(T), out var value))
             {
-                context = (T)value;
+                context = (T) value;
                 return true;
             }
 
@@ -268,7 +270,7 @@ public sealed class ProjectionModuleBuilderTests
         {
             if (_contexts.TryGetValue(typeof(T), out var value))
             {
-                return (T)value;
+                return (T) value;
             }
 
             var created = factory();

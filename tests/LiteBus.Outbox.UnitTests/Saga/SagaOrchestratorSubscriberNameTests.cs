@@ -67,7 +67,7 @@ public sealed class SagaOrchestratorSubscriberNameTests : LiteBusTestBase
             typeof(SagaOrchestratorTriggerHandler<SecondBranchState, SharedBranchTrigger>),
             "litebus.saga.second-workflow");
 
-        var reader = (IMessageReader)registry;
+        var reader = (IMessageReader) registry;
 
         var first = reader.Handlers.Single(handler =>
             handler.HandlerType == typeof(SagaOrchestratorTriggerHandler<FirstBranchState, SharedBranchTrigger>));

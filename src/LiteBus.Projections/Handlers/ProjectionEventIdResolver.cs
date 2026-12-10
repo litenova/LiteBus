@@ -15,10 +15,12 @@ namespace LiteBus.Projections;
 ///         cause carries, while every envelope has its own identifier.
 ///     </para>
 ///     <para>
-///         Outside an outbox dispatch the resolver falls back to the mediation cause, which names the committed
-///         fact that started the mediation. A mediation with neither carries no durable identifier, and projecting
-///         it would deduplicate unrelated events against each other, so the resolver throws and the caller passes
-///         an event identifier selector instead.
+///         Outside an outbox dispatch the resolver falls back to the causation identifier of the mediation cause,
+///         which names the committed fact that started the mediation. The correlation identifier never serves,
+///         because every envelope staged in one workflow shares it, so unrelated events would deduplicate
+///         against each other. A mediation with neither the dispatch context nor a causation identifier carries
+///         no durable identifier, so the resolver throws and the caller passes an event identifier selector
+///         instead.
 ///     </para>
 /// </remarks>
 internal static class ProjectionEventIdResolver
@@ -48,13 +50,6 @@ internal static class ProjectionEventIdResolver
         if (!string.IsNullOrWhiteSpace(causationId))
         {
             return causationId;
-        }
-
-        var correlationId = executionContext.Cause?.CorrelationId;
-
-        if (!string.IsNullOrWhiteSpace(correlationId))
-        {
-            return correlationId;
         }
 
         throw new InvalidOperationException(

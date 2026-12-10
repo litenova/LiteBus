@@ -25,6 +25,7 @@ public sealed class AuditChainBreakCategoryTests
     [InlineData(AuditChainBreakKind.CheckpointMissing, AuditChainBreakCategory.Coverage)]
     [InlineData(AuditChainBreakKind.CheckpointStale, AuditChainBreakCategory.Coverage)]
     [InlineData(AuditChainBreakKind.CheckpointUnpublished, AuditChainBreakCategory.Coverage)]
+    [InlineData(AuditChainBreakKind.CheckpointSourceUnreachable, AuditChainBreakCategory.Coverage)]
     [InlineData(AuditChainBreakKind.Unlinked, AuditChainBreakCategory.Coverage)]
     public void Every_break_kind_has_its_category(AuditChainBreakKind kind, AuditChainBreakCategory expected)
     {

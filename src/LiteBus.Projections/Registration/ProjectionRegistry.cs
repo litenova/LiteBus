@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LiteBus.Messaging.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
 
 namespace LiteBus.Projections;
@@ -8,7 +9,11 @@ namespace LiteBus.Projections;
 /// <summary>
 ///     Default in-memory registry that maps stable projection names to projection descriptors.
 /// </summary>
-public sealed class ProjectionRegistry : IProjectionRegistry
+/// <remarks>
+///     The registry also contributes the <c>projections</c> section to the composition model, so the export
+///     names every registered projection with its read model, key, event, and implementation types.
+/// </remarks>
+public sealed class ProjectionRegistry : IProjectionRegistry, ICompositionSectionSource
 {
     /// <summary>
     ///     The projection descriptors keyed by stable projection name.
@@ -79,5 +84,42 @@ public sealed class ProjectionRegistry : IProjectionRegistry
     public IReadOnlyList<ProjectionDescriptor> List()
     {
         return _descriptors.Values.OrderBy(descriptor => descriptor.ProjectionName, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <inheritdoc />
+    public string SectionName => "projections";
+
+    /// <inheritdoc />
+    public object? GetData()
+    {
+        var descriptors = List();
+
+        if (descriptors.Count == 0)
+        {
+            return null;
+        }
+
+        List<SortedDictionary<string, object?>> projections = new(descriptors.Count);
+
+        foreach (var descriptor in descriptors)
+        {
+            projections.Add(new SortedDictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["name"] = descriptor.ProjectionName,
+                ["readModelType"] = descriptor.ReadModelType.FullName ?? descriptor.ReadModelType.Name,
+                ["keyType"] = descriptor.KeyType.FullName ?? descriptor.KeyType.Name,
+                ["eventType"] = descriptor.EventType.FullName ?? descriptor.EventType.Name,
+                ["projectionType"] = descriptor.ProjectionType.FullName ?? descriptor.ProjectionType.Name,
+                ["isStateful"] = descriptor.IsStateful,
+                ["subscriberName"] = descriptor.SubscriberName,
+                ["dispatchImmediately"] = descriptor.DispatchImmediately,
+                ["hasEventIdSelector"] = descriptor.EventIdSelector is not null,
+            });
+        }
+
+        return new SortedDictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["projections"] = projections,
+        };
     }
 }

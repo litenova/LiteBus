@@ -15,6 +15,15 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 internal static class EfCoreStatefulWriteApplier
 {
     /// <summary>
+    ///     The maximum number of keys one batched key load query carries.
+    /// </summary>
+    /// <remarks>
+    ///     Every key component becomes a query parameter, and SQL Server rejects a command with more than 2,100
+    ///     parameters, so a large key list loads in chunks of this size instead of one unbounded filter.
+    /// </remarks>
+    private const int LoadBatchSize = 500;
+
+    /// <summary>
     ///     Reloads every affected row with one query, then re-runs the pure apply for each requested key.
     /// </summary>
     /// <typeparam name="TContext">The application database context type.</typeparam>
@@ -88,8 +97,20 @@ internal static class EfCoreStatefulWriteApplier
 
             if (current is null)
             {
-                dbContext.Set<TReadModel>().Add(next);
-                currentByKey[key] = next;
+                // An earlier key in this event may have deleted the row only to re-add it here. The tracked
+                // deleted entity then carries the stored row, so the incoming values update it instead of
+                // inserting a second instance under the same key.
+                var revived = RestoreStagedDeletion<TContext, TReadModel, TKey>(dbContext, keyAccessors, key, next);
+
+                if (revived is not null)
+                {
+                    currentByKey[key] = revived;
+                }
+                else
+                {
+                    dbContext.Set<TReadModel>().Add(next);
+                    currentByKey[key] = next;
+                }
             }
             else
             {
@@ -110,15 +131,23 @@ internal static class EfCoreStatefulWriteApplier
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The tracked rows matching any requested key.</returns>
     private static async Task<IReadOnlyList<TReadModel>> LoadBatchAsync<TContext, TReadModel, TKey>(
-        TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors, IReadOnlyList<TKey> keys, CancellationToken cancellationToken)
+        TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors, TKey[] keys, CancellationToken cancellationToken)
         where TContext : DbContext
         where TReadModel : class
         where TKey : notnull
     {
         var propertyNames = ProjectionKeyAccessorRegistry.KeyPropertyNames<TReadModel>(dbContext);
-        var keyValues = keys.Select(key => keyAccessors.ToKeyValues<TReadModel, TKey>(dbContext, key)).ToArray();
+        var rows = new List<TReadModel>();
 
-        return await dbContext.Set<TReadModel>().Where(BuildKeyFilter<TReadModel>(propertyNames, keyValues)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        for (var start = 0; start < keys.Length; start += LoadBatchSize)
+        {
+            var chunk = keys.Skip(start).Take(LoadBatchSize).ToArray();
+            var keyValues = chunk.Select(key => keyAccessors.ToKeyValues<TReadModel, TKey>(dbContext, key)).ToArray();
+            var loaded = await dbContext.Set<TReadModel>().Where(BuildKeyFilter<TReadModel>(propertyNames, keyValues)).ToListAsync(cancellationToken).ConfigureAwait(false);
+            rows.AddRange(loaded);
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -152,6 +181,63 @@ internal static class EfCoreStatefulWriteApplier
         }
 
         return Expression.Lambda<Func<TReadModel, bool>>(body!, parameter);
+    }
+
+    /// <summary>
+    ///     Restores the tracked entity staged for deletion under one key and copies the incoming values into it.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <param name="dbContext">The database context for this attempt.</param>
+    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
+    /// <param name="key">The requested key whose staged deletion is restored.</param>
+    /// <param name="next">The incoming row values to copy into the tracked entity.</param>
+    /// <returns>The restored tracked entity, or <see langword="null" /> when no deletion is staged for the key.</returns>
+    /// <remarks>
+    ///     Adding a second instance under a key whose tracked entity is staged for deletion fails tracking, and
+    ///     inserting it would collide with the stored row the staged deletion has not removed yet. Restoring the
+    ///     tracked entity to <see cref="EntityState.Unchanged" /> and copying the incoming values makes the save
+    ///     update that row instead.
+    /// </remarks>
+    private static TReadModel? RestoreStagedDeletion<TContext, TReadModel, TKey>(
+        TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors, TKey key, TReadModel next)
+        where TContext : DbContext
+        where TReadModel : class
+        where TKey : notnull
+    {
+        var propertyNames = ProjectionKeyAccessorRegistry.KeyPropertyNames<TReadModel>(dbContext);
+        var values = keyAccessors.ToKeyValues<TReadModel, TKey>(dbContext, key);
+
+        foreach (var entry in dbContext.ChangeTracker.Entries<TReadModel>())
+        {
+            if (entry.State != EntityState.Deleted)
+            {
+                continue;
+            }
+
+            var matches = true;
+
+            for (var index = 0; index < propertyNames.Count; index++)
+            {
+                if (!Equals(entry.Property(propertyNames[index]).CurrentValue, values[index]))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (!matches)
+            {
+                continue;
+            }
+
+            entry.State = EntityState.Unchanged;
+            entry.CurrentValues.SetValues(next);
+            return entry.Entity;
+        }
+
+        return null;
     }
 
     /// <summary>

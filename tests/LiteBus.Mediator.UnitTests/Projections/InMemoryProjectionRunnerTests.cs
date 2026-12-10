@@ -179,6 +179,105 @@ public sealed class InMemoryProjectionRunnerTests
     }
 
     [Fact]
+    public async Task RunStatelessAsync_WithFailingLaterWrite_ShouldRollBackEarlierWrites()
+    {
+        var store = new InMemoryProjectionStore();
+        var runner = new InMemoryProjectionRunner(store);
+
+        var writes = new ProjectionWrite<CustomerRow, string>[]
+        {
+            new ProjectionWrite<CustomerRow, string>.Upsert("c1", new CustomerRow("North", 1)),
+            new ProjectionWrite<CustomerRow, string>.InsertIfAbsent("c2", null!),
+        };
+
+        var act = () => runner.RunStatelessAsync<CustomerRow, string, CustomerRenamed>("customers", "e1", writes);
+
+        await act.Should().ThrowAsync<ArgumentNullException>().ConfigureAwait(false);
+        store.Load<CustomerRow, string>("c1").Should().BeNull();
+        store.IsProcessed("customers", "e1").Should().BeFalse();
+
+        var retry = new ProjectionWrite<CustomerRow, string>[]
+        {
+            new ProjectionWrite<CustomerRow, string>.Upsert("c1", new CustomerRow("North", 1)),
+        };
+
+        await runner.RunStatelessAsync<CustomerRow, string, CustomerRenamed>("customers", "e1", retry).ConfigureAwait(false);
+
+        store.Load<CustomerRow, string>("c1").Should().Be(new CustomerRow("North", 1));
+        store.IsProcessed("customers", "e1").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RunStatelessAsync_WithCancelledToken_ShouldThrowAndWriteNothing()
+    {
+        var store = new InMemoryProjectionStore();
+        var runner = new InMemoryProjectionRunner(store);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var writes = new ProjectionWrite<CustomerRow, string>[]
+        {
+            new ProjectionWrite<CustomerRow, string>.Upsert("c1", new CustomerRow("North", 1)),
+        };
+
+        var act = () => runner.RunStatelessAsync<CustomerRow, string, CustomerRenamed>("customers", "e1", writes, cancellation.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>().ConfigureAwait(false);
+        store.Load<CustomerRow, string>("c1").Should().BeNull();
+        store.IsProcessed("customers", "e1").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RunStatefulAsync_WithApplyFailureOnSecondKey_ShouldRollBackFirstKey()
+    {
+        var store = new InMemoryProjectionStore();
+        var runner = new InMemoryProjectionRunner(store);
+        var failing = new MultiKeySumProjection { ThrowForSecondKey = true };
+
+        var act = () => runner.RunStatefulAsync<CounterRow, string, MultiKeyEvent>(
+            "orders",
+            "e1",
+            failing,
+            new MultiKeyEvent(["o1", "o2"], 3));
+
+        await act.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+        store.Load<CounterRow, string>("o1").Should().BeNull();
+        store.Load<CounterRow, string>("o2").Should().BeNull();
+        store.IsProcessed("orders", "e1").Should().BeFalse();
+
+        var succeeding = new MultiKeySumProjection();
+
+        await runner.RunStatefulAsync<CounterRow, string, MultiKeyEvent>(
+            "orders",
+            "e1",
+            succeeding,
+            new MultiKeyEvent(["o1", "o2"], 3)).ConfigureAwait(false);
+
+        store.Load<CounterRow, string>("o1").Should().Be(new CounterRow(3));
+        store.Load<CounterRow, string>("o2").Should().Be(new CounterRow(3));
+    }
+
+    [Fact]
+    public async Task RunStatefulAsync_WithCancelledToken_ShouldThrowAndWriteNothing()
+    {
+        var store = new InMemoryProjectionStore();
+        var runner = new InMemoryProjectionRunner(store);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var act = () => runner.RunStatefulAsync<CounterRow, string, OrderPlaced>(
+            "orders",
+            "e1",
+            new RunnerOrderCountProjection(),
+            new OrderPlaced("o1", 2),
+            cancellation.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>().ConfigureAwait(false);
+        store.Load<CounterRow, string>("o1").Should().BeNull();
+        store.IsProcessed("orders", "e1").Should().BeFalse();
+    }
+
+    [Fact]
     public void Constructor_WithNegativeMaxConcurrencyRetries_ShouldThrow()
     {
         var act = () => new InMemoryProjectionRunner(new InMemoryProjectionStore(), new ProjectionOptions { MaxConcurrencyRetries = -1 });
@@ -251,6 +350,32 @@ public sealed class InMemoryProjectionRunnerTests
         public VersionedCounter? Apply(string key, VersionedCounter? current, CountedEvent message)
         {
             return new VersionedCounter(key, (current?.Total ?? 0) + message.Amount, message.Version);
+        }
+    }
+
+    private sealed record MultiKeyEvent(IReadOnlyList<string> Keys, int Quantity) : IEvent;
+
+    private sealed class MultiKeySumProjection : IStatefulProjection<CounterRow, string, MultiKeyEvent>
+    {
+        public bool ThrowForSecondKey { get; set; }
+
+        public int ApplyCalls { get; private set; }
+
+        public IReadOnlyList<string> KeysFor(MultiKeyEvent message)
+        {
+            return message.Keys;
+        }
+
+        public CounterRow? Apply(string key, CounterRow? current, MultiKeyEvent message)
+        {
+            ApplyCalls++;
+
+            if (ThrowForSecondKey && ApplyCalls == 2)
+            {
+                throw new InvalidOperationException("Simulated projection failure.");
+            }
+
+            return new CounterRow((current?.Count ?? 0) + message.Quantity);
         }
     }
 
