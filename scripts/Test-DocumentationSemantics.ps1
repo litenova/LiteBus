@@ -366,7 +366,8 @@ $telemetrySources = @(
     'src/LiteBus.Outbox/LiteBusOutboxTelemetry.cs',
     'src/LiteBus.Inbox.Ingress/LiteBusInboxIngressTelemetry.cs',
     'src/LiteBus.Transport/LiteBusTransportTelemetry.cs',
-    'src/LiteBus.Auditing/LiteBusAuditingTelemetry.cs'
+    'src/LiteBus.Auditing/LiteBusAuditingTelemetry.cs',
+    'src/LiteBus.Saga/LiteBusSagaTelemetry.cs'
 )
 
 $implementedInstruments = New-OrdinalSet

@@ -30,7 +30,7 @@ export const docsContentDir = 'content/docs';
 export const targetFramework = '.NET 10 and 11';
 
 /** Git ref used for fallback links into the repository from documentation pages. */
-export const sourceRef = 'v7';
+export const sourceRef = 'main';
 
 /** The repository that holds the library and the documentation sources. */
 export const repositoryUrl = 'https://github.com/litenova/LiteBus';

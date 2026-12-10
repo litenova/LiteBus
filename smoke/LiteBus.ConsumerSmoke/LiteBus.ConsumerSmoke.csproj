@@ -7,18 +7,22 @@
         see a dependency release that removes an API the shipped assemblies call (issue #167). This project can. It
         also sends generic messages through the mediator from the packed packages, the shapes of issue #169.
 
+        The project multi-targets net10.0 and net11.0, matching src/Directory.Build.props, so each framework runs
+        against the packed packages built for it and floats its .NET release-train dependencies within its own major:
+        an application on net10.0 resolves the 10.x line and an application on net11.0 resolves the 11.x line.
+
         EF Core itself is not referenced: it follows the provider, so a new EF Core major is exercised as soon as a
         provider ships for it, instead of as a provider and EF Core mismatch that no application would run.
     -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
         <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
-        <LiteBusVersion Condition="'$(LiteBusVersion)' == ''">7.1.1-local</LiteBusVersion>
+        <LiteBusVersion Condition="'$(LiteBusVersion)' == ''">8.0.0-local</LiteBusVersion>
     </PropertyGroup>
 
     <ItemGroup>
@@ -40,17 +44,46 @@
         <PackageReference Include="LiteBus.Extensions.AspNetCore" Version="[$(LiteBusVersion)]"/>
         <PackageReference Include="LiteBus.Extensions.AspNetCore.OpenApi" Version="[$(LiteBusVersion)]"/>
         <PackageReference Include="LiteBus.Testing.Hosting" Version="[$(LiteBusVersion)]"/>
-        <!-- An ASP.NET Core package follows the target framework: its next major targets the next .NET, so it floats within net10.0. -->
+        <PackageReference Include="LiteBus.Outbox.Storage.Sqlite" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Inbox.Storage.Sqlite" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Saga" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Saga.OutboxIntegration" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Saga.Storage.PostgreSql" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Saga.Storage.Sqlite" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Auditing.Storage.Sqlite" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Commands.Storage.Sqlite" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Projections" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Projections.Storage.EntityFrameworkCore" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Projections.Storage.Marten" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Storage.PostgreSql" Version="[$(LiteBusVersion)]"/>
+        <PackageReference Include="LiteBus.Storage.Sqlite" Version="[$(LiteBusVersion)]"/>
+        <!-- The analyzer package reference proves the packed analyzer assembly loads in a consumer project. -->
+        <PackageReference Include="LiteBus.Analyzers" Version="[$(LiteBusVersion)]" PrivateAssets="all"/>
+    </ItemGroup>
+
+    <!--
+        The .NET release-train packages follow the target framework: their next major targets the next .NET, so each
+        floats within its own major. Npgsql follows the EF Core provider's major: provider 10 calls
+        NpgsqlConnectionStringBuilder.Multiplexing, which Npgsql 11 removed, so an application on provider 10 runs
+        Npgsql 10 and Marten 9 (Marten 10 requires Npgsql 11). On net11.0, Marten floats freely to the latest stable
+        major alongside Npgsql 11 and EF Core 11.
+    -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+        <PackageReference Include="Marten" Version="9.*"/>
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.*"/>
-        <!--
-            The EF Core provider follows the target framework: its next major targets the next .NET, so it floats within
-            net10.0. Npgsql follows the provider's major: provider 10 calls NpgsqlConnectionStringBuilder.Multiplexing,
-            which Npgsql 11 removed, so an application on provider 10 runs Npgsql 10.
-        -->
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*"/>
         <PackageReference Include="Npgsql" Version="10.*"/>
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.*"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
         <PackageReference Include="Marten" Version="*"/>
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="*"/>
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.*"/>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.*"/>
+        <PackageReference Include="Npgsql" Version="11.*"/>
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.*"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.*"/>
     </ItemGroup>
 
 </Project>

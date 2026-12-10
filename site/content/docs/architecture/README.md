@@ -154,7 +154,7 @@ Retention deletes terminal rows by finish time, not by accept time. Cleanup call
 
 ### OpenTelemetry Metric Catalog
 
-Instrument names are stable public constants on `LiteBusMediationTelemetry`, `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusInboxIngressTelemetry`, `LiteBusTransportTelemetry`, and `LiteBusAuditingTelemetry`. Register meters with `AddLiteBusMediationMetrics()`, `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, `AddLiteBusTransportMetrics()`, and `AddLiteBusAuditingMetrics()` from the matching `*.Extensions.OpenTelemetry` packages.
+Instrument names are stable public constants on `LiteBusMediationTelemetry`, `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusInboxIngressTelemetry`, `LiteBusTransportTelemetry`, `LiteBusAuditingTelemetry`, and `LiteBusSagaTelemetry`. Register meters with `AddLiteBusMediationMetrics()`, `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, `AddLiteBusTransportMetrics()`, `AddLiteBusAuditingMetrics()`, and `AddLiteBusSagaMetrics()` from the matching `*.Extensions.OpenTelemetry` packages.
 
 Ingress counters use the same `LiteBus.Inbox` meter as inbox processor metrics, so `AddLiteBusInboxMetrics()` exports both. LiteBus records transport circuit breaker gauges on the shared `LiteBus.Transport` meter, with the `litebus.transport.broker` dimension identifying the active adapter (`amqp`, `kafka`, `sqs`, `azure_service_bus`, `inmemory`). `AddLiteBusAmqpMetrics()` registers the same shared meter for backward compatibility.
 
@@ -193,6 +193,11 @@ Ingress counters use the same `LiteBus.Inbox` meter as inbox processor metrics, 
 | `LiteBus.Outbox` | `litebus.outbox.reaction_retry.retries` | `LiteBusOutboxTelemetry.ReactionRetryInstrumentName` | One per in-dispatch reaction retry scheduled after a storage conflict |
 | `LiteBus.Outbox` | `litebus.outbox.reaction_retry.exhausted` | `LiteBusOutboxTelemetry.ReactionRetryExhaustedInstrumentName` | One per dispatch where a storage conflict met no further in-dispatch retry |
 | `LiteBus.Auditing` | `litebus.audit.write.failures` | `LiteBusAuditingTelemetry.WriteFailuresInstrumentName` | Counter of audit records that could not be written, unit `{record}`, with tags `litebus.audit.outcome` and `litebus.audit.action` |
+| `LiteBus.Saga` | `litebus.saga.started` | `LiteBusSagaTelemetry.StartedInstrumentName` | Counter incremented when a saga instance starts, tagged with the saga definition |
+| `LiteBus.Saga` | `litebus.saga.step.completed` | `LiteBusSagaTelemetry.StepCompletedInstrumentName` | Counter incremented when a saga orchestration step completes, tagged with the saga definition and step key |
+| `LiteBus.Saga` | `litebus.saga.held` | `LiteBusSagaTelemetry.HeldInstrumentName` | Counter incremented when a saga instance is held for a later wakeup, tagged with the saga definition and reason |
+| `LiteBus.Saga` | `litebus.saga.completed` | `LiteBusSagaTelemetry.CompletedInstrumentName` | Counter incremented when a saga instance completes, tagged with the saga definition |
+| `LiteBus.Saga` | `litebus.saga.faulted` | `LiteBusSagaTelemetry.FaultedInstrumentName` | Counter incremented when a saga instance ends with a failure, tagged with the saga definition and reason |
 | `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `LiteBusTransportTelemetry.CircuitBreakerOpenInstrumentName` | `1` when any publisher circuit is open or half-open, with tag `litebus.transport.broker` |
 | `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | `LiteBusTransportTelemetry.CircuitBreakerFailureCountInstrumentName` | Current failure sum across publisher destinations, with tag `litebus.transport.broker` |
 | `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_recorded` | `LiteBusTransportTelemetry.CircuitBreakerFailureRecordedInstrumentName` | One per failure recorded while the circuit is closed, with no tags |

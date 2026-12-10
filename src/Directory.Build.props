@@ -74,7 +74,7 @@
     </PropertyGroup>
     <!-- Core packages match none of the suffix rules above, so each states its own description. -->
     <PropertyGroup Condition="'$(MSBuildProjectName)' == 'LiteBus'">
-        <Description>Convenience package that references the LiteBus contract and core implementation packages for command, query, and event mediation.</Description>
+        <Description>Convenience package that references the LiteBus contract and core implementation packages for command, query, and event mediation, plus inbox, outbox, and auditing.</Description>
     </PropertyGroup>
     <PropertyGroup Condition="'$(MSBuildProjectName)' == 'LiteBus.Commands'">
         <Description>Command mediator, command module builder, and handler pipeline for LiteBus command mediation.</Description>

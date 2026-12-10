@@ -12,9 +12,11 @@ This index maps each LiteBus capability to its documentation and primary package
 | Handler pipeline | [The handler pipeline](../concepts/handler-pipeline.md) | Core mediator packages |
 | Guards and shortcuts | [The handler pipeline](../concepts/handler-pipeline.md#deciding-whether-the-work-happens) | Core mediator packages |
 | Validation | [Validation](../concepts/validation.md) | Core mediator packages |
+| Inbound parsing | [Inbound parsing](../concepts/inbound-parsing.md) | `LiteBus.Messaging.Abstractions`, `LiteBus.Commands.Abstractions`, `LiteBus.Queries.Abstractions`, `LiteBus.Events.Abstractions` |
+| Holds | [Holds](../concepts/holds.md) | `LiteBus.Messaging`, `LiteBus.Storage.PostgreSql` |
 | Refusal mapping | [The handler pipeline](../concepts/handler-pipeline.md#refusal-mappers) | Core mediator packages |
 | Completion stage | [The handler pipeline](../concepts/handler-pipeline.md#completion-observing-how-mediation-ended) | Core mediator packages |
-| Auditing | [Auditing](../concepts/auditing.md) | `LiteBus.Messaging`, axis packages |
+| Auditing | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing`, `LiteBus.Auditing.Abstractions`, axis packages |
 | In-process idempotency | [In-process idempotency](../concepts/idempotency.md) | `LiteBus.Messaging`, `LiteBus.Commands` |
 | Idempotency outcomes and stores | [In-process idempotency](../concepts/idempotency.md#what-happens-on-each-path) | `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten` |
 | PostgreSQL idempotency store | [PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md) | `LiteBus.Commands.Storage.PostgreSql` |
@@ -54,6 +56,7 @@ This index maps each LiteBus capability to its documentation and primary package
 | Domain events to outbox | [Domain events and unit of work](../reliable-messaging/domain-events-and-unit-of-work.md) | `OutboxEnqueueMetadata` |
 | Domain event staging | [Outbox](../reliable-messaging/outbox.md#domain-event-staging) | `StageCollectedEvents()`, `IDomainEventCollector` |
 | Read-model projections | [Projections](../reliable-messaging/projections.md) | `AddProjections()`, `RegisterFromAssembly()`, `ProjectionWrite<TReadModel, TKey>` |
+| Projection storage (EF Core, Marten) | [Projections](../reliable-messaging/projections.md) | `LiteBus.Projections.Storage.EntityFrameworkCore`, `LiteBus.Projections.Storage.Marten` |
 | Per-handler outbox delivery | [Outbox](../reliable-messaging/outbox.md#per-handler-delivery) | `EnablePerHandlerDelivery()` |
 | Outbox immediate dispatch | [Immediate dispatch](../reliable-messaging/immediate-dispatch.md) | `EnableImmediateDispatch()`, `[DispatchImmediately]` |
 | Ambient trace | [Inbox](../reliable-messaging/inbox.md#ambient-trace-opt-in), [Outbox](../reliable-messaging/outbox.md#ambient-trace-option) | `UseAmbientTrace()` |
@@ -63,9 +66,12 @@ This index maps each LiteBus capability to its documentation and primary package
 | Store | Inbox package | Outbox package |
 | --- | --- | --- |
 | PostgreSQL | `LiteBus.Inbox.Storage.PostgreSql` | `LiteBus.Outbox.Storage.PostgreSql` |
+| SQLite | `LiteBus.Inbox.Storage.Sqlite` | `LiteBus.Outbox.Storage.Sqlite` |
 | Entity Framework Core | `LiteBus.Inbox.Storage.EntityFrameworkCore` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
 | InMemory | `LiteBus.Inbox.Storage.InMemory` | `LiteBus.Outbox.Storage.InMemory` |
 | Marten | - | `LiteBus.Outbox.Storage.Marten` |
+
+Saga storage ships for PostgreSQL, SQLite, Entity Framework Core, and Marten (`LiteBus.Saga.Storage.*`) beside the in-memory saga store. Auditing storage ships for PostgreSQL, Entity Framework Core, Marten, and SQLite (`LiteBus.Auditing.Storage.*`).
 
 `LiteBus.Storage.PostgreSql` holds the shared PostgreSQL primitives.
 
@@ -103,13 +109,17 @@ The transport platform is `LiteBus.Transport.*`. Kafka transport is GA, while AW
 | Manifest (startup, background, diagnostics) | [Hosted services](../architecture/hosted-services.md) | `IModuleConfiguration` |
 | Management HTTP | [Operations and management](../operations/management-endpoints.md) | `LiteBus.Extensions.AspNetCore` |
 | Health checks | [Diagnostics and health](../operations/diagnostics-and-health.md) | `LiteBus.Extensions.Diagnostics.HealthChecks` |
-| OpenTelemetry | [Architecture](../architecture/README.md) | `*.Extensions.OpenTelemetry` per axis, including `LiteBus.Messaging.Extensions.OpenTelemetry` for mediation |
+| OpenTelemetry | [Architecture](../architecture/README.md) | `*.Extensions.OpenTelemetry` per axis, including `LiteBus.Messaging.Extensions.OpenTelemetry` for mediation and `LiteBus.Saga.Extensions.OpenTelemetry` for saga counters and the stuck-instance probe |
 
 ## Saga (Extension)
 
 | Capability | Doc | Package |
 | --- | --- | --- |
 | Correlated inbox state | [Saga](../reliable-messaging/saga.md) | `LiteBus.Saga.InboxIntegration` |
+| Saga orchestrator | [Saga orchestrator](../catalog/saga/orchestrator.md) | `LiteBus.Saga`, `LiteBus.Saga.Abstractions` |
+| Saga outbox integration | [Saga outbox integration](../catalog/saga/outbox-integration.md) | `LiteBus.Saga.OutboxIntegration` |
+| Saga storage adapters | [Saga](../reliable-messaging/saga.md) | `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Saga.Storage.Sqlite`, `LiteBus.Saga.Storage.EntityFrameworkCore`, `LiteBus.Saga.Storage.Marten` |
+| Saga OpenTelemetry and stuck-instance probe | [Saga OpenTelemetry](../catalog/saga/opentelemetry.md) | `LiteBus.Saga.Extensions.OpenTelemetry` |
 
 ## Analyzers
 

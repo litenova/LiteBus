@@ -352,7 +352,9 @@ jobs:
       - name: Run Consumer Smoke Test
         env:
           LITEBUS_SMOKE_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=smoke;Database=litebus_smoke
-        run: dotnet run --project smoke/LiteBus.ConsumerSmoke --configuration Release -p:LiteBusVersion=${{ env.CI_PACKAGE_VERSION }}
+        run: |
+          dotnet run --project smoke/LiteBus.ConsumerSmoke --configuration Release -f net10.0 -p:LiteBusVersion=${{ env.CI_PACKAGE_VERSION }}
+          dotnet run --project smoke/LiteBus.ConsumerSmoke --configuration Release -f net11.0 -p:LiteBusVersion=${{ env.CI_PACKAGE_VERSION }}
 
   test:
     name: Test (${{ matrix.name }})

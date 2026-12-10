@@ -20,6 +20,11 @@ await Smoke.RunAsync("Generic message dispatch", GenericDispatchSmoke.RunAsync).
 await Smoke.RunAsync("Recurring command on a cron schedule", RecurringCronSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("OpenAPI problem schema", OpenApiProblemSchemaSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("Composition model handler list", CompositionHandlersSmoke.RunAsync).ConfigureAwait(false);
+await Smoke.RunAsync("SQLite outbox store", SqliteOutboxSmoke.RunAsync).ConfigureAwait(false);
+await Smoke.RunAsync("SQLite inbox store", SqliteInboxSmoke.RunAsync).ConfigureAwait(false);
+await Smoke.RunAsync("SQLite saga store", SqliteSagaSmoke.RunAsync).ConfigureAwait(false);
+await Smoke.RunAsync("SQLite idempotency store", SqliteCommandsSmoke.RunAsync).ConfigureAwait(false);
+await Smoke.RunAsync("SQLite audit store", SqliteAuditSmoke.RunAsync).ConfigureAwait(false);
 
 var connectionString = Environment.GetEnvironmentVariable("LITEBUS_SMOKE_POSTGRES")
                        ?? throw new InvalidOperationException("Set LITEBUS_SMOKE_POSTGRES to a PostgreSQL connection string.");
@@ -47,5 +52,8 @@ await Smoke.RunAsync("Audit record mapper in the mediation scope", () => AuditMa
 await Smoke.RunAsync("Audit chain operations", () => AuditChainOperationsSmoke.RunAsync(connectionString)).ConfigureAwait(false);
 await Smoke.RunAsync("Audit host under Development container validation", () => AuditHostValidationSmoke.RunAsync(connectionString)).ConfigureAwait(false);
 await Smoke.RunAsync("Domain events staged unchanged", () => DomainEventStageSmoke.RunAsync(connectionString)).ConfigureAwait(false);
+await Smoke.RunAsync("PostgreSQL saga with outbox wakeup scheduling", () => SagaPostgreSqlSmoke.RunAsync(connectionString)).ConfigureAwait(false);
+await Smoke.RunAsync("Projection stores on PostgreSQL", () => ProjectionsSmoke.RunAsync(connectionString)).ConfigureAwait(false);
+await Smoke.RunAsync("PostgreSQL holds", () => PostgreSqlHoldsSmoke.RunAsync(connectionString)).ConfigureAwait(false);
 
 Console.WriteLine("Consumer smoke test passed.");
