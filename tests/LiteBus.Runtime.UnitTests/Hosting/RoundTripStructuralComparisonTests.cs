@@ -207,12 +207,12 @@ public sealed class RoundTripStructuralComparisonTests
         public void Build(IModuleConfiguration configuration)
         {
             configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                typeof(ICompositionSectionContributor),
+                typeof(ICompositionSectionSource),
                 new MalformedDecisionsSection()));
         }
     }
 
-    private sealed class MalformedDecisionsSection : ICompositionSectionContributor
+    private sealed class MalformedDecisionsSection : ICompositionSectionSource
     {
         public string SectionName => "outbox-domain-events";
 

@@ -17,7 +17,7 @@ namespace LiteBus.Messaging.Abstractions;
 ///         that serialize by reference break the deterministic export.
 ///     </para>
 /// </remarks>
-public interface ICompositionSectionContributor
+public interface ICompositionSectionSource
 {
     /// <summary>
     ///     Gets the section name the contribution is exposed and serialized under.

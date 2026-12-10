@@ -24,7 +24,7 @@ namespace LiteBus.Auditing;
 ///         composition export stays deterministic.
 ///     </para>
 /// </remarks>
-public sealed class AuditingCompositionSection : ICompositionSectionContributor
+public sealed class AuditingCompositionSection : ICompositionSectionSource
 {
     /// <summary>
     ///     The capture mode the auditing builder set. Snapshot at construction.

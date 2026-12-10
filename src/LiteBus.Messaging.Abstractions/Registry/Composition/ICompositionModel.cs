@@ -17,7 +17,7 @@ namespace LiteBus.Messaging.Abstractions;
 ///         It replaces the growth of one property per registry with one model: the message catalog, declaration
 ///         provenance per message, declared and registered policy names, contract registrations, the resolved
 ///         implementation of every port, and the sections features contribute through
-///         <see cref="ICompositionSectionContributor" />. Nothing here changes runtime behavior; it only makes
+///         <see cref="ICompositionSectionSource" />. Nothing here changes runtime behavior; it only makes
 ///         composition readable.
 ///     </para>
 /// </remarks>
@@ -81,7 +81,7 @@ public interface ICompositionModel
     ///     Refusal mappings, recurring registrations and other feature-owned composition each arrive as one named
     ///     section, so the core reads them without referencing the feature package.
     /// </remarks>
-    IReadOnlyList<ICompositionSectionContributor> Sections { get; }
+    IReadOnlyList<ICompositionSectionSource> Sections { get; }
 
     /// <summary>
     ///     Exports the composition as deterministic JSON for CI diffs and compliance records.

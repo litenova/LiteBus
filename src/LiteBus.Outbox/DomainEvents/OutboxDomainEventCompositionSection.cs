@@ -21,7 +21,7 @@ namespace LiteBus.Outbox.DomainEvents;
 ///         composition export stays deterministic.
 ///     </para>
 /// </remarks>
-public sealed class OutboxDomainEventCompositionSection : ICompositionSectionContributor
+public sealed class OutboxDomainEventCompositionSection : ICompositionSectionSource
 {
     /// <summary>
     ///     The registered per-type decisions, in ordinal event type name order. Snapshot at construction.

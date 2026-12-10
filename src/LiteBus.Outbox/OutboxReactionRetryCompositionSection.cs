@@ -15,7 +15,7 @@ namespace LiteBus.Outbox;
 ///     ports were replaced. The value <see cref="GetData" /> returns holds ordinal string keys and primitives, so
 ///     the composition export stays deterministic.
 /// </remarks>
-public sealed class OutboxReactionRetryCompositionSection : ICompositionSectionContributor
+public sealed class OutboxReactionRetryCompositionSection : ICompositionSectionSource
 {
     /// <summary>
     ///     Whether a conflicted reaction publishes again inside the same dispatch. Snapshot at construction.

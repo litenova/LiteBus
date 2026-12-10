@@ -502,7 +502,7 @@ public sealed class MessageModule : IModule
             refusalCatalog));
 
         configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-            typeof(ICompositionSectionContributor),
+            typeof(ICompositionSectionSource),
             refusalCatalog));
     }
 
@@ -668,7 +668,7 @@ public sealed class MessageModule : IModule
             if (messageSamples.Count > 0)
             {
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                    typeof(ICompositionSectionContributor),
+                    typeof(ICompositionSectionSource),
                     messageSamples));
             }
 

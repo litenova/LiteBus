@@ -18,7 +18,7 @@ namespace LiteBus.Runtime.Extensions.Microsoft.Hosting;
 ///         under the staged check.
 ///     </para>
 ///     <para>
-///         The section is read by name through <see cref="ICompositionSectionContributor.GetData" /> so this host
+///         The section is read by name through <see cref="ICompositionSectionSource.GetData" /> so this host
 ///         adapter stays decoupled from the outbox package. Events staged by explicit enqueue calls are runtime
 ///         behavior and are out of reach of a composition check by design.
 ///     </para>

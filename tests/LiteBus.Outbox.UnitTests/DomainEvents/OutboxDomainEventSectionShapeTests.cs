@@ -12,7 +12,7 @@ namespace LiteBus.Outbox.UnitTests.DomainEvents;
 /// </summary>
 /// <remarks>
 ///     The event-consistency check reads this section by name through
-///     <see cref="ICompositionSectionContributor.GetData" /> without referencing the outbox package, so a shape
+///     <see cref="ICompositionSectionSource.GetData" /> without referencing the outbox package, so a shape
 ///     change here must fail this suite first rather than silently changing what host validation verifies.
 /// </remarks>
 public sealed class OutboxDomainEventSectionShapeTests

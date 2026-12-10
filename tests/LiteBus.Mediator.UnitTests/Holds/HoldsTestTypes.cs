@@ -374,14 +374,12 @@ internal sealed class CapturingHoldProvider : IHoldProvider
 
     /// <inheritdoc />
     public Task<IAsyncDisposable> AcquireAsync(
-        IReadOnlyList<HoldKey> orderedKeys,
-        TimeSpan patience,
-        string conflictRefusalCode,
-        CancellationToken cancellationToken)
+        HoldAcquireRequest request,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(orderedKeys);
+        ArgumentNullException.ThrowIfNull(request);
 
-        LastOrderedKeys = orderedKeys;
+        LastOrderedKeys = request.Keys;
         AcquireCount++;
         return Task.FromResult<IAsyncDisposable>(NoopHoldRelease.Instance);
     }

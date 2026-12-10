@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,15 +12,11 @@ public interface IHoldProvider
     /// <summary>
     ///     Acquires all requested holds in the supplied canonical order within the specified patience window.
     /// </summary>
-    /// <param name="orderedKeys">The deduplicated hold keys sorted ordinally by key.</param>
-    /// <param name="patience">The maximum time to wait before refusing with conflict.</param>
-    /// <param name="conflictRefusalCode">The refusal code carried when acquisition times out.</param>
+    /// <param name="request">The hold acquisition request naming the ordered keys, patience window, and conflict refusal code.</param>
     /// <param name="cancellationToken">The cancellation token for the acquisition attempt.</param>
     /// <returns>An <see cref="IAsyncDisposable" /> handle that releases all acquired holds on disposal.</returns>
-    /// <exception cref="HoldConflictException">Thrown when one or more holds cannot be acquired within <paramref name="patience" />.</exception>
+    /// <exception cref="HoldConflictException">Thrown when one or more holds cannot be acquired within <see cref="HoldAcquireRequest.Patience" />.</exception>
     Task<IAsyncDisposable> AcquireAsync(
-        IReadOnlyList<HoldKey> orderedKeys,
-        TimeSpan patience,
-        string conflictRefusalCode,
-        CancellationToken cancellationToken);
+        HoldAcquireRequest request,
+        CancellationToken cancellationToken = default);
 }

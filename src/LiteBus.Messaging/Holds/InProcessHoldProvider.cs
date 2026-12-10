@@ -37,13 +37,14 @@ public sealed class InProcessHoldProvider : IHoldProvider
 
     /// <inheritdoc />
     public async Task<IAsyncDisposable> AcquireAsync(
-        IReadOnlyList<HoldKey> orderedKeys,
-        TimeSpan patience,
-        string conflictRefusalCode,
-        CancellationToken cancellationToken)
+        HoldAcquireRequest request,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(orderedKeys);
-        ArgumentException.ThrowIfNullOrWhiteSpace(conflictRefusalCode);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var orderedKeys = request.Keys;
+        var patience = request.Patience;
+        var conflictRefusalCode = request.ConflictRefusalCode;
 
         if (orderedKeys.Count == 0)
         {

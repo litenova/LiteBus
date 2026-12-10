@@ -22,7 +22,7 @@ public sealed class PostgreSqlHoldProviderTests
             });
 
         var handle = await provider
-            .AcquireAsync([], TimeSpan.FromSeconds(1), HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([], TimeSpan.FromSeconds(1), HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         calls.Should().Be(0);
@@ -50,7 +50,7 @@ public sealed class PostgreSqlHoldProviderTests
         };
 
         var handle = await provider
-            .AcquireAsync(keys, TimeSpan.FromSeconds(1), HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest(keys, TimeSpan.FromSeconds(1), HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         executed.Should().Equal("order-1:Exclusive", "order-1:Shared", "order-2:Shared");
@@ -76,7 +76,7 @@ public sealed class PostgreSqlHoldProviderTests
         };
 
         var handle = await provider
-            .AcquireAsync(keys, TimeSpan.FromSeconds(1), HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest(keys, TimeSpan.FromSeconds(1), HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         statements.Should().Equal(
@@ -99,9 +99,10 @@ public sealed class PostgreSqlHoldProviderTests
 
         var handle = await provider
             .AcquireAsync(
-                [new HoldKey("orders-42", HoldMode.Exclusive)],
-                TimeSpan.FromSeconds(1),
-                HoldDeclaration.DefaultConflictRefusalCode,
+                new HoldAcquireRequest(
+                    [new HoldKey("orders-42", HoldMode.Exclusive)],
+                    TimeSpan.FromSeconds(1),
+                    HoldDeclaration.DefaultConflictRefusalCode),
                 CancellationToken.None)
             .ConfigureAwait(false);
 
@@ -123,9 +124,10 @@ public sealed class PostgreSqlHoldProviderTests
             });
 
         var act = () => provider.AcquireAsync(
-            [new HoldKey("contended-key", HoldMode.Exclusive)],
-            TimeSpan.FromMilliseconds(100),
-            "litebus.hold.conflict",
+            new HoldAcquireRequest(
+                [new HoldKey("contended-key", HoldMode.Exclusive)],
+                TimeSpan.FromMilliseconds(100),
+                "litebus.hold.conflict"),
             CancellationToken.None);
 
         var thrown = await act.Should().ThrowAsync<HoldConflictException>().ConfigureAwait(false);
@@ -148,9 +150,10 @@ public sealed class PostgreSqlHoldProviderTests
         await canceled.CancelAsync().ConfigureAwait(false);
 
         var act = () => provider.AcquireAsync(
-            [new HoldKey("cancelled-key", HoldMode.Exclusive)],
-            TimeSpan.FromSeconds(5),
-            HoldDeclaration.DefaultConflictRefusalCode,
+            new HoldAcquireRequest(
+                [new HoldKey("cancelled-key", HoldMode.Exclusive)],
+                TimeSpan.FromSeconds(5),
+                HoldDeclaration.DefaultConflictRefusalCode),
             canceled.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>().ConfigureAwait(false);
@@ -162,9 +165,10 @@ public sealed class PostgreSqlHoldProviderTests
         var provider = new PostgreSqlHoldProvider(new InactivePostgreSqlTransactionProvider());
 
         var act = () => provider.AcquireAsync(
-            [new HoldKey("orders-42", HoldMode.Exclusive)],
-            TimeSpan.FromSeconds(1),
-            HoldDeclaration.DefaultConflictRefusalCode,
+            new HoldAcquireRequest(
+                [new HoldKey("orders-42", HoldMode.Exclusive)],
+                TimeSpan.FromSeconds(1),
+                HoldDeclaration.DefaultConflictRefusalCode),
             CancellationToken.None);
 
         await act.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);

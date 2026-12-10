@@ -376,7 +376,7 @@ public sealed class CompositionModelTests : LiteBusTestBase
         var model = Capture(
             messaging => messaging.AddBuildStep(configuration => configuration.DependencyRegistry
                 .RegisterCollection(DependencyDescriptor.ForCollection(
-                    typeof(ICompositionSectionContributor),
+                    typeof(ICompositionSectionSource),
                     contributor))),
             commands =>
             {
@@ -395,10 +395,10 @@ public sealed class CompositionModelTests : LiteBusTestBase
             messaging => messaging.AddBuildStep(configuration =>
             {
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                    typeof(ICompositionSectionContributor),
+                    typeof(ICompositionSectionSource),
                     new TestSectionContributor()));
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                    typeof(ICompositionSectionContributor),
+                    typeof(ICompositionSectionSource),
                     new SecondTestSectionContributor()));
             }),
             commands =>
@@ -420,10 +420,10 @@ public sealed class CompositionModelTests : LiteBusTestBase
             messaging => messaging.AddBuildStep(configuration =>
             {
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                    typeof(ICompositionSectionContributor),
+                    typeof(ICompositionSectionSource),
                     contributor));
                 configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                    typeof(ICompositionSectionContributor),
+                    typeof(ICompositionSectionSource),
                     contributor));
             }),
             commands =>
@@ -478,7 +478,7 @@ public sealed class CompositionModelTests : LiteBusTestBase
                 messaging.Contracts.Register<TouchScheduleCommand>("schedules.touch");
                 messaging.AddBuildStep(configuration => configuration.DependencyRegistry
                     .RegisterCollection(DependencyDescriptor.ForCollection(
-                        typeof(ICompositionSectionContributor),
+                        typeof(ICompositionSectionSource),
                         contributor)));
                 messaging.ValidateComposition(model => fromCheck = model);
             },

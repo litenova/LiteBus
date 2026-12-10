@@ -92,7 +92,9 @@ public sealed class HoldPreHandler<TMessage> : IMessagePreHandler<TMessage>
         }
 
         var lease = await provider
-            .AcquireAsync(orderedKeys, declaration.Patience, declaration.ConflictRefusalCode, cancellationToken)
+            .AcquireAsync(
+                new HoldAcquireRequest(orderedKeys, declaration.Patience, declaration.ConflictRefusalCode),
+                cancellationToken)
             .ConfigureAwait(false);
 
         AmbientExecutionContext.Current.Data.Set(new HoldLease(lease.DisposeAsync));

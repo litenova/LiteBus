@@ -54,14 +54,14 @@ public sealed class PostgreSqlHoldProvider : IHoldProvider
 
     /// <inheritdoc />
     public async Task<IAsyncDisposable> AcquireAsync(
-        IReadOnlyList<HoldKey> orderedKeys,
-        TimeSpan patience,
-        string conflictRefusalCode,
-        CancellationToken cancellationToken)
+        HoldAcquireRequest request,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(orderedKeys);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(patience, TimeSpan.Zero);
-        ArgumentException.ThrowIfNullOrWhiteSpace(conflictRefusalCode);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var orderedKeys = request.Keys;
+        var patience = request.Patience;
+        var conflictRefusalCode = request.ConflictRefusalCode;
 
         var sortedKeys = OrderHoldKeys(orderedKeys);
 

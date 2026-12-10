@@ -383,13 +383,13 @@ public sealed class AuditingModuleTests
         return registry.First(descriptor => descriptor.DependencyType == serviceType);
     }
 
-    private static IReadOnlyList<ICompositionSectionContributor> Sections(FakeModuleConfiguration configuration)
+    private static IReadOnlyList<ICompositionSectionSource> Sections(FakeModuleConfiguration configuration)
     {
         return configuration.DependencyRegistry
             .Where(descriptor =>
-                descriptor.DependencyType == typeof(ICompositionSectionContributor) &&
+                descriptor.DependencyType == typeof(ICompositionSectionSource) &&
                 descriptor.IsCollectionRegistration)
-            .Select(descriptor => (ICompositionSectionContributor) descriptor.Instance!)
+            .Select(descriptor => (ICompositionSectionSource) descriptor.Instance!)
             .ToList();
     }
 

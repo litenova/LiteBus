@@ -30,10 +30,10 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         var provider = new InProcessHoldProvider();
 
         var first = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
         var second = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         await first.DisposeAsync().ConfigureAwait(false);
@@ -49,15 +49,13 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         var provider = new InProcessHoldProvider();
 
         var exclusive = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         try
         {
             var act = () => provider.AcquireAsync(
-                [new HoldKey("ledger", HoldMode.Shared)],
-                ShortPatience,
-                HoldDeclaration.DefaultConflictRefusalCode,
+                new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Shared)], ShortPatience, HoldDeclaration.DefaultConflictRefusalCode),
                 CancellationToken.None);
 
             var thrown = await act.Should().ThrowAsync<HoldConflictException>().ConfigureAwait(false);
@@ -70,7 +68,7 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         }
 
         var shared = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         await shared.DisposeAsync().ConfigureAwait(false);
@@ -85,15 +83,13 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         var provider = new InProcessHoldProvider();
 
         var shared = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         try
         {
             var act = () => provider.AcquireAsync(
-                [new HoldKey("ledger", HoldMode.Exclusive)],
-                ShortPatience,
-                HoldDeclaration.DefaultConflictRefusalCode,
+                new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Exclusive)], ShortPatience, HoldDeclaration.DefaultConflictRefusalCode),
                 CancellationToken.None);
 
             await act.Should().ThrowAsync<HoldConflictException>().ConfigureAwait(false);
@@ -104,7 +100,7 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         }
 
         var exclusive = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         await exclusive.DisposeAsync().ConfigureAwait(false);
@@ -119,15 +115,13 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         var provider = new InProcessHoldProvider();
 
         var first = await provider
-            .AcquireAsync([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         try
         {
             var act = () => provider.AcquireAsync(
-                [new HoldKey("ledger", HoldMode.Exclusive)],
-                ShortPatience,
-                "test.hold.busy",
+                new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Exclusive)], ShortPatience, "test.hold.busy"),
                 CancellationToken.None);
 
             var thrown = await act.Should().ThrowAsync<HoldConflictException>().ConfigureAwait(false);
@@ -148,15 +142,13 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         var provider = new InProcessHoldProvider();
 
         var blocker = await provider
-            .AcquireAsync([new HoldKey("taken", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("taken", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         try
         {
             var act = () => provider.AcquireAsync(
-                [new HoldKey("free", HoldMode.Shared), new HoldKey("taken", HoldMode.Exclusive)],
-                ShortPatience,
-                HoldDeclaration.DefaultConflictRefusalCode,
+                new HoldAcquireRequest([new HoldKey("free", HoldMode.Shared), new HoldKey("taken", HoldMode.Exclusive)], ShortPatience, HoldDeclaration.DefaultConflictRefusalCode),
                 CancellationToken.None);
 
             await act.Should().ThrowAsync<HoldConflictException>().ConfigureAwait(false);
@@ -167,7 +159,7 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         }
 
         var freed = await provider
-            .AcquireAsync([new HoldKey("free", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([new HoldKey("free", HoldMode.Shared)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         await freed.DisposeAsync().ConfigureAwait(false);
@@ -184,9 +176,7 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         await cancelled.CancelAsync().ConfigureAwait(false);
 
         var act = () => provider.AcquireAsync(
-            [new HoldKey("ledger", HoldMode.Exclusive)],
-            LongPatience,
-            HoldDeclaration.DefaultConflictRefusalCode,
+            new HoldAcquireRequest([new HoldKey("ledger", HoldMode.Exclusive)], LongPatience, HoldDeclaration.DefaultConflictRefusalCode),
             cancelled.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>().ConfigureAwait(false);
@@ -201,10 +191,25 @@ public sealed class InProcessHoldProviderTests : LiteBusTestBase
         var provider = new InProcessHoldProvider();
 
         var lease = await provider
-            .AcquireAsync([], LongPatience, HoldDeclaration.DefaultConflictRefusalCode, CancellationToken.None)
+            .AcquireAsync(new HoldAcquireRequest([], LongPatience, HoldDeclaration.DefaultConflictRefusalCode), CancellationToken.None)
             .ConfigureAwait(false);
 
         await lease.DisposeAsync().ConfigureAwait(false);
         await lease.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Verifies that mutating hold declaration properties with invalid values through a with-expression throws.
+    /// </summary>
+    [Fact]
+    public void HoldDeclaration_with_invalid_patience_or_code_throws()
+    {
+        var declaration = HoldDeclaration.None();
+
+        var badPatience = () => declaration with { Patience = TimeSpan.Zero };
+        var badCode = () => declaration with { ConflictRefusalCode = "   " };
+
+        badPatience.Should().Throw<ArgumentOutOfRangeException>();
+        badCode.Should().Throw<ArgumentException>();
     }
 }

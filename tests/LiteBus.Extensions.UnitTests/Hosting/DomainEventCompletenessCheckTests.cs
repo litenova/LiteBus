@@ -273,12 +273,12 @@ public sealed class DomainEventCompletenessCheckTests
         public void Build(IModuleConfiguration configuration)
         {
             configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-                typeof(ICompositionSectionContributor),
+                typeof(ICompositionSectionSource),
                 new StubDecisionsSection(_entries)));
         }
     }
 
-    private sealed class StubDecisionsSection : ICompositionSectionContributor
+    private sealed class StubDecisionsSection : ICompositionSectionSource
     {
         private readonly IReadOnlyList<(string EventType, string Kind)> _entries;
 

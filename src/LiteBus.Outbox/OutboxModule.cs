@@ -180,7 +180,7 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
         RegisterReactionRetryPolicy(configuration);
 
         configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-            typeof(ICompositionSectionContributor),
+            typeof(ICompositionSectionSource),
             new OutboxReactionRetryCompositionSection(
                 _builder.ReactionRetryOptions,
                 _builder.CollectReactionRetryPolicy())));
@@ -649,7 +649,7 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
             decisions));
 
         configuration.DependencyRegistry.RegisterCollection(DependencyDescriptor.ForCollection(
-            typeof(ICompositionSectionContributor),
+            typeof(ICompositionSectionSource),
             new OutboxDomainEventCompositionSection(decisions)));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(

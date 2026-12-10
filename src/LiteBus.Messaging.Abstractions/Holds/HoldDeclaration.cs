@@ -24,6 +24,16 @@ public sealed record HoldDeclaration
     private static readonly Func<object, IReadOnlyList<HoldKey>> EmptySelector = static _ => [];
 
     /// <summary>
+    ///     The backing field for <see cref="Patience" />.
+    /// </summary>
+    private readonly TimeSpan _patience;
+
+    /// <summary>
+    ///     The backing field for <see cref="ConflictRefusalCode" />.
+    /// </summary>
+    private readonly string _conflictRefusalCode = DefaultConflictRefusalCode;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="HoldDeclaration" /> class.
     /// </summary>
     /// <param name="keysSelector">Projects the hold keys from a mediated message instance.</param>
@@ -37,8 +47,6 @@ public sealed record HoldDeclaration
         string conflictRefusalCode)
     {
         ArgumentNullException.ThrowIfNull(keysSelector);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(patience, TimeSpan.Zero);
-        ArgumentException.ThrowIfNullOrWhiteSpace(conflictRefusalCode);
 
         KeysSelector = keysSelector;
         IsNone = isNone;
@@ -59,12 +67,28 @@ public sealed record HoldDeclaration
     /// <summary>
     ///     Gets the maximum time to wait for hold acquisition before refusing with conflict.
     /// </summary>
-    public TimeSpan Patience { get; init; }
+    public TimeSpan Patience
+    {
+        get => _patience;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+            _patience = value;
+        }
+    }
 
     /// <summary>
     ///     Gets the refusal code reported when acquisition times out.
     /// </summary>
-    public string ConflictRefusalCode { get; init; }
+    public string ConflictRefusalCode
+    {
+        get => _conflictRefusalCode;
+        init
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(value);
+            _conflictRefusalCode = value;
+        }
+    }
 
     /// <summary>
     ///     Creates a declaration that acquires no holds.

@@ -120,7 +120,7 @@ internal sealed class CompositionModel : ICompositionModel
     /// <summary>
     ///     The sections features contributed to the composition, in ordinal section name order.
     /// </summary>
-    private readonly IReadOnlyList<ICompositionSectionContributor> _sections;
+    private readonly IReadOnlyList<ICompositionSectionSource> _sections;
 
     /// <summary>
     ///     The resolved implementation of every port, in ordinal port type name order.
@@ -150,7 +150,7 @@ internal sealed class CompositionModel : ICompositionModel
         IReadOnlyCollection<string> registeredPolicies,
         IReadOnlyList<ContractRegistration> contracts,
         IReadOnlyList<CompositionPortEntry> ports,
-        IReadOnlyList<ICompositionSectionContributor> sections,
+        IReadOnlyList<ICompositionSectionSource> sections,
         IReadOnlyList<CompositionHandlerEntry> handlers)
     {
         ArgumentNullException.ThrowIfNull(messages);
@@ -190,7 +190,7 @@ internal sealed class CompositionModel : ICompositionModel
     public IReadOnlyList<CompositionHandlerEntry> Handlers => _handlers;
 
     /// <inheritdoc />
-    public IReadOnlyList<ICompositionSectionContributor> Sections => _sections;
+    public IReadOnlyList<ICompositionSectionSource> Sections => _sections;
 
     /// <summary>
     ///     Builds the composition model handed to <c>ValidateComposition</c> checks.
@@ -514,7 +514,7 @@ internal sealed class CompositionModel : ICompositionModel
     /// <remarks>
     ///     <para>
     ///         A feature contributes by registering its contributor instance for
-    ///         <see cref="ICompositionSectionContributor" />, as a collection item when several features each
+    ///         <see cref="ICompositionSectionSource" />, as a collection item when several features each
     ///         contribute a section. The core reads the instances without referencing the feature package. Only
     ///         instances qualify: a type or factory needs a service provider to become data, and the model is
     ///         built without one.
@@ -525,19 +525,19 @@ internal sealed class CompositionModel : ICompositionModel
     ///         A feature spanning several assemblies collects its own registrations and contributes once.
     ///     </para>
     /// </remarks>
-    private static List<ICompositionSectionContributor> SectionsFor(
+    private static List<ICompositionSectionSource> SectionsFor(
         IReadOnlyCollection<DependencyDescriptor> descriptors)
     {
-        List<ICompositionSectionContributor> sections = [];
+        List<ICompositionSectionSource> sections = [];
 
         foreach (var descriptor in descriptors)
         {
-            if (descriptor.DependencyType != typeof(ICompositionSectionContributor))
+            if (descriptor.DependencyType != typeof(ICompositionSectionSource))
             {
                 continue;
             }
 
-            if (descriptor.Instance is not ICompositionSectionContributor contributor)
+            if (descriptor.Instance is not ICompositionSectionSource contributor)
             {
                 throw new LiteBusConfigurationException(
                     $"A composition section contributor must be registered as an instance, because the composition "

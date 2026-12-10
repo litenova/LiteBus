@@ -165,7 +165,7 @@ public sealed class CompositionModelJsonTests : LiteBusTestBase
                         .Add("vaults.rotate", MessagePolicy.Permission("vaults.rotate")));
                     messaging.AddBuildStep(configuration => configuration.DependencyRegistry
                         .RegisterCollection(DependencyDescriptor.ForCollection(
-                            typeof(ICompositionSectionContributor),
+                            typeof(ICompositionSectionSource),
                             contributor)));
                     messaging.ValidateComposition(model => captured = model);
                 });

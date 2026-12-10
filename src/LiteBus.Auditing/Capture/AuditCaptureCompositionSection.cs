@@ -20,7 +20,7 @@ namespace LiteBus.Auditing.Capture;
 ///         as unregistered with no join capability.
 ///     </para>
 /// </remarks>
-internal sealed class AuditCaptureCompositionSection : ICompositionSectionContributor
+internal sealed class AuditCaptureCompositionSection : ICompositionSectionSource
 {
     /// <summary>
     ///     The auditing configuration this section reports.

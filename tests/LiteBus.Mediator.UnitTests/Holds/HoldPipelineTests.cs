@@ -183,9 +183,10 @@ public sealed class HoldPipelineTests : LiteBusTestBase
 
         var existing = await holds
             .AcquireAsync(
-                [new HoldKey("ledger-custom", HoldMode.Exclusive)],
-                TimeSpan.FromSeconds(5),
-                HoldDeclaration.DefaultConflictRefusalCode,
+                new HoldAcquireRequest(
+                    [new HoldKey("ledger-custom", HoldMode.Exclusive)],
+                    TimeSpan.FromSeconds(5),
+                    HoldDeclaration.DefaultConflictRefusalCode),
                 CancellationToken.None)
             .ConfigureAwait(false);
 

@@ -22,7 +22,7 @@ namespace LiteBus.Messaging;
 ///         <see cref="MessageModuleBuilder.ReplaceSample{TMessage}" />.
 ///     </para>
 /// </remarks>
-internal sealed class MessageSampleRegistry : ICompositionSectionContributor
+internal sealed class MessageSampleRegistry : ICompositionSectionSource
 {
     /// <summary>
     ///     The registered samples by sampled type.

@@ -33,7 +33,7 @@ namespace LiteBus.Messaging.Registry;
 ///         consulting the catalog.
 ///     </para>
 /// </remarks>
-internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionContributor
+internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSource
 {
     /// <summary>
     ///     The suffix that marks a mapping pattern as a prefix pattern.

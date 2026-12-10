@@ -7,7 +7,7 @@ namespace LiteBus.Mediator.UnitTests.Registry.Composition;
 /// <summary>
 ///     A composition section contributor standing in for any feature-owned section.
 /// </summary>
-internal sealed class TestSectionContributor : ICompositionSectionContributor
+internal sealed class TestSectionContributor : ICompositionSectionSource
 {
     /// <inheritdoc />
     public string SectionName => "test";
@@ -27,7 +27,7 @@ internal sealed class TestSectionContributor : ICompositionSectionContributor
 ///     A second composition section contributor naming the same section as
 ///     <see cref="TestSectionContributor" />.
 /// </summary>
-internal sealed class SecondTestSectionContributor : ICompositionSectionContributor
+internal sealed class SecondTestSectionContributor : ICompositionSectionSource
 {
     /// <inheritdoc />
     public string SectionName => "test";

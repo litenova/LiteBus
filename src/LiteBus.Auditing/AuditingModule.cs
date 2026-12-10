@@ -158,7 +158,7 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         var section = new AuditingCompositionSection(options, resolution, DescribeCheckpointPolicy(options.Chain), recording);
 
         configuration.DependencyRegistry.RegisterCollection(
-            DependencyDescriptor.ForCollection(typeof(ICompositionSectionContributor), section));
+            DependencyDescriptor.ForCollection(typeof(ICompositionSectionSource), section));
     }
 
     /// <summary>
