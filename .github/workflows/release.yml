@@ -246,10 +246,38 @@ jobs:
             dotnet nuget push "${package}" --api-key "${GH_PACKAGES_TOKEN}" --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" --skip-duplicate
           done
 
+      - name: Package GitHub Release Archive
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          # Bundle every .nupkg and .snupkg into one archive with SHA-256 checksums so the GitHub Release step
+          # uploads two assets instead of hundreds of concurrent files that trip GitHub's secondary rate limit.
+          rm -rf release-assets
+          mkdir -p release-assets
+          archive_name="LiteBus-${RELEASE_VERSION}-packages.zip"
+          (
+            cd artifacts
+            shopt -s nullglob
+            files=(*.nupkg *.snupkg)
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "::error::No packages were found in artifacts/."
+              exit 1
+            fi
+            LC_ALL=C sha256sum "${files[@]}" > ../release-assets/SHA256SUMS.txt
+            zip -q "../release-assets/${archive_name}" "${files[@]}"
+          )
+          zip -q -j "release-assets/${archive_name}" release-assets/SHA256SUMS.txt
+          rm -f release-assets/SHA256SUMS.txt
+          (
+            cd release-assets
+            LC_ALL=C sha256sum "${archive_name}" > "${archive_name}.sha256"
+          )
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           IS_PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
         run: |
           # A pre-release must not become the release GitHub offers as latest, and a stable tag must.
           if [ "${IS_PRERELEASE}" = "true" ]; then
@@ -258,15 +286,25 @@ jobs:
             release_kind=(--latest)
           fi
 
+          assets=(
+            "./release-assets/LiteBus-${RELEASE_VERSION}-packages.zip"
+            "./release-assets/LiteBus-${RELEASE_VERSION}-packages.zip.sha256"
+          )
+
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" \
-              ./artifacts/*.nupkg \
-              ./artifacts/*.snupkg \
+              "${assets[@]}" \
               --clobber
           else
+            # Clean up any incomplete draft left by a failed earlier run before creating the release.
+            draft_ids="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
+              | jq -r --arg tag "${GITHUB_REF_NAME}" '.[] | select(.tag_name == $tag and .draft == true) | .id')"
+            for draft_id in ${draft_ids}; do
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${draft_id}" >/dev/null || true
+            done
+
             gh release create "${GITHUB_REF_NAME}" \
-              ./artifacts/*.nupkg \
-              ./artifacts/*.snupkg \
+              "${assets[@]}" \
               --verify-tag \
               --title "${GITHUB_REF_NAME}" \
               "${release_kind[@]}" \
