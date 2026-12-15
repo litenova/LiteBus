@@ -128,6 +128,12 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
+    ///     Gets the normalized database gate key used to match ambient SQLite transactions to this factory's database.
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public string DatabaseKey => _gateKey;
+
+    /// <summary>
     ///     Gets the pragma and concurrency retry options configured on this factory.
     /// </summary>
     public SqlitePragmaOptions PragmaOptions => _options.PragmaOptions;

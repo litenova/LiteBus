@@ -167,7 +167,11 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
         {
             _lease = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             _transaction = _lease.Connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
-            _ambientScope = SqliteAmbientTransaction.Push(_lease.Connection, _transaction, _serviceProvider);
+            _ambientScope = SqliteAmbientTransaction.Push(
+                _lease.Connection,
+                _transaction,
+                _serviceProvider,
+                _connectionFactory.DatabaseKey);
             try
             {
                 _dbContext.Database.SetDbConnection(_lease.Connection);
@@ -206,7 +210,7 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
             await CleanupAsync().ConfigureAwait(false);
             if (scope is not null)
             {
-                await scope.RunDeferredAfterCompletionAsync(cancellationToken).ConfigureAwait(false);
+                await scope.RunDeferredAfterCompletionAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
         finally

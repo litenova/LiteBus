@@ -59,11 +59,13 @@ public static class SqliteAmbientTransaction
     /// <param name="connection">The open SQLite connection owning the transaction.</param>
     /// <param name="transaction">The active SQLite transaction.</param>
     /// <param name="scopeServices">Optional DI scope services of the outer transaction owner.</param>
+    /// <param name="databaseKey">Optional normalized database key identifying which SQLite database the transaction belongs to.</param>
     /// <returns>The pushed <see cref="SqliteAmbientTransactionScope" />.</returns>
     public static SqliteAmbientTransactionScope Push(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        IServiceProvider? scopeServices = null)
+        IServiceProvider? scopeServices = null,
+        string? databaseKey = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(transaction);
@@ -85,6 +87,7 @@ public static class SqliteAmbientTransaction
             connection,
             transaction,
             scopeServices,
+            databaseKey,
             () =>
             {
                 if (ReferenceEquals(slot.Current, scope))
