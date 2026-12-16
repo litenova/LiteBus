@@ -62,7 +62,8 @@ public sealed class TransactionalDurableWriterIdempotencyTests
                     typeof(OrderSubmitted),
                     OutboxEnqueueMetadata.Immediate with
                     {
-                        Identity = new MessageIdentity.Supplied(pending[0].Id)
+                        Identity = new MessageIdentity.Supplied(pending[0].Id),
+                        Tenant = metadata.Tenant
                     })).ConfigureAwait(false);
             byId.Outcome.Should().Be(OutboxEnqueueOutcome.AlreadyEnqueued);
             byId.Id.Should().Be(pending[0].Id);

@@ -76,22 +76,37 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
     /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
     /// <param name="cancellationToken">A token that cancels the write.</param>
     /// <returns>One append result per envelope, in input order.</returns>
+    /// <remarks>
+    ///     A duplicate submission reports the existing row instead of staging the newly created envelope, so its
+    ///     immediate mark is discarded rather than recorded. When the append throws, every newly created mark is
+    ///     discarded before the failure rethrows, so a failed append never leaks marks in the factory.
+    /// </remarks>
     private async Task<IReadOnlyList<OutboxAppendResult>> AppendAndRecordAsync(
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
     {
-        var results = await OutboxWriterCore.AppendAsync(_store, envelopes, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var results = await OutboxWriterCore.AppendAsync(_store, envelopes, cancellationToken).ConfigureAwait(false);
+            RecordStagedImmediateEnvelopes(envelopes, results);
 
-        RecordStagedImmediateEnvelopes(results);
-
-        return results;
+            return results;
+        }
+        catch
+        {
+            DiscardImmediateEnvelopeMarks(envelopes);
+            throw;
+        }
     }
 
     /// <summary>
     ///     Reports newly enqueued envelopes to the factory so it records the immediate ones for dispatch after the commit.
     /// </summary>
-    /// <param name="results">The append results returned by the bound store.</param>
-    private void RecordStagedImmediateEnvelopes(IReadOnlyList<OutboxAppendResult> results)
+    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
+    /// <param name="results">The append results returned by the bound store, in input order.</param>
+    private void RecordStagedImmediateEnvelopes(
+        IReadOnlyList<OutboxEnvelope> envelopes,
+        IReadOnlyList<OutboxAppendResult> results)
     {
         if (_envelopeFactory is not OutboxEnvelopeFactory factory)
         {
@@ -105,6 +120,25 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
             if (result.Outcome == OutboxEnqueueOutcome.Enqueued)
             {
                 factory.RecordStagedImmediateEnvelope(result.Envelope.Id);
+            }
+            else
+            {
+                factory.DiscardImmediateEnvelopeMark(envelopes[index].Id);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
+    /// </summary>
+    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
+    private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
+    {
+        if (_envelopeFactory is OutboxEnvelopeFactory factory)
+        {
+            for (var index = 0; index < envelopes.Count; index++)
+            {
+                factory.DiscardImmediateEnvelopeMark(envelopes[index].Id);
             }
         }
     }

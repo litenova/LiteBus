@@ -11,7 +11,7 @@
 | --- | --- |
 | `IOutboxStore` | `AddAsync`, `AddBatchAsync` |
 | `IOutboxLeaseStore` | `LeasePendingAsync`, `RenewLeaseAsync`, `ReleaseLeaseAsync` (via `ILeaseRenewable`) |
-| `IOutboxTargetedLeaseStore` | `LeaseByIdAsync` |
+| `IOutboxTargetedLeaseStore` | `LeaseByIdAsync`, `ReleaseByIdAsync` |
 | `IOutboxStateWriter` | `PersistAsync` |
 | `IOutboxDeadLetterStore` | `RequeueAsync` |
 | `IOutboxRetentionStore` | `DeletePublishedOlderThanAsync` |
@@ -32,6 +32,7 @@
 - Strict identical replay compares tenants through normalized values, so unscoped null and empty-string tenants match and return `AlreadyEnqueued`.
 - A null filter or lease tenant means no tenant restriction. An empty string matches only unscoped rows.
 - Rows addressed to one handler by per-handler delivery carry the handler full name in the nullable `handler` column. Broadcast rows leave it null.
+- Targeted release (`ReleaseByIdAsync`) returns one leased message to the processor, fenced by owner and lease generation through `OutboxTargetedReleaseRequest`: it sets `VisibleAfter`, decrements the attempt count, and returns the message to pending (or failed when it already carries an error).
 - Targeted lease (`LeaseByIdAsync`) claims the `message_id = ANY(@message_ids)` rows that are pending or failed, or publishing with an expired lease, regardless of `visible_after`. Identifiers that are already leased, published, dead-lettered, or unknown are skipped and not returned.
 - The targeted claim sets `status`, `lease_owner`, `lease_expires_at`, `lease_generation`, `attempt_count`, `last_attempted_at`, and `last_lease_owner`, matching `LeasePendingAsync`. An empty identifier list returns an empty result without running SQL.
 

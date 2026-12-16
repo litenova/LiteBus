@@ -155,4 +155,124 @@ public sealed class ProcessorEnabledWithoutDispatcherAnalyzerTests
 
         return AnalyzerTest.VerifyNoDiagnosticsAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(source);
     }
+
+    /// <summary>
+    ///     Verifies that an invocation whose name is not a processor enablement name produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task UnrelatedInvocation_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              namespace LiteBus.Inbox.Abstractions;
+
+                              public sealed class InboxModuleBuilder
+                              {
+                                  public InboxModuleBuilder EnableInboxProcessor() => this;
+                                  public InboxModuleBuilder RegisterDispatcher(object module) => this;
+                              }
+
+                              public static class InboxConfiguration
+                              {
+                                  public static void Configure(InboxModuleBuilder inbox)
+                                      => inbox.RegisterDispatcher(new object());
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies that a processor enablement name on an unrelated type produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task EnableInboxProcessorOnUnrelatedType_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              namespace LiteBus.Inbox.Abstractions;
+
+                              public sealed class InboxModuleBuilder
+                              {
+                                  public InboxModuleBuilder EnableInboxProcessor() => this;
+                              }
+
+                              public sealed class UnrelatedBuilder
+                              {
+                                  public UnrelatedBuilder EnableInboxProcessor() => this;
+                              }
+
+                              public static class InboxConfiguration
+                              {
+                                  public static void Configure(UnrelatedBuilder builder)
+                                      => builder.EnableInboxProcessor();
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies that a parenthesized processor enablement invocation without a dispatcher produces LB1014.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ParenthesizedInboxProcessorWithoutDispatcher_ProducesDiagnostic()
+    {
+        const string source = """
+                              namespace LiteBus.Inbox.Abstractions;
+
+                              public sealed class InboxModuleBuilder
+                              {
+                                  public InboxModuleBuilder EnableInboxProcessor() => this;
+                                  public InboxModuleBuilder RegisterDispatcher(object module) => this;
+                              }
+
+                              public static class InboxConfiguration
+                              {
+                                  public static InboxModuleBuilder Configure(InboxModuleBuilder inbox)
+                                      => {|#0:(inbox).EnableInboxProcessor()|};
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(
+            source,
+            DiagnosticDescriptors.ProcessorEnabledWithoutDispatcher,
+            0,
+            "Inbox module configuration",
+            "Inbox",
+            "UseInProcessDispatch");
+    }
+
+    /// <summary>
+    ///     Verifies that a generic processor enablement invocation without a dispatcher produces LB1014.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task GenericInboxProcessorWithoutDispatcher_ProducesDiagnostic()
+    {
+        const string source = """
+                              namespace LiteBus.Inbox.Abstractions;
+
+                              public sealed class InboxModuleBuilder
+                              {
+                                  public InboxModuleBuilder EnableInboxProcessor<TMarker>() => this;
+                                  public InboxModuleBuilder RegisterDispatcher(object module) => this;
+                              }
+
+                              public static class InboxConfiguration
+                              {
+                                  public static void Configure(InboxModuleBuilder inbox)
+                                      => {|#0:inbox.EnableInboxProcessor<object>()|};
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(
+            source,
+            DiagnosticDescriptors.ProcessorEnabledWithoutDispatcher,
+            0,
+            "Inbox module configuration",
+            "Inbox",
+            "UseInProcessDispatch");
+    }
 }

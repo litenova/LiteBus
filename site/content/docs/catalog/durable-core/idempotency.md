@@ -248,7 +248,7 @@ Idempotency has no dedicated meter. The store treats duplicate accepts as succes
 - **Description**: PostgreSQL store plus ingress redelivery simulation
 - **Behavior**: A duplicate broker delivery through accept deduplication, then a processor pass
 - **Expected outcome**: Handler invoked once
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `CommandKeyIdempotencyTests.Inside_a_keyed_command_FromCommandKey_returns_the_claimed_key`
 
@@ -266,7 +266,7 @@ Idempotency has no dedicated meter. The store treats duplicate accepts as succes
 - **Description**: `Idempotency.FromCommandKey()` inside a command with no idempotency declaration
 - **Behavior**: Key factory with no recorded claim
 - **Expected outcome**: `InvalidOperationException`, with no generated fallback that would make every delivery look distinct
-- **Remarks**: `LiteBus.Mediator.UnitTests``
+- **Remarks**: `LiteBus.Mediator.UnitTests`
 
 ### Untested Use Cases
 

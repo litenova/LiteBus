@@ -57,8 +57,8 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
     /// <param name="clock">The time provider used to stamp acceptance time.</param>
     /// <param name="payloadProtector">The optional inbox protector applied before payloads are written to storage.</param>
     /// <param name="contractTypeResolver">
-    ///     The optional resolver that overrides contract lookup type selection. When omitted, the runtime message type is
-    ///     used.
+    ///     The optional resolver that overrides contract lookup type selection. When omitted, the declared message type
+    ///     is used, which is the item <c>MessageType</c> when supplied and otherwise the runtime message type.
     /// </param>
     /// <param name="envelopeOptions">
     ///     The optional envelope options. When <see cref="InboxEnvelopeOptions.UseAmbientTrace" /> is set, untraced
@@ -235,6 +235,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
     /// <returns>The CLR type used for contract lookup.</returns>
     private Type ResolveContractType(Type declaredType, object message)
     {
-        return _contractTypeResolver?.ResolveContractType(declaredType, message) ?? message.GetType();
+        return _contractTypeResolver?.ResolveContractType(declaredType, message) ?? declaredType;
     }
 }

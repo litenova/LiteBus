@@ -71,7 +71,7 @@ public sealed class NightlySettlementReporter
             new NotifyMerchantsCommand(businessDay),
         ];
 
-        var result = await _batches.TrySendManyAsync(commands, cancellationToken: cancellationToken);
+        var result = await _batches.TrySendManyAsync(commands, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation(
             "Settlement batch {Outcome} with {Count} entries; failed index: {FailedIndex}.",

@@ -226,7 +226,7 @@ Correlation serialization is not message ordering. Inbox acquisition is FIFO-lik
 saga.AddOrchestrator<WorkspaceErasureOrchestrator, ErasureState, ErasureTrigger>();
 ```
 
-The orchestrator implements `ISagaOrchestrator<TState, TTrigger>`, returns `SagaStep<TState>` records with an `After` list, and reports `StepOutcome.Completed`, `StepOutcome.Held(reason, retryAfter)`, or `StepOutcome.Failed(error, retryAfter)`. State is persisted as `SagaOrchestration<TState>` under the orchestrator's saga definition identifier, and the trigger registers a business-key starter so its business key converges on one row.
+The orchestrator implements `ISagaOrchestrator<TState, TTrigger>`, returns `SagaStep<TState>` records with an `After` list, and reports `StepOutcome.Completed`, `StepOutcome.Held(reason, retryAfter)`, `StepOutcome.Failed(error, retryAfter)`, or `StepOutcome.Faulted(error, reason)`. State is persisted as `SagaOrchestration<TState>` under the orchestrator's saga definition identifier, and the trigger registers a business-key starter so its business key converges on one row.
 
 An orchestrator requires a saga store, `ISagaScheduler` from the outbox integration, and `ICommandMediator` from the command module. A composition that misses one fails with a message naming the missing port. `AddOrchestrator` also registers one framework-owned trigger handler per orchestrator and one shared wakeup handler that routes a delivered `SagaOrchestratorWakeup` to the runner owning its saga definition id, so a trigger delivered by the outbox or published through the event mediator reaches `RunTriggerAsync` and a delivered wakeup reaches `ResumeAsync` with no application handler. A wakeup for an unknown definition is ignored. See [Saga Step Orchestrator](../catalog/saga/orchestrator.md) for the pass semantics, step ordering rules, wakeup behavior, and test host.
 
@@ -246,7 +246,7 @@ await scheduler.CancelScheduledAsync($"order-timeout:{orderId}", cancellationTok
 
 A scheduled wakeup is an ordinary outbox event. Outbox visibility defers delivery, and the schedule key is stamped on the envelope. Scheduling the same key again removes its pending rows before enqueueing the replacement, and cancelling a key removes its pending rows, so a superseded or cancelled key never delivers. A leased row cannot be removed, so a wakeup leased just before a cancel can still deliver once; the delivery hook suppresses it when its saga is already completed.
 
-The scheduler needs an outbox storage adapter that registers `IOutboxMessageQuery` and `IOutboxPurgeStore`. The in-memory, SQLite, and PostgreSQL outbox stores do.
+The scheduler needs an outbox storage adapter that registers `IOutboxMessageQuery` and `IOutboxPurgeStore`. The in-memory, SQLite, PostgreSQL, and EF Core outbox stores do.
 
 ## Durability Model
 

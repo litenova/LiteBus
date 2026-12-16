@@ -1,6 +1,8 @@
 using System;
 using LiteBus.Auditing.Abstractions;
+using System.IO;
 using System.Net;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Amazon.S3;
@@ -13,9 +15,10 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </summary>
 /// <remarks>
 ///     Each checkpoint is stored under an object key holding its segment, sequence, and identifier, so a stored
-///     checkpoint is never confused with another. The stored bytes are deterministic per checkpoint, so publishing
-///     the same checkpoint again writes identical bytes to its key. On a bucket with Object Lock, every write also
-///     carries the configured retention mode and period.
+///     object is never overwritten. Publishing the same checkpoint again succeeds without writing when the stored
+///     bytes match, while a different checkpoint under an already stored identifier throws
+///     <see cref="S3CheckpointAnchorException" />. On a bucket with Object Lock, every write also carries the
+///     configured retention mode and period.
 /// </remarks>
 public sealed class S3CheckpointPublisher : ICheckpointPublisher
 {
@@ -77,6 +80,7 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
             BucketName = _options.BucketName,
             Key = objectKey,
             ContentBody = content,
+            IfNoneMatch = "*",
         };
 
         // The options validator requires a period with a mode, so both are set or both are unset.
@@ -86,7 +90,52 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
             request.ObjectLockRetainUntilDate = _clock.GetUtcNow().Add(retention).UtcDateTime;
         }
 
-        await _client.PutObjectAsync(request, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _client.PutObjectAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AmazonS3Exception exception) when (
+            exception.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+        {
+            await EnsureRepublishMatchesAsync(objectKey, content, checkpoint.Id, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Confirms a republish matches the checkpoint already stored under its identifier.
+    /// </summary>
+    /// <param name="objectKey">The anchor object already holding a checkpoint.</param>
+    /// <param name="content">The republished anchor object text.</param>
+    /// <param name="checkpointId">The republished checkpoint identifier, named when the stored content differs.</param>
+    /// <param name="cancellationToken">The token used to cancel the read.</param>
+    /// <returns>A task representing the asynchronous comparison.</returns>
+    /// <exception cref="S3CheckpointAnchorException">
+    ///     Thrown when the stored object holds a different checkpoint than the republished one.
+    /// </exception>
+    private async ValueTask EnsureRepublishMatchesAsync(
+        string objectKey,
+        string content,
+        Guid checkpointId,
+        CancellationToken cancellationToken)
+    {
+        using var response = await _client.GetObjectAsync(
+                new GetObjectRequest
+                {
+                    BucketName = _options.BucketName,
+                    Key = objectKey,
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+        using var reader = new StreamReader(response.ResponseStream, Encoding.UTF8);
+        var stored = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!string.Equals(stored, content, StringComparison.Ordinal))
+        {
+            throw new S3CheckpointAnchorException(
+                $"The checkpoint '{checkpointId}' cannot be published because the object '{objectKey}' already " +
+                "holds a different checkpoint.");
+        }
     }
 
     /// <summary>

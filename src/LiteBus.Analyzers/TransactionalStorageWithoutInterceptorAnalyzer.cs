@@ -36,6 +36,11 @@ public sealed class TransactionalStorageWithoutInterceptorAnalyzer : DiagnosticA
             return;
         }
 
+        if (ModuleConfigurationAnalysis.GetInvokedMethodName(invocation) != "EnforceTransactionalSetup")
+        {
+            return;
+        }
+
         if (!ModuleConfigurationAnalysis.IsTransactionalStorageEnforcement(invocation, context.SemanticModel))
         {
             return;

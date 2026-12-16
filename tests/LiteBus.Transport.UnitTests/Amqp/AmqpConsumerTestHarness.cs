@@ -90,6 +90,26 @@ public sealed class AmqpConsumerTestHarness : IAmqpConnectionManager
         public int NackCount { get; private set; }
 
         /// <summary>
+        ///     Gets the number of BasicCancelAsync calls observed on this channel.
+        /// </summary>
+        public int CancelCount { get; private set; }
+
+        /// <summary>
+        ///     Gets or sets the number of upcoming BasicAckAsync calls that should fail.
+        /// </summary>
+        public int FailAckTimes { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the number of upcoming BasicNackAsync calls that should fail.
+        /// </summary>
+        public int FailNackTimes { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the exception thrown by upcoming BasicCancelAsync calls, when set.
+        /// </summary>
+        public Exception? BasicCancelException { get; set; }
+
+        /// <summary>
         ///     Intercepts channel calls made during consumer start, delivery, and stop.
         /// </summary>
         /// <param name="targetMethod">The intercepted channel method.</param>
@@ -111,9 +131,32 @@ public sealed class AmqpConsumerTestHarness : IAmqpConnectionManager
                     return Task.FromResult("test-tag");
                 case "BasicAckAsync":
                     AckCount++;
+
+                    if (FailAckTimes > 0)
+                    {
+                        FailAckTimes--;
+                        throw new InvalidOperationException("The broker rejected the acknowledgement.");
+                    }
+
                     return CompletedFor(targetMethod.ReturnType);
                 case "BasicNackAsync":
                     NackCount++;
+
+                    if (FailNackTimes > 0)
+                    {
+                        FailNackTimes--;
+                        throw new InvalidOperationException("The broker rejected the negative acknowledgement.");
+                    }
+
+                    return CompletedFor(targetMethod.ReturnType);
+                case "BasicCancelAsync":
+                    CancelCount++;
+
+                    if (BasicCancelException is not null)
+                    {
+                        throw BasicCancelException;
+                    }
+
                     return CompletedFor(targetMethod.ReturnType);
                 case "DisposeAsync":
                     return default(ValueTask);

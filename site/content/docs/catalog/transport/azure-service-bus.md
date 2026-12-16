@@ -9,7 +9,7 @@
 
 `AzureServiceBusTransportModule` registers `AzureServiceBusPublisher` and `AzureServiceBusConsumer` using `Azure.Messaging.ServiceBus`. To publish, the adapter maps `Destination` to a queue or topic and maps `Route` to `Subject`. The request `MessageId` is optional and is copied only when supplied. To consume, it uses peek-lock with `AutoCompleteMessages = false` and explicit settlement delegates. The publisher is a singleton and consumers are transient. Publisher disposal waits at most five seconds for sender links to close.
 
-Adapter behavior is validated in durable integration tests. Optional live-connection coverage stays separate from emulator coverage.
+Emulator coverage runs in `LiteBus.Durable.IntegrationTests`; the live-connection test is `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue`.
 
 ## Public Surface
 
@@ -20,7 +20,7 @@ Adapter behavior is validated in durable integration tests. Optional live-connec
 | `AzureServiceBusTransportModule` | Registers Service Bus transport services |
 | `AzureServiceBusPublisher.PublishAsync` | Sends broker message |
 | `AzureServiceBusConsumer.StartAsync` | Runs processor consume loop |
-| `AzureServiceBusMessageMapper` | Maps transport request and application properties |
+| `AzureServiceBusMessageMapper` | Maps transport request and application properties (internal) |
 | `AzureServiceBusConnectivityDiagnosticCheck` | Peeks a configured entity for host readiness |
 | `AzureServiceBusDiagnosticTarget` | Queue or topic-subscription readiness target |
 | `LiteBusTransportAzureServiceBusTelemetry.MeterName` | Reserved Service Bus meter name |

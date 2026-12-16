@@ -1,6 +1,6 @@
-// <docs-snippet audit-definition-with-target>
 using LiteBus.Auditing.Abstractions;
 
+// <docs-snippet audit-definition-with-target>
 namespace LiteBus.Samples.Documentation.Auditing;
 
 /// <summary>

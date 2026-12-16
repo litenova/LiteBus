@@ -57,6 +57,15 @@ Pause waits for the active pass to finish before it blocks new leases. Resume al
 
 Inbox retention deletes completed rows. Outbox retention deletes published rows. The corresponding cleanup host options select the retention period and background loop interval.
 
+Register the hosted loop with `EnableCleanup(...)` on either builder. The loop is off until `EnableCleanup` is called, even though `Enabled` defaults to `true` inside the options object:
+
+```csharp
+inbox.EnableCleanup(options => { options.Retention = TimeSpan.FromDays(30); options.Interval = TimeSpan.FromHours(1); });
+outbox.EnableCleanup(options => { options.Retention = TimeSpan.FromDays(30); options.Interval = TimeSpan.FromHours(1); });
+```
+
+The defaults on both axes are `Enabled = true`, `Interval = TimeSpan.FromHours(1)`, and `Retention = null`, so a freshly enabled loop deletes nothing until a retention period is set. `InboxCleanupHostOptions.Validate()` and `OutboxCleanupHostOptions.Validate()` reject a non-positive interval and a non-positive non-null retention.
+
 A null retention period disables deletion while leaving status inspection available. Host validation rejects a zero or negative period. Manual retention differs by axis. Inbox `RunRetentionPurgeAsync` returns 0 when retention is null or non-positive, while outbox `RunRetentionPurgeAsync` throws `OutboxManagementException`.
 
 Each manager records the latest retention run timestamp, deleted-row count, and failure message through its retention coordinator. Manual and hosted retention use the same coordinator state.

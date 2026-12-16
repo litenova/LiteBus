@@ -183,7 +183,7 @@ There is no dedicated scheduled-vs-ready metric. Deferred rows appear in queue d
 - **Description**: A PostgreSQL outbox with scheduled enqueue and processor
 - **Behavior**: Enqueue with **`MessageVisibility.At`**, with processor passes before and after the due time
 - **Expected outcome**: Nothing is published before the due time, and the processor publishes after it.
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `EfCoreOutboxProcessorDeferredVisibilityEndToEndTests.AddAsync_WithVisibleAfter_ShouldDeferPublishingUntilDue`
 

@@ -11,7 +11,7 @@ For in-process replay into LiteBus event handlers, use `UseInProcessDispatch()` 
 ## Registration
 
 ```csharp
-builder.Services.AddLiteBus(builder =>
+services.AddLiteBus(builder =>
 {
     builder.AddAmqpTransport(new AmqpConnectionOptions
     {
@@ -46,7 +46,7 @@ OutboxEnqueueMetadata.Immediate with
 }
 ```
 
-`PublicationTarget.Topic`, `PublicationTarget.Exchange`, and `PublicationTarget.Queue` each store their name on the envelope topic column. The dispatcher resolves the route from the first of these that applies:
+`PublicationTarget.Topic`, `PublicationTarget.Exchange`, and `PublicationTarget.Queue` each store their name on the envelope topic column. `PublicationTarget.ContractDefault.Instance` carries no name of its own, so routing falls back to the contract name. The dispatcher resolves the route from the first of these that applies:
 
 1. The tenant routing strategy, when one is registered.
 2. A configured `ResolveRoute` delegate.

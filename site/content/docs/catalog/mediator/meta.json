@@ -14,6 +14,7 @@
                   "handler-filtering",
                   "handler-pipeline",
                   "handler-priority",
+                  "holds",
                   "mediation-settings",
                   "message-definitions",
                   "module-registration",

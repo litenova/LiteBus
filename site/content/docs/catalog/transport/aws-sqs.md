@@ -11,8 +11,6 @@
 
 `SqsConsumer` reads `ApproximateReceiveCount` and uses `SqsRequeueBackoff` to calculate the visibility timeout when handlers call `ReturnToQueueAsync`. The publisher is a singleton and consumers are transient.
 
-This adapter is built for production use but remains Beta while the project's broader broker soak coverage stays focused on AMQP.
-
 ## FIFO Queues
 
 On queue URLs ending in `.fifo`, the mapper copies `TransportPublishRequest.MessageGroupId` to `MessageGroupId` and `TransportPublishRequest.DeduplicationKey` to `MessageDeduplicationId`. Standard queues carry neither field. Outbox dispatch fills both fields on every publish. The group is the envelope tenant id, or the contract name when the envelope carries no tenant id. The deduplication key is the envelope idempotency key, or the message id when the envelope carries no idempotency key.
@@ -26,10 +24,11 @@ On queue URLs ending in `.fifo`, the mapper copies `TransportPublishRequest.Mess
 | `AwsSqsTransportModule` | Registers SQS transport services |
 | `SqsPublisher.PublishAsync` | Calls `SendMessage` |
 | `SqsConsumer.StartAsync` | Runs long-poll receive loop |
-| `SqsMessageMapper` | Maps request and received message attributes |
-| `SqsRequeueBackoff` | Computes visibility timeout and poll backoff |
+| `SqsMessageMapper` | Maps request and received message attributes (internal) |
+| `SqsRequeueBackoff` | Computes visibility timeout and poll backoff (internal) |
 | `AwsSqsConnectivityDiagnosticCheck` | Reads one queue ARN for host readiness |
 | `LiteBusTransportAwsTelemetry.MeterName` | Reserved SQS meter name |
+| `AwsSqsTransportConfigurationException` | Invalid AWS SQS configuration, including region resolution failure |
 
 ### Options
 
@@ -41,7 +40,7 @@ On queue URLs ending in `.fifo`, the mapper copies `TransportPublishRequest.Mess
 | `SecretKey` | `null` | Explicit credential secret |
 | `ConnectivityCheckQueueUrl` | `null` | Queue URL read by the readiness probe. A missing value reports degraded |
 | `LongPollWaitTimeSeconds` | `20` | Long-poll interval |
-| `VisibilityTimeoutSeconds` | `30` | Receive visibility timeout |
+| `VisibilityTimeoutSeconds` | `30` | Receive visibility timeout. While a handler runs, the consumer extends visibility once per half timeout |
 | `RequeueVisibilityTimeoutSeconds` | `30` | Base requeue timeout |
 | `MaxRequeueVisibilityTimeoutSeconds` | `900` | Max requeue timeout |
 | `RequeueBackoffMultiplier` | `2.0` | Requeue timeout backoff multiplier |
@@ -79,6 +78,7 @@ On queue URLs ending in `.fifo`, the mapper copies `TransportPublishRequest.Mess
 - A received message whose body cannot be decoded, or whose packed headers are malformed, is deleted as poison and skipped, so one bad delivery cannot stall the loop. The delete is best-effort, so a failed delete leaves the message for redelivery.
 - `StopAsync` completes without throwing when the consume loop faulted. The terminal failure propagates from `WaitUntilStoppedAsync` before and after `StopAsync`.
 - FIFO fields apply only on `.fifo` queue URLs. A standard queue ignores `MessageGroupId` and `DeduplicationKey`.
+- A handler that runs longer than half the visibility timeout keeps its receipt handle alive through periodic `ChangeMessageVisibility` calls; extension failures do not fail the delivery, and the handler result still decides acknowledgement.
 
 ## Non-Goals
 

@@ -11,7 +11,7 @@
 
 Every row carries `Status` and `StatusReason`. `IsCompleted` is computed from `Status == SagaStatus.Completed`, so a store never persists a separate completion flag. `SagaSaveItem<TState>` carries the status and reason to persist. `SagaCompleteItem` sets `Completed` and clears the stored reason: a completed saga has no hold reason.
 
-Operational APIs `QueryAsync` and `PurgeAsync` accept `SagaQueryFilter` and `SagaPurgeFilter` for retention jobs and support tooling. `SagaQueryFilter` accepts a `Status` and an `IsCompleted` predicate; `SagaPurgeFilter` accepts `IsCompleted` and `CompletedBefore`. `SagaPurgeFilter.Take` bounds a purge to at most that many of the oldest matching rows. A purge with no predicate and no `Take` throws `ArgumentException`. A zero or negative `Take` throws `ArgumentOutOfRangeException`. Value objects `SagaSaveItem<TState>`, `SagaCompleteItem`, `SagaInstance<TState>`, and `SagaInstanceSummary` model store inputs and query results.
+Operational APIs `QueryAsync` and `PurgeAsync` accept `SagaQueryFilter` and `SagaPurgeFilter` for retention jobs and support tooling. `SagaQueryFilter` accepts `SagaDefinitionId`, `CorrelationId`, `TenantId`, `IsCompleted`, and `Status` predicates, a `Take` limit that defaults to 100 rows, and `SortOrder` (`SagaQuerySortOrder.NewestFirst` by default, or `OldestFirst` for bounded oldest-first scans). `SagaPurgeFilter` accepts `SagaDefinitionId`, `CorrelationId`, `TenantId`, `IsCompleted`, and `CompletedBefore` predicates. `SagaPurgeFilter.Take` bounds a purge to at most that many of the oldest matching rows. A purge with no predicate and no `Take` throws `ArgumentException`. A zero or negative `Take` throws `ArgumentOutOfRangeException`. Value objects `SagaSaveItem<TState>`, `SagaCompleteItem`, `SagaInstance<TState>`, and `SagaInstanceSummary` model store inputs and query results.
 
 Custom stores implement `ISagaStore` and expose an `ISagaStorageModule` selected explicitly through `SagaModuleBuilder.RegisterStorage`.
 
@@ -41,6 +41,7 @@ Custom stores implement `ISagaStore` and expose an `ISagaStorageModule` selected
 - Load of a completed instance returns `IsCompleted` true. The hook leaves the scope inactive, so the handler still runs but cannot mutate saga state.
 - Status and reason persist with the state write. A status change alone does not produce a write.
 - Query default `Take` is 100 rows.
+- Query `SortOrder` defaults to `NewestFirst`; `OldestFirst` returns the least recently updated rows first for bounded scans.
 - A save without an applied message id keeps the existing duplicate-dispatch marker instead of erasing it.
 
 ## Non-Goals

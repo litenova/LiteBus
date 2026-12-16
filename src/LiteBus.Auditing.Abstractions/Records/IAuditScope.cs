@@ -22,7 +22,10 @@ namespace LiteBus.Auditing.Abstractions;
 ///         are present, so a handler that knows better keeps the last word.
 ///     </para>
 ///     <para>
-///         The scope belongs to the mediation in flight. Calling one of its methods outside a mediation raises
+///         The scope belongs to the mediation in flight. Reading it outside a mediation returns
+///         <see langword="null" /> from <see cref="Actor" />, <see cref="TargetId" /> and <see cref="Reason" />
+///         and an empty dictionary from <see cref="Properties" />, because no mediation is in flight to push to.
+///         Calling one of the <c>With*</c> methods outside a mediation raises
 ///         <see cref="NoExecutionContextException" />, because there is no record for the value to reach.
 ///     </para>
 /// </remarks>

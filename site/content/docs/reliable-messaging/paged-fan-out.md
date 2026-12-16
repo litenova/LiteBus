@@ -2,7 +2,7 @@
 
 A fan-out that pages every row inside one reaction holds the pipeline for the whole set. In the command case, it also holds a transaction.
 
-Process one page per durable message instead. An inbox command carries the fan-out id and a cursor. Each dispatch handles N rows and accepts the next page. Every page is a separately leased message, so two instances never execute the same page concurrently.
+Process one page per durable message instead. An inbox command carries the fan-out id and a cursor. Each dispatch handles N rows and accepts the next page. Every page is a separately leased message, so while the lease is valid, a second instance skips the page instead of executing it.
 
 ## One Leased Message per Page
 
@@ -49,7 +49,7 @@ public sealed class NotifyBuyersOfMoveCommandHandler : ICommandHandler<NotifyBuy
 }
 ```
 
-The inbox provides lease fencing. The inbox processor leases each page message to one worker, so a second instance skips a page another worker holds. Key each page accept on the fan-out id and cursor with `WithIdempotency`, so a retried page dispatch accepts no duplicate next page. Prefer keyset pagination over offsets, so rows inserted mid-fan-out do not shift any page boundary.
+The inbox provides lease fencing. The inbox processor leases each page message to one worker, so while the lease is valid, a second instance skips a page another worker holds. Key each page accept on the fan-out id and cursor with `WithIdempotency`, so a retried page dispatch accepts no duplicate next page. Prefer keyset pagination over offsets, so rows inserted mid-fan-out do not shift any page boundary.
 
 When each row's work must itself survive a crash, accept one inbox command per row instead of sending through the mediator. Per-row accepts are separately leased and retried messages. A mediator send inside the page handler fails with the page.
 
@@ -114,6 +114,7 @@ public sealed class SweepDueRemindersCommandHandler : ICommandHandler<SweepDueRe
 
 ```csharp
 registry.AddCommands(commands => commands
+    .UseSqliteRecurringLease("Data Source=orders.db")
     .AddRecurring(
         () => new SweepDueRemindersCommand(BatchSize: 100),
         host =>

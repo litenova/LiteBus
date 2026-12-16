@@ -23,6 +23,15 @@ public static class AmbientExecutionContext
     private static readonly AsyncLocal<IExecutionContext?> ExecutionContextLocal = new();
 
     /// <summary>
+    ///     Holds the innermost live execution context scope for the current async flow.
+    /// </summary>
+    /// <remarks>
+    ///     Dispose uses the scope chain to skip scopes that were disposed out of order, so a stale context is
+    ///     never restored after its scope has ended.
+    /// </remarks>
+    private static readonly AsyncLocal<ExecutionContextScope?> ScopeLocal = new();
+
+    /// <summary>
     ///     Gets or sets the current execution context associated with the ambient scope.
     /// </summary>
     /// <remarks>
@@ -84,6 +93,12 @@ public static class AmbientExecutionContext
     /// </summary>
     /// <param name="context">The execution context to use within the scope.</param>
     /// <returns>A disposable scope that restores the previous context when disposed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     Scopes nest in last-in, first-out order in normal use. Disposing a scope out of order leaves the
+    ///     context of a still-live inner scope in place, and the inner scope restores the nearest live previous
+    ///     context when it is disposed.
+    /// </remarks>
     /// <example>
     ///     <code>
     /// // The mediator creates the context for each mediation. Outside the pipeline, reuse the
@@ -103,6 +118,8 @@ public static class AmbientExecutionContext
     /// </example>
     public static ExecutionContextScope CreateScope(IExecutionContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
+
         return new ExecutionContextScope(context);
     }
 
@@ -117,6 +134,7 @@ public static class AmbientExecutionContext
     public static void ResetForTesting()
     {
         ExecutionContextLocal.Value = null;
+        ScopeLocal.Value = null;
     }
 
     /// <summary>
@@ -124,15 +142,27 @@ public static class AmbientExecutionContext
     /// </summary>
     /// <remarks>
     ///     This class implements both <see cref="IDisposable" /> and <see cref="IAsyncDisposable" /> to support
-    ///     both synchronous and asynchronous usage patterns. When the scope is disposed, the previous execution
-    ///     context (if any) is restored.
+    ///     both synchronous and asynchronous usage patterns. When the scope is disposed and its context is still
+    ///     current, the previous execution context (if any) is restored. Disposing a scope while an inner scope
+    ///     is still current leaves the inner context in place, and the inner scope later restores the nearest
+    ///     live previous context instead of the disposed scope context.
     /// </remarks>
     public sealed class ExecutionContextScope : IDisposable, IAsyncDisposable
     {
         /// <summary>
+        ///     The execution context this scope installed as current.
+        /// </summary>
+        private readonly IExecutionContext _newContext;
+
+        /// <summary>
         ///     The execution context that was current before this scope was created.
         /// </summary>
         private readonly IExecutionContext? _previousContext;
+
+        /// <summary>
+        ///     The scope that was innermost when this scope was created, or <see langword="null" /> when none was.
+        /// </summary>
+        private readonly ExecutionContextScope? _previousScope;
 
         /// <summary>
         ///     Indicates whether this scope has already been disposed.
@@ -143,9 +173,15 @@ public static class AmbientExecutionContext
         ///     Initializes a new instance of the <see cref="ExecutionContextScope" /> class.
         /// </summary>
         /// <param name="newContext">The new execution context to set as current during this scope.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="newContext" /> is <see langword="null" />.</exception>
         internal ExecutionContextScope(IExecutionContext newContext)
         {
+            ArgumentNullException.ThrowIfNull(newContext);
+
+            _newContext = newContext;
+            _previousScope = ScopeLocal.Value;
             _previousContext = GetCurrentOrDefault();
+            ScopeLocal.Value = this;
             ExecutionContextLocal.Value = newContext;
         }
 
@@ -160,22 +196,97 @@ public static class AmbientExecutionContext
         }
 
         /// <summary>
-        ///     Disposes the scope and restores the previous execution context.
+        ///     Disposes the scope and restores the nearest live previous execution context.
         /// </summary>
+        /// <remarks>
+        ///     The previous context is restored only when this scope is the innermost scope and its context is
+        ///     still current. Checking which scope is innermost matters when nested scopes install the same
+        ///     execution context instance, because comparing contexts alone cannot tell those scopes apart.
+        ///     When an inner scope is still current, disposal leaves that context in place so the inner scope is
+        ///     not cleared early, and the inner scope skips this disposed scope when it restores.
+        /// </remarks>
         public void Dispose()
         {
-            if (_disposed) return;
-
-            if (_previousContext is null)
+            if (_disposed)
             {
-                ExecutionContextLocal.Value = null;
-            }
-            else
-            {
-                ExecutionContextLocal.Value = _previousContext;
+                return;
             }
 
             _disposed = true;
+
+            if (ReferenceEquals(ScopeLocal.Value, this)
+                && ReferenceEquals(ExecutionContextLocal.Value, _newContext))
+            {
+                ExecutionContextLocal.Value = ContextToRestore();
+            }
+
+            if (ReferenceEquals(ScopeLocal.Value, this))
+            {
+                ScopeLocal.Value = NearestLivePreviousScope();
+            }
+        }
+
+        /// <summary>
+        ///     Resolves the context to restore when this scope is disposed while still current.
+        /// </summary>
+        /// <returns>
+        ///     The context captured when this scope was created when the scope chain no longer matches that
+        ///     captured context, else the context of the nearest live previous scope, else the context that was
+        ///     current before the outermost disposed scope in the chain, else <see langword="null" />.
+        /// </returns>
+        /// <remarks>
+        ///     The captured context stops matching the previous scope when the ambient value was changed outside
+        ///     the scope chain after that previous scope was created, for example when
+        ///     <see cref="AmbientExecutionContext.TakeCurrent" /> cleared it for a root mediation or when
+        ///     <see cref="AmbientExecutionContext.Current" /> was set directly. Walking to the
+        ///     previous scope then would leak that scope context into a flow that bypassed it, so the captured
+        ///     context is restored instead. A disposed previous scope with the same mismatch contributes its own
+        ///     captured context for the same reason.
+        /// </remarks>
+        private IExecutionContext? ContextToRestore()
+        {
+            if (_previousScope is not null
+                && !ReferenceEquals(_previousContext, _previousScope._newContext))
+            {
+                return _previousContext;
+            }
+
+            ExecutionContextScope deepest = this;
+
+            for (ExecutionContextScope? previous = _previousScope; previous is not null; previous = previous._previousScope)
+            {
+                if (!previous._disposed)
+                {
+                    return previous._newContext;
+                }
+
+                if (previous._previousScope is not null
+                    && !ReferenceEquals(previous._previousContext, previous._previousScope._newContext))
+                {
+                    return previous._previousContext;
+                }
+
+                deepest = previous;
+            }
+
+            return deepest._previousContext;
+        }
+
+        /// <summary>
+        ///     Resolves the nearest previous scope that has not been disposed.
+        /// </summary>
+        /// <returns>The nearest live previous scope, or <see langword="null" /> when none remains.</returns>
+        private ExecutionContextScope? NearestLivePreviousScope()
+        {
+            for (ExecutionContextScope? previous = _previousScope; previous is not null; previous = previous._previousScope)
+            {
+                if (!previous._disposed)
+                {
+                    return previous;
+                }
+            }
+
+            return null;
         }
     }
 }

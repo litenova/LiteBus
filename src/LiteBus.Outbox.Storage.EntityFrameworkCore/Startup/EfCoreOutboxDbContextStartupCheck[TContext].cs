@@ -14,9 +14,11 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore.Startup;
 /// <typeparam name="TContext">The application database context type configured through <c>UseDbContext&lt;TContext&gt;()</c>.</typeparam>
 /// <remarks>
 ///     The outbox store creates contexts through <see cref="IDbContextFactory{TContext}" />, while transactional
-///     enqueue resolves the scoped <typeparamref name="TContext" /> itself. A factory-only registration therefore
-///     composes cleanly and fails on the first transactional enqueue; this check fails startup instead with the
-///     missing <c>AddDbContext&lt;TContext&gt;</c> call named.
+///     enqueue resolves the scoped <typeparamref name="TContext" /> itself. The check passes when either
+///     registration resolves, so a factory-only composition used through the store starts cleanly instead of
+///     failing startup for a scoped context it never resolves. When neither registration resolves, startup fails
+///     with both missing registration calls named. Transactional enqueue still resolves the scoped context itself,
+///     so a transactional composition also needs <c>AddDbContext&lt;TContext&gt;</c>.
 /// </remarks>
 public sealed class EfCoreOutboxDbContextStartupCheck<TContext> : IStartupTask
     where TContext : DbContext
@@ -63,21 +65,24 @@ public sealed class EfCoreOutboxDbContextStartupCheck<TContext> : IStartupTask
     }
 
     /// <summary>
-    ///     Throws when the configured database context cannot be resolved from the given provider.
+    ///     Throws when neither the scoped database context nor its factory can be resolved from the given provider.
     /// </summary>
     /// <param name="serviceProvider">The provider used for resolution.</param>
     private static void ThrowWhenUnresolvable(IServiceProvider serviceProvider)
     {
-        if (serviceProvider.GetService(typeof(TContext)) is null)
+        var factoryType = typeof(IDbContextFactory<>).MakeGenericType(typeof(TContext));
+
+        if (serviceProvider.GetService(typeof(TContext)) is null &&
+            serviceProvider.GetService(factoryType) is null)
         {
             var contextName = typeof(TContext).Name;
 
             throw new DurableStorageConfigurationException(
                 $"The Entity Framework Core outbox store is configured with database context '{contextName}', " +
-                "but resolving it from a new scope failed. Register it with the application container, for example " +
-                $"services.AddDbContextFactory<{contextName}>(options => ...), which registers the factory and the scoped " +
-                "context, so the outbox " +
-                "store and transactional writers can resolve it.");
+                "but neither the scoped context nor its factory could be resolved from a new scope. Register " +
+                $"services.AddDbContext<{contextName}>(options => ...) for the scoped context used by transactional " +
+                $"writers, and services.AddDbContextFactory<{contextName}>(options => ...) for the " +
+                $"IDbContextFactory<{contextName}> the outbox store creates contexts through.");
         }
     }
 }

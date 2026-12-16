@@ -77,7 +77,11 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> around an existing open SQLite connection.
     /// </summary>
-    /// <param name="connection">The open SQLite connection borrowed without taking ownership.</param>
+    /// <remarks>
+    ///     The module owns the factory created around the connection and disposes that factory when the module is
+    ///     disposed. Disposing the factory does not dispose the supplied connection, which remains owned by the caller.
+    /// </remarks>
+    /// <param name="connection">The open SQLite connection supplied by the caller, which remains caller-owned.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
     /// <returns>The current builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>

@@ -12,22 +12,27 @@ using Microsoft.OpenApi;
 namespace LiteBus.Extensions.AspNetCore.OpenApi;
 
 /// <summary>
-///     Adds the problem members LiteBus always sends to the problem schemas of an OpenAPI document.
+///     Adds the problem members LiteBus sends to the problem schemas of an OpenAPI document.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The generated <c>ProblemDetails</c> schema carries only <c>type</c>, <c>title</c>, <c>status</c>,
-///         <c>detail</c> and <c>instance</c>, while LiteBus answers every refusal with a <c>code</c>, a
-///         <c>traceId</c> and, for validation refusals, an <c>errors</c> member. The transformer adds those members
-///         to every component schema named in <see cref="LiteBusProblemSchemaOptions.ProblemSchemaNames" />, so
-///         generated clients type the members the service actually sends.
+///         <c>detail</c> and <c>instance</c>, while LiteBus answers refusals with a <c>traceId</c> and, when a
+///         refusal carries a code and <see cref="RefusalProblemOptions.IncludeRefusalCode" /> is
+///         <see langword="true" />, with a <c>code</c> member. For validation refusals written by the default
+///         validation errors writer, it also writes an <c>errors</c> member beside an <c>errorCodes</c> member.
+///         The transformer adds those members to every component schema named in
+///         <see cref="LiteBusProblemSchemaOptions.ProblemSchemaNames" />, so generated clients type the members
+///         the service actually sends. The fixed <c>errors</c> and <c>errorCodes</c> dictionary schemas assume
+///         the default writer; a host that configures another validation errors writer sends a different shape
+///         for those members.
 ///     </para>
 ///     <para>
-///         When <see cref="LiteBusProblemSchemaOptions.IncludeRefusalCodes" /> is set, each problem response also
-///         carries an <c>x-litebus-refusal-codes</c> extension listing the refusal codes the catalog answers at that
-///         status code, ordered by code. Only catalogs derived from <see cref="RefusalProblemCatalog" /> expose
-///         their mappings; any other <see cref="IRefusalProblemCatalog" /> implementation leaves responses
-///         unannotated.
+///         When <see cref="LiteBusProblemSchemaOptions.IncludeRefusalCodes" /> is set, an
+///         <c>x-litebus-refusal-codes</c> extension is attached to each problem response whose status code has
+///         catalog mappings, listing the refusal codes the catalog answers at that status code, ordered by code.
+///         Only catalogs derived from <see cref="RefusalProblemCatalog" /> expose their mappings; any other
+///         <see cref="IRefusalProblemCatalog" /> implementation leaves responses unannotated.
 ///     </para>
 ///     <para>
 ///         Properties and extensions the document already defines are left untouched: enriching a document twice
@@ -57,6 +62,11 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
     private const string ErrorsPropertyName = "errors";
 
     /// <summary>
+    ///     The problem member holding the per-failure validation codes written beside <c>errors</c>.
+    /// </summary>
+    private const string ErrorCodesPropertyName = "errorCodes";
+
+    /// <summary>
     ///     The media type prefix marking a response as a problem response.
     /// </summary>
     private const string ProblemMediaTypePrefix = "application/problem+";
@@ -77,6 +87,12 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
     /// </summary>
     private const string ErrorsDescription =
         "The validation failures keyed by member, with message-level failures under an empty key, in the same shape as ValidationProblemDetails.Errors.";
+
+    /// <summary>
+    ///     Describes the <c>errorCodes</c> member in the enriched schema.
+    /// </summary>
+    private const string ErrorCodesDescription =
+        "The per-failure validation codes keyed by member and aligned by index to the errors messages, with null where a failure supplied no code.";
 
     /// <summary>
     ///     The configured problem schema names and refusal code policy.
@@ -159,7 +175,8 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
     }
 
     /// <summary>
-    ///     Adds the <c>code</c>, <c>traceId</c> and <c>errors</c> members to the problem schemas of a document.
+    ///     Adds the <c>code</c>, <c>traceId</c>, <c>errors</c> and <c>errorCodes</c> members to the problem schemas
+    ///     of a document.
     /// </summary>
     /// <param name="document">The OpenAPI document to enrich.</param>
     private void AddProblemMembers(OpenApiDocument document)
@@ -207,6 +224,11 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
             {
                 schema.Properties[ErrorsPropertyName] = CreateErrorsSchema();
             }
+
+            if (!schema.Properties.ContainsKey(ErrorCodesPropertyName))
+            {
+                schema.Properties[ErrorCodesPropertyName] = CreateErrorCodesSchema();
+            }
         }
     }
 
@@ -225,6 +247,26 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
             {
                 Type = JsonSchemaType.Array,
                 Items = new OpenApiSchema { Type = JsonSchemaType.String },
+            },
+        };
+    }
+
+    /// <summary>
+    ///     Creates the schema of the <c>errorCodes</c> member written beside <c>errors</c> by the default
+    ///     validation errors writer.
+    /// </summary>
+    /// <returns>The object schema holding one nullable string array per member.</returns>
+    private static OpenApiSchema CreateErrorCodesSchema()
+    {
+        return new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Description = ErrorCodesDescription,
+            AdditionalPropertiesAllowed = true,
+            AdditionalProperties = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Array,
+                Items = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null },
             },
         };
     }
@@ -321,6 +363,11 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
         }
 
         problem.Extensions ??= new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal);
+
+        if (problem.Extensions.ContainsKey(RefusalCodesExtensionName))
+        {
+            return;
+        }
 
         var nodes = new List<JsonNode>(codes.Count);
 

@@ -18,6 +18,7 @@ Install inbox or outbox core and a storage package alongside the transport. Dura
 ## Registration
 
 ```csharp
+var queueUrl = "https://sqs.us-east-1.amazonaws.com/000000000000/orders-commands";
 var sqsOptions = new AwsSqsTransportOptions
 {
     Region = "us-east-1",
@@ -28,24 +29,27 @@ var sqsOptions = new AwsSqsTransportOptions
     ConnectivityCheckQueueUrl = queueUrl
 };
 
-builder.AddAwsSqsTransport(sqsOptions);
-builder.AddMessaging(_ => { });
-builder.AddInbox(inbox =>
+services.AddLiteBus(builder =>
 {
-    inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-    inbox.UseInMemoryStorage(); // or PostgreSQL in production
-    inbox.UseAwsSqsDispatch(_ => { });
-    inbox.UseAwsSqsIngress(ingress =>
+    builder.AddAwsSqsTransport(sqsOptions);
+    builder.AddMessaging(_ => { });
+    builder.AddInbox(inbox =>
     {
-        ingress.UseOptions(new AwsSqsInboxIngressOptions
+        inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
+        inbox.UseInMemoryStorage(); // or PostgreSQL in production
+        inbox.UseAwsSqsDispatch(transport => transport.DefaultDestination = queueUrl);
+        inbox.UseAwsSqsIngress(ingress =>
         {
-            Destination = queueUrl,
-            ReceiveBatchSize = 10,
-            RequeueOnFailure = true,
-            Safety = new TransportInboxIngressSafetyOptions
+            ingress.UseOptions(new AwsSqsInboxIngressOptions
             {
-                MaxInFlightMessages = 1
-            }
+                Destination = queueUrl,
+                ReceiveBatchSize = 10,
+                RequeueOnFailure = true,
+                Safety = new TransportInboxIngressSafetyOptions
+                {
+                    MaxInFlightMessages = 1
+                }
+            });
         });
     });
 });
@@ -54,6 +58,10 @@ builder.AddInbox(inbox =>
 Register exactly one dispatcher per inbox or outbox: a second dispatcher registration throws `LiteBusConfigurationException`.
 
 When both `Region` and `ServiceUrl` are `null`, the AWS SDK resolves the region from environment variables, the shared configuration file, or instance metadata. When `ServiceUrl` is set, it takes precedence over `Region`, and no AWS region resolution is required. A failure to resolve a region surfaces as `AwsSqsTransportConfigurationException` without recording a circuit-breaker failure.
+
+## Dispatch Options
+
+Dispatch applies to both the inbox and outbox adapters for this transport and is configured in the `UseAwsSqsDispatch` lambda through `TransportInboxDispatcherOptions` (inbox) or `TransportOutboxDispatcherOptions` (outbox): `DefaultDestination` (unset by default), `ContentType` (default `application/json`), `Persistent` (default `true`), `Mandatory` (default `true`), `ResolveRoute` (default `null`), and `ValidatePayloadBeforeDispatch` (default `false`); the outbox options also carry `TenantRoutingStrategy`. The full dispatch options table, including the AMQP behavior of `Mandatory` and `Persistent`, is on the [AMQP Transport](amqp.md) page.
 
 ## Options Reference
 
@@ -74,7 +82,10 @@ When both `Region` and `ServiceUrl` are `null`, the AWS SDK resolves the region 
 | `AwsSqsInboxIngressOptions` | `Destination` | `""` (required) | Queue URL the ingress consumer receives from |
 | | `RequeueOnFailure` | `true` | Change visibility vs delete on failure |
 | | `ReceiveBatchSize` | 1 | Messages requested per receive call. Valid range is 1 through 10. |
-| | `Safety.MaxInFlightMessages` | `32` requested | The enforced bound is 1, because the SQS adapter runs one handler at a time. |
+| | `Safety.MaxInFlightMessages` | `32` | Maximum concurrent deliveries admitted by the ingress consumer |
+| | `Safety.EnableBatchAccept` | `false` | Buffer deliveries and accept them in batches instead of one at a time |
+| | `Safety.BatchSize` | 10 | Buffered deliveries that trigger a batch flush. Must be at least 1 |
+| | `Safety.BatchMaxWait` | 200 ms | Longest wait before a partial batch flushes. Must be positive when `EnableBatchAccept` is `true` |
 
 `ReceiveBatchSize` maps directly to `ReceiveMessageRequest.MaxNumberOfMessages`. Module composition rejects values outside the [AWS SDK for .NET v4 range of 1 through 10](https://docs.aws.amazon.com/sdkfornet/v4/apidocs/items/SQS/TReceiveMessageRequest.html) instead of silently clamping them.
 
@@ -94,8 +105,11 @@ The root transport registers `transport.sqs.connectivity`. Configure `Connectivi
 - `RequireStableIdentity` (default `true`) requires a stable broker delivery id.
 - `TrustApplicationHeaders` (default `false`) keeps application headers from overriding broker identity and tenant metadata.
 - `AuthorizeDeliveryAsync` optionally authorizes each delivery before accept.
+- `EnableBatchAccept` (default `false`) buffers deliveries and accepts them in batches instead of one at a time.
+- `BatchSize` (default 10) is the number of buffered deliveries that triggers a batch flush.
+- `BatchMaxWait` (default 200 milliseconds) is the longest wait before a partial batch flushes; it must be positive when batching is enabled.
 
-The enforced handler concurrency is 1, so raising `Safety.MaxInFlightMessages` alone does not parallelize the SQS adapter.
+`Safety.MaxInFlightMessages` bounds concurrent handlers and defaults to 32. The registration sample sets it to 1 to keep the example single-threaded.
 
 A message without SQS system attributes counts as a first delivery when requeue backoff is computed. When the consume loop faults, `StopAsync` completes without throwing and the terminal failure propagates from `WaitUntilStoppedAsync`.
 

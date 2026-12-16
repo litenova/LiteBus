@@ -249,6 +249,38 @@ public sealed class SqsMessageMapperTests
     }
 
     /// <summary>
+    ///     Verifies the LiteBus message id attribute wins over the broker-assigned SQS message id.
+    /// </summary>
+    [Fact]
+    public void ToTransportMessage_WithLiteBusMessageIdAttribute_ShouldPreferLiteBusIdOverBrokerId()
+    {
+        var transportMessage = SqsMessageMapper.ToTransportMessage(
+            new Message
+            {
+                MessageId = "aws-broker-id",
+                Body = """{"ok":true}""",
+                ReceiptHandle = "receipt-1",
+                MessageAttributes = new Dictionary<string, MessageAttributeValue>(StringComparer.Ordinal)
+                {
+                    [TransportHeaders.MessageId] = new MessageAttributeValue
+                    {
+                        DataType = "String",
+                        StringValue = "litebus-id"
+                    }
+                }
+            },
+            "https://sqs.us-east-1.amazonaws.com/123/orders",
+            new TransportConsumerAckHandlers
+            {
+                AckAsync = _ => Task.CompletedTask,
+                NackAsync = (_, _) => Task.CompletedTask
+            });
+
+        transportMessage.MessageId.Should().Be("litebus-id");
+        transportMessage.Headers[TransportHeaders.MessageId].Should().Be("litebus-id");
+    }
+
+    /// <summary>
     ///     Verifies received SQS messages map to transport messages with acknowledgement delegates.
     /// </summary>
     [Fact]

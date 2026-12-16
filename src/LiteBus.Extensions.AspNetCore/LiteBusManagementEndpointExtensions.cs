@@ -63,6 +63,10 @@ public static partial class LiteBusManagementEndpointExtensions
 
         options ??= endpoints.ServiceProvider.GetService<LiteBusManagementOptions>() ?? new LiteBusManagementOptions();
         ArgumentException.ThrowIfNullOrWhiteSpace(options.RoutePrefix);
+        if (options.AuthorizationPolicy is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.AuthorizationPolicy);
+        }
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxPageSize);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxBulkMessageIds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.DefaultDrainTimeout.Ticks);

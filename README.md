@@ -132,7 +132,7 @@ public sealed class UpdateReadModel : IEventHandler<OrderShipped> { /* ... */ }
 [HandlerPriority(2)]
 public sealed class SendShippingEmail : IEventHandler<OrderShipped> { /* ... */ }
 
-await eventMediator.PublishAsync(new OrderShipped(orderId, trackingNumber), cancellationToken);
+await eventMediator.PublishAsync(new OrderShipped(orderId, trackingNumber), cancellationToken: cancellationToken);
 ```
 
 See [Events](https://litebus.io/docs/concepts/events) and [Handler Priority](https://litebus.io/docs/concepts/handler-priority).
@@ -295,14 +295,14 @@ Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.
 
 ### Durable Messaging Core
 
-`LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Saga`, `LiteBus.Saga.InboxIntegration`, `LiteBus.Saga.OutboxIntegration`, `LiteBus.Projections`, `LiteBus.Inbox.Dispatch`, `LiteBus.Outbox.Dispatch`, `LiteBus.Inbox.Ingress`, `LiteBus.Transport`, `LiteBus.Storage.PostgreSql`, `LiteBus.Storage.EntityFrameworkCore`, `LiteBus.Storage.Sqlite`
+`LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Saga`, `LiteBus.Saga.InboxIntegration`, `LiteBus.Saga.OutboxIntegration`, `LiteBus.Projections`, `LiteBus.Inbox.Dispatch`, `LiteBus.Outbox.Dispatch`, `LiteBus.Inbox.Ingress`, `LiteBus.Transport`, `LiteBus.Storage.PostgreSql`, `LiteBus.Storage.EntityFrameworkCore`, `LiteBus.Storage.Sqlite`, `LiteBus.Storage.EntityFrameworkCore.Sqlite`
 
 ### Containers and Hosting
 
 | Package | Provides |
 | --- | --- |
 | `LiteBus.Extensions.Microsoft.DependencyInjection` | Commands, queries, events, and messaging for Microsoft DI in one reference |
-| `LiteBus.Commands.Extensions.Autofac`, `.Queries`, `.Events`, `.Messaging`, `.Runtime` | The same modules for Autofac |
+| `LiteBus.Commands.Extensions.Autofac`, `.Queries`, `.Events`, `.Messaging`, `.Runtime`, `.Auditing` | The same modules for Autofac |
 | `LiteBus.Runtime.Extensions.Microsoft.Hosting`, `LiteBus.Runtime.Extensions.Autofac.Hosting` | Startup tasks and background processors on the Generic Host |
 | `LiteBus.Extensions.Diagnostics.HealthChecks` | ASP.NET Core health checks backed by LiteBus diagnostic probes |
 | `LiteBus.Extensions.AspNetCore` | Management endpoints and HTTP idempotency keys |
@@ -318,7 +318,7 @@ Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.
 | `LiteBus.Analyzers` | Compile-time checks for registration and configuration mistakes |
 | `LiteBus.Testing.Mediation` | Command, query, and event mediator doubles |
 | `LiteBus.Testing.DurableMessaging` | Inbox, outbox, processor, and in-memory host helpers |
-| `LiteBus.Testing.Hosting`, `LiteBus.Testing.Transport`, `LiteBus.Testing.Projections`, `LiteBus.Testing` | Generic Host lifecycle helpers, transport publisher doubles, projection assertion helpers, and test clocks |
+| `LiteBus.Testing.Hosting`, `LiteBus.Testing.Transport`, `LiteBus.Testing.Projections`, `LiteBus.Testing`, `LiteBus.Transport.Testing` | Generic Host lifecycle helpers, transport publisher doubles, projection assertion helpers, test clocks, and transport conformance helpers |
 
 Each module also has an `*.Abstractions` package for libraries that only reference contracts. The [Feature and Package Index](https://litebus.io/docs/reference/feature-index) maps every feature to its package, and the [Dependency Graph](https://litebus.io/docs/architecture/dependency-graph) lists what each one references.
 

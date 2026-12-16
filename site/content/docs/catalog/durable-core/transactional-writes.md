@@ -11,7 +11,7 @@ Transactional inbox and outbox writes persist domain state and envelopes in one 
 
 Transactional writers insert envelope rows inside a transaction the application already opened. LiteBus does not open or commit domain transactions.
 
-EF Core stages envelopes on a shared `DbContext` until `SaveChangesAsync`. PostgreSQL supports ambient `IPostgreSqlTransactionProvider` or manual `CreateTransactionalStore` binding. Marten applications whose session also serves reads use the queued writer from [Outbox Marten Storage](../../integrations/outbox-marten-storage.md), which stages the schema-owned insert on the current `IDocumentSession`.
+EF Core stages envelopes on a shared `DbContext` until `SaveChangesAsync`. PostgreSQL supports ambient `IPostgreSqlTransactionProvider` or manual `CreateTransactionalStore` binding. Marten applications whose session also serves reads use the queued writer from [Outbox Marten Storage](../../integrations/outbox-marten-storage.md), which stages the schema-owned insert on the current `IDocumentSession`. SQLite supports the ambient path through `ISqliteTransactionProvider` in `LiteBus.Storage.Sqlite`: the SQLite inbox and outbox module builders expose `EnableAmbientTransactionProvider(...)`, whose `SqliteTransactionalWriteMode` defaults to `RequireActiveTransaction`.
 
 Background processors always use non-transactional singleton stores on their own pooled connections.
 
@@ -22,6 +22,7 @@ Background processors always use non-transactional singleton stores on their own
 - **`IInbox` / `IOutbox`**: These are immediate-commit singleton writers for ingress, tools, and standalone paths. Do not use them inside an open domain transaction.
 - **`ITransactionalInbox` / `ITransactionalOutbox`**: These are PostgreSQL scoped writers that participate in an ambient transaction through `IPostgreSqlTransactionProvider`.
 - **`ITransactionalInbox<TContext>` / `ITransactionalOutbox<TContext>`**: These are EF Core scoped writers bound to a shared `DbContext`. Envelopes stay staged until `SaveChangesAsync`.
+- **SQLite transactional writers**: These participate in an ambient SQLite transaction through `ISqliteTransactionProvider`, activated by the SQLite builders' `EnableAmbientTransactionProvider(...)`.
 - **`StoreBoundTransactionalInbox` / `StoreBoundTransactionalOutbox`**: These provide a manual PostgreSQL bind for when the application explicitly owns the connection and transaction lifecycle.
 - **Marten queued writer**: This is an `ITransactionalOutbox` backed by the scoped Marten `IDocumentSession`. Staged rows commit with `SaveChangesAsync`.
 
@@ -30,24 +31,28 @@ Background processors always use non-transactional singleton stores on their own
 - **Immediate commit** calls `IInbox.AcceptAsync` / `IOutbox.EnqueueAsync` on the default singleton store.
 - **EF shared context** resolves `ITransactionalOutbox<TContext>` (or the inbox equivalent) in the same scope as the domain `DbContext`. Enqueue or accept during handler work, then call `SaveChangesAsync` once at the unit of work boundary.
 - **PostgreSQL ambient**: With an active `NpgsqlTransaction`, resolve the transactional writer. The store append uses the provider's current connection.
+- **SQLite ambient**: With an active SQLite transaction from `ISqliteTransactionProvider`, resolve the transactional writer. The store append enlists on the provider's current connection and transaction.
 - **Manual bind**: `CreateTransactionalStore(...)` returns a store instance tied to the caller's open transaction. Pass it to the store-bound transactional writer.
 
 ### Registration
 
 - **EF Core**: Call `UseEntityFrameworkCoreStorage<TContext>()` on the inbox or outbox builder, plus **`EnableSaveChangesInterceptor()`** for automatic flush on SaveChanges.
 - **PostgreSQL ambient**: Call **`EnableAmbientTransactionProvider()`** on the PostgreSQL storage builder. Register a shared `NpgsqlDataSource` across application and LiteBus storage.
+- **SQLite ambient**: Call **`EnableAmbientTransactionProvider()`** (or the overload taking `SqliteTransactionalWriteMode`) on the SQLite inbox or outbox storage builder. The mode defaults to `RequireActiveTransaction`, which throws when no ambient transaction is active.
 - **Manual bind**: The application calls the storage factory **`CreateTransactionalStore`** at request scope. No ambient provider is required.
 - **Marten queued writer**: Call **`UseMartenTransactionalOutbox()`** on the PostgreSQL outbox storage builder. The application registers Marten with `AddMarten` against the same database.
 
 ### Configuration
 
 - **`TransactionalWriteMode.RequireActiveTransaction`**: This mode throws when no ambient transaction is active on PostgreSQL transactional participants.
+- **`SqliteTransactionalWriteMode.RequireActiveTransaction`**: This mode throws when no ambient SQLite transaction is active on SQLite transactional participants.
 - **EF interceptor registration**: This registration is required for deferred persist until SaveChanges on the outbox and inbox EF paths.
 - **Shared data source**: Use one `NpgsqlDataSource` per database when combining inbox, outbox, and application repositories on PostgreSQL.
 
 ### Extension Points
 
 - **`IPostgreSqlTransactionProvider`**: The application or the storage package implements this to expose the ambient transaction (PostgreSQL axis).
+- **`ISqliteTransactionProvider`**: The application or the storage package implements this to expose the ambient transaction (SQLite axis). `SqliteUnitOfWork` in `LiteBus.Storage.Sqlite` is the shipped implementation.
 - **EF `SaveChangesInterceptor`**: The LiteBus-provided interceptor stages envelope entities on the shared context.
 - Custom store adapters implement append against a caller-supplied connection and transaction when extending the storage axis.
 
@@ -61,6 +66,9 @@ Background processors always use non-transactional singleton stores on their own
 | `LiteBus.Outbox.Storage.PostgreSql` | PostgreSQL transactional outbox |
 | `LiteBus.Outbox.Storage.Marten` | Marten queued transactional outbox |
 | `LiteBus.Storage.PostgreSql` | `IPostgreSqlTransactionProvider` |
+| `LiteBus.Inbox.Storage.Sqlite` | SQLite transactional inbox |
+| `LiteBus.Outbox.Storage.Sqlite` | SQLite transactional outbox |
+| `LiteBus.Storage.Sqlite` | `ISqliteTransactionProvider`, `SqliteUnitOfWork` |
 
 ## Requires
 

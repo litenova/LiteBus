@@ -108,10 +108,18 @@ Registration verifies that the annotation and the property name the same type, a
 
 ```csharp
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using LiteBus.Commands.Abstractions;
 
-// LB1020: declares no RequiredPermission
+// LB1020: declares no RequiredPermission. The rule reports only when a main handler for the type is declared in the compilation, so this fragment assumes the handler below sits in the same compilation.
 public sealed record RefundOrderCommand(Guid OrderId) : ICommand;
+
+public sealed class RefundOrderCommandHandler : ICommandHandler<RefundOrderCommand>
+{
+    public Task HandleAsync(RefundOrderCommand command, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+}
 ```
 
 ## Good Examples
@@ -167,7 +175,9 @@ The rationale is the point of the exemption. A message with no declaration is in
 `RequireDeclaration` on the messaging module enforces the same rule at composition, scoped to the messages the rule covers:
 
 ```csharp
-registry.AddMessaging(messaging => messaging
+using LiteBus.Messaging;
+
+builder.AddMessaging(messaging => messaging
     .RequireDeclaration<RequiredPermission, ICommand>()
     .RequireDeclaration<RequiredPermission, IActingAccountCommand>()
     .RequireDeclaration<RetentionClass>());
@@ -199,6 +209,8 @@ Keep both. The analyzer reports the omission where it can be fixed, message by m
 | `UndeclaredCommand_ProducesDiagnostic` | `LiteBus.Analyzers.UnitTests` |
 | `UndeclaredQuery_ProducesDiagnostic` | `LiteBus.Analyzers.UnitTests` |
 | `UnresolvableRequiredType_ProducesConfigurationDiagnostic` | `LiteBus.Analyzers.UnitTests` |
+| `UnresolvableRequiredTypeWithMessageMarkers_ProducesConfigurationDiagnostic` | `LiteBus.Analyzers.UnitTests` |
+| `UnresolvableRequiredTypeWithoutMessageMarkers_ProducesNoDiagnostic` | `LiteBus.Analyzers.UnitTests` |
 | `AuthorizedAttribute_ProducesNoDiagnostic` | `LiteBus.Analyzers.UnitTests` |
 | `AuthorizationExemptAttribute_ProducesNoDiagnostic` | `LiteBus.Analyzers.UnitTests` |
 | `KeyedAuthorizationDefinition_ProducesNoDiagnostic` | `LiteBus.Analyzers.UnitTests` |

@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -44,8 +46,11 @@ namespace LiteBus.Projections.Storage.Marten;
 ///     <para>
 ///         Monotonic version guards compare the incoming version against the stored
 ///         <see cref="MartenProjectionDocument.SourceVersion" />, so an out-of-order retry never regresses newer
-///         state. Stateful versioned results additionally skip when the incoming version is older than the
-///         currently stored read model, which mirrors the in-memory runner exactly.
+///         state. <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" /> stamps its explicit version, and
+///         every other successful write of a value that implements <see cref="IVersionedReadModel" /> stamps the
+///         value version, so an unconditional write carrying a stale version still resets the guard. Stateful
+///         versioned results additionally skip when the incoming version is older than the currently stored read
+///         model, which mirrors the in-memory runner exactly.
 ///     </para>
 ///     <para>
 ///         Delete predicates run against the read model, not the wrapper document, so matching rows are loaded
@@ -63,6 +68,16 @@ namespace LiteBus.Projections.Storage.Marten;
 /// </remarks>
 public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRunner
 {
+    /// <summary>
+    ///     The deepest nesting a composite projection key may reach during encoding.
+    /// </summary>
+    private const int MaxCompositeKeyDepth = 16;
+
+    /// <summary>
+    ///     The readable public members cached per key type for composite key encoding.
+    /// </summary>
+    private static readonly ConcurrentDictionary<Type, MemberInfo[]> KeyMembers = new();
+
     /// <summary>
     ///     The time provider used to stamp processed markers and row timestamps.
     /// </summary>
@@ -221,11 +236,32 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                     {
                         case ProjectionWrite<TReadModel, TKey>.Upsert upsert:
                             ArgumentNullException.ThrowIfNull(upsert.Value);
-                            pending[MartenProjectionDocument.BuildId(readModelTypeName, KeyText(upsert.Key))] = new PendingRow(
-                                KeyText(upsert.Key),
+                            var upsertKeyText = KeyText(upsert.Key);
+                            var upsertId = MartenProjectionDocument.BuildId(readModelTypeName, upsertKeyText);
+                            long? upsertSourceVersion = null;
+                            var upsertHasSourceVersion = false;
+
+                            if (upsert.Value is IVersionedReadModel upsertVersioned)
+                            {
+                                upsertSourceVersion = upsertVersioned.SourceVersion;
+                                upsertHasSourceVersion = true;
+                            }
+                            else if (pending.TryGetValue(upsertId, out var earlierUpsert) &&
+                                !earlierUpsert.Deleted &&
+                                !earlierUpsert.InsertOnly &&
+                                earlierUpsert.HasSourceVersion)
+                            {
+                                // A plain upsert of a value without a source version must not drop the guard an
+                                // earlier version-guarded write in this same write list staged for the row.
+                                upsertSourceVersion = earlierUpsert.SourceVersion;
+                                upsertHasSourceVersion = true;
+                            }
+
+                            pending[upsertId] = new PendingRow(
+                                upsertKeyText,
                                 await this.SerializeRowAsync(upsert.Value, cancellationToken).ConfigureAwait(false),
-                                null,
-                                false,
+                                upsertSourceVersion,
+                                upsertHasSourceVersion,
                                 false,
                                 false);
                             break;
@@ -244,8 +280,8 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
                             pending[absentId] = new PendingRow(
                                 absentKeyText,
                                 await this.SerializeRowAsync(insertIfAbsent.Value, cancellationToken).ConfigureAwait(false),
-                                null,
-                                false,
+                                insertIfAbsent.Value is IVersionedReadModel insertVersioned ? insertVersioned.SourceVersion : null,
+                                insertIfAbsent.Value is IVersionedReadModel,
                                 false,
                                 !stagedDelete);
                             break;
@@ -589,6 +625,10 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     /// <param name="loaded">The rows loaded so far in this attempt, keyed by document identity.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The stored version when one was recorded, or <see langword="null" /> when the row is unversioned.</returns>
+    /// <remarks>
+    ///     A staged insert-only version answers only when the database holds no row for the key, because an
+    ///     existing row refuses the insert and keeps its stored guard.
+    /// </remarks>
     private static async Task<long?> ReadStoredVersionAsync(
         IDocumentSession session,
         string rowId,
@@ -598,11 +638,22 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     {
         if (pending.TryGetValue(rowId, out var staged))
         {
-            // A deletion clears the guard, like removing the row clears it in memory; an unconditional upsert
-            // leaves the stored guard untouched, so only a staged version answers without a load.
+            // A deletion clears the guard, like removing the row clears it in memory; a staged version answers
+            // without a load, while a staged write without a version falls through to the stored guard.
             if (staged.Deleted)
             {
                 return null;
+            }
+
+            if (staged.InsertOnly)
+            {
+                // An insert-only write stamps its guard only when the row is actually inserted. When the
+                // database already holds the row, the insert will be refused, so the guard to compare against
+                // is the stored one, exactly as the EF Core and in-memory runners behave.
+                var storedDocument = await LoadRowAsync(session, rowId, loaded, cancellationToken).ConfigureAwait(false);
+                return storedDocument is not null
+                    ? storedDocument.SourceVersion
+                    : staged.HasSourceVersion ? staged.SourceVersion : null;
             }
 
             if (staged.HasSourceVersion)
@@ -709,24 +760,40 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     /// <typeparam name="TKey">The read-model key type.</typeparam>
     /// <param name="key">The primary key of the row.</param>
     /// <returns>The key text stored as <see cref="MartenProjectionDocument.KeyText" />.</returns>
+    /// <exception cref="ArgumentNullException">The key is <see langword="null" />.</exception>
     /// <remarks>
     ///     A plain string key stays as its text, and a scalar key keeps its invariant text, matching the key
-    ///     text written before composite encoding existed. Array and tuple keys decompose into
+    ///     text written before composite encoding existed, except that <see cref="DateTime" /> and
+    ///     <see cref="DateTimeOffset" /> keys use round-trip text so sub-second and kind differences stay
+    ///     distinct. Array, tuple, and other composite keys decompose into
     ///     <see cref="EncodeComponent" /> segments instead: without that, every array key collapsed to the same
-    ///     type name text, and a tuple key joined its components with commas, so the tuples
-    ///     <c>("a, b", "c")</c> and <c>("a", "b, c")</c> collided on one row.
+    ///     type name text, a tuple key joined its components with commas so the tuples
+    ///     <c>("a, b", "c")</c> and <c>("a", "b, c")</c> collided on one row, and a record key rendered through
+    ///     <c>ToString()</c> so distinct values sharing that rendering collided on one row.
     /// </remarks>
     private static string KeyText<TKey>(TKey key)
         where TKey : notnull
     {
+        ArgumentNullException.ThrowIfNull(key);
+
         if (key is string text)
         {
             return text;
         }
 
-        if (key is Array or ITuple)
+        if (key is Array or ITuple || !IsScalarKeyType(key.GetType()))
         {
-            return EncodeComponent(key);
+            return EncodeComponent(key, 0);
+        }
+
+        if (key is DateTime dateTimeKey)
+        {
+            return $"{dateTimeKey:O}|{(int) dateTimeKey.Kind}";
+        }
+
+        if (key is DateTimeOffset dateTimeOffsetKey)
+        {
+            return dateTimeOffsetKey.ToString("O", CultureInfo.InvariantCulture);
         }
 
         return Convert.ToString(key, CultureInfo.InvariantCulture) ?? key.ToString() ?? string.Empty;
@@ -736,15 +803,27 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     ///     Encodes one key component as a self-delimiting, type-tagged segment.
     /// </summary>
     /// <param name="value">The key component to encode, or <see langword="null" /> for an absent component.</param>
+    /// <param name="depth">The nesting depth of this component inside the whole key.</param>
     /// <returns>The encoded component segment.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     The component nests composite keys deeper than <see cref="MaxCompositeKeyDepth" /> levels.
+    /// </exception>
     /// <remarks>
     ///     String and other scalar payloads carry their length, arrays and tuples carry their component count and
-    ///     nest their encoded components, and every other scalar carries its type name beside its payload length.
-    ///     Concatenated segments therefore decode unambiguously, so distinct component lists never produce the
-    ///     same key text.
+    ///     nest their encoded components, and record and class values carry their type name, member count, and one
+    ///     encoded name and value segment per readable public member in name order. Every other scalar carries its
+    ///     type name beside its payload length. Concatenated segments therefore decode unambiguously, so distinct
+    ///     keys never produce the same key text.
     /// </remarks>
-    private static string EncodeComponent(object? value)
+    private static string EncodeComponent(object? value, int depth)
     {
+        if (depth > MaxCompositeKeyDepth)
+        {
+            throw new InvalidOperationException(
+                $"The projection key component of type '{value?.GetType().FullName ?? "null"}' is nested more than " +
+                $"{MaxCompositeKeyDepth} levels deep. Composite keys must nest at most {MaxCompositeKeyDepth} levels.");
+        }
+
         switch (value)
         {
             case null:
@@ -761,7 +840,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
 
                 foreach (var item in array)
                 {
-                    arrayBuilder.Append(EncodeComponent(item));
+                    arrayBuilder.Append(EncodeComponent(item, depth + 1));
                 }
 
                 arrayBuilder.Append(']');
@@ -772,26 +851,103 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
 
                 for (var index = 0; index < tuple.Length; index++)
                 {
-                    tupleBuilder.Append(EncodeComponent(tuple[index]));
+                    tupleBuilder.Append(EncodeComponent(tuple[index], depth + 1));
                 }
 
                 tupleBuilder.Append(']');
                 return tupleBuilder.ToString();
             default:
-                var typeName = value.GetType().FullName ?? value.GetType().Name;
-                var payload = value is IFormattable formattable
-                    ? formattable.ToString(null, CultureInfo.InvariantCulture)
-                    : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+                var type = value.GetType();
+                var members = IsScalarKeyType(type) ? [] : GetKeyMembers(type);
 
-                return string.Concat(
-                    "V",
-                    typeName.Length.ToString(CultureInfo.InvariantCulture),
-                    ":",
-                    typeName,
-                    payload.Length.ToString(CultureInfo.InvariantCulture),
-                    ":",
-                    payload);
+                if (members.Length == 0)
+                {
+                    var typeName = type.FullName ?? type.Name;
+                    var payload = value switch
+                    {
+                        DateTime dateTime => $"{dateTime:O}|{(int) dateTime.Kind}",
+                        DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("O", CultureInfo.InvariantCulture),
+                        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+                        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty
+                    };
+
+                    return string.Concat(
+                        "V",
+                        typeName.Length.ToString(CultureInfo.InvariantCulture),
+                        ":",
+                        typeName,
+                        payload.Length.ToString(CultureInfo.InvariantCulture),
+                        ":",
+                        payload);
+                }
+
+                var objectTypeName = type.FullName ?? type.Name;
+                var objectBuilder = new StringBuilder();
+                objectBuilder.Append('O')
+                    .Append(objectTypeName.Length.ToString(CultureInfo.InvariantCulture))
+                    .Append(':')
+                    .Append(objectTypeName)
+                    .Append(members.Length.ToString(CultureInfo.InvariantCulture))
+                    .Append('[');
+
+                foreach (var member in members)
+                {
+                    var memberValue = member is PropertyInfo property
+                        ? property.GetValue(value)
+                        : ((FieldInfo) member).GetValue(value);
+                    objectBuilder.Append(EncodeComponent(member.Name, depth + 1));
+                    objectBuilder.Append(EncodeComponent(memberValue, depth + 1));
+                }
+
+                objectBuilder.Append(']');
+                return objectBuilder.ToString();
         }
+    }
+
+    /// <summary>
+    ///     Decides whether one key type encodes as a single scalar value instead of decomposed members.
+    /// </summary>
+    /// <param name="type">The key type to classify.</param>
+    /// <returns><see langword="true" /> when the type carries one scalar value; otherwise, <see langword="false" />.</returns>
+    private static bool IsScalarKeyType(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+
+        return type.IsPrimitive
+            || type.IsEnum
+            || type == typeof(Guid)
+            || type == typeof(decimal)
+            || type == typeof(DateTime)
+            || type == typeof(DateTimeOffset)
+            || type == typeof(TimeSpan)
+            || type == typeof(Uri)
+            || type == typeof(Version)
+            || typeof(Type).IsAssignableFrom(type);
+    }
+
+    /// <summary>
+    ///     Reads the readable public instance properties and fields of one composite key type in name order.
+    /// </summary>
+    /// <param name="type">The composite key type to inspect.</param>
+    /// <returns>The members in deterministic name order.</returns>
+    private static MemberInfo[] GetKeyMembers(Type type)
+    {
+        return KeyMembers.GetOrAdd(type, static keyType =>
+        {
+            var properties = keyType
+                .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+                .Where(property => property.CanRead && property.GetIndexParameters().Length == 0)
+                .Cast<MemberInfo>();
+            var fields = keyType
+                .GetFields(BindingFlags.Instance | BindingFlags.Public)
+                .Cast<MemberInfo>();
+
+            return properties.Concat(fields)
+                .OrderBy(member => member.Name, StringComparer.Ordinal)
+                .ThenBy(member => member.DeclaringType?.FullName ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(member => member.MemberType)
+                .ToArray();
+        });
     }
 
     /// <summary>

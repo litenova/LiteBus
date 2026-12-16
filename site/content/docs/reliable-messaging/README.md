@@ -41,7 +41,7 @@ A working durable path needs four registrations inside one module builder:
 
 1. `AddInbox` or `AddOutbox` with contracts for every stored message type.
 2. `Use*Storage` for the store the processor leases from.
-3. `UseInProcessDispatch`, `UseAmqpDispatch`, or `UseInMemoryDispatch` for how leased rows reach handlers.
+3. A `Use*Dispatch` extension for how leased rows reach handlers (in-process, in-memory, or a broker transport such as AMQP, Azure Service Bus, AWS SQS, or Kafka).
 4. `EnableInboxProcessor` or `EnableOutboxProcessor` when the generic host should run the loops.
 
 ```csharp
@@ -75,7 +75,7 @@ LiteBus durable messaging provides at-least-once execution and publication, not 
 
 ## Keep State and Messages Together
 
-`IInbox.AcceptAsync` and `IOutbox.EnqueueAsync` commit immediately. When a handler must persist domain state and inbox or outbox rows in one database transaction, use `ITransactionalInbox` and `ITransactionalOutbox` (PostgreSQL) or the generic variants over your `DbContext` (EF Core). See [Transactional Messaging Writes](transactional-writes.md) for registration, Marten enlistment, and API choice.
+`IInbox.AcceptAsync` and `IOutbox.EnqueueAsync` commit immediately. When a handler must persist domain state and inbox or outbox rows in one database transaction, use `ITransactionalInbox` and `ITransactionalOutbox` (PostgreSQL), the SQLite ambient provider (`ISqliteTransactionProvider`), or the generic variants over your `DbContext` (EF Core). See [Transactional Messaging Writes](transactional-writes.md) for registration, Marten enlistment, and API choice.
 
 Every durable message needs a stable contract name and version registered on its module builder, or `[MessageContract]` with analyzer enforcement for production code. Declared command keys use `EnableIdempotency` (see [Idempotency](../concepts/idempotency.md)). Automatic mediator idempotency is a non-goal (see the [Idempotency Non-Goals](../catalog/durable-core/idempotency.md#non-goals)).
 

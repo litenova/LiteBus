@@ -76,4 +76,22 @@ public sealed class SqsRequeueBackoffTests
         first.Should().Be(TimeSpan.FromMilliseconds(500));
         second.Should().Be(TimeSpan.FromSeconds(1));
     }
+
+    /// <summary>
+    ///     Verifies poll backoff caps at the configured maximum instead of overflowing after many failures.
+    /// </summary>
+    [Fact]
+    public void ComputePollBackoff_WithManyConsecutiveFailures_ShouldCapAtMaximum()
+    {
+        var options = new AwsSqsTransportOptions
+        {
+            PollBackoffInitial = TimeSpan.FromMilliseconds(500),
+            PollBackoffMultiplier = 2.0,
+            PollBackoffMax = TimeSpan.FromSeconds(30)
+        };
+
+        var delay = SqsRequeueBackoff.ComputePollBackoff(100, options);
+
+        delay.Should().Be(TimeSpan.FromSeconds(30));
+    }
 }

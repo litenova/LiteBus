@@ -17,6 +17,7 @@
 - `Identity`, who the mediation runs for
 - `MessageType`, the runtime type of the message being mediated
 - `Parent`, the context of the enclosing mediation, or `null` for a root mediation
+- `Cause`, the committed fact that caused a root mediation, or `null` for a nested mediation or an application-started root
 - `MessageResult`
 - `SuppressPostHandlers()`
 
@@ -49,6 +50,10 @@ public sealed class ContextAwarePreHandler : ICommandPreHandler<CreateOrderComma
 | `IExecutionContext.Identity` | Who the mediation runs for: the calling principal and the tenant |
 | `IExecutionContext.MessageType` | The runtime type of the message being mediated, or `null` for a custom context that does not track it |
 | `IExecutionContext.Parent` | The enclosing mediation's context, or `null` for a root mediation |
+| `IExecutionContext.Cause` | The committed fact that caused this root mediation, carried as data, or `null` for a nested mediation or an application-started root |
+| `MediationCause` | The cause record: `CorrelationId`, `CausationId`, and `Source` |
+| `MediationCauseSource` | Where the causing fact came from: `Outbox`, `ImmediateDispatch`, `Inbox`, `RecurringSchedule`, `Saga`, or `DomainEvent` |
+| `RootMediationScope.Begin()` / `RootMediationScope.RunAsync(Func<Task>, CancellationToken)` | Clears the ambient execution context for library-started work so it runs as a root mediation, and restores the previous context on disposal |
 | `CommandMediationSettings.ForTenant` / `QueryMediationSettings.ForTenant` / `EventMediationSettings.ForTenant` | Settings factories that run a mediation in one tenant |
 | `IMediationNestingRule.Evaluate` | Allows or denies a nested mediation |
 | `MediationNestingContext.Ancestors()` | The enclosing contexts, nearest first |
@@ -83,6 +88,7 @@ public sealed class ContextAwarePreHandler : ICommandPreHandler<CreateOrderComma
 - `Current` throws `NoExecutionContextException` when accessed outside scope, and so does resolving `IExecutionContext` from the container outside a mediation.
 - The dispatch scope is a child of the root provider, not of the ambient request scope, so an application's scoped services in a handler are per mediation and are not the request's instances. An `IExecutionIdentityProvider` that reads a request-scoped holder observes a fresh default, so providers bridge through `IHttpContextAccessor` and claims.
 - A root mediation (durable dispatcher, recurring loop, inbox processor, HTTP request) has a `null` parent. A nested mediation inherits the enclosing mediation's identity unless its settings carry an explicit one.
+- A boundary-started root carries its cause as data in `Cause` and leaves `Parent` as `null`, so processor delivery and immediate delivery observe identical lineage. Work the library starts runs inside `RootMediationScope`, which clears the ambient context instead of inheriting it. `Parent` is reserved for synchronous nesting inside a handler.
 - Nesting rules run only for a nested mediation, before the inner pipeline starts. The first denial throws `NestedMediationException`, so the denied message never reaches a guard, a handler, or the registry.
 - `Data` holds one value per type in its unkeyed slot. A keyed entry and the unkeyed entry of the same type are separate slots, and neither clears the other.
 - `Items` and the audit scope state are safe for concurrent use by parallel event handlers. Two handlers racing to set one key leave whichever value landed last, and parallel audit writes share one scope state.

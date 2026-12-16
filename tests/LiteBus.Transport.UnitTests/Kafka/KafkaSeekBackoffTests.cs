@@ -72,4 +72,29 @@ public sealed class KafkaSeekBackoffTests
         var afterCommit = backoff.RecordSeek(offset);
         afterCommit.Should().Be(TimeSpan.FromMilliseconds(100));
     }
+
+    /// <summary>
+    ///     Verifies seek backoff caps at the configured maximum instead of overflowing after many failures.
+    /// </summary>
+    [Fact]
+    public void RecordSeek_WithManyRepeatedFailures_ShouldCapAtMaximum()
+    {
+        var backoff = new KafkaSeekBackoff(new KafkaTransportOptions
+        {
+            BootstrapServers = "localhost:9092",
+            SeekFailureBackoffInitial = TimeSpan.FromMilliseconds(250),
+            SeekFailureBackoffMax = TimeSpan.FromSeconds(30),
+            SeekFailureBackoffMultiplier = 2.0
+        });
+
+        var offset = new TopicPartitionOffset("orders", 0, 10);
+        TimeSpan delay = default;
+
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            delay = backoff.RecordSeek(offset);
+        }
+
+        delay.Should().Be(TimeSpan.FromSeconds(30));
+    }
 }

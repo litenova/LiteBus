@@ -15,6 +15,7 @@
 | --- | --- |
 | `Register(DependencyDescriptor)` | Single service registration |
 | `RegisterCollection(DependencyDescriptor)` | Collection registration path |
+| `Replace(DependencyDescriptor)` | Deliberate override: replaces any existing binding for the same service type |
 | `DependencyRegistry` | Default implementation |
 
 ## Packages
@@ -29,6 +30,7 @@
 ## Invariants
 
 - When two non-collection bindings conflict for the same service type, registration throws.
+- An identical repeat is a no-op for both `Register` and `Replace`. `Register` throws on a conflicting repeat, while `Replace` overwrites it. `Replace` is the deliberate override for the registration conflict rule and the path a container adapter uses to overwrite a default port binding.
 - Collection registrations require collection-marked descriptors.
 - When a service is registered both singly and as collection items, composition fails.
 - The registry ignores duplicate equivalent descriptors.
@@ -39,7 +41,7 @@
 
 ## Observability
 
-The registry emits no telemetry. Registration conflicts throw `ModuleCompositionException`.
+The registry emits no telemetry. Conflicting single bindings throw `LiteBusConfigurationException` through `RegistrationConflict.ThrowIfConflicting`, while `ModuleCompositionException` covers single-versus-collection mismatches.
 
 ## Test Coverage
 

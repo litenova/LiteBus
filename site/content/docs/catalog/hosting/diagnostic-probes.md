@@ -39,6 +39,21 @@ When `RunTimeout` is `null`, the runner derives the budget from the worst-case p
 | `transport.kafka.connectivity` | `KafkaConnectivityDiagnosticCheck` | Kafka transport module |
 | `transport.sqs.connectivity` | `AwsSqsConnectivityDiagnosticCheck` | SQS transport module |
 | `transport.azure_service_bus.connectivity` | `AzureServiceBusConnectivityDiagnosticCheck` | Azure Service Bus transport module |
+| `inbox.sqlite.schema` | `SqliteInboxSchemaDiagnosticCheck` | SQLite inbox storage module |
+| `outbox.sqlite.schema` | `SqliteOutboxSchemaDiagnosticCheck` | SQLite outbox storage module |
+| `saga.sqlite.schema` | `SqliteSagaSchemaDiagnosticCheck` | SQLite saga storage module |
+| `commands.idempotency.sqlite.schema` | `SqliteIdempotencySchemaDiagnosticCheck` | SQLite idempotency store module |
+| `commands.recurring.sqlite.schema` | `SqliteRecurringLeaseSchemaDiagnosticCheck` | SQLite recurring lease module |
+| `commands.recurring.sqlite.occurrences` | `SqliteRecurringOccurrenceSchemaDiagnosticCheck` | SQLite recurring occurrence module |
+| `auditing.sqlite.schema` | `SqliteAuditSchemaDiagnosticCheck` | SQLite audit storage module |
+| `recurring.postgresql.occurrences` | `PostgreSqlRecurringOccurrenceSchemaDiagnosticCheck` | PostgreSQL recurring occurrence module |
+| `audit.postgresql.schema` | `PostgreSqlAuditSchemaDiagnosticCheck` | PostgreSQL audit storage module |
+| `litebus.problem-catalog` | `RefusalProblemCatalogDiagnosticCheck` | Application registration; ASP.NET Core problem details does not register it automatically |
+| `litebus.declarations` | `DeclarationReportDiagnosticCheck` | Messaging composition |
+| `litebus.tenancy.metadata` | `TenantMetadataDiagnosticCheck` | Messaging tenancy composition |
+| `saga.stuck` | `SagaStuckInstancesDiagnosticCheck` | Application registration; Saga OpenTelemetry does not register it automatically |
+| `auditing.anchor.azure_blob.connectivity` | `AzureBlobCheckpointAnchorDiagnosticCheck` | Azure Blob audit anchor module |
+| `auditing.anchor.s3.connectivity` | `S3CheckpointAnchorDiagnosticCheck` | S3 audit anchor module |
 
 ## Public Surface
 
@@ -54,6 +69,7 @@ When `RunTimeout` is `null`, the runner derives the budget from the worst-case p
 
 - `IModuleConfiguration.RegisterDiagnosticCheck(Type implementationType, string name)`
 - Inbox and outbox builder helper: `AddDiagnosticCheck<TCheck>(string name)`
+- Host adapters expose the shared run options through `LiteBusHealthCheckOptions.DiagnosticChecks` and `LiteBusManagementOptions.DiagnosticChecks`.
 
 ## Packages
 
@@ -125,16 +141,14 @@ When no probes are registered and fail-on-empty is true, the runner returns degr
 - **Test kind**: Unit
 - **Description**: registers the same probe type under two different names
 - **Behavior**: attempts the conflicting registration at composition
-- **Expected outcome**: composition throws `ModuleCompositionException` naming both names
+- **Expected outcome**: composition throws `ModuleCompositionException` (a `LiteBusConfigurationException`) naming both names
 - **Remarks**: `tests/LiteBus.Runtime.UnitTests/ModuleConfigurationDiagnosticCheckTests.cs`
 
 ### Untested Use Cases
 
 | Gap | Priority | Notes |
 | --- | --- | --- |
-| Parallel long-running probe execution behavior | Covered | `DiagnosticCheckRunnerTests` verifies timeout cancellation and per-probe failure isolation. |
-
-Host adapters expose the shared run options through `LiteBusHealthCheckOptions.DiagnosticChecks` and `LiteBusManagementOptions.DiagnosticChecks`.
+| Direct assertion of parallel probe execution ordering | Medium | `DiagnosticCheckRunnerTests` verifies timeout cancellation and per-probe failure isolation, not parallel ordering. |
 
 ### Out-of-Scope Use Cases
 

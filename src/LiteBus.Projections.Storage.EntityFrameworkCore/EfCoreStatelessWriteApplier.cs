@@ -87,6 +87,11 @@ internal static class EfCoreStatelessWriteApplier
     /// <param name="insertOnly">The value indicating whether an existing row is kept instead of replaced.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that completes when the row is staged.</returns>
+    /// <remarks>
+    ///     Copying the incoming values stamps the guard with the value version when the read model implements
+    ///     <see cref="IVersionedReadModel" />, on insert and on replace alike, so a later guarded write compares
+    ///     against it. The other adapters apply the same rule.
+    /// </remarks>
     private static async Task UpsertAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
         ProjectionWrite<TReadModel, TKey> upsert, bool insertOnly, CancellationToken cancellationToken)
         where TContext : DbContext
@@ -130,6 +135,10 @@ internal static class EfCoreStatelessWriteApplier
     /// <param name="upsertIfNewer">The version-guarded write to stage.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that completes when the row is staged or skipped as stale.</returns>
+    /// <remarks>
+    ///     A staged guarded write stamps the explicit <paramref name="upsertIfNewer" /> version as the guard for
+    ///     the row, matching the guard the other adapters store beside the payload.
+    /// </remarks>
     private static async Task UpsertIfNewerAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
         ProjectionWrite<TReadModel, TKey>.UpsertIfNewer upsertIfNewer, CancellationToken cancellationToken)
         where TContext : DbContext
@@ -144,6 +153,7 @@ internal static class EfCoreStatelessWriteApplier
         if (existing is null)
         {
             dbContext.Set<TReadModel>().Add(upsertIfNewer.Value);
+            StampSourceVersion(dbContext, upsertIfNewer.Value, upsertIfNewer.SourceVersion);
             return;
         }
 
@@ -152,6 +162,7 @@ internal static class EfCoreStatelessWriteApplier
         if (RestoreStagedDeletion<TContext, TReadModel>(dbContext, existing))
         {
             dbContext.Entry(existing).CurrentValues.SetValues(upsertIfNewer.Value);
+            StampSourceVersion(dbContext, existing, upsertIfNewer.SourceVersion);
             return;
         }
 
@@ -162,6 +173,38 @@ internal static class EfCoreStatelessWriteApplier
         }
 
         dbContext.Entry(existing).CurrentValues.SetValues(upsertIfNewer.Value);
+        StampSourceVersion(dbContext, existing, upsertIfNewer.SourceVersion);
+    }
+
+    /// <summary>
+    ///     Stamps the explicit guard version onto one tracked versioned read model.
+    /// </summary>
+    /// <typeparam name="TContext">The application database context type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <param name="dbContext">The database context tracking the entity.</param>
+    /// <param name="entity">The tracked entity to stamp.</param>
+    /// <param name="sourceVersion">The explicit monotonic source version guarding the row.</param>
+    /// <remarks>
+    ///     The other adapters keep the guard beside the payload, so a guarded write stores the explicit version
+    ///     even when the value carries a different one. This adapter has only the mapped source version column,
+    ///     so the stamp writes that column after the incoming values are copied. Entities that are not versioned,
+    ///     and versioned entities without a mapped source version property, keep the copied value unchanged.
+    /// </remarks>
+    private static void StampSourceVersion<TContext, TReadModel>(TContext dbContext, TReadModel entity, long sourceVersion)
+        where TContext : DbContext
+        where TReadModel : class
+    {
+        if (entity is not IVersionedReadModel)
+        {
+            return;
+        }
+
+        var entry = dbContext.Entry(entity);
+
+        if (entry.Metadata.FindProperty(nameof(IVersionedReadModel.SourceVersion)) is not null)
+        {
+            entry.Property(nameof(IVersionedReadModel.SourceVersion)).CurrentValue = sourceVersion;
+        }
     }
 
     /// <summary>

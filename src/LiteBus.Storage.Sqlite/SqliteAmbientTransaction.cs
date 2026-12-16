@@ -46,6 +46,8 @@ public static class SqliteAmbientTransaction
     /// </summary>
     public static void EnsureFlowSlot()
     {
+        AmbientDbTransaction.EnsureFlowSlot();
+
         if (FlowSlot.Value is null || FlowSlot.Value.Current is not { IsActive: true })
         {
             FlowSlot.Value = new ScopeSlot();
@@ -59,11 +61,13 @@ public static class SqliteAmbientTransaction
     /// <param name="connection">The open SQLite connection owning the transaction.</param>
     /// <param name="transaction">The active SQLite transaction.</param>
     /// <param name="scopeServices">Optional DI scope services of the outer transaction owner.</param>
+    /// <param name="databaseKey">Optional normalized database key identifying which SQLite database the transaction belongs to.</param>
     /// <returns>The pushed <see cref="SqliteAmbientTransactionScope" />.</returns>
     public static SqliteAmbientTransactionScope Push(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        IServiceProvider? scopeServices = null)
+        IServiceProvider? scopeServices = null,
+        string? databaseKey = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(transaction);
@@ -80,13 +84,22 @@ public static class SqliteAmbientTransaction
         SqliteAmbientTransactionScope? previousContextScope = null;
         var hasPreviousContextScope = executionContext?.Data.TryGet(out previousContextScope) == true;
 
+        var dbScope = AmbientDbTransaction.Push(
+            connection,
+            transaction,
+            providerName: "Microsoft.EntityFrameworkCore.Sqlite",
+            databaseKey: databaseKey);
+
         SqliteAmbientTransactionScope? scope = null;
         scope = new SqliteAmbientTransactionScope(
             connection,
             transaction,
             scopeServices,
+            databaseKey,
             () =>
             {
+                dbScope.Deactivate();
+
                 if (ReferenceEquals(slot.Current, scope))
                 {
                     slot.Current = previousSlotScope;

@@ -259,6 +259,316 @@ public sealed class KafkaConsumerTests
         }
     }
 
+    /// <summary>
+    ///     Verifies cancelling the stop wait while a handler ignores cancellation keeps the loop handles, so a
+    ///     restart is refused and a later stop finishes the drain.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StopAsync_WhenCallerCancelsWaitWhileHandlerRuns_ShouldKeepHandlesUntilLaterStop()
+    {
+        var createdFakes = new List<FakeKafkaConsumerProxy>();
+
+        IConsumer<string, byte[]> CreateClient()
+        {
+            var client = DispatchProxy.Create<IConsumer<string, byte[]>, FakeKafkaConsumerProxy>();
+            var fake = (FakeKafkaConsumerProxy) (object) client;
+            createdFakes.Add(fake);
+
+            var consumeCalls = 0;
+            fake.ConsumeFunc = _ =>
+            {
+                if (Interlocked.Increment(ref consumeCalls) == 1)
+                {
+                    return CreateRecord("orders", 0, 42);
+                }
+
+                Thread.Sleep(10);
+                return null;
+            };
+
+            return client;
+        }
+
+        var handlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseHandler = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerCalls = 0;
+
+        var consumer = new KafkaConsumer(
+            CreateClient,
+            new KafkaTransportOptions { BootstrapServers = "localhost:9092" });
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                async (message, cancellationToken) =>
+                {
+                    if (Interlocked.Increment(ref handlerCalls) == 1)
+                    {
+                        handlerEntered.TrySetResult();
+                        await releaseHandler.Task.ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+
+            await handlerEntered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+
+            using var stopCts = new CancellationTokenSource();
+            var stopTask = consumer.StopAsync(stopCts.Token);
+            stopCts.Cancel();
+
+            var stop = () => stopTask;
+            await stop.Should().NotThrowAsync().ConfigureAwait(false);
+
+            var restart = () => consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                static (message, cancellationToken) => Task.CompletedTask);
+            await restart.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            createdFakes.Should().HaveCount(1);
+            createdFakes[0].DisposeCount.Should().Be(0);
+
+            releaseHandler.TrySetResult();
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            await consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                static (message, cancellationToken) => Task.CompletedTask).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+        }
+
+        createdFakes.Should().HaveCount(2);
+        createdFakes[0].DisposeCount.Should().Be(1);
+        createdFakes[1].DisposeCount.Should().Be(1);
+    }
+
+    /// <summary>
+    ///     Verifies a start after a normal stop creates a fresh consumer through the factory instead of reusing the
+    ///     closed consumer.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StartAsync_AfterStopAsync_ShouldRecreateConsumerFromFactory()
+    {
+        var createdFakes = new List<FakeKafkaConsumerProxy>();
+
+        IConsumer<string, byte[]> CreateClient()
+        {
+            var client = DispatchProxy.Create<IConsumer<string, byte[]>, FakeKafkaConsumerProxy>();
+            var fake = (FakeKafkaConsumerProxy) (object) client;
+            createdFakes.Add(fake);
+
+            var consumeCalls = 0;
+            fake.ConsumeFunc = _ =>
+            {
+                if (Interlocked.Increment(ref consumeCalls) == 1)
+                {
+                    return CreateRecord("orders", 0, 42);
+                }
+
+                Thread.Sleep(10);
+                return null;
+            };
+
+            return client;
+        }
+
+        var firstHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerCalls = 0;
+
+        var consumer = new KafkaConsumer(
+            CreateClient,
+            new KafkaTransportOptions { BootstrapServers = "localhost:9092" });
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                async (message, cancellationToken) =>
+                {
+                    await message.AcceptAsync(cancellationToken).ConfigureAwait(false);
+
+                    if (Interlocked.Increment(ref handlerCalls) == 1)
+                    {
+                        firstHandled.TrySetResult();
+                    }
+                    else
+                    {
+                        secondHandled.TrySetResult();
+                    }
+                }).ConfigureAwait(false);
+
+            await firstHandled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            createdFakes.Should().HaveCount(1);
+            createdFakes[0].CloseCount.Should().Be(1);
+            createdFakes[0].DisposeCount.Should().Be(0);
+
+            await consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                async (message, cancellationToken) =>
+                {
+                    await message.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                    secondHandled.TrySetResult();
+                }).ConfigureAwait(false);
+
+            await secondHandled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            createdFakes.Should().HaveCount(2);
+            createdFakes[0].Subscriptions.Should().HaveCount(1);
+            createdFakes[0].DisposeCount.Should().Be(1);
+            createdFakes[1].Subscriptions.Should().HaveCount(1);
+            createdFakes[1].CloseCount.Should().Be(1);
+        }
+
+        createdFakes[1].DisposeCount.Should().Be(1);
+    }
+
+    /// <summary>
+    ///     Verifies that when the stop wait times out and closing the consumer unblocks the loop, the next start
+    ///     creates a fresh consumer through the factory instead of reusing the closed consumer.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StopAsync_WhenStopWaitTimesOutAndCloseUnblocksLoop_ShouldRecreateConsumerOnRestart()
+    {
+        var originalStopWaitTimeout = KafkaConsumer.StopWaitTimeout;
+        KafkaConsumer.StopWaitTimeout = TimeSpan.FromMilliseconds(500);
+
+        try
+        {
+            using var firstCloseEvent = new ManualResetEventSlim(false);
+            var firstConsumeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var createdFakes = new List<FakeKafkaConsumerProxy>();
+
+            IConsumer<string, byte[]> CreateClient()
+            {
+                var client = DispatchProxy.Create<IConsumer<string, byte[]>, FakeKafkaConsumerProxy>();
+                var fake = (FakeKafkaConsumerProxy) (object) client;
+                var index = createdFakes.Count;
+                createdFakes.Add(fake);
+
+                if (index == 0)
+                {
+                    fake.ConsumeFunc = _ =>
+                    {
+                        firstConsumeEntered.TrySetResult();
+                        firstCloseEvent.Wait(TimeSpan.FromSeconds(30));
+                        return null;
+                    };
+                    fake.CloseFunc = () => firstCloseEvent.Set();
+                }
+                else
+                {
+                    var consumeCalls = 0;
+                    fake.ConsumeFunc = _ =>
+                    {
+                        if (Interlocked.Increment(ref consumeCalls) == 1)
+                        {
+                            return CreateRecord("orders", 0, 43);
+                        }
+
+                        Thread.Sleep(10);
+                        return null;
+                    };
+                }
+
+                return client;
+            }
+
+            var secondHandled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var consumer = new KafkaConsumer(
+                CreateClient,
+                new KafkaTransportOptions { BootstrapServers = "localhost:9092" });
+            await using (consumer.ConfigureAwait(false))
+            {
+                await consumer.StartAsync(
+                    new TransportConsumerOptions { Destination = "orders" },
+                    static (message, cancellationToken) => Task.CompletedTask).ConfigureAwait(false);
+
+                await firstConsumeEntered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+                await consumer.StopAsync().ConfigureAwait(false);
+
+                createdFakes.Should().HaveCount(1);
+                createdFakes[0].CloseCount.Should().Be(1);
+
+                await consumer.StartAsync(
+                    new TransportConsumerOptions { Destination = "orders" },
+                    async (message, cancellationToken) =>
+                    {
+                        await message.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                        secondHandled.TrySetResult();
+                    }).ConfigureAwait(false);
+
+                await secondHandled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+                await consumer.StopAsync().ConfigureAwait(false);
+
+                createdFakes.Should().HaveCount(2);
+                createdFakes[0].Subscriptions.Should().HaveCount(1);
+                createdFakes[0].DisposeCount.Should().Be(1);
+                createdFakes[1].Subscriptions.Should().HaveCount(1);
+                createdFakes[1].CloseCount.Should().Be(1);
+            }
+
+            createdFakes[1].DisposeCount.Should().Be(1);
+        }
+        finally
+        {
+            KafkaConsumer.StopWaitTimeout = originalStopWaitTimeout;
+        }
+    }
+
+    /// <summary>
+    ///     Verifies a start after stop refuses to reuse a directly injected consumer that stop closed.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StartAsync_AfterStopWithoutFactory_ShouldThrowInsteadOfReusingClosedConsumer()
+    {
+        var client = DispatchProxy.Create<IConsumer<string, byte[]>, FakeKafkaConsumerProxy>();
+        var fake = (FakeKafkaConsumerProxy) (object) client;
+
+        var consumeCalls = 0;
+        fake.ConsumeFunc = _ =>
+        {
+            if (Interlocked.Increment(ref consumeCalls) == 1)
+            {
+                return CreateRecord("orders", 0, 42);
+            }
+
+            Thread.Sleep(10);
+            return null;
+        };
+
+        var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var consumer = new KafkaConsumer(client, new KafkaTransportOptions { BootstrapServers = "localhost:9092" });
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                async (message, cancellationToken) =>
+                {
+                    await message.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                    handled.TrySetResult();
+                }).ConfigureAwait(false);
+
+            await handled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            fake.CloseCount.Should().Be(1);
+
+            var restart = () => consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "orders" },
+                static (message, cancellationToken) => Task.CompletedTask);
+            await restart.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            fake.Subscriptions.Should().HaveCount(1);
+        }
+
+        fake.DisposeCount.Should().Be(1);
+    }
+
     private static ConsumeResult<string, byte[]> CreateRecord(string topic, int partition, int offset)
     {
         return new ConsumeResult<string, byte[]>
@@ -290,6 +600,11 @@ public sealed class KafkaConsumerTests
         ///     Gets or sets the seek behavior returning the exception to throw, or <see langword="null" /> for success.
         /// </summary>
         public Func<TopicPartitionOffset, Exception?>? SeekFunc { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the close behavior invoked after each close count is recorded.
+        /// </summary>
+        public Action? CloseFunc { get; set; }
 
         /// <summary>
         ///     Gets the topics the consumer subscribed to.
@@ -352,6 +667,7 @@ public sealed class KafkaConsumerTests
                     return DefaultFor(targetMethod.ReturnType);
                 case "Close":
                     CloseCount++;
+                    CloseFunc?.Invoke();
                     return null;
                 case "Dispose":
                     DisposeCount++;

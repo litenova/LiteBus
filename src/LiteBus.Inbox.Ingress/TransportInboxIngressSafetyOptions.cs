@@ -59,9 +59,10 @@ public sealed record TransportInboxIngressSafetyOptions
     ///     Gets the requested maximum number of ingress delivery handlers that LiteBus may execute concurrently.
     /// </summary>
     /// <value>
-    ///     Default is <see cref="DefaultMaxInFlightMessages" />. The enforced bound is one for the AMQP, Kafka, AWS
-    ///     SQS, and in-memory adapters, which run one handler at a time; on Azure Service Bus the bound is
-    ///     the lower of this value and <c>MaxConcurrentCalls</c>, which defaults to the SDK value of one.
+    ///     Default is <see cref="DefaultMaxInFlightMessages" />. The AMQP adapter enforces the configured bound
+    ///     through the semaphore in <c>AmqpConsumer</c>. The enforced bound is one for the Kafka, AWS SQS, and
+    ///     in-memory adapters, which run one handler at a time; on Azure Service Bus the bound is the lower of
+    ///     this value and <c>MaxConcurrentCalls</c>, which defaults to the SDK value of one.
     /// </value>
     public int MaxInFlightMessages { get; init; } = DefaultMaxInFlightMessages;
 

@@ -15,7 +15,7 @@ The floor itself is reported, because it is the first reserved value. The ceilin
 
 The rule reads the attribute on one named type at a time and reports on the attribute. It needs no whole-compilation facts, so it reports while you type rather than only at build end.
 
-The named LiteBus stages inside the window are `Persistence` (`ReservedFloor + 100`) and `Observability` (`ReservedFloor + 200`). Only those two may be reordered relative to each other between releases. The floor and the ceiling are stable.
+Named LiteBus stages inside the window include `Authorization` (`ReservedFloor + 10`), `Tenancy` (`ReservedFloor + 20`), `Persistence` (`ReservedFloor + 100`), `Observability` (`ReservedFloor + 200`), and `HoldAcquire` (`ReservedFloor + 300`). Only `Persistence` and `Observability` may be reordered relative to each other between releases. The floor and the ceiling are stable.
 
 Application handlers belong below the floor or at or above the ceiling. An unannotated handler sits at `Default`, which is `0`, before every LiteBus handler. At or above the ceiling, `UnitOfWork`, which is `ReservedCeiling + 100`, is the commit position for completion handlers.
 

@@ -11,6 +11,8 @@ Reference `LiteBus.Commands` and `LiteBus.Commands.Storage.PostgreSql`. The stor
 ## Register
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
+
 services.AddLiteBus(builder =>
 {
     builder.AddMessaging(_ => { });
@@ -39,7 +41,7 @@ A claim inserts the key with its fingerprint and lets the primary key refuse the
 
 A completion or release lands only while the row still carries the token the caller was granted. A settle that arrives after a takeover is a no-op, and completing a key the caller does not hold inserts nothing.
 
-Both shipped stores answer a held key the same way, because idempotency exists to decide deliveries that race across processes. The in-memory store is still a test double. It forgets on restart and shares nothing across processes, so it cannot answer for the system.
+The PostgreSQL, Marten, SQLite, and Entity Framework Core stores answer a held key the same way, because idempotency exists to decide deliveries that race across processes. The in-memory store is still a test double. It forgets on restart and shares nothing across processes, so it cannot answer for the system.
 
 ## Claim Timeout
 
@@ -58,6 +60,10 @@ pg.UseOptions(new PostgreSqlIdempotencyStoreOptions
 
 Nothing expires an applied key. The store grows by one row per applied key until the application purges rows whose repeats are no longer expected, using `completed_at` as the cutoff. A crashed claimant leaves its row unsettled rather than applied. That key is taken over once its claim outlasts `ClaimTimeout` instead of staying blocked.
 
+## SQLite and Entity Framework Core Stores
+
+Two more shipped stores answer held keys the same way. `UseSqliteIdempotencyStore` on `CommandModuleBuilder` registers the SQLite store from `LiteBus.Commands.Storage.Sqlite`, and `UseEntityFrameworkCoreIdempotencyStore<TContext>` registers the Entity Framework Core store from `LiteBus.Commands.Storage.EntityFrameworkCore` on an application `DbContext` that implements `IIdempotencyDbContext`. See [SQLite Command Stores](commands-sqlite.md) for registration, options, and model configuration.
+
 ## Schema Management
 
 The table defaults to `public.litebus_idempotency_keys` at schema version 1. It holds `idempotency_key` as the primary key, the recorded `payload`, the `fingerprint` the key was claimed with, the `claim_token` fencing the current claim, the `is_completed` flag that separates an in-flight claim from an applied key, and `claimed_at` and `completed_at` timestamps. Schema creation follows the same three ownership models as the other PostgreSQL stores, and the `idempotency.postgresql.schema` probe reports whether the table matches the expected version. See [PostgreSQL Schema Management](postgresql-schema-management.md).
@@ -70,3 +76,5 @@ Each store call runs on its own connection, so the claim is not atomic with the 
 
 - [In-Process Idempotency](../concepts/idempotency.md)
 - [PostgreSQL Schema Management](postgresql-schema-management.md)
+- [SQLite Command Stores](commands-sqlite.md)
+- [Marten Unit of Work, Idempotency, and Audit](commands-marten.md)

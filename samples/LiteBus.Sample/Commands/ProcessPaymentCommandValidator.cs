@@ -26,7 +26,7 @@ public sealed class ProcessPaymentCommandValidator : ICommandValidator<ProcessPa
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var failures = new List<ValidationFailure>();
+        List<ValidationFailure> failures = [];
 
         if (command.Amount <= 0)
         {
@@ -44,6 +44,6 @@ public sealed class ProcessPaymentCommandValidator : ICommandValidator<ProcessPa
                 "PAYMENT_ID_MISSING"));
         }
 
-        return Task.FromResult(Validity.Invalid(failures));
+        return Task.FromResult(failures.Count == 0 ? Validity.Valid : Validity.Invalid(failures));
     }
 }

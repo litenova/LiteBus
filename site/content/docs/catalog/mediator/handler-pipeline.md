@@ -150,6 +150,9 @@ Mediation telemetry is recorded by default and exported through `LiteBus.Messagi
 | `litebus.mediation.count` | On | Count tagged by outcome (`litebus.message`, `litebus.outcome`, plus `litebus.code` when a decision stopped the mediation) |
 | `litebus.mediation.decisions` | On | Decision counter tagged by stage (`litebus.stage`) and handler (`litebus.decided_by`) |
 | `litebus.mediation.stage.duration` | Off | Per-stage duration histogram (`StageMetrics`) |
+| `litebus.mediation.batch` | On | Batch activity (`LiteBusMediationTelemetry.BatchActivityName`) |
+| `litebus.mediation.batch.duration` | On | Batch duration histogram (`BatchDurationInstrumentName`) |
+| `litebus.mediation.batch.size` | On | Batch size histogram (`BatchSizeInstrumentName`) |
 
 One span per mediation is on by default, and per-stage spans are opt-in (`StageSpans`). Select both through `MessageModuleBuilder.UseTelemetry(new MediationTelemetryOptions { StageSpans = true, StageMetrics = true })`. Only a `Failed` outcome sets the error status. Denials and validation refusals keep a success status, so error views show faults only.
 

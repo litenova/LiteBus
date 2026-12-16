@@ -11,12 +11,14 @@ Reference `LiteBus.Auditing` and `LiteBus.Auditing.Storage.Marten`. Your applica
 ## Register
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
+
 services.AddMarten(options =>
 {
     options.Connection(connectionString);
 });
 
-services.AddLiteBus(registry => registry.AddAuditing(auditing => auditing
+services.AddLiteBus(builder => builder.AddAuditing(auditing => auditing
     .Capture(AuditCapture.WithChange())
     .UseMartenStore()
     .UseHashChain(chain => chain
@@ -33,7 +35,9 @@ A record for a denial, failure, cancellation, or invalid message cannot ride tha
 
 ## Chain Defaults
 
-With no chain configuration beyond `UseHashChain`, the chain stores `MartenAuditRecord` documents, segments them by `{category}/{year}` (with `uncategorized` for a record that carries no category), hashes them with the `sha256-v2` scheme, and cuts a checkpoint every 100 records. The default segmenter describes each segment with the record tenant and the `category` and `year` attributes, so listing, expiry, and erasure select segments without parsing keys. Segments open without a genesis document.
+With no chain configuration beyond `UseHashChain`, the chain stores `MartenAuditRecord` documents, segments them by `{category}/{year}/{tenant}` when a record carries a tenant and by `{category}/{year}` when it does not (with `uncategorized` for a record that carries no category), hashes them with the `sha256-v2` scheme, and cuts a checkpoint every 100 records. The default segmenter describes each segment with the record tenant and the `category` and `year` attributes, so listing, expiry, and erasure select segments without parsing keys. Segments open without a genesis document.
+
+Migration note: tenant segments written before this change stay under their old `{category}/{year}` key. Tenant records written after the change open a new `{category}/{year}/{tenant}` segment, so verify, list, and expire both segment forms during the transition; records already written do not move.
 
 A `MartenAuditSegmentHead` document per segment serializes appends. Its identity is the segment name, and it carries the last sequence number and hash, the document count, the last checkpoint, and the conditional-write version. Every linked append asserts the expected head version; a concurrent append fails with `AuditHeadConflictException` and the linker retries against the winner, so two records never share a sequence number.
 
@@ -44,11 +48,14 @@ Resolve `IAuditChain` to operate on segments: `VerifyAsync` and `VerifyFromAsync
 An application whose audit model carries fields LiteBus does not know stores its own document type, with its own mapper, segmenter, and canonicalizer:
 
 ```csharp
-registry.AddAuditing(auditing => auditing
-    .UseMartenStore()
-    .UseHashChain(chain => chain
-        .StoreAs<WorkspaceAuditDocument, WorkspaceAuditMapper>()
-        .SegmentBy<WorkspaceAuditSegmenter>()));
+services.AddLiteBus(builder =>
+{
+    builder.AddAuditing(auditing => auditing
+        .UseMartenStore()
+        .UseHashChain(chain => chain
+            .StoreAs<WorkspaceAuditDocument, WorkspaceAuditMapper>()
+            .SegmentBy<WorkspaceAuditSegmenter>()));
+});
 ```
 
 Register the canonicalizer for the custom document in the application container, because the scheme registry resolves it per document type. An explicit `StoreAs` or `SegmentBy` call always wins over the store defaults, regardless of call order. See [Auditing](../concepts/auditing.md#storing-a-custom-document).
@@ -64,4 +71,5 @@ Hash-chained appends serialize per segment through the segment head. The chain s
 - [Auditing](../concepts/auditing.md)
 - [PostgreSQL Audit Storage](auditing-postgresql.md)
 - [Entity Framework Core Audit Storage](auditing-entity-framework-core.md)
+- [SQLite Audit Storage](auditing-sqlite.md)
 - [Marten Unit of Work, Idempotency, and Audit](commands-marten.md)

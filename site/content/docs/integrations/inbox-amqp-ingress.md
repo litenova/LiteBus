@@ -15,7 +15,9 @@ RabbitMQ and LavinMQ both implement AMQP 0.9.1. `LiteBus.Transport.Amqp` connect
 ## Registration
 
 ```csharp
-builder.Services.AddLiteBus(builder =>
+var dataSource = NpgsqlDataSource.Create(configuration.GetConnectionString("OrdersDb")!);
+
+services.AddLiteBus(builder =>
 {
     builder.AddAmqpTransport(new AmqpConnectionOptions
     {
@@ -50,7 +52,7 @@ Publishers must send `litebus-contract-name` and `litebus-contract-version`. Ing
 
 Optional `litebus-idempotency-key`, `tenant-id`, `litebus-visible-after`, and `litebus-visible-after-delay` headers are ignored unless `AmqpInboxIngressOptions.Safety.TrustApplicationHeaders` is `true` on an authenticated broker binding. Correlation headers are always honored. Use `Safety.AuthorizeDeliveryAsync` to enforce tenant or contract policy before accept.
 
-`Safety.MaxMessageBytes` caps the ingress body size (default 4 MiB). Oversize deliveries throw `InboxIngressException`, which the acknowledgement policy never requeues, so the delivery is discarded even when `RequeueOnFailure` is `true`.
+`Safety.MaxMessageBytes` caps the ingress body size (default 4 MiB). Oversize deliveries throw `InboxIngressException`, which the acknowledgement policy never requeues, so the delivery is discarded even when `RequeueOnFailure` is `true`. Set `Safety.EnableBatchAccept` to `true` to buffer up to `Safety.BatchSize` deliveries (default 10) and accept them in one batch; `Safety.BatchMaxWait` (default 200 milliseconds) bounds the wait for a partial batch and must be positive while batching is enabled.
 
 ## Inbox AMQP Patterns
 

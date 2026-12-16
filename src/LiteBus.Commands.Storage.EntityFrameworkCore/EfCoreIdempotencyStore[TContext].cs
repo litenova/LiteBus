@@ -472,6 +472,12 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     /// <param name="fingerprint">The optional content fingerprint.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The claim outcome.</returns>
+    /// <remarks>
+    ///     When the insert runs inside an ambient transaction, the attempt runs under a savepoint that is rolled back
+    ///     on a unique violation before the existing row is read. PostgreSQL aborts the whole transaction on the
+    ///     error (SQLSTATE 25P02), so without the savepoint the follow-up lookup on the same context would fail
+    ///     instead of returning the completed, mismatched or in-flight outcome.
+    /// </remarks>
     private async Task<IdempotencyClaim> TryClaimPortableRelationalAsync(
         DbContext dbContext,
         string key,
@@ -493,17 +499,38 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
                 ClaimToken = claimToken
             };
 
+            var transaction = dbContext.Database.CurrentTransaction;
+            string? savepointName = null;
+
+            if (transaction is not null)
+            {
+                savepointName = "litebus_idempotency_claim_" + Guid.NewGuid().ToString("N");
+                await transaction.CreateSavepointAsync(savepointName, cancellationToken).ConfigureAwait(false);
+            }
+
             dbContext.Set<IdempotencyRecordEntity>().Add(entity);
 
             try
             {
                 await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 dbContext.Entry(entity).State = EntityState.Detached;
+
+                if (savepointName is not null)
+                {
+                    await transaction!.ReleaseSavepointAsync(savepointName, cancellationToken).ConfigureAwait(false);
+                }
+
                 return IdempotencyClaim.Granted(claimToken);
             }
             catch (DbUpdateException exception) when (EfCoreUniqueViolation.IsUniqueViolation(exception))
             {
                 dbContext.Entry(entity).State = EntityState.Detached;
+
+                if (savepointName is not null)
+                {
+                    await transaction!.RollbackToSavepointAsync(savepointName, cancellationToken).ConfigureAwait(false);
+                    await transaction.ReleaseSavepointAsync(savepointName, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             var existing = await dbContext.Set<IdempotencyRecordEntity>()

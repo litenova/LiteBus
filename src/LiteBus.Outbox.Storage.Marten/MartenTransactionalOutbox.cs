@@ -124,32 +124,47 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
     /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
     /// <param name="cancellationToken">The token used to cancel the lookup.</param>
     /// <returns>The staged or existing envelope with its enqueue outcome.</returns>
+    /// <remarks>
+    ///     A duplicate submission discards the newly created envelope immediate mark, and a staging failure discards
+    ///     it before the failure rethrows, so neither path leaks a mark in the factory. Recording a newly staged
+    ///     envelope consumes its mark.
+    /// </remarks>
     private async Task<OutboxAppendResult> StageAsync(OutboxEnvelope envelope, CancellationToken cancellationToken)
     {
-        var queued = FindQueuedEnvelope(envelope);
-
-        if (queued is not null)
+        try
         {
-            ThrowIfStrictConflict(envelope, queued);
-            return new OutboxAppendResult(queued, OutboxEnqueueOutcome.AlreadyEnqueued);
+            var queued = FindQueuedEnvelope(envelope);
+
+            if (queued is not null)
+            {
+                ThrowIfStrictConflict(envelope, queued);
+                DiscardImmediateEnvelopeMark(envelope.Id);
+                return new OutboxAppendResult(queued, OutboxEnqueueOutcome.AlreadyEnqueued);
+            }
+
+            var existing = await _lookupStore
+                .FindExistingOrDefaultAsync(envelope.Id, envelope.TenantId, envelope.IdempotencyKey, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (existing is not null)
+            {
+                ThrowIfStrictConflict(envelope, existing);
+                DiscardImmediateEnvelopeMark(envelope.Id);
+                return new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
+            }
+
+            var statement = PostgreSqlOutboxSchema.CreateInsertStatement(envelope, _options);
+            _session.QueueSqlCommand('?', statement.FormatSql('?'), [.. statement.Values]);
+            TrackQueuedEnvelope(envelope);
+            RecordStagedImmediateEnvelope(envelope.Id);
+
+            return new OutboxAppendResult(envelope, OutboxEnqueueOutcome.Enqueued);
         }
-
-        var existing = await _lookupStore
-            .FindExistingOrDefaultAsync(envelope.Id, envelope.TenantId, envelope.IdempotencyKey, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (existing is not null)
+        catch
         {
-            ThrowIfStrictConflict(envelope, existing);
-            return new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
+            DiscardImmediateEnvelopeMark(envelope.Id);
+            throw;
         }
-
-        var statement = PostgreSqlOutboxSchema.CreateInsertStatement(envelope, _options);
-        _session.QueueSqlCommand('?', statement.FormatSql('?'), [.. statement.Values]);
-        TrackQueuedEnvelope(envelope);
-        RecordStagedImmediateEnvelope(envelope.Id);
-
-        return new OutboxAppendResult(envelope, OutboxEnqueueOutcome.Enqueued);
     }
 
     /// <summary>
@@ -220,6 +235,18 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
         {
             factory.RecordStagedImmediateEnvelope(envelopeId);
+        }
+    }
+
+    /// <summary>
+    ///     Discards the immediate dispatch mark recorded for one newly created envelope identifier.
+    /// </summary>
+    /// <param name="envelopeId">The newly created envelope identifier whose mark is discarded.</param>
+    private void DiscardImmediateEnvelopeMark(Guid envelopeId)
+    {
+        if (_envelopeFactory is OutboxEnvelopeFactory factory)
+        {
+            factory.DiscardImmediateEnvelopeMark(envelopeId);
         }
     }
 

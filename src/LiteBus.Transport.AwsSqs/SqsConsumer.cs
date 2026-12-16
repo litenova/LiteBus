@@ -98,6 +98,7 @@ public sealed class SqsConsumer : IMessageConsumer
             }
 
             _stoppedTcs = CreateStoppedTaskSource();
+            _consecutiveFullBatchFailures = 0;
             _consumeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _consumeTask = RunConsumeLoopAsync(options, handler, _consumeCts.Token);
         }
@@ -110,7 +111,9 @@ public sealed class SqsConsumer : IMessageConsumer
     /// <inheritdoc />
     /// <remarks>
     ///     A faulted consume loop is captured into the stop signal instead of thrown here, so the terminal failure
-    ///     surfaces through <see cref="WaitUntilStoppedAsync" />.
+    ///     surfaces through <see cref="WaitUntilStoppedAsync" />. When the caller cancels the stop wait while the
+    ///     loop is still running, the loop handles are kept and the stopped signal is not raised, so a later
+    ///     <see cref="StopAsync" /> call can finish the drain instead of racing the abandoned loop.
     /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
@@ -125,36 +128,49 @@ public sealed class SqsConsumer : IMessageConsumer
             }
 
             var consumeCts = _consumeCts;
+            var consumeTask = _consumeTask;
 
-            try
+            await consumeCts.CancelAsync().ConfigureAwait(false);
+
+            Exception? fault = null;
+
+            if (consumeTask is not null)
             {
-                await consumeCts.CancelAsync().ConfigureAwait(false);
-
-                if (_consumeTask is not null)
+                try
                 {
-                    try
-                    {
-                        await _consumeTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Expected when cancellation stops the consume loop.
-                    }
+                    await consumeTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // The caller abandoned the stop wait. When the loop has not completed yet, the handles stay in
+                    // place so a later stop can finish the drain.
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected when cancellation stops the consume loop.
+                }
 #pragma warning disable CA1031 // A faulted loop surfaces through WaitUntilStoppedAsync, not StopAsync.
-                    catch (Exception exception)
+                catch (Exception exception)
 #pragma warning restore CA1031
-                    {
-                        SignalStopped(exception);
-                    }
+                {
+                    fault = exception;
                 }
             }
-            finally
+
+            if (consumeTask is not null && !consumeTask.IsCompleted)
             {
-                consumeCts.Dispose();
+                return;
+            }
+
+            consumeCts.Dispose();
+
+            if (ReferenceEquals(_consumeCts, consumeCts))
+            {
                 _consumeCts = null;
                 _consumeTask = null;
-                SignalStopped();
             }
+
+            SignalStopped(fault);
         }
         finally
         {
@@ -175,6 +191,10 @@ public sealed class SqsConsumer : IMessageConsumer
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     When the consume loop is still running after the stop wait, the lifecycle gate stays alive instead of
+    ///     being disposed underneath the abandoned loop.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -183,7 +203,16 @@ public sealed class SqsConsumer : IMessageConsumer
         }
 
         await StopAsync().ConfigureAwait(false);
-        _lifecycleGate.Dispose();
+
+        if (_consumeTask is null)
+        {
+            _lifecycleGate.Dispose();
+        }
+        else
+        {
+            // The loop is still running. A later DisposeAsync call retries the stop and the cleanup.
+            Interlocked.Exchange(ref _disposed, 0);
+        }
     }
 
     /// <summary>
@@ -234,7 +263,9 @@ public sealed class SqsConsumer : IMessageConsumer
     ///     While a handler runs, message visibility is extended once per half visibility timeout so the receipt
     ///     handle cannot expire mid-handler. When a handler throws, the message visibility is extended using
     ///     exponential backoff derived from <c>ApproximateReceiveCount</c>. When an entire received batch fails,
-    ///     poll backoff is applied before the next <c>ReceiveMessage</c> call. A message that cannot be mapped
+    ///     poll backoff is applied before the next <c>ReceiveMessage</c> call. A transient receive failure, such as
+    ///     throttling, a request timeout, or a broker-side 5xx response, delays with the same poll backoff and the
+    ///     loop keeps polling; a permanent service failure faults the loop. A message that cannot be mapped
     ///     because its body or packed headers are malformed is deleted as poison and skipped, so one bad delivery
     ///     cannot stall the loop or every restart after it.
     /// </remarks>
@@ -265,8 +296,40 @@ public sealed class SqsConsumer : IMessageConsumer
                     MessageSystemAttributeNames = ["ApproximateReceiveCount"]
                 };
 
-                var response = await _sqsClient.ReceiveMessageAsync(receiveRequest, cancellationToken)
-                    .ConfigureAwait(false);
+                ReceiveMessageResponse response;
+
+                try
+                {
+                    response = await _sqsClient.ReceiveMessageAsync(receiveRequest, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (AmazonServiceException exception)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (!IsTransientReceiveFailure(exception))
+                    {
+                        throw;
+                    }
+
+                    await WaitForReceiveRetryAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                catch (AmazonClientException)
+                {
+                    // Client-side SDK failures such as timeouts and unreachable endpoints never reached the broker
+                    // as a service response, so the loop backs off and keeps polling.
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    await WaitForReceiveRetryAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // The SDK request timed out on its own clock while the consume loop token stays live.
+                    await WaitForReceiveRetryAsync(cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
 
                 if (response.Messages is null || response.Messages.Count == 0)
                 {
@@ -378,6 +441,41 @@ public sealed class SqsConsumer : IMessageConsumer
         {
             SignalStopped();
         }
+    }
+
+    /// <summary>
+    ///     Records one transient receive failure and delays with the poll backoff schedule before the next poll.
+    /// </summary>
+    /// <param name="cancellationToken">The token used to cancel the consume loop.</param>
+    /// <returns>A task that completes when the retry delay has elapsed.</returns>
+    private async Task WaitForReceiveRetryAsync(CancellationToken cancellationToken)
+    {
+        _consecutiveFullBatchFailures++;
+        var pollBackoff = SqsRequeueBackoff.ComputePollBackoff(_consecutiveFullBatchFailures, _options);
+
+        if (pollBackoff > TimeSpan.Zero)
+        {
+            await Task.Delay(pollBackoff, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Returns whether an SQS service failure is transient and the receive call is worth retrying.
+    /// </summary>
+    /// <remarks>
+    ///     Throttling responses, broker-side 5xx responses, and SDK-marked throttling are transient. Other service
+    ///     responses, such as a missing queue or an access denial, are configuration faults that retrying cannot fix.
+    /// </remarks>
+    /// <param name="exception">The service failure raised by the receive call.</param>
+    /// <returns><see langword="true" /> when the receive call should be retried after a delay.</returns>
+    private static bool IsTransientReceiveFailure(AmazonServiceException exception)
+    {
+        var statusCode = (int) exception.StatusCode;
+
+        return statusCode == 429 ||
+               statusCode >= 500 ||
+               exception.Retryable?.Throttling == true ||
+               exception.ErrorCode?.Contains("Throttl", StringComparison.OrdinalIgnoreCase) == true;
     }
 
     /// <summary>

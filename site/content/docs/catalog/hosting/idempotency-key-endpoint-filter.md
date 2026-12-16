@@ -53,10 +53,10 @@ Because the key arrives with the HTTP request rather than on the command, the co
 
 ### Refusal Mapping
 
-- `IResult ToHttpResult(this MediationResult result, HttpContext httpContext, Func<IResult> onSuccess)`
-- `IResult ToHttpResult<TMessageResult>(this MediationResult<TMessageResult> result, HttpContext httpContext, Func<TMessageResult?, IResult> onSuccess)`
+- `IResult ToHttpResult(this MediationResult result, HttpContext httpContext, Func<IResult> onSuccess, IRefusalProblemCatalog? catalog = null, RefusalProblemOptions? options = null)`
+- `IResult ToHttpResult<TMessageResult>(this MediationResult<TMessageResult> result, HttpContext httpContext, Func<TMessageResult?, IResult> onSuccess, IRefusalProblemCatalog? catalog = null, RefusalProblemOptions? options = null)`
 
-When the mediation ran or was answered from the store, the helper runs the `onSuccess` callback. When another delivery is still applying the key, the helper answers `409 Conflict`. When the key was already used for a different request, it answers `422 Unprocessable Content`. The helper answers any other denial with `403 Forbidden` and any validation failure with `400 Bad Request`. Both carry the reason the pipeline reported. Problem responses use the same shape as the management endpoints: a stable `urn:litebus:` type, the request path as instance, and the request trace identifier as `traceId`.
+When the mediation ran or was answered from the store, the helper runs the `onSuccess` callback. Otherwise the refusal resolves through the catalog. The default catalog answers the in-flight key with `409 Conflict` and the fingerprint mismatch with `422 Unprocessable Content`. It answers validation codes (`validation.*`) with `422`, a sign-in refusal (`authorization.not-signed-in`) with `401`, and other authorization denials, a missing declaration, and a missing tenant with `403`. A code with no mapping answers through the outcome defaults and the unmapped-code policy in `RefusalProblemOptions`, not with a fixed denial status. Problem responses carry the refusal `code` extension and, for invalid results, the `errors` extension, unlike management endpoint problems. Both carry the reason the pipeline reported, a stable `urn:litebus:` type, the request path as instance, and the request trace identifier as `traceId`. See [ASP.NET Core problem details](aspnet-problem-details.md).
 
 ## Packages
 

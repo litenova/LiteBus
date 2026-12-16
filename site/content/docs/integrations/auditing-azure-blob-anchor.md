@@ -11,9 +11,9 @@ Reference `LiteBus.Auditing` and `LiteBus.Auditing.Anchors.AzureBlob`.
 ## Register
 
 ```csharp
-services.AddLiteBus(registry =>
+services.AddLiteBus(builder =>
 {
-    registry.AddAuditing(auditing => auditing
+    builder.AddAuditing(auditing => auditing
         .UseMartenStore()
         .UseHashChain(chain => chain
             .PublishCheckpointsToAzureBlob(anchor =>

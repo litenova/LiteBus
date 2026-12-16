@@ -579,7 +579,7 @@ Before pushing a stable tag:
 
 ## Documentation
 
-- Docs move with API changes. When adding, renaming, or removing public builder methods, contracts, manifest entries, metric names, or registration patterns, update the matching section in `site/content/docs/` in the same change. This is usually `Architecture.md`, `API-Design.md`, `Hosted-services.md`, or a feature guide, and `Roadmap.md` when scope shifts.
+- Docs move with API changes. When adding, renaming, or removing public builder methods, contracts, manifest entries, metric names, or registration patterns, update the matching section in `site/content/docs/` in the same change. This is usually `site/content/docs/architecture/README.md`, `site/content/docs/architecture/api-design.md`, `site/content/docs/architecture/hosted-services.md`, or a feature guide, and `site/content/docs/roadmap/README.md` when scope shifts.
 - Document application-owned integration such as health endpoints, schema probes, and export sinks as recipes. Ship framework-neutral contracts and stable telemetry names in libraries.
 - Keep `site/content/docs/architecture/hosted-services.md` and `site/content/docs/architecture/README.md` aligned with the manifest model: `IStartupTask`, `IBackgroundService`, `IDiagnosticCheck`, and `LiteBusHostManifest`.
 - Keep `site/content/docs/architecture/dependency-graph.md` as the living package inventory and dependency rule reference.

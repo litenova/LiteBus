@@ -18,7 +18,7 @@ Immediate dispatch replaces the two publications with one path. After the commit
 
 ## Setup
 
-Immediate dispatch is opt-in per outbox module and needs per-handler delivery, so each handler gets its own envelope. Register the host with the complete file on [ASP.NET Core with EF Core Outbox Registration](../getting-started/aspnetcore-efcore-outbox.md), which already includes `EnablePerHandlerDelivery()` and `EnableImmediateDispatch()` with a 10-second timeout and a 30-second fallback delay. The paragraphs below explain what those two calls require and what the attribute marks.
+Immediate dispatch is opt-in per outbox module and needs per-handler delivery, so each handler gets its own envelope. Register the host with the complete file on [ASP.NET Core with EF Core Outbox Registration](../getting-started/aspnetcore-efcore-outbox.md), which already includes `EnablePerHandlerDelivery()` and `EnableImmediateDispatch()` with a 10-second timeout and a 30-second fallback delay. The paragraphs below explain what those two calls require and what the attribute marks. That registration file uses in-process dispatch; a transport dispatcher additionally requires `AllowPerHandlerDeliveryWithTransportDispatch()`, as described below.
 
 Mark the handler whose effect must be visible at once with `[DispatchImmediately]`:
 
@@ -49,7 +49,7 @@ public sealed class SubmitOrderCommandHandler : ICommandHandler<SubmitOrderComma
 }
 ```
 
-`EnableImmediateDispatch` requires a registered `IUnitOfWork`, an `IOutboxDispatcher`, and a store that implements `IOutboxTargetedLeaseStore` (the shipped PostgreSQL, Entity Framework Core, and in-memory stores do). Composition throws `LiteBusConfigurationException` when any of the three is missing. `FallbackDelay` must be greater than `Timeout`; anything else fails composition with `LiteBusConfigurationException`. It works with in-process dispatch and with transport dispatchers, which publish to the broker right after the commit.
+`EnableImmediateDispatch` requires a registered `IUnitOfWork`, an `IOutboxDispatcher`, and a store that implements `IOutboxTargetedLeaseStore` (the shipped PostgreSQL, SQLite, Entity Framework Core, and in-memory stores do). Composition throws `LiteBusConfigurationException` when any of the three is missing. `FallbackDelay` must be greater than `Timeout`; anything else fails composition with `LiteBusConfigurationException`. In-process dispatch works as shown. A transport dispatcher additionally requires `AllowPerHandlerDeliveryWithTransportDispatch()`, because per-handler delivery writes one envelope per subscribed handler and a transport dispatcher publishes the full event once per envelope after the commit. Without that acknowledgement, composition throws `DurableStorageConfigurationException`.
 
 Domain events collected on the aggregate and drained through `StageCollectedEvents` participate the same way, because staging runs through `ITransactionalOutbox`. See [Domain Events and Unit of Work](domain-events-and-unit-of-work.md).
 

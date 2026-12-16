@@ -27,6 +27,13 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     private readonly NpgsqlDataSource _dataSource;
 
     /// <summary>
+    ///     Gets the logger that receives listener loop failures and reconnects. The shared
+    ///     <see cref="NullPostgreSqlSchemaLogger.Instance" /> when no logger is supplied, so the loop is silent
+    ///     exactly as before this port existed.
+    /// </summary>
+    private readonly IPostgreSqlSchemaLogger _logger;
+
+    /// <summary>
     ///     Serializes listener startup and loop creation.
     /// </summary>
     private readonly SemaphoreSlim _listenerGate = new(1, 1);
@@ -73,11 +80,27 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     /// <param name="dataSource">The PostgreSQL data source.</param>
     /// <param name="channelName">The notification channel name used by insert triggers.</param>
     public PostgreSqlWorkSignal(NpgsqlDataSource dataSource, string channelName)
+        : this(dataSource, channelName, logger: null)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PostgreSqlWorkSignal" /> class.
+    /// </summary>
+    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="channelName">The notification channel name used by insert triggers.</param>
+    /// <param name="logger">
+    ///     The logger receiving listener loop failures at warning level and the first successful wait after a
+    ///     failure at information level, or <see langword="null" /> to run the listener loop silently through
+    ///     <see cref="NullPostgreSqlSchemaLogger.Instance" />.
+    /// </param>
+    public PostgreSqlWorkSignal(NpgsqlDataSource dataSource, string channelName, IPostgreSqlSchemaLogger? logger)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         _dataSource = dataSource;
         ArgumentException.ThrowIfNullOrWhiteSpace(channelName);
         _channelName = channelName;
+        _logger = logger ?? NullPostgreSqlSchemaLogger.Instance;
     }
 
     /// <inheritdoc />
@@ -222,11 +245,17 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     /// <remarks>
     ///     The listener loop catches <see cref="Exception" /> after broker-specific failures because
     ///     notification wait can surface BCL exceptions that are not typed as <see cref="NpgsqlException" />.
+    ///     Every failure the loop catches is logged through <see cref="_logger" /> with the channel name before
+    ///     the reconnect delay, and the first successful wait after a failure logs the reconnect, so a
+    ///     permanently broken <c>LISTEN</c> connection is visible instead of looping silently until processors
+    ///     degrade to polling timeouts.
     /// </remarks>
     /// <param name="cancellationToken">A token that stops the background loop.</param>
     /// <returns>A task that represents the listener loop.</returns>
     private async Task RunListenerLoopAsync(CancellationToken cancellationToken)
     {
+        var listenerFaulted = false;
+
         while (!cancellationToken.IsCancellationRequested)
         {
             NpgsqlConnection? connection = null;
@@ -239,11 +268,29 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
 
                 if (connection is null)
                 {
+                    try
+                    {
+                        await Task.Delay(ReconnectDelay, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
                     continue;
                 }
 
                 await connection.WaitAsync(cancellationToken).ConfigureAwait(false);
                 ReleaseSignal();
+
+                if (listenerFaulted)
+                {
+                    listenerFaulted = false;
+                    _logger.Log(
+                        PostgreSqlSchemaLogLevel.Information,
+                        $"PostgreSQL work signal listener on channel '{_channelName}' reconnected and resumed listening.",
+                        exception: null);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -253,8 +300,13 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
             {
                 break;
             }
-            catch (NpgsqlException)
+            catch (NpgsqlException exception)
             {
+                listenerFaulted = true;
+                _logger.Log(
+                    PostgreSqlSchemaLogLevel.Warning,
+                    $"PostgreSQL work signal listener on channel '{_channelName}' failed and will reconnect after a delay.",
+                    exception);
                 InvalidateListenerConnection(connection);
 
                 try
@@ -267,8 +319,13 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
                 }
             }
 #pragma warning disable CA1031 // Last-resort boundary: listener failures can surface as BCL exceptions outside NpgsqlException.
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                listenerFaulted = true;
+                _logger.Log(
+                    PostgreSqlSchemaLogLevel.Warning,
+                    $"PostgreSQL work signal listener on channel '{_channelName}' failed and will reconnect after a delay.",
+                    exception);
                 InvalidateListenerConnection(connection);
 
                 try

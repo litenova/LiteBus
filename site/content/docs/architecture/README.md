@@ -12,12 +12,12 @@ LiteBus mediates commands, queries, and events inside a process, and it stores d
 | --- | --- | --- |
 | Platform contracts | Container-neutral modules, dispatch scope, and transport contracts | `LiteBus.Runtime.Abstractions`, `LiteBus.Transport.Abstractions` |
 | Mediation contracts | Message and semantic handler contracts | `LiteBus.Messaging.Abstractions`, command/query/event abstractions |
-| Durable contracts | Durable metadata, leases, processor hooks, and axis contracts | `LiteBus.DurableMessaging.Abstractions`, inbox/outbox/saga abstractions |
-| Core implementations | Module runtime, mediation, semantic mediators, and durable processors | `LiteBus.Runtime`, `LiteBus.Messaging`, `LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events`, `LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Saga` |
-| Technology adapters | Broker and persistence SDK ownership | `LiteBus.Transport.*`, `LiteBus.Storage.PostgreSql`, `LiteBus.Storage.EntityFrameworkCore` |
-| Feature bridges | Storage, dispatch, ingress, saga-to-inbox mapping, and the recurring command host | `LiteBus.Inbox.*`, `LiteBus.Outbox.*`, `LiteBus.Saga.InboxIntegration`, `LiteBus.Saga.Storage.*` adapters, `LiteBus.Commands.Recurring` |
+| Durable contracts | Durable metadata, leases, processor hooks, and axis contracts | `LiteBus.DurableMessaging.Abstractions`, `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox.Abstractions`, `LiteBus.Saga.Abstractions`, `LiteBus.Projections.Abstractions` |
+| Core implementations | Module runtime, mediation, semantic mediators, and durable processors | `LiteBus.Runtime`, `LiteBus.Messaging`, `LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events`, `LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Saga`, `LiteBus.Auditing`, `LiteBus.Projections`, `LiteBus.Transport` |
+| Technology adapters | Broker and persistence SDK ownership | `LiteBus.Transport.*`, `LiteBus.Storage.PostgreSql`, `LiteBus.Storage.EntityFrameworkCore`, `LiteBus.Storage.Sqlite`, `LiteBus.Auditing.Anchors.*` |
+| Feature bridges | Storage, dispatch, ingress, saga-to-inbox mapping, and the recurring command host | `LiteBus.Inbox.*`, `LiteBus.Outbox.*`, `LiteBus.Saga.InboxIntegration`, `LiteBus.Saga.Storage.*` adapters, `LiteBus.Saga.OutboxIntegration`, `LiteBus.Auditing.Storage.*` adapters, `LiteBus.Projections.Storage.*` adapters, `LiteBus.Commands.Recurring` |
 | Host adapters | DI, hosting, telemetry, health, and ASP.NET Core mapping | `LiteBus.Runtime.Extensions.*`, `LiteBus.*.Extensions.*`, `LiteBus.Extensions.*` |
-| Consumer tooling | Analyzer and application test support | `LiteBus.Analyzers`, `LiteBus.Testing`, `LiteBus.Testing.Mediation`, `LiteBus.Testing.Transport`, `LiteBus.Testing.DurableMessaging`, `LiteBus.Testing.Hosting` |
+| Consumer tooling | Analyzer and application test support | `LiteBus.Analyzers`, `LiteBus.Testing`, `LiteBus.Testing.Mediation`, `LiteBus.Testing.Transport`, `LiteBus.Testing.DurableMessaging`, `LiteBus.Testing.Hosting`, `LiteBus.Testing.Projections`, `LiteBus.Storage.Testing` |
 
 ## Startup Model
 
@@ -27,7 +27,7 @@ Call the single `AddLiteBus(Action<ILiteBusBuilder>)` entry point and configure 
 
 A single generic-host orchestrator (`LiteBusHostOrchestrator`) runs manifest startup tasks and background services. Startup tasks run sequentially during `StartAsync`. Background loops start only after every startup task succeeds. When a startup task fails, host startup aborts and background services stay unstarted.
 
-Core inbox and outbox modules register writers and processors only. Storage, dispatch, and ingress are separate registrations. When no dispatcher is registered, the processor background service throws at startup.
+Core inbox and outbox modules register writers and processors only. Storage, dispatch, and ingress are separate registrations. When the processor is enabled without exactly one dispatcher, module `Build` throws `DurableStorageConfigurationException` during `AddLiteBus`, before any host startup task runs.
 
 Microsoft DI and Autofac each provide one `IMessageDispatchScopeFactory`. When no dispatch-scope adapter is registered, messaging composition throws. When root-provider dispatch is acceptable, a manual host can select `RootMessageDispatchScopeFactory` explicitly.
 
@@ -69,7 +69,7 @@ Every feature follows the same rules, so a new product's needs fit through exten
 
 ## Storage Axis
 
-A storage adapter implements a set of small store interfaces against one logical table or DbSet. PostgreSQL, EF Core, and InMemory implementations register one singleton instance for all roles on that store.
+A storage adapter implements a set of small store interfaces against one logical table or DbSet. PostgreSQL, EF Core, SQLite, and InMemory implementations register one singleton instance for all roles on that store. The Marten outbox store (`LiteBus.Outbox.Storage.Marten`) is a PostgreSQL-backed outbox facade over the PostgreSQL outbox implementation.
 
 ### Implementation Invariants
 
@@ -146,7 +146,7 @@ Callers that depend on one concern use the fine-grained interfaces. Composite ro
 | `IOutboxProcessingStore` | `IOutboxLeaseStore`, `IOutboxStateWriter` | `PipelinedOutboxProcessor` |
 | `IOutboxOperationsStore` | dead-letter, retention, diagnostics, query, purge roles | `IOutboxManager`, retention and cleanup services |
 
-PostgreSQL and EF Core stores implement all roles on one implementation class. InMemory stores do the same for tests.
+PostgreSQL, EF Core, and SQLite stores implement all roles on one implementation class. InMemory stores do the same for tests. The Marten outbox store delegates to the PostgreSQL-backed outbox implementation.
 
 ### Retention Cutoff Semantics
 
@@ -320,7 +320,7 @@ flowchart TB
   OD --> AMQPO
 ```
 
-Register exactly one dispatcher per durable path. Processor background services validate this at startup.
+Register exactly one dispatcher per durable path. Module `Build` throws `DurableStorageConfigurationException` during `AddLiteBus` when the processor is enabled without exactly one dispatcher, before any host startup task runs.
 
 ## Processor Pipeline
 
@@ -352,7 +352,7 @@ Durable paths guarantee at-least-once execution and publication, not exactly-onc
 
 ### Transactional EF Behavior
 
-Idempotency keys are scoped per tenant across in-memory, EF Core, and PostgreSQL stores. The same key under different `tenant_id` values persists independently. Null or whitespace tenants normalize to an empty string. On the transactional EF path, duplicate `message_id` or `(tenant_id, idempotency_key)` conflicts cause `SaveChanges` to fail and roll back the entire unit of work. Provider-specific upsert for silent idempotent inserts is not shipped. See [Roadmap](../roadmap/README.md).
+Idempotency keys are scoped per tenant across in-memory, EF Core, SQLite, and PostgreSQL stores. The same key under different `tenant_id` values persists independently. Null or whitespace tenants normalize to an empty string. On the transactional EF path, duplicate `message_id` or `(tenant_id, idempotency_key)` conflicts cause `SaveChanges` to fail and roll back the entire unit of work. Provider-specific upsert for silent idempotent inserts is not shipped. See [Roadmap](../roadmap/README.md).
 
 ### Encryption Rotation
 
@@ -442,6 +442,10 @@ Integrate saga through `inbox.EnableSaga(...)` from `LiteBus.Saga.InboxIntegrati
 | `LiteBus.Saga` | Core implementation | `SagaProcessorHook`, `SagaModule`, and `SagaModuleBuilder` |
 | `LiteBus.Saga.InboxIntegration` | Feature bridge | Nested `EnableSaga(...)` on `InboxModuleBuilder` |
 | `LiteBus.Saga.Storage.PostgreSql` | Feature bridge | PostgreSQL saga instance persistence |
+| `LiteBus.Saga.OutboxIntegration` | Feature bridge | Outbox-backed saga step dispatch and wakeup scheduling |
+| `LiteBus.Saga.Storage.Marten` | Feature bridge | Marten saga instance persistence |
+| `LiteBus.Saga.Storage.EntityFrameworkCore` | Feature bridge | EF Core saga instance persistence |
+| `LiteBus.Saga.Storage.Sqlite` | Feature bridge | SQLite saga instance persistence |
 
 ```csharp
 builder.AddMessaging(_ => { });
@@ -459,6 +463,8 @@ builder.AddInbox(inbox =>
 
 Saga state centers on commands. `LiteBus.Saga.Abstractions` references command contracts. You own state POCOs and completion rules.
 
+Register an orchestrated step flow with `SagaModuleBuilder.AddOrchestrator<TOrchestrator, TState, TTrigger>()`. The `ISagaOrchestrator<TState, TTrigger>` contract exposes ordered `SagaStep<TState>` values, and each step invokes its participant command through the command mediator. Delayed resume runs through `ISagaScheduler.ScheduleAfterAsync`, which the outbox integration in `LiteBus.Saga.OutboxIntegration` implements so wakeups are stored as outbox work instead of in-process timers.
+
 ### Concurrency and Scope
 
 The processor registers `SagaExecutionContext` as a singleton and scopes the instance per dispatch for the before, dispatch, and after flow. Optimistic concurrency uses versioned saves. A dirty-state conflict propagates as `SagaConcurrencyException` because the hook cannot safely merge arbitrary handler-owned state with a concurrent update. Completion-only conflicts may reload and retry up to three attempts because completion is idempotent.
@@ -473,7 +479,7 @@ LiteBus creates one `IMessageRegistry` per `IModuleConfiguration` instance durin
 
 `IPayloadEncryptor` protects serialized payload bodies at rest. Register it through `UsePayloadEncryption()` on inbox and outbox module builders. Contract name and version remain plaintext so leasing, routing, and diagnostics continue to work.
 
-When registered, `ITenantRoutingStrategy.ResolveRoute` computes a transport publish route from tenant metadata. Processor leasing is a separate durable concern. Set `TenantScope` on accept or enqueue metadata and `TenantId` on processor options to scope lease queries in PostgreSQL, EF Core, and InMemory stores.
+When registered, `ITenantRoutingStrategy.ResolveRoute` computes a transport publish route from tenant metadata. Processor leasing is a separate durable concern. Set `TenantScope` on accept or enqueue metadata and `TenantId` on processor options to scope lease queries in PostgreSQL, EF Core, SQLite, and InMemory stores.
 
 ```csharp
 inbox.UsePayloadEncryption(myEncryptor);

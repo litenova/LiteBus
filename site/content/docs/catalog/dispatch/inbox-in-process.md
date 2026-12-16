@@ -1,7 +1,5 @@
 # Inbox In-Process Command Dispatch
 
-## Header
-
 - **ID**: `dispatch.inbox.in-process`
 - **Name**: Inbox in-process command dispatch
 - **Maturity**: GA
@@ -9,7 +7,7 @@
 
 ## What It Does
 
-`CommandInboxDispatcher` implements `IInboxDispatcher`. It resolves the contract, unprotects and deserializes the payload, verifies the message implements `ICommand`, and sends the message through the command mediator. The mediation settings record the inbox replay in `InboxExecutionContextKeys.IsInboxExecution` and copy trace metadata from the envelope.
+`CommandInboxDispatcher` implements `IInboxDispatcher`. It resolves the contract, unprotects and deserializes the payload, verifies the message implements `ICommand`, and sends the message through the command mediator. The mediation settings record the inbox replay in `InboxExecutionContextKeys.IsInboxExecution`, restore the tenant identity through `ExecutionIdentity.ForTenant(envelope.TenantId)`, set a typed cause built from the envelope correlation and causation identifiers with an inbox source, and copy trace metadata from the envelope. The send runs inside a `RootMediationScope`, so it never inherits the ambient principal or scope of the processor caller.
 
 This is the default inbox dispatch path for monolithic services. The application accepts messages into storage, directly or through ingress. Handlers then run locally when the processor leases the row. No external broker is involved on the dispatch hop.
 
@@ -34,6 +32,7 @@ This is the default inbox dispatch path for monolithic services. The application
 - Commands with results (`ICommand<TResult>`) must not be accepted into the inbox (LB1004). Dispatch assumes the fire-and-forget command shape at accept time.
 - By default, after-dispatch hook failures dead-letter the envelope even when dispatch succeeded.
 - Delivery is at-least-once, so a handler must be idempotent or use accept-time idempotency keys.
+- Dispatch runs as a root mediation in the stored tenant identity. It never inherits the calling principal or ambient scope.
 
 ## Non-Goals
 
@@ -68,7 +67,7 @@ services.AddLiteBus(litebus =>
 | --- | --- |
 | Package | `LiteBus.Inbox.Dispatch.InProcess` |
 | Flow | Resolves the contract, unprotects and deserializes the payload, verifies `ICommand`, builds `CommandMediationSettings`, and calls `ICommandMediator.SendAsync` |
-| Mediation items set | `InboxExecutionContextKeys.IsInboxExecution`, `MessageId`, `ContractName`, and trace metadata copied through `MessageProcessorDiagnostics.ApplyTraceMetadata` |
+| Mediation items set | `Identity` restored through `ExecutionIdentity.ForTenant(envelope.TenantId)`, `Cause` built from envelope correlation and causation identifiers with an inbox source, executed inside `RootMediationScope`, `InboxExecutionContextKeys.IsInboxExecution`, `MessageId`, `ContractName`, and trace metadata copied through `MessageProcessorDiagnostics.ApplyTraceMetadata` |
 
 An optional constructor dependency, `IInboxPayloadProtector`, unprotects encrypted payloads.
 
@@ -82,10 +81,10 @@ The method registers `IInboxDispatcher` to `CommandInboxDispatcher`. Registering
 | --- | --- |
 | `litebus.inbox.processor.dispatch_duration` | A processor histogram around `DispatchAsync` |
 | `litebus.inbox.processor.succeeded` / `failed` / `dead_lettered` | After dispatch and the terminal persist |
-| Command pipeline tracing | It follows mediator instrumentation when the command module registers handlers with diagnostic hooks. There is no inbox-dispatch-specific activity source |
+| Command pipeline tracing | Register `AddLiteBusMediationInstrumentation()` on the tracer provider builder from `LiteBus.Messaging.Extensions.OpenTelemetry`. There is no inbox-dispatch-specific activity source |
 | No transport send span | The in-process path does not touch the transport layer |
 
-Register inbox processor metrics through `AddLiteBusInboxMetrics()`. Command-specific spans depend on the application or on future mediator OpenTelemetry packages.
+Register inbox processor metrics through `AddLiteBusInboxMetrics()`, mediation metrics through `AddLiteBusMediationMetrics()` on the meter provider builder, and command tracing through `AddLiteBusMediationInstrumentation()` from `LiteBus.Messaging.Extensions.OpenTelemetry`.
 
 ## Analyzers
 

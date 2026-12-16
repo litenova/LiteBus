@@ -11,7 +11,7 @@
 
 `IBackgroundService` defines the host-independent loop contract: `ExecuteAsync(CancellationToken)`. Modules register implementation types through `IModuleConfiguration.RegisterBackgroundService(Type)`. Host bridges resolve and run these through a single orchestrator.
 
-Shipped loops are the inbox and outbox processor services with their cleanup services, the transport inbox ingress consumer, and one `RecurringCommandBackgroundService<TCommand>` per recurring registration. The recurring loop sends one command per pass, timed by `RecurringCommandHostOptions`. After a failing pass it waits `ErrorBackoff` instead of stopping. When `RequireLease` is set, the loop acquires an `IRecurringCommandLease` so the pass runs on at most one host instance at a time. See [mediator.recurring-commands](../mediator/recurring-commands.md) and [Recurring commands](../../integrations/recurring-commands.md).
+Shipped loops are the inbox and outbox processor services with their cleanup services, the transport inbox ingress consumer, `CheckpointPublishBackgroundService`, `AuditLinkSweepBackgroundService`, one `RecurringCommandBackgroundService<TCommand>` per recurring registration, one `RecurringCommandBatchBackgroundService<TSource>` per batch registration, and one `RecurringTenantSweepBackgroundService<TCommand>` per tenant sweep registration. The recurring loop sends one command per pass, timed by `RecurringCommandHostOptions`. After a failing pass it waits `ErrorBackoff` instead of stopping. When `RequireLease` is set, the loop acquires an `IRecurringCommandLease` so the pass runs on at most one host instance at a time. See [mediator.recurring-commands](../mediator/recurring-commands.md) and [Recurring commands](../../integrations/recurring-commands.md).
 
 ## Public Surface
 
@@ -38,7 +38,7 @@ Shipped loops are the inbox and outbox processor services with their cleanup ser
 
 ## Invariants
 
-- A type registered as a startup task cannot also be registered as a background service.
+- A type implementing `IBackgroundService` cannot be registered as a startup task, and a type implementing `IStartupTask` cannot be registered as a background service. Both attempts throw `ArgumentException`.
 - Duplicate registrations are deduplicated while preserving first-seen order.
 - Loops are canceled through the host shutdown token.
 

@@ -7,17 +7,17 @@
 
 ## What It Does
 
-`TransportMessage` wraps broker acknowledgement as three user-facing methods. `AcceptAsync` signals successful processing. `DiscardAsync` rejects without requeue (delete, complete without retry, or dead-letter depending on the broker). `ReturnToQueueAsync` rejects with requeue so the broker redelivers the message. Adapters supply `AckAsync` and `NackAsync(requeue)` delegates through `TransportConsumerAckHandlers`.
+`TransportMessage` wraps broker acknowledgement as three user-facing methods. `AcceptAsync` signals successful processing. `DiscardAsync` rejects without requeue; each adapter maps it to its broker discard action in the matrix below. `ReturnToQueueAsync` rejects with requeue so the broker redelivers the message. Adapters supply `AckAsync` and `NackAsync(requeue)` delegates through `TransportConsumerAckHandlers`.
 
 Each adapter maps these calls to its native API. The resilience matrix in the architecture documentation records the minimum behavior per provider.
 
-| Provider | Accept | Requeue | Notes |
-| --- | --- | --- | --- |
-| AMQP | `basic.ack` | `basic.nack` requeue | Channel shutdown stops the consumer |
-| InMemory | Remove from channel | Re-enqueue | In-process only |
-| Azure Service Bus | `CompleteMessage` | `AbandonMessage` | Exponential processor restart on errors |
-| AWS SQS | `DeleteMessage` | `ChangeMessageVisibility` with backoff | Uses receive count when present |
-| Kafka | Offset commit | Seek to failed offset | Offset committed on accept or discard. Only requeue seeks without committing |
+| Provider | Accept | Discard | Requeue | Notes |
+| --- | --- | --- | --- | --- |
+| AMQP | `basic.ack` | `basic.nack` with `requeue=false` | `basic.nack` requeue | Channel shutdown stops the consumer |
+| InMemory | Remove from channel | Remove from channel | Re-enqueue | In-process only |
+| Azure Service Bus | `CompleteMessage` | `DeadLetterMessageAsync` | `AbandonMessage` | Exponential processor restart on errors |
+| AWS SQS | `DeleteMessage` | `DeleteMessage` | `ChangeMessageVisibility` with backoff | Uses receive count when present |
+| Kafka | Offset commit | Commit consumed offset | Seek to failed offset | Offset committed on accept or discard. Only requeue seeks without committing |
 
 ## Public Surface
 

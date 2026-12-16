@@ -4,13 +4,14 @@ using LiteBus.Outbox.Abstractions;
 namespace LiteBus.Sample.CommandBatches;
 
 /// <summary>
-///     Buffers sample domain writes and outbox envelopes for one mediation so a command batch commits them once.
+///     Buffers sample domain writes and outbox envelopes for one mediation so a command batch commits them in one
+///     staged pass. The in-memory stores do not provide an atomic database transaction.
 /// </summary>
 /// <remarks>
 ///     Handlers stage their work through <see cref="StageWrite" /> instead of applying it directly, and the sample
 ///     transactional outbox store stages envelopes through <see cref="StageOutboxEnvelope" />. <see cref="CommitAsync" />
-///     appends the staged envelopes to the shared in-memory outbox store, applies the staged domain writes, and prints
-///     what committed. <see cref="RollbackAsync" /> discards everything staged.
+///     applies the staged domain writes first and then appends the staged envelopes to the shared in-memory outbox
+///     store, so a write failure appends no envelopes. <see cref="RollbackAsync" /> discards everything staged.
 /// </remarks>
 public sealed class SampleUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary
 {
@@ -113,14 +114,14 @@ public sealed class SampleUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary
         var writes = _stagedWrites.ToArray();
         _stagedWrites.Clear();
 
-        if (envelopes.Length > 0)
-        {
-            await _outboxStore.AddBatchAsync(envelopes, cancellationToken).ConfigureAwait(false);
-        }
-
         foreach (var write in writes)
         {
             write.Apply();
+        }
+
+        if (envelopes.Length > 0)
+        {
+            await _outboxStore.AddBatchAsync(envelopes, cancellationToken).ConfigureAwait(false);
         }
 
         List<string> descriptions = [.. writes.Select(static write => write.Description)];

@@ -156,7 +156,7 @@ services.AddLiteBus(registry =>
 
 `ForCommands()`, `ForQueries()`, `ForEvents()` and `ForAllAxes()` select which mediations produce records. The auditing module registers one completion handler per selected axis, so the command, query and event modules carry no audit code. Configuring auditing and selecting no axis fails composition, because no probe can report that at runtime: nothing is ever audited, so nothing ever fails.
 
-The records go to one receiver. `UseTrail<T>()` sends them to the application's own `IAuditTrail`, and an audit store (`UseMartenStore`, `UsePostgreSqlStore`, `UseEntityFrameworkCoreStore`, `UseInMemoryStore`) sends them to LiteBus's stores with capture modes and the hash chain. Configuring both fails composition.
+The records go to one receiver. `UseTrail<T>()` sends them to the application's own `IAuditTrail`, and an audit store (`UseMartenStore`, `UsePostgreSqlStore`, `UseEntityFrameworkCoreStore`, `UseSqliteStore`, `UseInMemoryStore`) sends them to LiteBus's stores with capture modes and the hash chain. Configuring both fails composition.
 
 `UseTrail<T>()` lets the container build the trail, so it may take dependencies of its own, and registers it as **scoped**. That lifetime suits a trail wrapping a database session, which is why it is the default. To use another lifetime, pass it explicitly:
 
@@ -553,6 +553,7 @@ All audit code lives in the auditing package family. Messaging owns the concerns
 | `LiteBus.Auditing.Storage.Marten` | Feature bridge | Marten audit trail, documents, chain store adapter |
 | `LiteBus.Auditing.Storage.PostgreSql` | Feature bridge | Npgsql audit tables, chain store adapter, schema |
 | `LiteBus.Auditing.Storage.EntityFrameworkCore` | Feature bridge | EF Core entities, model configuration, chain store adapter |
+| `LiteBus.Auditing.Storage.Sqlite` | Feature bridge | SQLite audit trail, chain store adapter, schema |
 | `LiteBus.Auditing.Extensions.Microsoft.DependencyInjection`, `LiteBus.Auditing.Extensions.Autofac` | Host adapter | Empty install shells, matching every other module |
 
 ### Capture: When a Record Is Written
@@ -613,7 +614,7 @@ services.AddLiteBus(registry =>
 });
 ```
 
-`AddAuditing` registers the auditing module; calling it twice configures one module instead of registering a second one. The store choice (`UseMartenStore`, `UsePostgreSqlStore`, `UseEntityFrameworkCoreStore<TContext>`) records the open-generic trail and chain store the module closes over the configured document type. Register one audit store per composition: registering a second store throws `LiteBusConfigurationException`.
+`AddAuditing` registers the auditing module; calling it twice configures one module instead of registering a second one. The store choice (`UseMartenStore`, `UsePostgreSqlStore`, `UseEntityFrameworkCoreStore<TContext>`, `UseSqliteStore(...)`) records the open-generic trail and chain store the module closes over the configured document type. Register one audit store per composition: registering a second store throws `LiteBusConfigurationException`.
 
 Each store splits its work by lifetime. The chain store is a singleton: the linker, the checkpoint lifecycle, the verifier, the segment manager and the two background loops share it, and it opens its own short session, context or connection for every operation. The trail is scoped: it stages a successful mediation's record on the business session of that mediation, so the record commits or rolls back with the change, and it writes a denial, failure or cancellation on a short session of its own. Neither part holds a session longer than one operation, so a host with the Development container validation (`ValidateScopes` and `ValidateOnBuild`) starts with any store.
 
@@ -622,6 +623,7 @@ Each store splits its work by lifetime. The chain store is a singleton: the link
 | Marten | The scoped `IDocumentSession` | A lightweight session from `IDocumentStore` |
 | Entity Framework Core | The scoped `IAuditDbContext` | A context from `IAuditDbContextFactory` |
 | PostgreSQL | The transaction the scope's `IPostgreSqlTransactionProvider` reports, or its own connection when none is active | A pooled connection from the audit data source |
+| SQLite | The transaction the scope's `ISqliteTransactionProvider` reports, or its own connection when none is active | A connection from the configured `SqliteConnectionFactory` |
 
 `UseEntityFrameworkCoreStore<TContext>()` registers both context ports as defaults: `IAuditDbContext` as the scope's `TContext`, and `IAuditDbContextFactory` over `IDbContextFactory<TContext>`. Register the context with `AddDbContextFactory<TContext>()`, which supplies both; an explicit registration of either port wins over the default.
 
@@ -633,7 +635,7 @@ Every part of how the chain is formed, hashed, segmented, checkpointed, and veri
 
 | Piece | What the application decides | Default |
 | --- | --- | --- |
-| `IAuditRecordMapper<TDocument>` | The stored document: map LiteBus's `AuditRecord` to the application's own type, with `MapAsync` resolved from the mediation's scope and given the store's write session | The store default document and mapper (`MartenAuditRecord`, `PostgreSqlAuditRecord`, `EfCoreAuditRecord`) |
+| `IAuditRecordMapper<TDocument>` | The stored document: map LiteBus's `AuditRecord` to the application's own type, with `MapAsync` resolved from the mediation's scope and given the store's write session | The store default document and mapper (`MartenAuditRecord`, `PostgreSqlAuditRecord`, `EfCoreAuditRecord`, `SqliteAuditRecord`) |
 | `IAuditSegmenter<TDocument>` | The segment key per record, whether a segment opens with a genesis record, and the head metadata through `DescribeSegment` | Category and year with no genesis record, carrying the tenant and the `category` and `year` attributes |
 | `IAuditCanonicalizer<TDocument>` | The exact business bytes hashed: which fields, their order, the encoding, how nulls and times are written | Canonical JSON of every field through the store default canonicalizer |
 | `AuditHashScheme<TDocument>` | The named combination of canonicalizer, link rule, and hasher, selected with `UseScheme` | `sha256-v2`: `FramedLinkRule` binding scheme, segment, sequence, and previous hash around the canonical bytes, hashed with `Sha256AuditHasher` |
@@ -694,6 +696,7 @@ Store every document under `record.Id`. LiteBus gives each record a time-ordered
 | Marten | `IDocumentSession` |
 | Entity Framework Core | `DbContext` |
 | PostgreSQL | `NpgsqlConnection` and, inside a transaction, `NpgsqlTransaction` |
+| SQLite | `SqliteConnection` and, inside a transaction, `SqliteTransaction` |
 
 On the success path that session is the business session, so a pseudonym created for a successful command commits with the command's change. On the out-of-band path it is the record's own short session, so a pseudonym created for a denied command survives the rollback together with the denial record:
 
@@ -1046,17 +1049,17 @@ The command that erases a scope is usually audited itself, and its own record mu
 ```csharp
 public string SegmentOf(WorkspaceAuditDocument document) =>
     document.Action == "workspaces.erase-trail"
-        ?  platform-erasure-log/{document.OccurredAt.Year}"
-        : /{document.OccurredAt.Year}";
+        ? $"platform-erasure-log/{document.OccurredAt.Year}"
+        : $"{document.Workspace}/{document.OccurredAt.Year}";
 ```
 
 ## Application Responsibilities
 
-- Your `IAuditTrail` implementation owns record storage and integrity. A hash chain, an append-only database role, and a retention job are all worth having there rather than in a messaging library.
-- Your application owns the transaction boundary. LiteBus never opens or owns the transaction itself: it calls the application's `BeginAsync`, `CommitAsync`, and `RollbackAsync` at defined pipeline points, and the application opens, commits, and rolls back the transaction inside those methods. It does guarantee a position you can commit from, described under [Making a Record Atomic With Its Change](#making-a-record-atomic-with-its-change) above.
-- Your trail implementation owns actor capture. LiteBus does not model identity. Capture the acting account through `IAuditActorResolver`, reading the caller from `MessageCompletionContext.Identity`.
+- The selected audit store owns record storage and integrity, including the optional hash chain, checkpoints, and segment heads. A custom `IAuditTrail` owns the same concerns for application-written records.
+- Your application owns the transaction boundary. LiteBus never opens or owns the transaction itself: it calls `CommitAsync` on success, and it calls `BeginAsync` and `RollbackAsync` only when the unit of work also implements `IUnitOfWorkBoundary`. It does guarantee a position you can commit from, described under [Making a Record Atomic With Its Change](#making-a-record-atomic-with-its-change) above.
+- LiteBus carries identity as `ExecutionIdentity` on the mediation. Your `IAuditActorResolver` maps `MessageCompletionContext.Identity` to the actor written on the record.
 - LiteBus does not own checkpoint backends, timestamping authorities, key management for crypto-shredding, retention law, or erasure across the rest of an application data set. It anchors checkpoints where you point it and deletes what its own store holds; the authority, the keys, and the law stay yours.
 
 ## Next
 
-Read [Message Definitions](message-definitions.md) for the declaration mechanism, and [The Handler Pipeline](handler-pipeline.md) for the completion stage this is built on. [In-Process Idempotency](idempotency.md) uses the same declaration model and the same commit position, so the two configure together. For the stores, read [Marten Audit Storage](../integrations/auditing-marten.md), [PostgreSQL Audit Storage](../integrations/auditing-postgresql.md), and [Entity Framework Core Audit Storage](../integrations/auditing-entity-framework-core.md). For the anchors, read [S3 Checkpoint Anchor](../integrations/auditing-s3-anchor.md), [Azure Blob Checkpoint Anchor](../integrations/auditing-azure-blob-anchor.md), and [RFC 3161 Timestamps](../integrations/auditing-rfc3161-timestamp.md).
+Read [Message Definitions](message-definitions.md) for the declaration mechanism, and [The Handler Pipeline](handler-pipeline.md) for the completion stage this is built on. [In-Process Idempotency](idempotency.md) uses the same declaration model and the same commit position, so the two configure together. For the stores, read [Marten Audit Storage](../integrations/auditing-marten.md), [PostgreSQL Audit Storage](../integrations/auditing-postgresql.md), [Entity Framework Core Audit Storage](../integrations/auditing-entity-framework-core.md), and [SQLite Audit Storage](../integrations/auditing-sqlite.md), which ships in `LiteBus.Auditing.Storage.Sqlite` and registers with `UseSqliteStore(...)`. For the anchors, read [S3 Checkpoint Anchor](../integrations/auditing-s3-anchor.md), [Azure Blob Checkpoint Anchor](../integrations/auditing-azure-blob-anchor.md), and [RFC 3161 Timestamps](../integrations/auditing-rfc3161-timestamp.md).

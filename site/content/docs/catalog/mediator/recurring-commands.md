@@ -1,9 +1,10 @@
 # Recurring Commands
 
 - **ID**: `mediator.recurring-commands`
-- **Summary**: Sends one command, one batch from a source (as one atomic batch by default, or one item at a time with `RecurringBatchIsolation.PerItem`), or one command per tenant, on a fixed interval or a wall-clock schedule for the life of the host, with per-tenant schedules, one catch-up pass for a recent missed occurrence, and per-tenant single-flight, registered through `CommandModuleBuilder.AddRecurring`, `CommandModuleBuilder.AddRecurringBatch`, and `CommandModuleBuilder.AddRecurringForEachTenant`.
-- **Guide**: [Recurring commands](../../integrations/recurring-commands.md)
+- **Name**: Recurring commands
 - **Maturity**: GA
+- **Summary**: Sends commands on a fixed interval or wall-clock schedule for the life of the host.
+- **Guide**: [Recurring commands](../../integrations/recurring-commands.md)
 
 ## What It Does
 
@@ -185,7 +186,7 @@ Event numbers 2110 and 2111 appear twice because two loggers use them: the recur
 
 ## Test Coverage
 
-### Covered Use Cases
+### Covered
 
 | Test | Project |
 | --- | --- |
@@ -357,7 +358,7 @@ Event numbers 2110 and 2111 appear twice because two loggers use them: the recur
 | `PostgreSqlRecurringOccurrenceStoreTests.DiagnosticCheck_ShouldReportUnhealthyWhenTableIsMissing` | `LiteBus.Storage.IntegrationTests` |
 | `PostgreSqlRecurringOccurrenceStoreTests.SchemaInitializer_ShouldCreateSchemaSoTheStoreCanRecord` | `LiteBus.Storage.IntegrationTests` |
 
-### Untested Use Cases
+### Untested
 
 | Use case | Supported? | Gap | Suggested test kind | Priority |
 | --- | --- | --- | --- | --- |

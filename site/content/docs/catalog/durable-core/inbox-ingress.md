@@ -380,7 +380,7 @@ Consumer handler failures do not feed the breaker. The ack/requeue policy handle
 - **Description**: Opt-out flag on module registration
 - **Behavior**: Build module with ingress consumer disabled
 - **Expected outcome**: No ingress hosted service in manifest
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 ### Out-of-Scope Use Cases
 

@@ -60,8 +60,10 @@ You can also copy from the LiteBus source tree, which holds the same file conten
 | `src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v1/ensure_indexes.sql` | Re-applies outbox indexes idempotently |
 | `src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v2/create.sql` | Creates the current outbox table and indexes for a new installation |
 | `src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v2/upgrade.sql` | Upgrades a version 1 outbox table to version 2 |
-| `src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v1/create.sql` | Creates the current saga table and indexes for a new installation |
-| `src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v1/ensure_indexes.sql` | Re-applies saga indexes idempotently |
+| `src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v2/create.sql` | Creates the current (version 2) saga table and indexes for a new installation, including the lifecycle state columns |
+| `src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v2/ensure_indexes.sql` | Re-applies saga indexes idempotently, including the lifecycle state index |
+| `src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v2/upgrade.sql` | Upgrades a version 1 saga table to version 2 (backfills `status` from `is_completed`, then drops that column) |
+| `src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v1/create.sql` | Previous version 1 saga table shape, kept for existing databases; upgrade it with `v2/upgrade.sql` |
 
 Discover files from code as well:
 
@@ -69,11 +71,14 @@ Discover files from code as well:
 PostgreSqlSchemaSqlPaths.Files              // shared metadata SQL
 PostgreSqlInboxSchema.SqlFiles              // inbox SQL catalog
 PostgreSqlOutboxSchema.SqlFiles             // outbox SQL catalog
+PostgreSqlSagaSchema.SqlFiles               // saga SQL catalog
 
 // Repository path constants:
 PostgreSqlInboxSchemaSqlPaths.V1Create      // src/LiteBus.Inbox.Storage.PostgreSql/Sql/inbox/v1/create.sql
 PostgreSqlOutboxSchemaSqlPaths.V2Create     // src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v2/create.sql
 PostgreSqlOutboxSchemaSqlPaths.V2Upgrade    // src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v2/upgrade.sql
+PostgreSqlSagaSchemaSqlPaths.V2Create         // src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v2/create.sql
+PostgreSqlSagaSchemaSqlPaths.V2Upgrade        // src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v2/upgrade.sql
 ```
 
 ### Render Scripts in Code
@@ -138,7 +143,7 @@ builder.AddOutbox(outbox =>
 
 ### Current Schema Contract
 
-Inbox and saga use schema version 1, and outbox uses schema version 2. Each current create script contains the complete table shape for a new installation.
+Inbox uses schema version 1, and outbox and saga use schema version 2. Each current create script contains the complete table shape for a new installation.
 
 `EnsureAsync` creates a missing table, validates its columns and types, and records the current version. When a table matches an older known version with a shipped upgrade script, `EnsureAsync` applies each upgrade in order before validating. An incompatible existing table fails validation. Historical replacement and data-copy procedures remain in the [Migration Guide](../migration/v6.md).
 
@@ -197,7 +202,7 @@ Use this for internal services, prototypes, and test environments where a migrat
 `UsePostgreSqlStorage` registers `PostgreSqlInboxSchemaInitializer` as `IStartupTask` whenever `EnableSchemaInitialization` is enabled, which is the default. `EnsureSchemaCreationOnStartup` also defaults to `true`, so a plain registration creates schema when the generic host starts:
 
 ```csharp
-builder.Services.AddLiteBus(builder =>
+services.AddLiteBus(builder =>
 {
     builder.AddInbox(inbox =>
     {
@@ -302,7 +307,7 @@ LiteBus records applied table schema versions in `litebus_schema_versions`:
 
 | Column | Purpose |
 | --- | --- |
-| `component` | `inbox` or `outbox` |
+| `component` | `inbox`, `outbox`, or `saga` |
 | `schema_name` | Store table schema |
 | `table_name` | Store table name |
 | `version` | Applied table schema version |
@@ -318,9 +323,9 @@ One metadata table serves all LiteBus store tables in the database. Each inbox o
 | --- | --- | --- |
 | Inbox | **1** | Opaque payload text and lease fencing |
 | Outbox | **2** | Adds the nullable `handler` column |
-| Saga | **1** | Duplicate dispatch suppression |
+| Saga | **2** | Adds the lifecycle state columns `status` and `status_reason` (backfilled from the version 1 `is_completed` flag, which the upgrade drops) |
 
-The version constants are `PostgreSqlInboxSchema.CurrentSchemaVersion` and `PostgreSqlOutboxSchema.CurrentSchemaVersion`.
+The version constants are `PostgreSqlInboxSchema.CurrentSchemaVersion`, `PostgreSqlOutboxSchema.CurrentSchemaVersion`, and `PostgreSqlSagaSchema.CurrentSchemaVersion`.
 
 The schema validator checks required columns, payload and fencing column types, indexes, and version metadata. For example, an inbox table with `payload jsonb` fails version 1 validation because the current contract requires opaque payload text.
 
@@ -330,13 +335,13 @@ The schema validator checks required columns, payload and fencing column types, 
 
 ## Schema Upgrades
 
-A component whose table shape grows ships one upgrade script per version step. Each script brings a version N-1 table to version N with additive changes only, so existing rows are preserved. The only upgrade currently shipped is outbox version 1 to version 2, which adds the nullable `handler` column (`src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v2/upgrade.sql`).
+A component whose table shape grows ships one upgrade script per version step. Two upgrades are currently shipped. Outbox version 1 to version 2 adds the nullable `handler` column (`src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v2/upgrade.sql`). Saga version 1 to version 2 adds `status` and `status_reason`, backfills `status` from the version 1 `is_completed` flag, and then drops `is_completed` (`src/LiteBus.Saga.Storage.PostgreSql/Sql/saga/v2/upgrade.sql`), so the completed lifecycle state is the only stored completion fact. The outbox upgrade is additive only. The saga upgrade is the one exception to additive-only upgrades, because it drops `is_completed` after the backfill.
 
 When schema initialization is enabled (`EnsureSchemaCreationOnStartup`, the default), `EnsureAsync` infers the table version from its columns. When the inferred version is lower than the current version but matches a known older version with a complete upgrade path, `EnsureAsync` runs each upgrade script in order under the same advisory lock as table creation, records the new version in `litebus_schema_versions`, and logs each step at Information. Index ensure and column validation then run against the upgraded table.
 
 When initialization is disabled, migration-owned deployments apply the upgrade by hand. Copy the shipped `upgrade.sql` for each pending step into the migration pipeline in version order, replacing the `{{QualifiedTableName}}` placeholder with the quoted table name, and let the validate-only startup (`ValidateAsync`) confirm the result. A `ValidateAsync` run against a table with a pending upgrade fails with `PostgreSqlSchemaDriftException` whose details name the version found, the version required, and the upgrade script path to run.
 
-A table whose columns match no known version still fails as an incompatible shape. LiteBus does not mutate it automatically, and the drift details say to drain and replace the table or run a reviewed application-owned data migration. Destructive changes (drops, renames, narrowing type changes) never run automatically. See Schema Evolution Policy.
+A table whose columns match no known version still fails as an incompatible shape. LiteBus does not mutate it automatically, and the drift details say to drain and replace the table or run a reviewed application-owned data migration. Outside a shipped upgrade script for a known version step, destructive changes (drops, renames, narrowing type changes) never run automatically. The shipped saga version 1 to version 2 upgrade is the exception: it drops `is_completed` after backfilling `status`. See Schema Evolution Policy.
 
 ## Store Table Columns
 
@@ -417,7 +422,7 @@ The outbox table mirrors the inbox shape with three differences: `topic` and `ha
 
 `ValidateAsync` and startup validation throw `PostgreSqlSchemaDriftException`. It includes:
 
-- `Component` (`inbox` / `outbox`)
+- `Component` (`inbox` / `outbox` / `saga`)
 - `SchemaName`, `TableName`
 - `ExpectedVersion`, `ActualVersion`
 - `Details` (missing columns, missing table, version mismatch)
@@ -519,7 +524,7 @@ If you implement `IInboxStore` / `IOutboxStore` and your own storage, you own th
 
 A package that changes the physical contract must document its source version, target version, and deployment procedure. Do not infer a migration path from development-branch SQL history.
 
-LiteBus will not automatically run destructive changes such as drops, renames, or narrowing type changes from application pods.
+Outside a shipped upgrade script for a known version step, LiteBus will not automatically run destructive changes such as drops, renames, or narrowing type changes from application pods. The shipped saga version 1 to version 2 upgrade drops `is_completed` after backfilling `status`.
 
 ## Related Docs
 

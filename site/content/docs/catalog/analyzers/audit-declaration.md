@@ -35,6 +35,9 @@ When the audit contracts are not referenced at all, the rule stays silent, so a 
 `IAuditDefinition<TMessage>` names `AuditDeclaration` in its contract, so the interface settles the check. A definition that uses `Describe` names nothing in its contract, so the analyzer reads the body instead. Both `Audited(...)` and `NotAudited(...)` clear the rule, because each states an audit position. The rule asks whether the message answered, not which answer it gave.
 
 ```csharp
+using LiteBus.Auditing.Abstractions;
+using LiteBus.Messaging.Abstractions;
+
 public sealed class ShipOrderCommandDefinition : IMessageDefinition<ShipOrderCommand>
 {
     public void Describe(IMessageDeclarations declarations)
@@ -64,10 +67,18 @@ When the audit trail is a compliance obligation rather than a convenience, promo
 ## Bad Example
 
 ```csharp
+using System.Threading;
+using System.Threading.Tasks;
 using LiteBus.Commands.Abstractions;
 
-// LB1018: states no audit position
+// LB1018: states no audit position. The rule reports only when a main handler for the type is declared in the compilation, so this fragment assumes the handler below sits in the same compilation.
 public sealed record RefundOrderCommand(Guid OrderId) : ICommand;
+
+public sealed class RefundOrderCommandHandler : ICommandHandler<RefundOrderCommand>
+{
+    public Task HandleAsync(RefundOrderCommand command, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+}
 ```
 
 ## Good Examples
@@ -75,6 +86,7 @@ public sealed record RefundOrderCommand(Guid OrderId) : ICommand;
 Declare the message audited:
 
 ```csharp
+using LiteBus.Auditing.Abstractions;
 using LiteBus.Commands.Abstractions;
 using LiteBus.Messaging.Abstractions;
 
@@ -85,6 +97,9 @@ public sealed record RefundOrderCommand(Guid OrderId) : ICommand;
 Declare it exempt, with the reason:
 
 ```csharp
+using LiteBus.Auditing.Abstractions;
+using LiteBus.Commands.Abstractions;
+
 [AuditExempt("read-only health probe touches no customer data")]
 public sealed record PingCommand : ICommand;
 ```
@@ -92,6 +107,9 @@ public sealed record PingCommand : ICommand;
 Declare it from a definition beside the message:
 
 ```csharp
+using LiteBus.Auditing.Abstractions;
+using LiteBus.Commands.Abstractions;
+
 public sealed class RefundOrderCommandDefinition : IAuditDefinition<RefundOrderCommand>
 {
     public AuditDeclaration Audit => AuditDeclaration.Audited("orders.refund-order") with

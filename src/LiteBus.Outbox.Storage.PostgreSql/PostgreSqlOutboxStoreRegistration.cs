@@ -15,18 +15,27 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 public sealed class PostgreSqlOutboxStoreRegistration
 {
     /// <summary>
+    ///     The clock carried into bound stores created from this registration.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PostgreSqlOutboxStoreRegistration" /> class.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source.</param>
     /// <param name="options">The outbox store options.</param>
-    public PostgreSqlOutboxStoreRegistration(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions options)
+    /// <param name="timeProvider">
+    ///     Optional clock for bound stores. When <see langword="null" /> or <see cref="TimeProvider.System" />,
+    ///     bound stores keep the PostgreSQL database clock for lease statements.
+    /// </param>
+    public PostgreSqlOutboxStoreRegistration(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions options, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
-
-        DataSource = dataSource;
         ArgumentNullException.ThrowIfNull(options);
 
+        DataSource = dataSource;
         Options = options;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -47,7 +56,7 @@ public sealed class PostgreSqlOutboxStoreRegistration
     /// <returns>A transactional outbox store participating in the supplied transaction.</returns>
     public ITransactionalOutboxStore CreateTransactionalStore(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
-        var store = new PostgreSqlOutboxStore(DataSource, Options);
+        var store = new PostgreSqlOutboxStore(DataSource, Options, _timeProvider);
         return store.UseExistingConnection(connection, transaction);
     }
 }

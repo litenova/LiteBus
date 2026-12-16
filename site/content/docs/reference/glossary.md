@@ -73,7 +73,7 @@ The split exists to settle two questions, and the answers are worth stating outr
 | Unit of work | The application's commit boundary (`IUnitOfWork.CommitAsync`), called once after a successful mediation from a completion handler at `HandlerPriorities.UnitOfWork`. LiteBus decides when it runs. The application owns the transaction. See [Domain Events and Unit of Work](../reliable-messaging/domain-events-and-unit-of-work.md#command-pipeline-boundary). |
 | Fault refusal | A fault a stage raised that an `IFaultRefusalClassifier` recognized, so the mediation ends as a denial or an invalid result instead of a failure. See [The Handler Pipeline](../concepts/handler-pipeline.md#turning-faults-into-refusals). |
 | Per-handler delivery | Outbox opt-in (`EnablePerHandlerDelivery`) that writes one envelope per subscribed handler, so each reaction retries, dead-letters, and replays alone. See [Outbox](../reliable-messaging/outbox.md#per-handler-delivery). |
-| Claim timeout | How long an unsettled idempotency claim blocks its key before a new caller takes it over. The default is five minutes on both shipped stores. See [In-Process Idempotency](../concepts/idempotency.md). |
+| Claim timeout | How long an unsettled idempotency claim blocks its key before a new caller takes it over. The default is five minutes on each shipped idempotency store. See [In-Process Idempotency](../concepts/idempotency.md). |
 | Request fingerprint | Content projection stored with an idempotency claim. A repeat with a different fingerprint is denied with `idempotency.fingerprint-mismatch` instead of being answered. See [In-Process Idempotency](../concepts/idempotency.md). |
 | Idempotency claim | An atomic insert of a command's key into an `IIdempotencyStore`. The store answers `Granted`, with a claim token fencing the grant, or `AlreadyCompleted`, `InFlight`, or `FingerprintMismatch`. See [In-Process Idempotency](../concepts/idempotency.md). |
 | Ambient trace | Trace stamped from the ambient execution context onto a durable envelope under `UseAmbientTrace()` when the item carries no explicit trace. See [Inbox](../reliable-messaging/inbox.md#ambient-trace-opt-in). |
@@ -121,11 +121,11 @@ LiteBus keeps domain-specific names instead of one generic "store" verb:
 | `UseInProcessDispatch` | Nested inbox builder extension registering `LiteBus.Inbox.Dispatch.InProcess`, which replays leased envelopes through `ICommandMediator`. See [Inbox](../reliable-messaging/inbox.md). |
 | `UseInProcessDispatch` | Nested outbox builder extension registering `LiteBus.Outbox.Dispatch.InProcess`, which publishes leased envelopes through `IEventMediator`. See [Outbox](../reliable-messaging/outbox.md). |
 
-## PostgreSQL Schema Version 1
+## PostgreSQL Schema Versions by Component
 
 | Term | Definition |
 | --- | --- |
-| Schema version | Physical table contract recorded per component. Inbox, outbox, and saga use version **1**. Incompatible historical shapes require the procedures in the [v6 Migration Guide](../migration/v6.md). |
+| Schema version | Physical table contract recorded per component. PostgreSQL inbox uses version **1**. PostgreSQL outbox and saga use version **2**. Incompatible historical shapes require the procedures in the [v6 Migration Guide](../migration/v6.md). |
 | Create script | `GetCreateScript()` renders current-version DDL for a new table. See [PostgreSQL schema management](../integrations/postgresql-schema-management.md). |
 | `EnsureAsync` / `ValidateAsync` | These methods run opt-in host bootstrap or validate-only startup checks for PostgreSQL stores. |
 

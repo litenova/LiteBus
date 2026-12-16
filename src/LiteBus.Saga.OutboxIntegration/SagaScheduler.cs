@@ -126,12 +126,16 @@ public sealed class SagaScheduler : ISagaScheduler
     {
         List<Guid> messageIds = [];
 
+        // Fast path: a map hit names the latest wakeup stored for the key in this process, so the stored rows
+        // do not need a scan. The scan runs only on a miss, after a restart or for a key another process stored.
         if (_scheduledMessageIds.TryRemove(key, out var knownMessageId))
         {
             messageIds.Add(knownMessageId);
         }
-
-        messageIds.AddRange(await FindScheduledMessageIdsAsync(key, cancellationToken).ConfigureAwait(false));
+        else
+        {
+            messageIds.AddRange(await FindScheduledMessageIdsAsync(key, cancellationToken).ConfigureAwait(false));
+        }
 
         if (messageIds.Count == 0)
         {

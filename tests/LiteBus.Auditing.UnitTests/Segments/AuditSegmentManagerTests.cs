@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using LiteBus.Auditing.Abstractions;
 using LiteBus.Auditing;
+using LiteBus.Auditing.Checkpoints;
 using LiteBus.Auditing.Engine;
 using LiteBus.Auditing.Segments;
 using Microsoft.Extensions.DependencyInjection;
@@ -182,6 +183,141 @@ public sealed class AuditSegmentManagerTests
         head!.Expired.Should().BeTrue();
         store.DocumentsFor("workspace:a").Should().BeEmpty();
         store.Checkpoints.Values.Should().ContainSingle().Which.Should().Be(kept);
+    }
+
+    [Fact]
+    public async Task ExpireAsync_WhenStoredFinalCheckpointDoesNotMatchHead_ShouldCutFreshFinal()
+    {
+        List<string> calls = [];
+        var store = new FakeAuditChainStore(calls);
+        var lifecycle = new FakeCheckpointLifecycle(calls);
+        store.SeedHead(Head("workspace:a", lastSequence: 5, lastHash: "hash-5", count: 5));
+        store.SeedDocument("workspace:a", Doc("workspace:a", 1));
+        var stale = new AuditCheckpoint(
+            FinalCheckpointId.For("workspace:a"),
+            "workspace:a",
+            3,
+            3,
+            "hash-3",
+            "sha256-v2",
+            AuditCheckpointKind.Final,
+            FrozenNow);
+        store.SeedCheckpoint(stale);
+        var fresh = new AuditCheckpoint(
+            FinalCheckpointId.For("workspace:a"),
+            "workspace:a",
+            5,
+            5,
+            "hash-5",
+            "sha256-v2",
+            AuditCheckpointKind.Final,
+            FrozenNow);
+        lifecycle.CutHandler = (_, _, _) => fresh;
+        var manager = CreateManager(store, lifecycle);
+
+        var checkpoint = await manager.ExpireAsync("workspace:a", CancellationToken.None).ConfigureAwait(false);
+
+        checkpoint.Should().Be(fresh);
+        lifecycle.CutCalls.Should().ContainSingle();
+        lifecycle.PublishPendingCalls.Should().Be(1);
+        calls.Should().Equal("cut:workspace:a:Final", "publish-pending", "expire:workspace:a");
+        store.TryHead("workspace:a", out var head).Should().BeTrue();
+        head!.Expired.Should().BeTrue();
+        store.DocumentsFor("workspace:a").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExpireAsync_WhenStoredFinalCheckpointMatchesHead_ShouldReuseItWithoutCutting()
+    {
+        List<string> calls = [];
+        var store = new FakeAuditChainStore(calls);
+        var lifecycle = new FakeCheckpointLifecycle(calls);
+        store.SeedHead(Head("workspace:a", lastSequence: 5, lastHash: "hash-5", count: 5));
+        store.SeedDocument("workspace:a", Doc("workspace:a", 1));
+        var stored = new AuditCheckpoint(
+            FinalCheckpointId.For("workspace:a"),
+            "workspace:a",
+            5,
+            5,
+            "hash-5",
+            "sha256-v2",
+            AuditCheckpointKind.Final,
+            FrozenNow);
+        store.SeedCheckpoint(stored);
+        lifecycle.CutHandler = (_, _, _) => new AuditCheckpoint(
+            Guid.NewGuid(),
+            "workspace:a",
+            99,
+            99,
+            "hash-99",
+            "sha256-v2",
+            AuditCheckpointKind.Final,
+            FrozenNow);
+        var manager = CreateManager(store, lifecycle);
+
+        var checkpoint = await manager.ExpireAsync("workspace:a", CancellationToken.None).ConfigureAwait(false);
+
+        checkpoint.Should().Be(stored);
+        lifecycle.CutCalls.Should().BeEmpty();
+        lifecycle.PublishPendingCalls.Should().Be(1);
+        calls.Should().Equal("publish-pending", "expire:workspace:a");
+        store.TryHead("workspace:a", out var head).Should().BeTrue();
+        head!.Expired.Should().BeTrue();
+        store.DocumentsFor("workspace:a").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExpireAsync_WhenHeadMovesDuringPublish_ShouldCutReplacementFinalBeforeExpiring()
+    {
+        List<string> calls = [];
+        var store = new FakeAuditChainStore(calls);
+        var lifecycle = new FakeCheckpointLifecycle(calls);
+        store.SeedHead(Head("workspace:a", lastSequence: 5, lastHash: "hash-5", count: 5));
+        store.SeedDocument("workspace:a", Doc("workspace:a", 1));
+        var firstFinal = new AuditCheckpoint(
+            FinalCheckpointId.For("workspace:a"),
+            "workspace:a",
+            5,
+            5,
+            "hash-5",
+            "sha256-v2",
+            AuditCheckpointKind.Final,
+            FrozenNow);
+        var secondFinal = new AuditCheckpoint(
+            FinalCheckpointId.For("workspace:a"),
+            "workspace:a",
+            6,
+            6,
+            "hash-6",
+            "sha256-v2",
+            AuditCheckpointKind.Final,
+            FrozenNow);
+        var cutCount = 0;
+        lifecycle.CutHandler = (_, _, _) => ++cutCount == 1 ? firstFinal : secondFinal;
+        lifecycle.PublishPendingHandler = () =>
+        {
+            if (lifecycle.PublishPendingCalls == 1)
+            {
+                store.SeedHead(Head("workspace:a", lastSequence: 6, lastHash: "hash-6", count: 6));
+            }
+        };
+        var manager = CreateManager(store, lifecycle);
+
+        var checkpoint = await manager.ExpireAsync("workspace:a", CancellationToken.None).ConfigureAwait(false);
+
+        checkpoint.Should().Be(secondFinal);
+        lifecycle.CutCalls.Should().HaveCount(2);
+        lifecycle.PublishPendingCalls.Should().Be(2);
+        calls.Should().Equal(
+            "cut:workspace:a:Final",
+            "publish-pending",
+            "cut:workspace:a:Final",
+            "publish-pending",
+            "expire:workspace:a");
+        store.TryHead("workspace:a", out var head).Should().BeTrue();
+        head!.Expired.Should().BeTrue();
+        head.LastSequence.Should().Be(6);
+        store.DocumentsFor("workspace:a").Should().BeEmpty();
     }
 
     [Fact]
@@ -581,6 +717,11 @@ public sealed class AuditSegmentManagerTests
 
         public Func<string, string?, AuditCheckpointKind, AuditCheckpoint>? CutHandler { get; set; }
 
+        /// <summary>
+        ///     Gets or sets the hook that runs inside a publish pass, so a test can move the head during publication.
+        /// </summary>
+        public Action? PublishPendingHandler { get; set; }
+
         public ValueTask<AuditCheckpoint> CutAsync(
             string segment,
             string? label,
@@ -600,6 +741,7 @@ public sealed class AuditSegmentManagerTests
         {
             PublishPendingCalls++;
             _calls.Add("publish-pending");
+            PublishPendingHandler?.Invoke();
 
             return ValueTask.FromResult(0);
         }

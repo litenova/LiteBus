@@ -1,7 +1,5 @@
 # Outbox AWS SQS Dispatch
 
-## Header
-
 - **ID**: `dispatch.outbox.aws-sqs`
 - **Name**: Outbox AWS SQS dispatch
 - **Maturity**: GA
@@ -64,8 +62,15 @@ services.AddLiteBus(litebus =>
 | API | Role |
 | --- | --- |
 | `OutboxModuleBuilder.UseAwsSqsDispatch(Action<TransportOutboxDispatcherOptions>)` | Registers the outbox transport dispatcher, which requires the root SQS transport |
-| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | The policy defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatchModule<TTransportModule>.DefaultHookFailurePolicy` | The policy defaults to `CompleteDespiteHookFailure` |
 | `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | The shared outbox publish logic |
+
+`AwsSqsTransportOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `Region` | `null` | AWS region |
+| `ConnectivityCheckQueueUrl` | `null` | Queue URL read by the connectivity diagnostic check |
 
 ## Observability
 

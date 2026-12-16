@@ -20,8 +20,15 @@ The LiteBus runtime holds the compose-time module graph and the in-process messa
 | `LiteBus.Runtime` | Core implementation | Default module registry, module configuration, dependency registry, and advanced builder |
 | `LiteBus.Messaging.Abstractions` | Mediation contracts | Messaging contracts, descriptors, and mediation requests |
 | `LiteBus.Messaging` | Core implementation | Message module, mediator engine, registries, serializer, and metadata mapper |
+| `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection` | Host adapter | Microsoft DI dispatch scopes and host bridging |
+| `LiteBus.Runtime.Extensions.Autofac` | Host adapter | Autofac dispatch scopes |
+| `LiteBus.Runtime.Extensions.Hosting` | Host adapter | Generic host bridging for background services |
+| `LiteBus.Runtime.Extensions.Microsoft.Hosting` | Host adapter | Microsoft generic host bridging |
+| `LiteBus.Runtime.Extensions.Autofac.Hosting` | Host adapter | Autofac generic host bridging |
+| `LiteBus.Messaging.Extensions.OpenTelemetry` | Host adapter | Mediation telemetry registration |
+| `LiteBus.DurableMessaging.Abstractions` | Durable contracts | Durable metadata mapping and payload handling contracts |
 
-## Capabilities (18)
+## Capabilities (19)
 
 | ID | Name | Maturity | Package(s) |
 | --- | --- | --- | --- |
@@ -39,10 +46,11 @@ The LiteBus runtime holds the compose-time module graph and the in-process messa
 | [runtime.mediation-strategies](mediation-strategies.md) | Pluggable mediation strategies | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
 | [runtime.handler-descriptors](handler-descriptors.md) | Handler descriptor model | GA | `LiteBus.Messaging.Abstractions` |
 | [runtime.message-resolution](message-resolution.md) | Message resolve strategies | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
-| [runtime.dispatch-scopes](dispatch-scopes.md) | Per-mediation DI scopes | GA | `LiteBus.Runtime.Abstractions`, `LiteBus.Runtime`, runtime DI adapters, `LiteBus.Messaging` |
+| [runtime.dispatch-scopes](dispatch-scopes.md) | Per-mediation DI scopes | GA | `LiteBus.Runtime.Abstractions`, `LiteBus.Runtime`, `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection`, `LiteBus.Runtime.Extensions.Autofac`, `LiteBus.Messaging` |
 | [runtime.message-serialization](message-serialization.md) | Message serialization | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
 | [runtime.payload-protection](payload-protection.md) | Payload encryption hook | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
 | [runtime.trace-metadata](trace-metadata.md) | Trace metadata and propagation | GA | `LiteBus.Messaging.Abstractions`, `LiteBus.Messaging` |
+| [runtime.composition-model](composition-model.md) | Composition model | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
 
 ## Runtime and Messaging Flow
 

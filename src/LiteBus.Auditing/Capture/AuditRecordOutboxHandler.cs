@@ -17,29 +17,28 @@ namespace LiteBus.Auditing.Capture;
 ///     </para>
 ///     <para>
 ///         Delivery runs as its own mediation: it carries no business change, so the record is written straight to
-///         the store rather than captured again. Enqueuing it again would deliver it again without end.
+///         the store rather than captured again. Enqueuing it again would deliver it again without end. The handler
+///         therefore writes through <see cref="IDeliveredAuditRecordWriter" />, which the auditing module registers
+///         over the backend audit store trail, never through the capturing entry trail registered as
+///         <see cref="IAuditTrail" />.
 ///     </para>
 /// </remarks>
 public sealed class AuditRecordOutboxHandler : IEventHandler<AuditRecordOutboxMessage>
 {
     /// <summary>
-    ///     Receives the delivered records.
+    ///     Writes the delivered records to the audit store.
     /// </summary>
-    /// <remarks>
-    ///     This is the audit store trail, not the capturing trail: a delivered record is written, never captured
-    ///     again.
-    /// </remarks>
-    private readonly IAuditTrail _trail;
+    private readonly IDeliveredAuditRecordWriter _writer;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="AuditRecordOutboxHandler" /> class.
     /// </summary>
-    /// <param name="trail">The audit store trail that receives delivered records.</param>
-    public AuditRecordOutboxHandler(IAuditTrail trail)
+    /// <param name="writer">Writes delivered records straight to the audit store, without capturing them again.</param>
+    public AuditRecordOutboxHandler(IDeliveredAuditRecordWriter writer)
     {
-        ArgumentNullException.ThrowIfNull(trail);
+        ArgumentNullException.ThrowIfNull(writer);
 
-        _trail = trail;
+        _writer = writer;
     }
 
     /// <inheritdoc />
@@ -47,6 +46,8 @@ public sealed class AuditRecordOutboxHandler : IEventHandler<AuditRecordOutboxMe
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        await _trail.WriteAsync(message.Record, cancellationToken).ConfigureAwait(false);
+        AuditRecord record = message.Record;
+
+        await _writer.WriteDeliveredAsync(record, cancellationToken).ConfigureAwait(false);
     }
 }

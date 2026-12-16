@@ -126,6 +126,44 @@ public sealed class InMemoryTransportTests
     }
 
     /// <summary>
+    ///     Verifies cancelling and disposing the startup token after startup does not stop in-memory deliveries.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StartAsync_AfterStartupTokenCancelledAndDisposed_ShouldStillDeliver()
+    {
+        var broker = new InMemoryTransportBroker();
+        var publisher = new InMemoryPublisher(broker, new TransportCircuitBreakerRegistry());
+        var consumer = new InMemoryConsumer(broker);
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using (var startupSource = new CancellationTokenSource())
+        {
+            await consumer.StartAsync(
+                new TransportConsumerOptions { Destination = "startup-token-queue" },
+                (message, cancellationToken) =>
+                {
+                    delivered.TrySetResult();
+                    return message.AcceptAsync(cancellationToken);
+                },
+                startupSource.Token).ConfigureAwait(false);
+
+            startupSource.Cancel();
+        }
+
+        await publisher.PublishAsync(new TransportPublishRequest
+        {
+            Destination = "startup-token-queue",
+            Body = Encoding.UTF8.GetBytes("payload")
+        }).ConfigureAwait(false);
+
+        await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        await consumer.StopAsync().ConfigureAwait(false);
+        await consumer.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Verifies invalid admission limits fail before the consumer records an active session.
     /// </summary>
     [Fact]

@@ -32,9 +32,13 @@ public static class SqliteRecurringOccurrenceSchema
     /// </summary>
     /// <param name="options">The schema and table options. Defaults create <c>litebus_recurring_occurrences</c>.</param>
     /// <returns>The canonical create script for <see cref="CurrentSchemaVersion" />.</returns>
+    /// <exception cref="ArgumentException">
+    ///     The table names in <paramref name="options" /> are <see langword="null" />, empty, or whitespace.
+    /// </exception>
     public static string GetCreateScript(SqliteRecurringLeaseOptions? options = null)
     {
         options ??= new SqliteRecurringLeaseOptions();
+        options.Validate();
 
         return SqliteRecurringOccurrenceSchemaScripts.BuildCreateScript(new OccurrenceTableOptions(options));
     }
@@ -46,6 +50,9 @@ public static class SqliteRecurringOccurrenceSchema
     /// <param name="options">The schema and table options.</param>
     /// <param name="cancellationToken">A token used to cancel the operation.</param>
     /// <returns>A task that completes when the schema reaches the expected version.</returns>
+    /// <exception cref="ArgumentException">
+    ///     The table names in <paramref name="options" /> are <see langword="null" />, empty, or whitespace.
+    /// </exception>
     public static Task EnsureAsync(
         SqliteConnectionFactory connectionFactory,
         SqliteRecurringLeaseOptions? options = null,
@@ -54,6 +61,7 @@ public static class SqliteRecurringOccurrenceSchema
         ArgumentNullException.ThrowIfNull(connectionFactory);
 
         options ??= new SqliteRecurringLeaseOptions();
+        options.Validate();
 
         return SqliteSchemaManager.EnsureAsync(
             connectionFactory,
@@ -69,6 +77,9 @@ public static class SqliteRecurringOccurrenceSchema
     /// <param name="options">The schema and table options.</param>
     /// <param name="cancellationToken">A token used to cancel the operation.</param>
     /// <returns>A task that completes when validation succeeds.</returns>
+    /// <exception cref="ArgumentException">
+    ///     The table names in <paramref name="options" /> are <see langword="null" />, empty, or whitespace.
+    /// </exception>
     /// <exception cref="SqliteSchemaDriftException">
     ///     Thrown when the table is missing, incomplete, or recorded at an unexpected schema version.
     /// </exception>
@@ -80,6 +91,7 @@ public static class SqliteRecurringOccurrenceSchema
         ArgumentNullException.ThrowIfNull(connectionFactory);
 
         options ??= new SqliteRecurringLeaseOptions();
+        options.Validate();
 
         return SqliteSchemaManager.ValidateAsync(
             connectionFactory,

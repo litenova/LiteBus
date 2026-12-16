@@ -126,32 +126,45 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
             configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), dataSource));
         }
 
-        var store = new PostgreSqlInboxStore(dataSource, moduleBuilder.Options);
-        var registration = new PostgreSqlInboxStoreRegistration(dataSource, moduleBuilder.Options);
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(PostgreSqlInboxStore),
+            services =>
+            {
+                _ = services.GetService(typeof(PostgreSqlDataSourceOwner<PostgreSqlInboxModule>));
+                return new PostgreSqlInboxStore(
+                    dataSource,
+                    moduleBuilder.Options,
+                    services.GetService(typeof(TimeProvider)) as TimeProvider);
+            },
+            InstanceLifetime.Singleton));
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlInboxStoreRegistration),
-            registration));
+            services => new PostgreSqlInboxStoreRegistration(
+                    dataSource,
+                    moduleBuilder.Options,
+                    services.GetService(typeof(TimeProvider)) as TimeProvider),
+            InstanceLifetime.Singleton));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxLeaseStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxLeaseStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxStateWriter), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxStateWriter)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxDeadLetterStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxDeadLetterStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxRetentionStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxRetentionStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxDiagnosticsStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxDiagnosticsStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxMessageQuery), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxMessageQuery)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxPurgeStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxPurgeStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxProcessingStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxProcessingStore)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxOperationsStore), store));
+        configuration.DependencyRegistry.Register(CreateStoreRegistration(typeof(IInboxOperationsStore)));
 
         if (enableSchemaInitialization)
         {
@@ -177,7 +190,7 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
 
         if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
         {
-            RegisterAmbientTransactionalInbox(configuration, moduleBuilder, store, ambientTransactionMode);
+            RegisterAmbientTransactionalInbox(configuration, moduleBuilder, ambientTransactionMode);
         }
     }
 
@@ -186,12 +199,10 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
     /// </summary>
     /// <param name="configuration">The module configuration receiving service registrations.</param>
     /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
-    /// <param name="store">The singleton inbox store registered for processors and auto-commit acceptance.</param>
     /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalInbox(
         IModuleConfiguration configuration,
         PostgreSqlInboxModuleBuilder moduleBuilder,
-        PostgreSqlInboxStore store,
         TransactionalWriteMode ambientTransactionMode)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -214,6 +225,24 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
                     (IInboxEnvelopeFactory) (serviceProvider.GetService(typeof(IInboxEnvelopeFactory)) ?? throw new LiteBusDependencyResolutionException(typeof(IInboxEnvelopeFactory))));
             },
             InstanceLifetime.Scoped));
+    }
+
+    /// <summary>
+    ///     Creates a singleton registration that resolves the shared <see cref="PostgreSqlInboxStore" /> instance.
+    /// </summary>
+    /// <param name="dependencyType">The service type to register.</param>
+    /// <returns>A singleton factory registration.</returns>
+    /// <remarks>
+    ///     Every inbox role resolves the one concrete store registration, so all role interfaces return the same
+    ///     instance and the concrete factory reads the <see cref="TimeProvider" /> from the resolving provider.
+    /// </remarks>
+    private static DependencyDescriptor CreateStoreRegistration(Type dependencyType)
+    {
+        return new DependencyDescriptor(
+            dependencyType,
+            services => services.GetService(typeof(PostgreSqlInboxStore))
+                ?? throw new LiteBusDependencyResolutionException(typeof(PostgreSqlInboxStore)),
+            InstanceLifetime.Singleton);
     }
 
     /// <summary>

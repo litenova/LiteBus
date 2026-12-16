@@ -90,7 +90,10 @@ internal sealed class KafkaSeekBackoff
     private TimeSpan ComputeDelay(int failureCount)
     {
         var multiplier = Math.Pow(_options.SeekFailureBackoffMultiplier, failureCount - 1);
-        var delay = TimeSpan.FromMilliseconds(_options.SeekFailureBackoffInitial.TotalMilliseconds * multiplier);
-        return delay <= _options.SeekFailureBackoffMax ? delay : _options.SeekFailureBackoffMax;
+        var uncappedMilliseconds = _options.SeekFailureBackoffInitial.TotalMilliseconds * multiplier;
+        var cappedMilliseconds = double.IsFinite(uncappedMilliseconds)
+            ? Math.Min(uncappedMilliseconds, _options.SeekFailureBackoffMax.TotalMilliseconds)
+            : _options.SeekFailureBackoffMax.TotalMilliseconds;
+        return TimeSpan.FromMilliseconds(cappedMilliseconds);
     }
 }

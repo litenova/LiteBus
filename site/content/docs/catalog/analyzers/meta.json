@@ -5,6 +5,8 @@
     "audit-declaration",
     "contract-registration",
     "cross-assembly-handlers",
+    "definition-concerns",
+    "domain-event-decisions",
     "external-side-effect-in-command-handler",
     "handler-coverage",
     "handler-duplicates",
@@ -14,13 +16,12 @@
     "open-generic-handlers",
     "processor-dispatcher-coupling",
     "query-handler-purity",
-    "reserved-handler-priority",
     "required-declarations",
+    "reserved-handler-priority",
     "shortcut-contracts",
+    "subscriber-names",
     "transactional-ef-interceptor",
     "transactional-inbox-wiring",
-    "transactional-outbox-wiring",
-    "subscriber-names",
-    "definition-concerns"
+    "transactional-outbox-wiring"
   ]
 }

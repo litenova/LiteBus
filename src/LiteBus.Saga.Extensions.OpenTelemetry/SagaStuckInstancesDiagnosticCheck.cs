@@ -52,8 +52,29 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
     /// <inheritdoc />
     public async Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken = default)
     {
-        var store = ResolveStore();
+        var (store, scope) = ResolveStore();
 
+        try
+        {
+            return await CheckWithStoreAsync(store, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (scope is not null)
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Runs the stuck-instance scan against the resolved store while its dispatch scope stays alive.
+    /// </summary>
+    /// <param name="store">The registered saga store, or <see langword="null" /> when none is registered.</param>
+    /// <param name="cancellationToken">A token that cancels the scan.</param>
+    /// <returns>The diagnostic result for the held and running scans.</returns>
+    private async Task<DiagnosticResult> CheckWithStoreAsync(ISagaStore? store, CancellationToken cancellationToken)
+    {
         if (store is null)
         {
             return new DiagnosticResult(
@@ -118,20 +139,25 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
     /// <summary>
     ///     Resolves the saga store from a dispatch scope, falling back to the provider the probe was given.
     /// </summary>
-    /// <returns>The registered store, or <see langword="null" /> when none is registered.</returns>
+    /// <returns>
+    ///     The registered store and the dispatch scope opened for it, or <see langword="null" /> for the store when
+    ///     none is registered. The caller owns the scope and disposes it after the scan.
+    /// </returns>
     /// <remarks>
     ///     A store wrapping a database session is scoped, and resolving a scoped service from a root provider is an
     ///     error in a container validating scopes, so the lookup goes through a dispatch scope where one is available.
+    ///     The scope stays open for the queries: disposing it at resolution would dispose the scoped session the
+    ///     store wraps before the first query runs.
     /// </remarks>
-    private ISagaStore? ResolveStore()
+    private (ISagaStore? Store, IMessageDispatchScope? Scope) ResolveStore()
     {
         if (_serviceProvider.GetService(typeof(IMessageDispatchScopeFactory)) is not IMessageDispatchScopeFactory factory)
         {
-            return _serviceProvider.GetService(typeof(ISagaStore)) as ISagaStore;
+            return (_serviceProvider.GetService(typeof(ISagaStore)) as ISagaStore, null);
         }
 
-        using var scope = factory.CreateScope();
-        return scope.ServiceProvider.GetService(typeof(ISagaStore)) as ISagaStore;
+        var scope = factory.CreateScope();
+        return (scope.ServiceProvider.GetService(typeof(ISagaStore)) as ISagaStore, scope);
     }
 
     /// <summary>

@@ -75,58 +75,18 @@
 
 There are no dedicated query or purge OpenTelemetry instruments.
 
-## Further Reading
+## Related Docs
 
 - [Operations management](../durable-core/operations-management.md)
 - [ASP.NET management endpoints](../hosting/aspnet-management-endpoints.md)
 
 ## Test Coverage
 
-### Covered
+### `LiteBus.Storage.Testing`
 
-#### `InboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt`
+- `InboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt` proves filtered, paged inbox queries return a continuation token when more rows exist.
+- `OutboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt` proves the same paging for outbox queries. Inherited by all outbox backends.
+- `InboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows` proves purge deletes only matching inbox rows and returns the count.
+- `OutboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows` proves the same destructive delete for outbox rows.
 
-- **Use case**: Filter and page inbox query by created_at
-- **Test kind**: Contract
-- **Description**: Seeds multiple inbox rows with varied timestamps
-- **Behavior**: Runs `QueryAsync` with a time filter and page size
-- **Expected outcome**: The page contains the matching rows, with a continuation token when more exist
-- **Remarks**: `LiteBus.Storage.Testing`
-
-#### `OutboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt`
-
-- **Use case**: Filter and page outbox query by created_at
-- **Test kind**: Contract
-- **Description**: Seeds multiple outbox rows with varied timestamps
-- **Behavior**: Runs `QueryAsync` with a time filter and page size
-- **Expected outcome**: The page contains the matching rows, with continuation when more exist
-- **Remarks**: Inherited by all outbox backends
-
-#### `InboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows`
-
-- **Use case**: Purge inbox rows matching predicate
-- **Test kind**: Contract
-- **Description**: Seeds rows that match and do not match the purge filter
-- **Behavior**: Runs `PurgeAsync` with a status or time predicate
-- **Expected outcome**: Only matching rows are deleted, and the count is returned
-- **Remarks**: Destructive operator path
-
-#### `OutboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows`
-
-- **Use case**: Purge outbox rows matching predicate
-- **Test kind**: Contract
-- **Description**: Seeds rows that match and do not match the purge filter
-- **Behavior**: Runs `PurgeAsync`
-- **Expected outcome**: Only matching rows are deleted, and the count is returned
-- **Remarks**: Destructive operator path
-
-### Untested
-
-- ASP.NET management HTTP query and purge endpoints in the hosting axis.
-- Full-text search inside JSON payloads.
-
-### Out-of-Scope
-
-- Cross-database federated query across store instances.
-- Export or backup before purge.
-- Scheduled terminal cleanup, which belongs to the retention role.
+Untested: ASP.NET management HTTP query and purge endpoints in the hosting axis, and full-text search inside JSON payloads. Out of scope: cross-database federated query across store instances, export or backup before purge, and scheduled terminal cleanup, which belongs to the retention role.

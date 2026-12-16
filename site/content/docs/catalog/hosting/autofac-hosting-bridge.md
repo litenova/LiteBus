@@ -18,8 +18,11 @@ The Autofac hosting bridge provides the same behavior as the Microsoft hosting b
 
 ### Registration
 
-- `ContainerBuilder RegisterDiagnosticChecks(IReadOnlyList<DiagnosticCheckDescriptor>)`
-- `ContainerBuilder RegisterBackgroundServices(IReadOnlyList<Type> startupTasks, IReadOnlyList<Type> backgroundServices)`
+- `void RegisterDiagnosticChecks(this ContainerBuilder builder, IReadOnlyList<DiagnosticCheckDescriptor> diagnosticChecks)`
+- `void RegisterBackgroundServices(this ContainerBuilder builder, IReadOnlyList<Type> startupTasks, IReadOnlyList<Type> backgroundServices)`
+- `void RegisterBackgroundServices(this ContainerBuilder builder, IReadOnlyList<Type> startupTasks, IReadOnlyList<Type> backgroundServices, IDependencyRegistry? registry)`
+
+Under the registry overload, a type a module registered with a factory or an instance keeps that registration. Every other type registers as a singleton by its type. A `null` registry registers every type by its type. `AddLiteBus` calls this overload.
 
 ## Packages
 
@@ -32,7 +35,8 @@ The Autofac hosting bridge provides the same behavior as the Microsoft hosting b
 
 ## Invariants
 
-- Duplicate types are deduplicated before registration.
+- Startup task and background service types are deduplicated while preserving first-seen order.
+- The same diagnostic probe type under the same name registers once. The same type under a different name, or a name already taken by another type, throws `ModuleCompositionException`.
 - All registered startup and background implementations are singletons.
 - One orchestrator hosted service is registered for LiteBus-managed loops.
 

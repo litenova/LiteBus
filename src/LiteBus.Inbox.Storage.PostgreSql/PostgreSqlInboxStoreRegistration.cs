@@ -15,16 +15,29 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 public sealed class PostgreSqlInboxStoreRegistration
 {
     /// <summary>
+    ///     The clock handed to stores created from this registration.
+    /// </summary>
+    private readonly TimeProvider? _timeProvider;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PostgreSqlInboxStoreRegistration" /> class.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source.</param>
     /// <param name="options">The inbox store options.</param>
-    public PostgreSqlInboxStoreRegistration(NpgsqlDataSource dataSource, PostgreSqlInboxStoreOptions options)
+    /// <param name="timeProvider">
+    ///     Optional clock for stores created from this registration. When <see langword="null" /> or
+    ///     <see cref="TimeProvider.System" />, created stores read the PostgreSQL database clock.
+    /// </param>
+    public PostgreSqlInboxStoreRegistration(
+        NpgsqlDataSource dataSource,
+        PostgreSqlInboxStoreOptions options,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         DataSource = dataSource;
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -45,7 +58,7 @@ public sealed class PostgreSqlInboxStoreRegistration
     /// <returns>A transactional inbox store participating in the supplied transaction.</returns>
     public ITransactionalInboxStore CreateTransactionalStore(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
-        var store = new PostgreSqlInboxStore(DataSource, Options);
+        var store = new PostgreSqlInboxStore(DataSource, Options, _timeProvider);
         return store.UseExistingConnection(connection, transaction);
     }
 }

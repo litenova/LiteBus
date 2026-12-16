@@ -1,6 +1,6 @@
 # Analyzers
 
-`LiteBus.Analyzers` provides compile-time rules for handler coverage, handler uniqueness, durable contract registration, inbox acceptance shape, and transactional configuration wiring. The package has no runtime dependency, so application projects and test projects can both reference it.
+`LiteBus.Analyzers` provides compile-time rules for handler coverage, handler uniqueness, durable contract registration, inbox acceptance shape, transactional configuration wiring, required declarations, shortcut and handler-priority shape, command handler discipline, subscriber naming, definition concerns, and domain event decisions. The package has no runtime dependency, so application projects and test projects can both reference it.
 
 This page is the contributor contract reference for the rule inventory. Readers using LiteBus start with [the documentation overview](../../index.md).
 
@@ -33,6 +33,13 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | [analyzers.reserved-handler-priority](reserved-handler-priority.md) | Handler priority inside the reserved range | GA |
 | [analyzers.nested-mediation-in-command-handler](nested-mediation-in-command-handler.md) | Command handler mediates another message inside its handle method | GA |
 | [analyzers.external-side-effect-in-command-handler](external-side-effect-in-command-handler.md) | Command handler injects an external side-effect type | GA |
+| [analyzers.non-transactional-outbox-in-command-handler](transactional-outbox-wiring.md) | Command handler injects the non-transactional outbox | GA |
+| [analyzers.transactional-outbox-context-not-configured](transactional-outbox-wiring.md) | Transactional outbox context not configured | GA |
+| [analyzers.subscriber-name-reused](subscriber-names.md) | Subscriber name reused for different message types | GA |
+| [analyzers.definition-mixes-concerns](definition-concerns.md) | Definition class mixes concerns | GA |
+| [analyzers.unattributed-contract-in-registered-assembly](contract-registration.md) | Unattributed contract in registered assembly | GA |
+| [analyzers.contract-registration-mismatch](contract-registration.md) | Contract registration disagrees with [MessageContract] | GA |
+| [analyzers.domain-event-decision](domain-event-decisions.md) | Domain event states no outbox decision | GA |
 
 ## Diagnostic Inventory (LB1001-LB1031)
 
@@ -62,7 +69,13 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | `LB1022` | Warning | `LiteBus.Handlers` | `[HandlerPriority]` value falls inside the range LiteBus reserves for its own handlers | [reserved-handler-priority.md](reserved-handler-priority.md) |
 | `LB1023` | Warning (reports only when `litebus_forbid_nested_commands` is `true`) | `LiteBus.Handlers` | Command handler sends or publishes another message inside its handle method | [nested-mediation-in-command-handler.md](nested-mediation-in-command-handler.md) |
 | `LB1024` | Warning (off by default) | `LiteBus.Handlers` | Command handler injects an external side-effect type through its constructor | [external-side-effect-in-command-handler.md](external-side-effect-in-command-handler.md) |
-| `LB1031` | Warning | `LiteBus.Outbox` | Domain event type states no outbox decision while required decisions are on | [domain-events-unit-of-work.md](../durable-core/domain-events-unit-of-work.md) |
+| `LB1025` | Warning | `LiteBus.Outbox` | `IOutbox` injected in a command handler in a compilation that configures the transactional outbox | [transactional-outbox-wiring.md](transactional-outbox-wiring.md) |
+| `LB1026` | Warning | `LiteBus.Outbox` | `ITransactionalOutbox<TContext>` injected for a context no `UseDbContext<TContext>()` call configures | [transactional-outbox-wiring.md](transactional-outbox-wiring.md) |
+| `LB1027` | Warning | `LiteBus.Outbox` | One subscriber name shared by handlers of different message types | [subscriber-names.md](subscriber-names.md) |
+| `LB1028` | Info | `LiteBus.Declarations` | One definition class declares more than one declaration concern | [definition-concerns.md](definition-concerns.md) |
+| `LB1029` | Warning | `LiteBus.Contracts` | Durable type without `[MessageContract]` in an assembly that names a registering assembly | [contract-registration.md](contract-registration.md) |
+| `LB1030` | Warning | `LiteBus.Contracts` | Explicit registration name or version disagrees with `[MessageContract]` | [contract-registration.md](contract-registration.md) |
+| `LB1031` | Warning | `LiteBus.Outbox` | Domain event type states no outbox decision while required decisions are on | [domain-event-decisions.md](domain-event-decisions.md) |
 
 ## Suppression Policy
 

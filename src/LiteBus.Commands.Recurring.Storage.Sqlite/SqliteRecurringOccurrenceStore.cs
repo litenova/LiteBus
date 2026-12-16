@@ -33,6 +33,13 @@ public sealed class SqliteRecurringOccurrenceStore : IRecurringOccurrenceStore
     /// <param name="connectionFactory">The SQLite connection factory.</param>
     /// <param name="options">The occurrence table and schema bootstrap options.</param>
     /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     The occurrence table name in <paramref name="options" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The lease timing values in <paramref name="options" /> are invalid; see
+    ///     <see cref="SqliteRecurringLeaseOptions.Validate" />.
+    /// </exception>
     public SqliteRecurringOccurrenceStore(
         SqliteConnectionFactory connectionFactory,
         SqliteRecurringLeaseOptions? options = null)
@@ -40,6 +47,7 @@ public sealed class SqliteRecurringOccurrenceStore : IRecurringOccurrenceStore
         ArgumentNullException.ThrowIfNull(connectionFactory);
 
         options ??= new SqliteRecurringLeaseOptions();
+        options.Validate();
 
         _connectionFactory = connectionFactory;
         _tableName = SqliteIdentifier.Quote(options.OccurrenceTableName);

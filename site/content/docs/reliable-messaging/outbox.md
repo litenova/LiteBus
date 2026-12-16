@@ -75,7 +75,7 @@ When one factory is not enough, compose concerns with `with` on the metadata rec
 
 ### Propagating Trace from the Incoming Message
 
-When a handler runs inside a mediation that replayed a stored envelope, `FromAmbient` stamps the new event with the incoming trace instead of leaving it untraced. The causation id becomes the incoming message id. The correlation id carries over. When the incoming envelope had no correlation id, it falls back to the incoming message id. An ambient distributed trace context is preserved.
+When a handler runs inside a mediation that replayed a stored envelope, `FromAmbient` stamps the new event with the incoming trace instead of leaving it untraced. The rule depends on the replay kind. For a handler of an inbox-dispatched command, the causation id becomes the incoming inbox message id, the correlation id carries over, and when the incoming envelope had no correlation id, it falls back to the incoming message id. For a handler of an outbox-dispatched event, no incoming message id is stored, so the ambient causation id (the envelope causation) is preserved and there is no envelope-id fallback for correlation. An ambient distributed trace context is preserved in both cases.
 
 ```csharp
 var item = OutboxEnqueueItem<OrderSubmittedIntegrationEvent>.FromAmbient(
@@ -105,6 +105,20 @@ builder.AddOutbox(outbox =>
 An explicit item trace always wins over the ambient value. The option only fills in `None`.
 
 Outside a mediation, the ambient read yields none. The envelope is then identical to one enqueued without the option. Collected domain events staged through `StageCollectedEvents` stamp ambient trace under the same option.
+
+### Ambient Tenant Option
+
+`UseAmbientTenant` stamps the ambient execution identity tenant onto every staged envelope that carries `TenantScope.Unscoped`, without changing enqueue call sites:
+
+```csharp
+builder.AddOutbox(outbox =>
+{
+    outbox.UseInMemoryStorage();
+    outbox.UseAmbientTenant();
+});
+```
+
+An explicit `TenantScope.Isolated` value always wins over the ambient tenant. Outside a mediation, or when the ambient identity carries no tenant, the envelope stays `TenantScope.Unscoped`.
 
 ### Publication Targets
 
@@ -248,9 +262,14 @@ Register exactly 1 dispatcher per outbox module.
 
 ## Tenant Routing and Contract Resolution
 
-To compute the transport route from tenant metadata before topic and route delegate fallbacks, set an `ITenantRoutingStrategy` on the transport dispatcher options. The strategy is a transport concern. Set it on `TransportOutboxDispatcherOptions` in `LiteBus.Outbox.Dispatch`, not on the outbox builder:
+To compute the transport route from tenant metadata before topic and route delegate fallbacks, set an `ITenantRoutingStrategy` on the transport dispatcher options. The strategy is a transport concern. Set it on `TransportOutboxDispatcherOptions` in `LiteBus.Outbox.Dispatch`, not on the outbox builder. The example strategy type is application code that implements the port:
 
 ```csharp
+public sealed class TenantRouteStrategy : ITenantRoutingStrategy
+{
+    public string ResolveRoute(string? tenantId, string contractName, string? topic) => topic ?? contractName;
+}
+
 outbox.UseAmqpDispatch(options => options.TenantRoutingStrategy = new TenantRouteStrategy());
 ```
 
@@ -271,6 +290,7 @@ When no resolver is registered, writers use the runtime message instance type fo
 | `UseInMemoryStorage()` | `LiteBus.Outbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Outbox.Storage.PostgreSql` |
 | `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| `UseSqliteStorage(...)` | `LiteBus.Outbox.Storage.Sqlite` |
 
 ### In-Memory Store
 
@@ -303,7 +323,7 @@ builder.AddOutbox(outbox =>
 
 `EnsureSchemaCreationOnStartup` defaults to `true`, so a plain `UsePostgreSqlStorage` call creates the schema at startup. Migration-owned production deployments must set it to `false` via `UseOptions`. Keep `ValidateSchemaCreationOnStartup` (`true`), so startup validates instead of creating. See [PostgreSQL Schema Management](../integrations/postgresql-schema-management.md) for creation and validation.
 
-PostgreSQL outbox schema version **1** stores opaque payload text and includes `lease_generation` and the nullable `handler` target used by per-handler delivery. The schema manager requires the complete current shape.
+PostgreSQL outbox schema version **2** stores opaque payload text and includes `lease_generation` and the nullable `handler` target used by per-handler delivery. Version 2 adds the nullable `handler` column to the version 1 shape, and `EnsureAsync` upgrades version 1 tables automatically. The schema manager requires the complete current shape.
 
 When inbox and outbox use one database, pass the same `NpgsqlDataSource` instance to both. See [Transactional Messaging Writes](transactional-writes.md).
 

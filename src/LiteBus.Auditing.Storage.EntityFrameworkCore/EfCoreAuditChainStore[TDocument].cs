@@ -1,15 +1,19 @@
 using System;
 using LiteBus.Auditing.Abstractions;
 using System.Collections.Generic;
+using System.Data.Common;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteBus.Messaging.Abstractions;
 using LiteBus.Storage.EntityFrameworkCore;
 using LiteBus.Storage.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 
@@ -39,17 +43,25 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 ///         Unlinked reads stay tracked, because the linker assigns chain positions on the returned instances.
 ///     </para>
 ///     <para>
-///         The in-memory provider enforces no concurrency token, so appends on that provider serialize on a
-///         process-wide lock. Relational providers rely on the token alone, which also serializes writers
-///         across processes.
+///         The in-memory provider enforces no concurrency token, so appends, expiry, and erasure on that
+///         provider serialize on a process-wide lock. Relational providers rely on the token alone, which
+///         also serializes writers across processes.
+///     </para>
+///     <para>
+///         When the context is configured with the SQLite provider and an active
+///         <see cref="AmbientDbTransactionScope" /> targets the same database, each short context borrows
+///         the ambient connection and transaction, so erasure, expiry, and linking run inside the caller's
+///         transaction instead of deadlocking against its write lock. The borrowed connection and
+///         transaction stay owned by the ambient scope: the short context never commits, rolls back, or
+///         disposes them.
 ///     </para>
 /// </remarks>
 public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
     /// <summary>
-    ///     Serializes audit appends on the in-memory provider across all store instances in the current
-    ///     process.
+    ///     Serializes audit appends, expiry, and erasure on the in-memory provider across all store
+    ///     instances in the current process.
     /// </summary>
     private static readonly SemaphoreSlim InMemoryAppendLock = new(1, 1);
 
@@ -97,7 +109,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var entity = await dbContext.Set<AuditCheckpointEntity>().AsNoTracking()
@@ -116,7 +128,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var entity = await dbContext.Set<AuditSegmentHeadEntity>().AsNoTracking()
@@ -169,7 +181,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                 $"The updated audit head targets segment '{updated.Info.Key}' but the append targets '{segment}'.");
         }
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         foreach (var document in documents)
@@ -208,19 +220,19 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <returns>A task representing the asynchronous staging.</returns>
     /// <remarks>
     ///     <para>
-    ///         Staging writes a placeholder head when the segment has none, so the background sweep discovers
-    ///         the segment through the stored heads. The first link replaces the placeholder identity with the
-    ///         identity the segmenter describes. The placeholder carries the staged document tenant when the
-    ///         document type exposes one, so erasure by tenant removes staged-only segments with the rest; a
-    ///         segment whose staged documents span tenants keeps the first tenant staged.
+    ///         Staging writes no head. The background sweep discovers the segment from the staged documents,
+    ///         and the first append creates the head with the identity the segmenter describes, so a segment
+    ///         holding only staged documents has no head until it links. Writing a placeholder head here
+    ///         would share the business save: two scopes staging the first documents of one segment at once
+    ///         would collide on the segment key and roll back the second business change. Erasure by tenant
+    ///         matches staged-only segments through their documents instead.
     ///     </para>
     ///     <para>
     ///         Staging the same document instance twice, or restaging a record that already stored, is a
     ///         no-op. Redelivery carries the same record identity, and the store holds one document per
     ///         primary key, so a redelivered record overwrites rather than duplicates. Documents with a
     ///         database-generated key cannot deduplicate, because no stable identity exists before the insert.
-    ///         The placeholder and the document are added without saving, so both commit or roll back with
-    ///         the business change.
+    ///         The document is added without saving, so it commits or rolls back with the business change.
     ///     </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
@@ -243,7 +255,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
         AssignSegment(segment, document);
         ThrowIfDocumentNotConfigured(dbContext);
-        await EnsurePlaceholderHeadAsync(dbContext, segment, DocumentTenant(document), cancellationToken).ConfigureAwait(false);
 
         if (dbContext.Entry(document).State != EntityState.Detached)
         {
@@ -323,6 +334,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             try
             {
                 await StageAsync(isolated, segment, document, cancellationToken).ConfigureAwait(false);
+                await EnsurePlaceholderHeadAsync(isolated, segment, DocumentTenant(document), cancellationToken).ConfigureAwait(false);
                 await isolated.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (DbUpdateException exception) when (EfCoreUniqueViolation.IsUniqueViolation(exception))
@@ -331,6 +343,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                 DetachAddedAuditEntries(isolated);
 
                 await StageAsync(isolated, segment, document, cancellationToken).ConfigureAwait(false);
+                await EnsurePlaceholderHeadAsync(isolated, segment, DocumentTenant(document), cancellationToken).ConfigureAwait(false);
                 await isolated.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -359,6 +372,175 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return _dbContextFactory.CreateDbContext() as DbContext
             ?? throw new InvalidOperationException(
                 "The IAuditDbContextFactory returned an audit database context that is not a DbContext. The Entity Framework Core audit store runs on DbContext-backed contexts.");
+    }
+
+    /// <summary>
+    ///     Opens a short context and enlists it on the matching ambient SQLite transaction, when one is active.
+    /// </summary>
+    /// <param name="cancellationToken">The token used to cancel enlisting the context.</param>
+    /// <returns>The context; the caller disposes it when the operation ends.</returns>
+    /// <remarks>
+    ///     Enlistment borrows the ambient connection and transaction through <c>SetDbConnection</c> and
+    ///     <c>UseTransactionAsync</c>, so the operation reads and writes inside the caller's transaction and a
+    ///     rollback restores its rows. The transaction wrapper the enlistment returns is deliberately not
+    ///     disposed or committed: the ambient scope owns the borrowed connection and transaction, and
+    ///     disposing the short context must leave both untouched for the scope that owns them.
+    /// </remarks>
+    private async ValueTask<DbContext> OpenContextAsync(CancellationToken cancellationToken)
+    {
+        var dbContext = OpenContext();
+
+        if (EfCoreProviderResolver.ResolveProviderName(dbContext.Database.ProviderName) != EfCoreStorageProvider.Sqlite)
+        {
+            return dbContext;
+        }
+
+        var ambient = AmbientDbTransaction.Current;
+
+        if (ambient is null
+            || !ambient.IsActive
+            || (ambient.ProviderName is not null && !string.Equals(ambient.ProviderName, EfCoreRelationalProviderNames.Sqlite, StringComparison.Ordinal))
+            || !AmbientDatabaseMatches(ambient, dbContext))
+        {
+            return dbContext;
+        }
+
+        dbContext.Database.SetDbConnection(ambient.Connection);
+        _ = await dbContext.Database.UseTransactionAsync(ambient.Transaction, cancellationToken).ConfigureAwait(false);
+
+        return dbContext;
+    }
+
+    /// <summary>
+    ///     Decides whether an ambient SQLite scope targets the database the context is configured for.
+    /// </summary>
+    /// <param name="ambient">The active ambient database transaction scope.</param>
+    /// <param name="dbContext">The short context about to run.</param>
+    /// <returns>
+    ///     <see langword="true" /> when both sides name the same normalized data source; otherwise,
+    ///     <see langword="false" />.
+    /// </returns>
+    /// <remarks>
+    ///     The context connection string and the ambient connection may spell the same file differently, so
+    ///     both data sources normalize through <see cref="Path.GetFullPath(string)" /> before the comparison.
+    ///     A plain <c>:memory:</c> database normalizes to one shared token, because the ambient connection is
+    ///     the database the business context writes to and a short context opening its own would see an
+    ///     empty one.
+    /// </remarks>
+    private static bool AmbientDatabaseMatches(AmbientDbTransactionScope ambient, DbContext dbContext)
+    {
+        var ambientRaw = !string.IsNullOrWhiteSpace(ambient.Connection.DataSource)
+            ? ambient.Connection.DataSource
+            : ExtractDataSourceFromConnectionString(ambient.Connection.ConnectionString);
+        var ambientDataSource = NormalizeDataSource(ambientRaw);
+        var contextDataSource = NormalizeDataSource(ContextDataSource(dbContext));
+
+        if (ambientDataSource is null || contextDataSource is null)
+        {
+            return false;
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        return string.Equals(ambientDataSource, contextDataSource, comparison);
+    }
+
+    /// <summary>
+    ///     Reads the SQLite data source a context is configured for, without opening its connection.
+    /// </summary>
+    /// <param name="dbContext">The short context about to run.</param>
+    /// <returns>The data source from the connection string, or <see langword="null" /> when none is configured.</returns>
+    private static string? ContextDataSource(DbContext dbContext)
+    {
+        var fromConnectionString = ExtractDataSourceFromConnectionString(dbContext.Database.GetConnectionString());
+
+        if (fromConnectionString is not null)
+        {
+            return fromConnectionString;
+        }
+
+        try
+        {
+            var connection = dbContext.Database.GetDbConnection();
+            return !string.IsNullOrWhiteSpace(connection.DataSource)
+                ? connection.DataSource
+                : ExtractDataSourceFromConnectionString(connection.ConnectionString);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Extracts the SQLite data source keyword from a connection string without opening a connection.
+    /// </summary>
+    /// <param name="connectionString">The connection string to parse.</param>
+    /// <returns>The raw data source value, or <see langword="null" /> when absent.</returns>
+    private static string? ExtractDataSourceFromConnectionString(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return null;
+        }
+
+        var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
+        string[] keys = ["Data Source", "DataSource", "Datasource", "Filename", "File Name"];
+
+        foreach (var key in keys)
+        {
+            if (builder.TryGetValue(key, out var value) && value is string dataSource && !string.IsNullOrWhiteSpace(dataSource))
+            {
+                return dataSource;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Normalizes a SQLite data source for comparison between two connection configurations.
+    /// </summary>
+    /// <param name="dataSource">The data source to normalize.</param>
+    /// <returns>The normalized data source, or <see langword="null" /> when the input carries none.</returns>
+    private static string? NormalizeDataSource(string? dataSource)
+    {
+        if (string.IsNullOrWhiteSpace(dataSource))
+        {
+            return null;
+        }
+
+        var trimmed = dataSource.Trim();
+
+        return string.Equals(trimmed, ":memory:", StringComparison.OrdinalIgnoreCase)
+            ? ":memory:"
+            : Path.GetFullPath(trimmed);
+    }
+
+    /// <summary>
+    ///     Begins a transaction for one store operation when the context does not already run in one.
+    /// </summary>
+    /// <param name="dbContext">The database context the operation runs on.</param>
+    /// <param name="cancellationToken">The token used to cancel beginning the transaction.</param>
+    /// <returns>
+    ///     The transaction to commit or roll back with the operation, or <see langword="null" /> when the
+    ///     context already runs in an ambient transaction or the provider cannot transact.
+    /// </returns>
+    /// <remarks>
+    ///     An enlisted ambient transaction already makes the operation atomic with its caller, so no second
+    ///     transaction begins. The in-memory provider supports no transaction, so its operations stay
+    ///     auto-committed and serialize on the process-wide in-memory lock instead.
+    /// </remarks>
+    private static async ValueTask<IDbContextTransaction?> BeginOperationTransactionAsync(
+        DbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        if (dbContext.Database.CurrentTransaction is not null || !dbContext.Database.IsRelational())
+        {
+            return null;
+        }
+
+        return await dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -395,7 +577,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             ArgumentOutOfRangeException.ThrowIfLessThan(olderThan.Value, TimeSpan.Zero);
         }
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var query = dbContext.Set<TDocument>()
@@ -428,7 +610,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             ArgumentOutOfRangeException.ThrowIfLessThan(olderThan.Value, TimeSpan.Zero);
         }
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var query = dbContext.Set<TDocument>().AsNoTracking()
@@ -478,7 +660,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             }
         }
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var query = dbContext.Set<TDocument>().AsNoTracking()
@@ -509,7 +691,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var heads = await ListMatchingHeadEntitiesAsync(dbContext, filter, honorExpiry: true, cancellationToken).ConfigureAwait(false);
@@ -530,7 +712,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var tracked = dbContext.Set<AuditCheckpointEntity>().Local.FirstOrDefault(entity => entity.Id == checkpoint.Id);
@@ -585,7 +767,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             throw new ArgumentException("The checkpoint identifier must not be empty.", nameof(checkpointId));
         }
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var entity = await ReadCheckpointEntityAsync(dbContext, checkpointId, cancellationToken).ConfigureAwait(false);
@@ -601,7 +783,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     public async IAsyncEnumerable<AuditCheckpoint> ListUnpublishedAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var query = dbContext.Set<AuditCheckpointEntity>().AsNoTracking()
@@ -623,7 +805,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </remarks>
     public async ValueTask MarkPublishedAsync(Guid checkpointId, string? publishError, CancellationToken cancellationToken)
     {
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
         var publishState = publishError is null ? CheckpointPublishState.Published : CheckpointPublishState.Pending;
@@ -663,13 +845,22 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///         Erasure selects segments through their heads with the same matching as
     ///         <see cref="ListHeadsAsync" />, except that it ignores whether a segment expired: an expired
     ///         segment selected by the tenant, attribute, or age predicates is erased with the rest, because
-    ///         erasure leaves nothing identifying. Records staged but never linked erase with their segment,
-    ///         because staging writes a head for every segment; a staged-only segment carries the tenant of
-    ///         the document staged first.
+    ///         erasure leaves nothing identifying. In-band staging writes no head, so a segment that holds
+    ///         only staged documents also matches when a staged document satisfies the tenant and
+    ///         opened-before predicates the filter names, read from the documents themselves, and an empty
+    ///         filter matches every staged-only segment. A filter that names attributes matches no
+    ///         staged-only segment, because attributes are stored on the head. Segments that carry a head
+    ///         are selected through the head only, never through their staged documents. Records staged
+    ///         but never linked erase with their segment either way.
     ///     </para>
     ///     <para>
-    ///         Erased rows detach from the ambient scope, so a later save in the same scope cannot write them
-    ///         back. Erasure races a concurrent link the way any delete races a concurrent write: the winner is
+    ///         On a relational provider the document, checkpoint, and head deletes run in one transaction
+    ///         on the short context and commit together, so a cancellation or failure leaves no partial
+    ///         erasure behind. The Entity Framework Core in-memory provider does not support transactions,
+    ///         so on that provider the deletes run without a transaction under the process-wide in-memory
+    ///         lock and commit one after another. When the short context enlisted on an ambient SQLite
+    ///         transaction, that transaction is the one transaction and the caller commit decides.
+    ///         Erasure races a concurrent link the way any delete races a concurrent write: the winner is
     ///         visible in the stored heads, and an operator serializes the two when both run at once.
     ///     </para>
     /// </remarks>
@@ -677,50 +868,206 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
-        var heads = await ListMatchingHeadEntitiesAsync(dbContext, filter, honorExpiry: false, cancellationToken).ConfigureAwait(false);
+        if (EfCoreProviderResolver.ResolveProviderName(dbContext.Database.ProviderName) == EfCoreStorageProvider.InMemory)
+        {
+            await InMemoryAppendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-        if (heads.Count == 0)
+            try
+            {
+                await EraseCoreAsync(dbContext, filter, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                InMemoryAppendLock.Release();
+            }
+
+            return;
+        }
+
+        await EraseCoreAsync(dbContext, filter, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Erases the segments matching a filter on one database context.
+    /// </summary>
+    /// <param name="dbContext">The database context the erasure runs on.</param>
+    /// <param name="filter">The segments to erase.</param>
+    /// <param name="cancellationToken">The token used to cancel the erasure.</param>
+    /// <returns>A task representing the asynchronous erasure.</returns>
+    private static async ValueTask EraseCoreAsync(
+        DbContext dbContext,
+        AuditSegmentFilter filter,
+        CancellationToken cancellationToken)
+    {
+        var heads = await ListMatchingHeadEntitiesAsync(dbContext, filter, honorExpiry: false, cancellationToken).ConfigureAwait(false);
+        var segments = heads.Select(head => head.Segment).ToList();
+
+        var stagedOnlySegments = await ListStagedOnlySegmentsAsync(dbContext, filter, cancellationToken).ConfigureAwait(false);
+
+        foreach (var segment in stagedOnlySegments)
+        {
+            if (!segments.Contains(segment))
+            {
+                segments.Add(segment);
+            }
+        }
+
+        if (segments.Count == 0)
         {
             return;
         }
 
-        var segments = heads.Select(head => head.Segment).ToList();
         var useSingleParameter = EfCoreCollectionParameters.UseSingleParameter(dbContext);
+        var transaction = await BeginOperationTransactionAsync(dbContext, cancellationToken).ConfigureAwait(false);
 
-        await EfCoreDurableStoreOperations.DeleteMatchingAsync(
-            dbContext,
-            useSingleParameter
-                ? dbContext.Set<TDocument>().Where(document => document.Segment != null && EF.Parameter(segments).Contains(document.Segment))
-                : dbContext.Set<TDocument>().Where(document => document.Segment != null && segments.Contains(document.Segment)),
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EfCoreDurableStoreOperations.DeleteMatchingAsync(
+                dbContext,
+                useSingleParameter
+                    ? dbContext.Set<TDocument>().Where(document => document.Segment != null && EF.Parameter(segments).Contains(document.Segment))
+                    : dbContext.Set<TDocument>().Where(document => document.Segment != null && segments.Contains(document.Segment)),
+                cancellationToken).ConfigureAwait(false);
 
-        await EfCoreDurableStoreOperations.DeleteMatchingAsync(
-            dbContext,
-            useSingleParameter
-                ? dbContext.Set<AuditCheckpointEntity>().Where(checkpoint => EF.Parameter(segments).Contains(checkpoint.Segment))
-                : dbContext.Set<AuditCheckpointEntity>().Where(checkpoint => segments.Contains(checkpoint.Segment)),
-            cancellationToken).ConfigureAwait(false);
+            await EfCoreDurableStoreOperations.DeleteMatchingAsync(
+                dbContext,
+                useSingleParameter
+                    ? dbContext.Set<AuditCheckpointEntity>().Where(checkpoint => EF.Parameter(segments).Contains(checkpoint.Segment))
+                    : dbContext.Set<AuditCheckpointEntity>().Where(checkpoint => segments.Contains(checkpoint.Segment)),
+                cancellationToken).ConfigureAwait(false);
 
-        await EfCoreDurableStoreOperations.DeleteMatchingAsync(
-            dbContext,
-            useSingleParameter
-                ? dbContext.Set<AuditSegmentHeadEntity>().Where(head => EF.Parameter(segments).Contains(head.Segment))
-                : dbContext.Set<AuditSegmentHeadEntity>().Where(head => segments.Contains(head.Segment)),
-            cancellationToken).ConfigureAwait(false);
+            await EfCoreDurableStoreOperations.DeleteMatchingAsync(
+                dbContext,
+                useSingleParameter
+                    ? dbContext.Set<AuditSegmentHeadEntity>().Where(head => EF.Parameter(segments).Contains(head.Segment))
+                    : dbContext.Set<AuditSegmentHeadEntity>().Where(head => segments.Contains(head.Segment)),
+                cancellationToken).ConfigureAwait(false);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031 // Erasure must roll back its one transaction for every failure, then rethrow it unchanged.
+        catch (Exception)
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+#pragma warning restore CA1031
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+        }
 
         PurgeTrackedScopeEntries(dbContext, segments);
+    }
+
+    /// <summary>
+    ///     Lists the segments that hold staged documents but no head yet and match a filter without a head.
+    /// </summary>
+    /// <param name="dbContext">The database context the listing runs on.</param>
+    /// <param name="filter">The segments to match.</param>
+    /// <param name="cancellationToken">The token used to cancel the listing.</param>
+    /// <returns>Distinct segment keys with no stored head whose staged documents match the filter.</returns>
+    /// <remarks>
+    ///     In-band staging writes no head, so a segment whose records staged but never linked matches an
+    ///     erasure through its staged documents: a staged document must carry the filter tenant when the
+    ///     filter names one and must precede the filter opened-before instant when the filter names one, so
+    ///     an empty filter and an opened-before-only filter match staged-only segments by the same rule.
+    ///     Segments that already carry a head are excluded: their head decides, so one tenant erasure
+    ///     cannot delete another tenant head segment through a stray staged document. A filter that names
+    ///     attributes matches no staged-only segment, because attributes are stored on the head. A document
+    ///     type without a mapped tenant property matches no tenant filter, and without a mapped occurrence
+    ///     or staged-at timestamp it matches no opened-before filter.
+    /// </remarks>
+    private static async ValueTask<List<string>> ListStagedOnlySegmentsAsync(
+        DbContext dbContext,
+        AuditSegmentFilter filter,
+        CancellationToken cancellationToken)
+    {
+        if (filter.Attributes is { Count: > 0 })
+        {
+            return [];
+        }
+
+        var entityType = dbContext.Model.FindEntityType(typeof(TDocument));
+        var hasTenantProperty = entityType?.FindProperty("TenantId") is not null;
+
+        if (filter.TenantId is not null && !hasTenantProperty)
+        {
+            return [];
+        }
+
+        var hasOccurredAt = entityType?.FindProperty("OccurredAt")?.ClrType == typeof(DateTimeOffset);
+        var hasStagedAt = entityType?.FindProperty(AuditStoreJson.StagedAtPropertyName)?.ClrType == typeof(DateTimeOffset);
+
+        if (filter.OpenedBefore.HasValue && !hasOccurredAt && !hasStagedAt)
+        {
+            return [];
+        }
+
+        var query = dbContext.Set<TDocument>().AsNoTracking()
+            .Where(document => document.Segment != null && document.Sequence == 0);
+
+        if (filter.TenantId is not null)
+        {
+            var tenantId = filter.TenantId;
+            query = query.Where(document => EF.Property<string>(document, "TenantId") == tenantId);
+        }
+
+        if (filter.OpenedBefore.HasValue)
+        {
+            var openedBefore = filter.OpenedBefore.Value;
+            query = hasOccurredAt
+                ? query.Where(document => EF.Property<DateTimeOffset>(document, "OccurredAt") < openedBefore)
+                : query.Where(document => EF.Property<DateTimeOffset>(document, AuditStoreJson.StagedAtPropertyName) < openedBefore);
+        }
+
+        var segments = await query
+            .Select(document => document.Segment)
+            .Distinct()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (segments.Count == 0)
+        {
+            return [];
+        }
+
+        var headSegments = await dbContext.Set<AuditSegmentHeadEntity>().AsNoTracking()
+            .Select(head => head.Segment)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return segments
+            .Where(segment => segment is not null && !headSegments.Contains(segment))
+            .Select(segment => segment!)
+            .ToList();
     }
 
     /// <inheritdoc />
     /// <remarks>
     ///     Retention, not erasure: the linked and staged documents go, while the head stays marked expired
-    ///     and the stored checkpoints stay for verification. The documents go before the head is marked, so
-    ///     a retry after a lost race converges: the head still carries its sequence and the deletion runs
-    ///     again as a no-op before the mark. Erased rows detach from the ambient scope, so a later save in
-    ///     the same scope cannot write them back.
+    ///     and the stored checkpoints stay for verification. On a relational provider the document delete
+    ///     and the head mark run in one transaction on the short context and commit together, so a lost
+    ///     race, a cancellation, or a crash cannot leave documents deleted under a head that still reads
+    ///     open. The Entity Framework Core in-memory provider does not support transactions, so on that
+    ///     provider the delete and the head mark run without a transaction under the process-wide
+    ///     in-memory lock. When the short context enlisted on an ambient SQLite transaction, that
+    ///     transaction is the one transaction and the caller commit decides. A retry after a lost race
+    ///     converges: the head still carries its sequence and the deletion runs again as a no-op before
+    ///     the mark.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment has no head, holds no records, or has already expired.</exception>
     /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the mark.</exception>
@@ -728,9 +1075,43 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
 
-        var dbContext = OpenContext();
+        var dbContext = await OpenContextAsync(cancellationToken).ConfigureAwait(false);
         await using var dbContextLease = dbContext.ConfigureAwait(false);
 
+        if (EfCoreProviderResolver.ResolveProviderName(dbContext.Database.ProviderName) == EfCoreStorageProvider.InMemory)
+        {
+            await InMemoryAppendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                await ExpireCoreAsync(dbContext, segment, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                InMemoryAppendLock.Release();
+            }
+
+            return;
+        }
+
+        await ExpireCoreAsync(dbContext, segment, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Expires one segment on one database context: on a relational provider the document delete and
+    ///     the expired head mark commit in one transaction.
+    /// </summary>
+    /// <param name="dbContext">The database context the expiry runs on.</param>
+    /// <param name="segment">The segment to expire.</param>
+    /// <param name="cancellationToken">The token used to cancel the expiry.</param>
+    /// <returns>A task representing the asynchronous expiry.</returns>
+    /// <exception cref="InvalidOperationException">The segment has no head, holds no records, or has already expired.</exception>
+    /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the mark.</exception>
+    private static async ValueTask ExpireCoreAsync(
+        DbContext dbContext,
+        string segment,
+        CancellationToken cancellationToken)
+    {
         var head = await dbContext.Set<AuditSegmentHeadEntity>().FindAsync([segment], cancellationToken).ConfigureAwait(false);
 
         if (head is null || head.LastSequence == 0)
@@ -745,25 +1126,53 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                 $"The audit segment '{segment}' has expired already, so it cannot expire again.");
         }
 
-        await EfCoreDurableStoreOperations.DeleteMatchingAsync(
-            dbContext,
-            dbContext.Set<TDocument>().Where(document => document.Segment == segment),
-            cancellationToken).ConfigureAwait(false);
-
-        head.Expired = true;
-        head.Version += 1;
+        var transaction = await BeginOperationTransactionAsync(dbContext, cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            dbContext.Entry(head).State = EntityState.Detached;
+            await EfCoreDurableStoreOperations.DeleteMatchingAsync(
+                dbContext,
+                dbContext.Set<TDocument>().Where(document => document.Segment == segment),
+                cancellationToken).ConfigureAwait(false);
 
-            throw new AuditHeadConflictException(
-                $"The audit segment '{segment}' changed between read and write: another writer committed first.",
-                exception);
+            head.Expired = true;
+            head.Version += 1;
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateConcurrencyException exception)
+            {
+                dbContext.Entry(head).State = EntityState.Detached;
+
+                throw new AuditHeadConflictException(
+                    $"The audit segment '{segment}' changed between read and write: another writer committed first.",
+                    exception);
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031 // Expiry must roll back its one transaction for every failure, including a lost head race, then rethrow unchanged.
+        catch (Exception)
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+#pragma warning restore CA1031
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
         }
 
         PurgeTrackedScopeEntries(dbContext, [segment]);
@@ -1004,10 +1413,13 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="cancellationToken">The token used to cancel the read.</param>
     /// <returns>A task representing the asynchronous staging.</returns>
     /// <remarks>
-    ///     The placeholder is added without saving, so it commits or rolls back with the business change and
-    ///     the sweep discovers the segment only after the commit. When two scopes stage the first documents
-    ///     of one segment at once, both add a placeholder and the second unit-of-work commit fails loudly
-    ///     with a unique violation on the segment key instead of hiding the race.
+    ///     Only out-of-band staging writes a placeholder, on its isolated context, where the caller saves
+    ///     immediately and retries a creation race against the winner. In-band staging writes no head, so
+    ///     two scopes staging the first documents of one segment at once cannot collide on the segment key
+    ///     inside their business transactions; the first append creates the head instead. The placeholder
+    ///     carries the staged document tenant when the document type exposes one, so the sweep and head
+    ///     listing see the segment before it links. The first link replaces the placeholder identity with
+    ///     the identity the segmenter describes.
     /// </remarks>
     private async ValueTask EnsurePlaceholderHeadAsync(
         DbContext dbContext,
@@ -1401,8 +1813,8 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <summary>
-    ///     Detaches the tracked documents, heads, and checkpoints of erased segments, so a later save in the
-    ///     same scope cannot write them back.
+    ///     Detaches the tracked documents, heads, and checkpoints of erased segments from the short
+    ///     operation context, so no later save on that context can write them back before it is disposed.
     /// </summary>
     /// <param name="dbContext">The database context the erasure ran on.</param>
     /// <param name="segments">The erased segments.</param>

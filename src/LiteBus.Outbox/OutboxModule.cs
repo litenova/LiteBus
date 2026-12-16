@@ -316,6 +316,16 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
             typeof(OutboxImmediateDispatchOptions),
             options));
 
+        var monitor = new OutboxImmediateDispatchMonitor();
+
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(IOutboxImmediateDispatchMonitor),
+            monitor));
+
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(OutboxImmediateDispatchMonitor),
+            monitor));
+
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(StagedImmediateEnvelopes),
             typeof(StagedImmediateEnvelopes),

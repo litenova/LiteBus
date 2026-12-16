@@ -43,8 +43,8 @@ builder.Services.AddLiteBus(liteBus =>
         .ForQueries()
         .UseTrail<ConsoleAuditTrail>());
 
-    // The batch and immediate order handlers stage their work in the sample unit of work, so one
-    // mediation commits once and a batch commits once for all of its commands.
+    // The command handlers stage their work in the sample unit of work, so one mediation
+    // commits once and a batch commits once for all of its commands.
     liteBus.AddCommands(commands => commands.RegisterFromAssembly(applicationAssembly).UseUnitOfWork<SampleUnitOfWork>());
     liteBus.AddQueries(queries => queries.RegisterFromAssembly(applicationAssembly));
     liteBus.AddEvents(events => events.RegisterFromAssembly(applicationAssembly));
@@ -142,11 +142,26 @@ app.MapPost(
     async (AcceptImmediateOrderRequest request, ICommandMediator commandMediator, CancellationToken cancellationToken) =>
     {
         var command = new PlaceImmediateOrderCommand(request.OrderId, request.Amount);
-        await commandMediator.SendAsync(command, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await commandMediator.TrySendAsync(command, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        return Results.Accepted($"/immediate-orders/{request.OrderId}", new
+        if (!result.IsSuccess)
         {
-            OrderId = request.OrderId,
+            return Results.UnprocessableEntity(new
+            {
+                request.OrderId,
+                Outcome = result.Outcome.ToString(),
+                result.Reason,
+                result.Code,
+                Failures = result.Failures
+                    .Select(static failure => new { failure.Message, failure.Member, failure.Code })
+                    .ToArray()
+            });
+        }
+
+        // TrySendAsync already committed and dispatched before returning, so the order exists at response time.
+        return Results.Created($"/immediate-orders/{request.OrderId}", new
+        {
+            request.OrderId,
             Note = "The order committed and its event was dispatched immediately; the application log shows both."
         });
     });

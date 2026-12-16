@@ -9,6 +9,7 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 using LiteBus.Outbox.Abstractions;
 using LiteBus.Outbox.DomainEvents;
 using LiteBus.Queries.Abstractions;
+using Microsoft.Extensions.Logging;
 
 namespace LiteBus.Outbox;
 
@@ -304,7 +305,9 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
             return;
         }
 
-        await DomainEventInProcessPublisher.PublishAsync(mediator, staged, cancellationToken).ConfigureAwait(false);
+        var logger = _serviceProvider.GetService(typeof(ILogger<StageCollectedDomainEventsCompletionHandler<TMessage>>)) as ILogger;
+
+        await DomainEventInProcessPublisher.PublishAsync(mediator, staged, cancellationToken, logger).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -61,11 +61,12 @@ public sealed class TransportInboxIngressConsumerTests
     }
 
     /// <summary>
-    ///     Verifies store capacity failures negative-acknowledge without requeue.
+    ///     Verifies store capacity failures return the delivery to the queue so redelivery can succeed after the
+    ///     store recovers instead of discarding the broker message.
     /// </summary>
-    /// <returns>A task that completes when the discard assertion succeeds.</returns>
+    /// <returns>A task that completes when the requeue assertion succeeds.</returns>
     [Fact]
-    public async Task HandleDeliveryAsync_WhenStorageFull_ShouldDiscardWithoutRequeue()
+    public async Task HandleDeliveryAsync_WhenStorageFull_ShouldReturnToQueue()
     {
         var ackCount = 0;
         var nackRequeue = new List<bool>();
@@ -91,7 +92,7 @@ public sealed class TransportInboxIngressConsumerTests
                 })).ConfigureAwait(false);
 
         ackCount.Should().Be(0);
-        nackRequeue.Should().ContainSingle().Which.Should().BeFalse();
+        nackRequeue.Should().ContainSingle().Which.Should().BeTrue();
     }
 
     /// <summary>
@@ -104,6 +105,37 @@ public sealed class TransportInboxIngressConsumerTests
         var ackCount = 0;
         var nackRequeue = new List<bool>();
         var throwingInbox = new ThrowingInbox(new IOException("transient"));
+        var consumer = CreateConsumer(true, inbox: throwingInbox);
+
+        await InvokeHandleDeliveryAsync(
+            consumer,
+            CreateValidMessage(
+                () =>
+                {
+                    ackCount++;
+                    return Task.CompletedTask;
+                },
+                (requeue, _) =>
+                {
+                    nackRequeue.Add(requeue);
+                    return Task.CompletedTask;
+                })).ConfigureAwait(false);
+
+        ackCount.Should().Be(0);
+        nackRequeue.Should().ContainSingle().Which.Should().BeTrue();
+    }
+
+    /// <summary>
+    ///     Verifies an internal acceptance timeout that is not host shutdown returns the delivery to the queue
+    ///     instead of discarding it.
+    /// </summary>
+    /// <returns>A task that completes when the requeue assertion succeeds.</returns>
+    [Fact]
+    public async Task HandleDeliveryAsync_WhenAcceptTimesOut_ShouldReturnToQueue()
+    {
+        var ackCount = 0;
+        var nackRequeue = new List<bool>();
+        var throwingInbox = new ThrowingInbox(new OperationCanceledException("accept timed out"));
         var consumer = CreateConsumer(true, inbox: throwingInbox);
 
         await InvokeHandleDeliveryAsync(
@@ -446,12 +478,6 @@ public sealed class TransportInboxIngressConsumerTests
     }
 
     /// <summary>
-    ///     Invokes the private delivery handler on the ingress consumer.
-    /// </summary>
-    /// <param name="consumer">The ingress consumer under test.</param>
-    /// <param name="message">The synthetic delivery.</param>
-    /// <returns>A task that completes when the delivery is handled.</returns>
-    /// <summary>
     ///     Verifies a delivery after dispose ends like shutdown without recreating the admission gate.
     /// </summary>
     /// <returns>A task that completes when the shutdown-equivalent assertion succeeds.</returns>
@@ -487,6 +513,12 @@ public sealed class TransportInboxIngressConsumerTests
         admissionField.GetValue(consumer).Should().BeNull();
     }
 
+    /// <summary>
+    ///     Invokes the private delivery handler on the ingress consumer.
+    /// </summary>
+    /// <param name="consumer">The ingress consumer under test.</param>
+    /// <param name="message">The synthetic delivery.</param>
+    /// <returns>A task that completes when the delivery is handled.</returns>
     private static Task InvokeHandleDeliveryAsync(TransportInboxIngressConsumer consumer, TransportMessage message)
     {
         var method = typeof(TransportInboxIngressConsumer).GetMethod(

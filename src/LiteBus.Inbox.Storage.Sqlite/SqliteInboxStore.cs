@@ -109,12 +109,35 @@ public sealed class SqliteInboxStore :
     private readonly SqliteInboxWorkSignal? _workSignal;
 
     /// <summary>
+    ///     The clock used when an explicit <see cref="TimeProvider" /> was supplied by the caller.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    ///     Whether an explicit <see cref="TimeProvider" /> other than <see cref="TimeProvider.System" /> was supplied.
+    /// </summary>
+    /// <remarks>
+    ///     When <see langword="false" />, lease visibility, lease expiry, and fallback timestamps use
+    ///     <see cref="DateTimeOffset.UtcNow" />, preserving the store clock that ignores caller skew. When
+    ///     <see langword="true" />, those values come from <see cref="_timeProvider" />.
+    /// </remarks>
+    private readonly bool _useExplicitClock;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="SqliteInboxStore" /> class.
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
     /// <param name="options">The store options.</param>
-    public SqliteInboxStore(SqliteConnectionFactory connectionFactory, SqliteInboxStoreOptions? options = null)
-        : this(connectionFactory, options, workSignal: null)
+    /// <param name="timeProvider">
+    ///     Optional clock for lease visibility, lease expiry, and fallback terminal timestamps; when
+    ///     <see langword="null" /> or <see cref="TimeProvider.System" />, the store reads
+    ///     <see cref="DateTimeOffset.UtcNow" /> so caller skew stays ignored.
+    /// </param>
+    public SqliteInboxStore(
+        SqliteConnectionFactory connectionFactory,
+        SqliteInboxStoreOptions? options = null,
+        TimeProvider? timeProvider = null)
+        : this(connectionFactory, options, workSignal: null, timeProvider)
     {
     }
 
@@ -124,10 +147,12 @@ public sealed class SqliteInboxStore :
     /// <param name="connectionFactory">The SQLite connection factory.</param>
     /// <param name="options">The store options.</param>
     /// <param name="workSignal">The optional work signal woken on direct store writes.</param>
+    /// <param name="timeProvider">Optional clock for lease visibility, lease expiry, and fallback terminal timestamps.</param>
     internal SqliteInboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteInboxStoreOptions? options,
-        SqliteInboxWorkSignal? workSignal)
+        SqliteInboxWorkSignal? workSignal,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
 
@@ -137,6 +162,8 @@ public sealed class SqliteInboxStore :
         _options = options;
         _tableName = SqliteIdentifier.Quote(options.TableName);
         _workSignal = workSignal;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -148,13 +175,15 @@ public sealed class SqliteInboxStore :
     /// <param name="transactionConnection">The existing open SQLite connection.</param>
     /// <param name="transaction">The existing SQLite transaction.</param>
     /// <param name="workSignal">The optional work signal.</param>
+    /// <param name="timeProvider">The clock carried from the store this bound store was created from.</param>
     private SqliteInboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteInboxStoreOptions options,
         string tableName,
         SqliteConnection transactionConnection,
         SqliteTransaction transaction,
-        SqliteInboxWorkSignal? workSignal)
+        SqliteInboxWorkSignal? workSignal,
+        TimeProvider? timeProvider)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
         ArgumentNullException.ThrowIfNull(options);
@@ -168,6 +197,18 @@ public sealed class SqliteInboxStore :
         _transactionConnection = transactionConnection;
         _transaction = transaction;
         _workSignal = workSignal;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    /// <summary>
+    ///     Reads the current UTC instant from the explicit clock, or from <see cref="DateTimeOffset.UtcNow" /> when no
+    ///     explicit clock was supplied.
+    /// </summary>
+    /// <returns>The current UTC timestamp.</returns>
+    private DateTimeOffset GetUtcNow()
+    {
+        return _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
     }
 
     /// <inheritdoc />
@@ -460,7 +501,7 @@ public sealed class SqliteInboxStore :
         return await ExecuteWriteAsync(
                 async (connection, transaction, ct) =>
                 {
-                    var now = DateTimeOffset.UtcNow;
+                    var now = GetUtcNow();
                     var nowTicks = SqliteValueEncoding.ToUtcTicks(now);
                     var leaseExpiresAtTicks = SqliteValueEncoding.ToUtcTicks(now.Add(request.LeaseDuration));
                     var staleLeaseCutoffTicks = SqliteValueEncoding.ToUtcTicks(now.Subtract(request.LeaseDuration));
@@ -530,7 +571,7 @@ public sealed class SqliteInboxStore :
         var affected = await ExecuteWriteAsync(
                 async (connection, transaction, ct) =>
                 {
-                    var expiresAtTicks = SqliteValueEncoding.ToUtcTicks(DateTimeOffset.UtcNow.Add(request.LeaseDuration));
+                    var expiresAtTicks = SqliteValueEncoding.ToUtcTicks(GetUtcNow().Add(request.LeaseDuration));
 
                     var sql = $"""
                                UPDATE {_tableName}
@@ -773,7 +814,7 @@ public sealed class SqliteInboxStore :
             throw new InvalidOperationException("The supplied connection must already be open.");
         }
 
-        return new SqliteInboxStore(_connectionFactory, _options, _tableName, connection, transaction, _workSignal);
+        return new SqliteInboxStore(_connectionFactory, _options, _tableName, connection, transaction, _workSignal, _timeProvider);
     }
 
     /// <summary>
@@ -1087,7 +1128,7 @@ public sealed class SqliteInboxStore :
             return await ExecuteTerminalUpdateWithReturningAsync(command, cancellationToken).ConfigureAwait(false);
         }
 
-        var batchJson = JsonSerializer.Serialize(envelopes.Select(static envelope => new
+        var batchJson = JsonSerializer.Serialize(envelopes.Select(envelope => new
         {
             message_id = SqliteValueEncoding.FormatGuid(envelope.Id),
             lease_owner = envelope.LeaseOwner!,
@@ -1178,7 +1219,7 @@ public sealed class SqliteInboxStore :
             return await ExecuteTerminalUpdateWithReturningAsync(command, cancellationToken).ConfigureAwait(false);
         }
 
-        var batchJson = JsonSerializer.Serialize(envelopes.Select(static envelope => new
+        var batchJson = JsonSerializer.Serialize(envelopes.Select(envelope => new
         {
             message_id = SqliteValueEncoding.FormatGuid(envelope.Id),
             lease_owner = envelope.LeaseOwner!,
@@ -1274,7 +1315,7 @@ public sealed class SqliteInboxStore :
             return await ExecuteTerminalUpdateWithReturningAsync(command, cancellationToken).ConfigureAwait(false);
         }
 
-        var batchJson = JsonSerializer.Serialize(envelopes.Select(static envelope => new
+        var batchJson = JsonSerializer.Serialize(envelopes.Select(envelope => new
         {
             message_id = SqliteValueEncoding.FormatGuid(envelope.Id),
             lease_owner = envelope.LeaseOwner!,
@@ -1326,9 +1367,9 @@ public sealed class SqliteInboxStore :
     /// </summary>
     /// <param name="envelope">The envelope being persisted.</param>
     /// <returns>The UTC timestamp of the first failure.</returns>
-    private static DateTimeOffset ResolveFirstFailedAt(InboxEnvelope envelope)
+    private DateTimeOffset ResolveFirstFailedAt(InboxEnvelope envelope)
     {
-        return envelope.FirstFailedAt ?? DateTimeOffset.UtcNow;
+        return envelope.FirstFailedAt ?? GetUtcNow();
     }
 
     /// <summary>
@@ -1336,9 +1377,9 @@ public sealed class SqliteInboxStore :
     /// </summary>
     /// <param name="envelope">The envelope being persisted.</param>
     /// <returns>The UTC timestamp at which the envelope gave up.</returns>
-    private static DateTimeOffset ResolveDeadLetteredAt(InboxEnvelope envelope)
+    private DateTimeOffset ResolveDeadLetteredAt(InboxEnvelope envelope)
     {
-        return envelope.DeadLetteredAt ?? DateTimeOffset.UtcNow;
+        return envelope.DeadLetteredAt ?? GetUtcNow();
     }
 
     /// <summary>
@@ -1623,9 +1664,9 @@ public sealed class SqliteInboxStore :
     /// </summary>
     /// <param name="envelope">The completed envelope being persisted.</param>
     /// <returns>The UTC timestamp written to <c>completed_at</c>.</returns>
-    private static DateTimeOffset ResolveCompletedAt(InboxEnvelope envelope)
+    private DateTimeOffset ResolveCompletedAt(InboxEnvelope envelope)
     {
-        return envelope.CompletedAt ?? DateTimeOffset.UtcNow;
+        return envelope.CompletedAt ?? GetUtcNow();
     }
 
     /// <summary>

@@ -54,7 +54,7 @@ public sealed class MartenProjectionDocument
     public string DataJson { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the last applied monotonic source version, or <see langword="null" /> when no version-guarded
+    ///     Gets or sets the last applied monotonic source version, or <see langword="null" /> when no versioned
     ///     write has stamped this row yet.
     /// </summary>
     public long? SourceVersion { get; set; }

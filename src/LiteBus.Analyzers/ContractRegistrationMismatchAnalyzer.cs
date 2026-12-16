@@ -52,6 +52,11 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (InvocationExpressionSyntax) context.Node;
 
+        if (ModuleConfigurationAnalysis.GetInvokedMethodName(invocation) != "Register")
+        {
+            return;
+        }
+
         if (context.SemanticModel.GetOperation(invocation, context.CancellationToken) is not IInvocationOperation operation ||
             operation.TargetMethod.Name != "Register" ||
             operation.TargetMethod.TypeArguments.Length == 0 ||

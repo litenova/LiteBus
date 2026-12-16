@@ -37,6 +37,7 @@ Typical call sites are HTTP controllers deferring work, ingress handlers after b
 - Call **`AddInbox()`** with **`Use*Storage()`** registered inside the same inbox module builder, before the first accept.
 - Call **`Contracts.Register<TMessage>(name, version)`** or **`RegisterFromAssembly`** for each stored message type.
 - On the inbox builder, **`UseAmbientTrace()`** records `MessageTrace.FromAmbient()` on every accepted envelope whose item trace is `MessageTrace.None`. An explicit item trace takes precedence, and outside a mediation the envelope stays untraced.
+- On the inbox builder, **`UseAmbientTenant()`** stamps the tenant of the ambient execution identity onto every accepted envelope whose item tenant is `TenantScope.Unscoped`. An explicit `TenantScope.Isolated` item tenant always wins, and outside a mediation the envelope stays unscoped.
 - The default **`IInbox`** is registered as transient, backed by the singleton non-transactional store.
 
 ### Configuration

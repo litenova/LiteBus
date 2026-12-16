@@ -3,7 +3,7 @@
 - **ID**: `storage.commands.adapter.marten`
 - **Package**: `LiteBus.Commands.Storage.Marten` (feature bridge)
 - **Shared dependency**: none. Marten is referenced directly and the application registers it with `AddMarten`
-- **Summary**: A scoped `MartenUnitOfWork` commits the handler session, and a singleton `MartenIdempotencyStore` implements command idempotency claims on Marten documents. The command module registers the unit of work and the idempotency store. Marten auditing ships in `LiteBus.Auditing.Storage.Marten`; see [storage.auditing.adapter.marten](storage.auditing.adapter.marten.md).
+- **Summary**: A scoped `MartenUnitOfWork` commits the handler session, and a singleton `MartenIdempotencyStore` implements command idempotency claims on Marten documents. Register the idempotency store with `commands.UseMartenIdempotencyStore(...)` inside `AddCommands`; the command module registers the unit of work and the idempotency store. Marten auditing ships in `LiteBus.Auditing.Storage.Marten`; see [storage.auditing.adapter.marten](storage.auditing.adapter.marten.md).
 
 ## Interface Methods
 
@@ -21,6 +21,12 @@
 - When an unsettled key is older than `ClaimTimeout`, the new claimant takes it over with a new token, replacing the previous fingerprint and timestamp. `ClaimTimeout` is five minutes by default, must be positive, and is measured on the messaging `TimeProvider`.
 - Completion marks the key applied with the recorded payload and `CompletedAt`, but only while the document still carries the caller's token. A mismatched or missing document is a no-op and stores nothing.
 - Release deletes only unsettled claims still carrying the caller's token, so a release racing a completion cannot reopen an applied key and a late release cannot free a taken-over claim.
+
+## Tenant Sessions
+
+- Register tenant sessions with `commands.UseMartenTenantSessions()`. It registers the singleton `MartenTenantSessionFactory`, which resolves tenanted sessions from the application `IDocumentStore`.
+- Conjoined tenancy must be enabled in Marten; the factory sessions require it and fail inside Marten at call time without it.
+- Factory sessions write outside the scoped command unit of work, so they do not commit with it.
 
 ## Marten Auditing
 

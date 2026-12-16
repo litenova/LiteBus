@@ -39,7 +39,7 @@ The current processor assigns monotonically increasing inbox and outbox lease ge
 
 ### Conformance Kit
 
-- Move provider conformance fixtures into a packable `LiteBus.Conformance` package that depends only on abstractions and test framework contracts.
+- Extend the packable `LiteBus.Storage.Testing` conformance bases with the capability-matrix fixtures below.
 - Require each provider to publish a capability matrix for leases, transactions, strict idempotency, cleanup limits, and cross-process behavior.
 - Add a CI matrix for PostgreSQL, Entity Framework Core, SQLite, AMQP, Kafka, Azure Service Bus, and AWS SQS.
 
@@ -55,7 +55,7 @@ The current ingress API separates provider-neutral admission limits from broker 
 - Add an opt-in OpenTelemetry semantic-convention mode for messaging spans.
 - Emit consistent producer, consumer, process, receive, settle, and batch attributes.
 - Use links to message creation context for fan-out while retaining broker delivery identity separately.
-- Add metrics for lease loss, retry delay, requeue, dead-letter, settlement failure, and queue age with bounded labels.
+- Add metrics for retry delay, requeue, dead-letter, settlement failure, and queue age with bounded labels. Lease-loss counters already ship on both axes as `litebus.inbox.processor.lease_lost` and `litebus.outbox.processor.lease_lost`.
 
 ## Priority 3: Developer Experience
 
@@ -83,7 +83,7 @@ The current ingress API separates provider-neutral admission limits from broker 
 - Enforce changed-line coverage with a published baseline.
 - Add release smoke tests that install generated packages into a clean consumer sample.
 
-## Decisions to Preserve
+## Decisions
 
 - Keep inbox and outbox as separate durable axes.
 - Keep storage, dispatch, ingress, broker, and host adapters independently installable.

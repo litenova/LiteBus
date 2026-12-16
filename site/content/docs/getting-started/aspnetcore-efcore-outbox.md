@@ -107,8 +107,9 @@ builder.Services.AddLiteBus(liteBus =>
         // Without it, only immediate dispatch (when enabled) publishes anything.
         outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 
-        // Optional: deletes terminal rows on a schedule. Without it, published rows
-        // accumulate. Retention must be set, or the loop runs and deletes nothing.
+        // Optional: deletes published rows older than the retention period on a schedule.
+        // Without Retention the cleanup service exits without deleting anything; with
+        // Retention it deletes published rows older than that period on the interval below.
         outbox.EnableCleanup(cleanup =>
         {
             cleanup.Interval = TimeSpan.FromHours(1);
@@ -130,11 +131,22 @@ builder.Services.AddHealthChecks().AddLiteBus(options =>
     };
 });
 
-// Optional: registers management endpoint options. Without it, the routes below
-// cannot be mapped and operators have no HTTP access to rows or processor state.
+// Optional: registers management endpoint options. Registration is optional and
+// defaults apply when it is omitted: the routes below are still mapped, and with
+// no policy set they require any authenticated caller. Register authentication
+// and the LiteBusOperator authorization policy before mapping, or set
+// AllowAnonymousManagement for local demos only. The diagnostic run options
+// match the health check registration above so both health endpoints apply the
+// same per-probe timeout and total budget.
 builder.Services.AddLiteBusManagement(options =>
 {
     options.AuthorizationPolicy = "LiteBusOperator";
+    options.DiagnosticChecks = new DiagnosticCheckRunOptions
+    {
+        Timeout = TimeSpan.FromSeconds(3),
+        MaxParallelism = 4,
+        RunTimeout = TimeSpan.FromSeconds(10)
+    };
 });
 
 var app = builder.Build();
@@ -142,8 +154,9 @@ var app = builder.Build();
 // Optional host wiring: exposes the health check registered above.
 app.MapHealthChecks("/health");
 
-// Optional: maps inbox and outbox operator routes plus GET /litebus/health.
-// Requires authentication unless AllowAnonymousManagement is set for local demos.
+// Optional: maps the outbox operator routes plus GET /litebus/health. Requires
+// authentication unless AllowAnonymousManagement is set for local demos. Inbox
+// operator routes return 404 in this composition until an inbox module is added.
 app.AddLiteBusManagementEndpoints();
 
 app.Run();

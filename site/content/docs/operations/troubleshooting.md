@@ -53,7 +53,7 @@ Fix: store a result-less command. When a caller needs the outcome, query for it 
 
 When the generic host builds `InboxProcessorBackgroundService` or `OutboxProcessorBackgroundService`, you see `InvalidOperationException`.
 
-Cause: dependency injection cannot resolve a required dependency. Common cases are an enabled processor without a dispatcher (`UseInProcessDispatch` or a broker `Use*Dispatch`), missing storage (`UsePostgreSqlStorage` or `UseInMemoryStorage` inside the module builder), a missing core module, or a broker dispatch or ingress adapter without its matching root `Add*Transport` registration.
+Cause: dependency injection cannot resolve a required dependency. Common cases are an enabled processor without a dispatcher (`UseInProcessDispatch` or a broker `Use*Dispatch`), missing storage (`UsePostgreSqlStorage`, `UseSqliteStorage`, or `UseInMemoryStorage` inside the module builder), a missing core module, or a broker dispatch or ingress adapter without its matching root `Add*Transport` registration.
 
 Fix: register the core module, storage, and dispatch before you enable processor background services. For PostgreSQL with `EnsureSchemaCreationOnStartup`, schema initialization runs before processor background services start. See [Hosted Services](../architecture/hosted-services.md) and [Reliable Messaging](../reliable-messaging/README.md).
 
@@ -63,10 +63,10 @@ Fix: register the core module, storage, and dispatch before you enable processor
 
 Cause: those tests use Testcontainers and need Docker, so without Docker they skip.
 
-Fix: start Docker Desktop or the Docker daemon, then rerun `dotnet test LiteBus.slnx`. To run unit tests only, run `dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"`.
+Fix: start Docker Desktop or the Docker daemon, then rerun the affected integration project, for example `dotnet test tests/LiteBus.Storage.IntegrationTests`. Rerunning `dotnet test LiteBus.slnx` starts every integration suite and needs Docker for most of them. To run unit tests only, run one unit test project, for example `dotnet test tests/LiteBus.Outbox.UnitTests --no-build`, or use the solution-wide unit filter `dotnet test LiteBus.slnx --filter "FullyQualifiedName!~IntegrationTests"`.
 
 ```powershell
-dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
+dotnet test tests/LiteBus.Outbox.UnitTests --no-build
 ```
 
 ## Mediation Pipeline
@@ -135,7 +135,7 @@ You see `LiteBusMessageDeniedException` or `LiteBusMessageInvalidException` at t
 
 Cause: a guard refused the message or a validator reported it malformed. No refusal mapper covers it. Both are decisions rather than faults. Neither reaches error handlers. The mediation reports `MediationOutcome.Denied` or `Invalid`. `LiteBusMessageInvalidException.Failures` carries every failure the validator stage collected. `LiteBusMessageDeniedException.DeniedBy` names the guard. `LiteBusMessageInvalidException.RejectedBy` names the validator. Each message includes that handler name.
 
-Fix: register an `IMessageRefusalMapper<TMessage, TMessageResult>` when the caller should receive a value instead of an exception. One registration against `ICommand` or `IQuery` covers the whole axis. A mapper against a concrete message type overrides it. A message with no result, and any event, has nothing a mapper could return, so a refusal there always raises. When the caller should branch instead, call `TrySendAsync` or `TryQueryAsync`. Map the returned `MediationResult` to a 403 or 400 without catching anything. A genuine fault still throws.
+Fix: register an `IMessageRefusalMapper<TMessage, TMessageResult>` when the caller should receive a value instead of an exception. One registration against `ICommand` or `IQuery` covers the whole axis. A mapper against a concrete message type overrides it. A message with no result, and any event, has nothing a mapper could return, so a refusal there always raises. When the caller should branch instead, call `TrySendAsync` or `TryQueryAsync`. Map the returned `MediationResult` by outcome without catching anything: a denial answers 403 Forbidden (401 Unauthorized when the caller is not authenticated), an invalid result answers 422 Unprocessable Content, and 400 Bad Request is only the fallback for an unmapped refusal. A genuine fault still throws.
 
 ### Finding the Guard That Denied a Message
 

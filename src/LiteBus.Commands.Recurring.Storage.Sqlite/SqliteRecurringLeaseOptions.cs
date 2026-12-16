@@ -61,14 +61,19 @@ public sealed record SqliteRecurringLeaseOptions : SqliteSchemaStoreOptions, ISq
     public TimeSpan EffectiveRenewInterval => RenewInterval ?? TimeSpan.FromTicks(LeaseDuration.Ticks / 3);
 
     /// <summary>
-    ///     Validates the lease timing values before the lease is used.
+    ///     Validates the table names and lease timing values before the lease is used.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    ///     <see cref="TableName" /> or <see cref="OccurrenceTableName" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <see cref="LeaseDuration" /> or the effective renewal interval is zero or negative, or
     ///     <see cref="RenewInterval" /> is set at or above <see cref="LeaseDuration" />.
     /// </exception>
     public void Validate()
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(TableName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(OccurrenceTableName);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(LeaseDuration.Ticks);
 
         if (RenewInterval.HasValue)

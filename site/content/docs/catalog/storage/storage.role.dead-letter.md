@@ -53,6 +53,10 @@ Both methods return `RequeueResult` with requested and actual requeue counts.
 - Hook-failure integration tests verify dead-letter transition after post-dispatch failures.
 - PostgreSQL contract suites verify requeue behavior with concrete database state.
 
+### `LiteBus.Storage.IntegrationTests` (`Sqlite/`)
+
+- The native SQLite contract suites verify requeue behavior against `SqliteInboxStore` and `SqliteOutboxStore`.
+
 ## Concrete Example
 
 An operator requeues three dead-lettered message ids. The result reports `requested = 3`, `requeued = 2` when one id has left dead-letter status.

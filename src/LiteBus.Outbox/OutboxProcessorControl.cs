@@ -38,6 +38,16 @@ public sealed class OutboxProcessorControl : IOutboxProcessorControl, IProcessor
     private TaskCompletionSource _resume = CreateCompletedSignal();
 
     /// <summary>
+    ///     Completes when the next processor pass finishes; replaced after every completed pass.
+    /// </summary>
+    private TaskCompletionSource _nextPassSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    ///     The number of processor passes that have completed since this control was created.
+    /// </summary>
+    private long _completedPassCount;
+
+    /// <summary>
     ///     Indicates whether a drain operation requested loop termination after one pass.
     /// </summary>
     private volatile bool _drainSignalled;
@@ -66,6 +76,52 @@ public sealed class OutboxProcessorControl : IOutboxProcessorControl, IProcessor
     {
         _drainRequested.Dispose();
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    ///     Gets the number of processor passes that have completed since this control was created.
+    /// </summary>
+    public long CompletedPassCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _completedPassCount;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Waits until a processor pass completes after the given pass count.
+    /// </summary>
+    /// <param name="afterPassCount">The completed pass count the caller already observed.</param>
+    /// <param name="cancellationToken">A token that cancels waiting without stopping the processor loop.</param>
+    /// <returns>
+    ///     A task that completes as soon as <see cref="CompletedPassCount" /> exceeds <paramref name="afterPassCount" />.
+    /// </returns>
+    /// <remarks>
+    ///     Waiting never pauses, drains, or otherwise stops the background loop. A caller that reads
+    ///     <see cref="CompletedPassCount" /> and then waits for that count settles after exactly one more pass.
+    /// </remarks>
+    public async Task WaitForNextPassAsync(long afterPassCount, CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            Task nextPass;
+
+            lock (_sync)
+            {
+                if (_completedPassCount > afterPassCount)
+                {
+                    return;
+                }
+
+                nextPass = _nextPassSignal.Task;
+            }
+
+            await nextPass.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />
@@ -208,7 +264,11 @@ public sealed class OutboxProcessorControl : IOutboxProcessorControl, IProcessor
             }
 
             _passActive = false;
+            _completedPassCount++;
+            var nextPass = _nextPassSignal;
+            _nextPassSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _passComplete.TrySetResult();
+            nextPass.TrySetResult();
         }
     }
 

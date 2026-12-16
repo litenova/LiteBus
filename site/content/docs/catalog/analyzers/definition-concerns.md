@@ -1,13 +1,15 @@
 # Definition Concerns
 
-Authorization, audit, tenancy and idempotency are unrelated concerns. Write one definition class per concern, such as `PlaceOrderCommandAuthorizationDefinition` beside `PlaceOrderCommandAuditDefinition`, so each decision stays readable and reviewable on its own. `LB1028` is an informational note that suggests the split when a class implements two `IMessageDefinition<TMessage, TValue>` contracts.
-
 ## Header
 
 - **ID**: `analyzers.definition-mixes-concerns`
 - **Diagnostic**: `LB1028` (Info)
 - **Maturity**: GA
 - **Summary**: Reports a definition class that declares more than one message definition concern.
+
+## Purpose
+
+Authorization, audit, tenancy and idempotency are unrelated concerns. Write one definition class per concern, such as `PlaceOrderCommandAuthorizationDefinition` beside `PlaceOrderCommandAuditDefinition`, so each decision stays readable and reviewable on its own. `LB1028` is an informational note that suggests the split when a class implements two `IMessageDefinition<TMessage, TValue>` contracts.
 
 ## Trigger Conditions
 

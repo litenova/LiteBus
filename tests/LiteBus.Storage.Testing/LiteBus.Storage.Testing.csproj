@@ -39,6 +39,7 @@
         <ProjectReference Include="..\..\src\LiteBus.Messaging.Abstractions\LiteBus.Messaging.Abstractions.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Projections.Abstractions\LiteBus.Projections.Abstractions.csproj" />
         <ProjectReference Include="..\..\src\LiteBus.Saga.Abstractions\LiteBus.Saga.Abstractions.csproj" />
+        <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="StyleCop.Analyzers">

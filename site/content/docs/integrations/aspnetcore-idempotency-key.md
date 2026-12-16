@@ -67,7 +67,7 @@ The guard always allows and leaves a key another stage already supplied alone. A
 
 ## Refusal Mapping
 
-`ToHttpResult` maps the `TrySendAsync` outcome to a response in one call. A mediation that ran or was answered from the store runs the `onSuccess` callback. A key that another delivery is still applying answers `409 Conflict`, so the client retries. A key already used for a different request answers `422 Unprocessable Content`, because retrying the same request cannot help. Any other denial answers `403 Forbidden`, and a validation failure answers `400 Bad Request`. Both carry the reason the pipeline reported. Problem responses use the same shape as the management endpoints. They carry a stable `urn:litebus:` type, the request path as instance, and the request trace identifier as `traceId`.
+`ToHttpResult` maps the `TrySendAsync` outcome to a response in one call, and a mediation that ran or was answered from the store runs the `onSuccess` callback. Two refusals are specific to idempotency keys: a key that another delivery is still applying answers `409 Conflict`, so the client retries, and a key already used for a different request answers `422 Unprocessable Content`, because retrying the same request cannot help. Every other refusal answers through the catalog defaults, the outcome defaults, and the unmapped-code fallback documented in [ASP.NET Core Problem Details](aspnetcore-problem-details.md).
 
 ## Limitations
 

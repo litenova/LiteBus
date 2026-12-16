@@ -36,6 +36,42 @@ public sealed class ManagementEndpointLimitsTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t")]
+    public void AddLiteBusManagementEndpoints_WithBlankAuthorizationPolicy_ShouldThrowArgumentException(string policy)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddRouting();
+        using var app = builder.Build();
+        var options = new LiteBusManagementOptions { AuthorizationPolicy = policy };
+
+        Assert.ThrowsAny<ArgumentException>(() => app.AddLiteBusManagementEndpoints(options));
+    }
+
+    [Fact]
+    public void AddLiteBusManagementEndpoints_WithNullAuthorizationPolicy_ShouldNotThrow()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddRouting();
+        using var app = builder.Build();
+        var options = new LiteBusManagementOptions { AuthorizationPolicy = null };
+
+        app.AddLiteBusManagementEndpoints(options);
+    }
+
+    [Fact]
+    public void AddLiteBusManagementEndpoints_WithNamedAuthorizationPolicy_ShouldNotThrow()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddRouting();
+        using var app = builder.Build();
+        var options = new LiteBusManagementOptions { AuthorizationPolicy = "LiteBusOperator" };
+
+        app.AddLiteBusManagementEndpoints(options);
+    }
+
+    [Theory]
     [InlineData("/litebus/inbox/messages")]
     [InlineData("/litebus/outbox/messages")]
     public async Task QueryMessages_WithTooManyMessageIds_ShouldReturnBadRequest(string path)

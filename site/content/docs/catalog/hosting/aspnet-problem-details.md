@@ -22,7 +22,7 @@ endpoints.MapPost("/orders", async (HttpContext context, ICommandMediator mediat
 });
 ```
 
-An application contributes its own codes with `Map` on a catalog built by `RefusalProblemCatalog.CreateDefault` and registers that instance in request services, so both paths answer product-specific refusals with the status the product chooses. Domain exceptions become refusals inside the mediation pipeline through `IRefusalExceptionTranslator`, so the refusal the catalog renders is the same one every transport observes. A `MessageFaultException` is never a refusal and answers `500 Internal Server Error` on both paths.
+The primary registration path is `AddRefusalProblemCatalog`, which builds the catalog from the composed refusal registry so product codes registered on the messaging builder answer as problem details without a second registration. A host that never composes messaging instead contributes its own codes with `Map` on a catalog built by `RefusalProblemCatalog.CreateDefault` and registers that instance in request services. Both paths answer product-specific refusals with the status the product chooses. Domain exceptions become refusals inside the mediation pipeline through `IRefusalExceptionTranslator`, so the refusal the catalog renders is the same one every transport observes. A `MessageFaultException` is never a refusal and answers `500 Internal Server Error` on both paths.
 
 ## Public Surface
 
@@ -35,10 +35,15 @@ When the mediation ran or was answered from the store, the helper runs the `onSu
 
 ### Catalog Resolution
 
+- `IServiceCollection AddRefusalProblemCatalog(this IServiceCollection services, Action<RefusalProblemCatalog>? configure = null)`
+- `RefusalProblemCatalog CreateFrom(IRefusalCatalog refusals)`
+- `IRefusalProblemCatalog MapFrom(IRefusalCatalog refusals)`
 - `IRefusalProblemCatalog Map(string code, int statusCode, string title, string? contributor = null)`
 - `IRefusalProblemCatalog Replace(string code, int statusCode, string title, string? contributor = null)`
 - `IRefusalProblemCatalog MapInvalid(int statusCode, string title)`
 - `IRefusalProblemCatalog MapDenied(int statusCode, string title)`
+- `IRefusalProblemCatalog ReplaceInvalid(int statusCode, string title)`
+- `IRefusalProblemCatalog ReplaceDenied(int statusCode, string title)`
 - `RefusalProblemMap Resolve(string? code)`
 - `RefusalProblemMap Resolve(string? code, MediationOutcome outcome)`
 - `bool TryResolve(string? code, out RefusalProblemMap map)`
@@ -47,7 +52,18 @@ When the mediation ran or was answered from the store, the helper runs the `onSu
 - `RefusalProblemCatalogExport Export()` on `RefusalProblemCatalog`
 - `string ExportJson(JsonSerializerOptions? options = null)` on `RefusalProblemCatalog`
 
-Resolution order is the exact code mapping, then the longest prefix mapping, then the outcome default for the mediation outcome, then the `400 Bad Request` fallback. Both outcome defaults start as the fallback answer. `Map` follows the conflict rule: an identical repeat is a no-op that keeps the first contributor, a conflicting remap throws `LiteBusConfigurationException` naming the pattern and both mappings, and `Replace` overrides deliberately. `TryResolve` returns `true` only for an exact or prefix match; an outcome-default answer reports `false`, and the default interface member returns `false`. `ExportJson` serializes every mapping with its contributor plus both outcome defaults with the web serializer defaults.
+`AddRefusalProblemCatalog` uses `TryAdd` semantics: when the application registered its own catalog, that registration wins and the call adds nothing. The catalog is built when first resolved, from the refusal registry the messaging composition holds. When messaging was never composed, resolving the catalog throws `InvalidOperationException` naming the missing composition instead of answering from an empty catalog. `CreateFrom(IRefusalCatalog)` is the path for a host that composes LiteBus messaging. `MapFrom` copies each registry entry through `Map`, so the conflict rule spans both sources, and the entry kind decides the status:
+
+| Entry kind | Status |
+| --- | --- |
+| Denied | `403 Forbidden` |
+| Invalid | `422 Unprocessable Content` |
+| Conflict | `409 Conflict` |
+| Not found | `404 Not Found` |
+| Unavailable | `503 Service Unavailable` |
+| Not signed in | `401 Unauthorized` instead of the denial status |
+
+Resolution order is the exact code mapping, then the longest prefix mapping, then the outcome default for the mediation outcome, then the `400 Bad Request` fallback. Both outcome defaults start as the fallback answer. `Map` follows the conflict rule: an identical repeat is a no-op that keeps the first contributor, a conflicting remap throws `LiteBusConfigurationException` naming the pattern and both mappings, and `Replace` overrides deliberately. `MapInvalid` and `MapDenied` follow the same rule for the outcome defaults: an identical repeat is a no-op, a conflicting repeat throws `LiteBusConfigurationException` naming both mappings, and `ReplaceInvalid` and `ReplaceDenied` override the default deliberately. `TryResolve` returns `true` only for an exact or prefix match; an outcome-default answer reports `false`, and the default interface member returns `false`. `ExportJson` serializes every mapping with its contributor plus both outcome defaults with the web serializer defaults.
 
 ### Problem Type Format
 
@@ -93,7 +109,7 @@ The handler resolves the refusal code through the catalog read from request serv
 
 Two opt-in switches extend the handler past mediation exceptions. Both stay off by default, leaving other exceptions for the next handler.
 
-- `LiteBusExceptionHandlerOptions.HandleRequestBindingFailures` (default `false`): answers a `BadHttpRequestException` or a `JsonException` as a `400 Bad Request` invalid problem through `RefusalProblemDetailsFactory`. The binding answer runs before the unhandled answer, so a binding failure keeps its invalid outcome when both switches are on.
+- `LiteBusExceptionHandlerOptions.HandleRequestBindingFailures` (default `false`): answers a `BadHttpRequestException` or a `JsonException` as an invalid problem resolved through the catalog, so under the default catalog `validation.invalid-input` matches the `validation.*` prefix mapping and answers `422 Unprocessable Content`, with `400 Bad Request` only as the unmapped fallback. The binding answer runs before the unhandled answer, so a binding failure keeps its invalid outcome when both switches are on.
 - `LiteBusExceptionHandlerOptions.RequestBindingFailureCode` (default `"validation.invalid-input"`): the refusal code the binding answer carries.
 - `LiteBusExceptionHandlerOptions.HandleUnhandledExceptions` (default `false`): answers any other exception as a `500 Internal Server Error` failed problem.
 - `LiteBusExceptionHandlerOptions.UnhandledExceptionCode` (default `"internal-error"`): the fault code the unhandled answer carries.
@@ -130,12 +146,13 @@ The delegate registers as a pre-created instance, so keep it stateless. A non-ma
 - `RefusalProblemOptions.UnmappedRefusalCode` (default `UnmappedRefusalCode.UseFallback`), applied to denied refusals
 - `RefusalProblemOptions.UnmappedValidationCode` (default `UnmappedValidationCode.UseFallback`), applied to invalid refusals, so a host strict about denial codes can stay lenient about per-field validation codes
 - `RefusalProblemOptions.IncludeRefusalCode` (default `true`)
+- `RefusalProblemOptions.IncludeFaultReason` (default `false`): when `true`, a failed mediation fault reason becomes the problem `detail`; when unset, a failed answer carries the generic fault detail and never the fault reason
 - `LiteBusExceptionHandlerOptions.UnmappedRefusalCode` (default `UnmappedRefusalCode.UseFallback`)
 - `LiteBusExceptionHandlerOptions.UnmappedValidationCode` (default `UnmappedValidationCode.UseFallback`)
 - `UnmappedRefusalCode.UseFallback`: answer the outcome default with the refusal detail
 - `UnmappedRefusalCode.TreatAsServerError`: answer `500 Internal Server Error` with the `about:blank` problem type and log the unmapped code at error level
 
-`RefusalProblemOptions` registered in request services governs both paths; `LiteBusExceptionHandlerOptions.UnmappedRefusalCode` and `UnmappedValidationCode` apply only when none is registered, and `AddLiteBusExceptionHandler` seeds the shared options with the configured policies. The `LiteBus.Extensions.AspNetCore.OpenApi` package adds the problem members and the catalog's refusal codes to the OpenAPI document through `AddLiteBusProblemSchema`. A refusal without a code always uses the outcome default, because there is no mapping to miss. A `Failed` outcome bypasses the catalog and answers `500 Internal Server Error` on both paths.
+`RefusalProblemOptions` registered in request services governs both paths; `LiteBusExceptionHandlerOptions.UnmappedRefusalCode` and `UnmappedValidationCode` apply only when none is registered, and `AddLiteBusExceptionHandler` seeds the shared options with the configured policies. The `LiteBus.Extensions.AspNetCore.OpenApi` package adds the problem members and the catalog's refusal codes to the OpenAPI document through `AddLiteBusProblemSchema`. A refusal without a code always uses the outcome default, because there is no mapping to miss. A `Failed` outcome bypasses the catalog and answers `500 Internal Server Error` on both paths, with the generic fault detail unless `IncludeFaultReason` is `true`.
 
 ## Packages
 
@@ -152,14 +169,15 @@ The delegate registers as a pre-created instance, so keep it stateless. A non-ma
 - Resolution order is the exact code mapping, then the longest prefix mapping, then the outcome default for the mediation outcome, then the fallback. An invalid refusal answers the invalid default whatever the number of validation failures, unless a code mapping is more specific.
 - An exact mapping wins over a prefix pattern, and the longest prefix wins when several patterns cover one code.
 - A code ending in `.*` is a prefix pattern covering every code under that prefix, so `authorization.*` covers `authorization.forbidden`. A prefix pattern does not match its own bare prefix, and an exact code does not match longer codes that start with it.
-- Mapping a pattern that already carries the same status code and title is a no-op. Mapping it to a different status code or title throws naming the pattern and both mappings. A deliberate override calls `Replace`. `MapInvalid` and `MapDenied` overwrite the previous default instead of throwing.
+- Mapping a pattern that already carries the same status code and title is a no-op. Mapping it to a different status code or title throws naming the pattern and both mappings. A deliberate override calls `Replace`. `MapInvalid` and `MapDenied` throw `LiteBusConfigurationException` on a conflicting repeat, while `ReplaceInvalid` and `ReplaceDenied` override the default deliberately.
 - `TryResolve` returns `true` only for an exact or prefix match. Null, empty, and whitespace codes take the fallback or outcome-default path and return `false`. An outcome-default answer reports `false` even though a mapping was answered.
 - The `code` extension is written whenever the refusal supplied a code, unless `IncludeRefusalCode` is `false`.
 - The enricher runs after every built-in member is written, so it can replace or project any of them.
 - `TreatAsServerError` answers `500 Internal Server Error` with the `about:blank` problem type and the `Internal server error` title. The refusal detail and the `code` extension stay on the response.
 - A `MessageFaultException` is never translated, classified, or rewritten into a refusal, and answers `500 Internal Server Error` on both paths.
 - The HTTP layer maps refusal codes only. Domain exceptions become refusals through `IRefusalExceptionTranslator` in the pipeline, so every transport observes the same refusal. Binding failures and unhandled exceptions are opt-in answers with their own configured codes, not catalog mappings.
-- `RefusalProblemCatalog.Default` is shared by the process. Mapping on it changes answers process-wide, so an application maps on a catalog built by `CreateDefault` and registers that instance.
+- `RefusalProblemCatalog.Default` is shared by the process. Mapping on it changes answers process-wide, so an application maps on a catalog built by `CreateDefault` and registers that instance, or registers a catalog built from the composed refusal registry with `AddRefusalProblemCatalog`.
+- A `Failed` outcome answers `500` with the generic fault detail unless `IncludeFaultReason` is `true`, in which case the fault reason becomes the `detail`.
 
 ## Non-Goals
 

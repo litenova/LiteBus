@@ -1,7 +1,5 @@
 # Inbox InMemory Transport Dispatch
 
-## Header
-
 - **ID**: `dispatch.inbox.inmemory`
 - **Name**: Inbox InMemory transport dispatch
 - **Maturity**: GA

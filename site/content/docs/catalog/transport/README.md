@@ -31,7 +31,7 @@ Every page in this folder is a reference contract and uses the same required sec
 | Test coverage | Covered, Untested, and Out-of-scope |
 | Deep docs | Axis and feature guides |
 
-`manual-acknowledgement.md` and `ingress/amqp.md` remain the depth benchmark for all pages.
+Pages should match the depth of [manual-acknowledgement.md](manual-acknowledgement.md) and [../ingress/amqp.md](../ingress/amqp.md).
 
 ## Packages
 

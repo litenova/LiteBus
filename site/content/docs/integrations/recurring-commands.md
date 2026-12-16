@@ -8,7 +8,7 @@ The registration contract and failure modes are documented on `CommandModuleBuil
 
 **Schedule package:** `LiteBus.Commands.Recurring.Schedules.Cron` (opt-in cron schedules)
 
-**Lease package:** `LiteBus.Commands.Recurring.Storage.PostgreSql` (opt-in single-flight and durable occurrence storage)
+**Lease packages:** `LiteBus.Commands.Recurring.Storage.PostgreSql`, `LiteBus.Commands.Recurring.Storage.Sqlite`, and `LiteBus.Commands.Recurring.Storage.EntityFrameworkCore` (opt-in single-flight and durable occurrence storage)
 
 ## Poll Loop for Batch-Draining Commands
 
@@ -295,7 +295,7 @@ The default store, `InMemoryRecurringOccurrenceStore`, keeps occurrences in proc
 SELECT occurrence_key, loop_name, tenant_id, scheduled_at, recorded_at FROM litebus_recurring_occurrences ORDER BY scheduled_at DESC LIMIT 20;
 ```
 
-Each recording is one insert that does nothing when the key already exists, so two replicas racing to record the same occurrence agree on the first writer. Every statement opens its own pooled connection, so the store works behind PgBouncer in transaction mode.
+Each recording is one insert that does nothing when the key already exists, so two replicas racing to record the same occurrence agree on the first writer. Every statement opens its own pooled connection, so the store works behind PgBouncer in transaction mode. The SQLite lease module registers `SqliteRecurringOccurrenceStore` behind the same port, backed by its `litebus_recurring_occurrences` table, and the Entity Framework Core lease module maps the occurrence table through `AddLiteBusRecurringModel`. Either durable store keeps missed-occurrence history across restarts the same way.
 
 ## Failure Behavior
 
@@ -351,11 +351,39 @@ SELECT lease_name, holder, acquired_at, expires_at, renewed_at FROM litebus_recu
 
 The module creates the table at host startup by default and reports its shape through the `recurring.postgresql.schema` diagnostic probe. Disable startup creation with `DisableSchemaInitialization` when a migration pipeline owns the table. The same module creates the `litebus_recurring_occurrences` table beside the leases table and validates it through the `recurring.postgresql.occurrences` probe; both tables share the schema options, and the occurrences table is renamed through `OccurrenceTableName`.
 
+### SQLite and Entity Framework Core Lease Stores
+
+The SQLite lease module implements the same single-flight lease and durable occurrence storage in a SQLite database. `UseSqliteRecurringLease` registers it as a child module of the command module, with a connection string, a shared `SqliteConnectionFactory`, or a configuration action:
+
+```csharp
+registry.AddCommands(commands => commands
+    .RegisterFromAssembly(typeof(SendDueRemindersCommand).Assembly)
+    .UseSqliteRecurringLease(sqlite => sqlite.UseConnectionString(configuration.GetConnectionString("OrdersDb")!))
+    .AddRecurring(
+        () => new SendDueRemindersCommand { BatchSize = 50 },
+        host => host.RequireLease = true));
+```
+
+`SqliteRecurringLeaseOptions` names the lease table (`litebus_recurring_leases` by default) and the occurrence table (`litebus_recurring_occurrences`), and carries `LeaseDuration` (30 seconds by default) and `RenewInterval` (one third of the duration by default, as with the PostgreSQL options). The module creates both tables at host startup by default. Call `DisableSchemaInitialization()` on `SqliteRecurringLeaseModuleBuilder` when a migration pipeline owns them. When several SQLite modules share one database file, register the shared defaults once with `UseSqliteDefaults` before the command module and configure this module without a connection of its own.
+
+The Entity Framework Core lease module implements the lease on an application `DbContext` that implements `IRecurringDbContext`. `UseEntityFrameworkCoreRecurringLease<TContext>` registers it as a child module of the command module, and the application owns the tables through EF migrations:
+
+```csharp
+registry.AddCommands(commands => commands
+    .RegisterFromAssembly(typeof(SendDueRemindersCommand).Assembly)
+    .UseEntityFrameworkCoreRecurringLease<AppDbContext>()
+    .AddRecurring(
+        () => new SendDueRemindersCommand { BatchSize = 50 },
+        host => host.RequireLease = true));
+```
+
+Apply `AddLiteBusRecurringModel` in `OnModelCreating` so the lease and occurrence tables match the store. `EntityFrameworkCoreRecurringLeaseOptions` carries the schema and table names, `LeaseDuration` (30 seconds by default), `RenewInterval`, and the optional `Provider` used to map provider column types. See [SQLite Command Stores](commands-sqlite.md) for the matching SQLite and Entity Framework Core idempotency stores.
+
 There is a second pattern that needs no lease package and works with any store. Keep the recurring loop as a trigger that only writes a durable message, and put the exactly-once guarantee on the message the pass writes. A pass that enqueues one outbox event, or accepts one idempotent inbox command, can run on every replica. The outbox and inbox processors already lease and fence per message, so the work happens once however many loops wrote it. Prefer this shape when the work already flows through the inbox or the outbox, and reserve `RequireLease` for loops whose pass does its work inline.
 
 ## Limitations
 
-By default a recurring command is a poll loop, not a scheduler; see `RecurringCommandHostOptions` for the scheduling boundary. Set `Schedule` when passes must align to wall-clock occurrences, as described in [Aligning Passes to Wall-Clock Occurrences](#aligning-passes-to-wall-clock-occurrences), `TenantSchedule` when each tenant runs on its own occurrences, and `MissedOccurrencePolicy` when a recent miss should fire one catch-up pass. Cron expressions ship in `LiteBus.Commands.Recurring.Schedules.Cron`, as described in [Scheduling with Cron Expressions](#scheduling-with-cron-expressions). A miss across a restart is best-effort with the in-memory occurrence store; register the PostgreSQL store when catch-up must survive crashes.
+By default a recurring command is a poll loop, not a scheduler; see `RecurringCommandHostOptions` for the scheduling boundary. Set `Schedule` when passes must align to wall-clock occurrences, as described in [Aligning Passes to Wall-Clock Occurrences](#aligning-passes-to-wall-clock-occurrences), `TenantSchedule` when each tenant runs on its own occurrences, and `MissedOccurrencePolicy` when a recent miss should fire one catch-up pass. Cron expressions ship in `LiteBus.Commands.Recurring.Schedules.Cron`, as described in [Scheduling with Cron Expressions](#scheduling-with-cron-expressions). A miss across a restart is best-effort with the in-memory occurrence store; register a durable occurrence store (PostgreSQL, SQLite, or Entity Framework Core) when catch-up must survive crashes.
 
 The loop runs on every host instance by default; see `RecurringCommandHostOptions` for the concurrency boundary and [Running on Several Replicas](#running-on-several-replicas) for single-flight operations.
 

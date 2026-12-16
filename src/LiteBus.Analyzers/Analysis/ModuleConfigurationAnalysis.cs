@@ -31,6 +31,18 @@ internal static class ModuleConfigurationAnalysis
                 continue;
             }
 
+            if (GetInvokedMethodName(invocation) is not (
+                "UseInProcessDispatch"
+                or "UseAmqpDispatch"
+                or "UseInMemoryDispatch"
+                or "UseAzureServiceBusDispatch"
+                or "UseAwsSqsDispatch"
+                or "UseKafkaDispatch"
+                or "RegisterDispatcher"))
+            {
+                continue;
+            }
+
             var method = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
 
             if (method is null)
@@ -73,6 +85,11 @@ internal static class ModuleConfigurationAnalysis
         foreach (var invocation in scope.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (ReferenceEquals(invocation, enforceTransactionalInvocation))
+            {
+                continue;
+            }
+
+            if (GetInvokedMethodName(invocation) != "EnableSaveChangesInterceptor")
             {
                 continue;
             }
@@ -198,6 +215,34 @@ internal static class ModuleConfigurationAnalysis
             "LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder" or
             "global::LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder" or
             "LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder";
+    }
+
+    /// <summary>
+    ///     Gets the invoked method name as written in syntax, without binding semantics.
+    /// </summary>
+    /// <param name="invocation">The invocation expression syntax.</param>
+    /// <returns>The method name as written, or <see langword="null" /> when the invocation has no method name.</returns>
+    /// <remarks>
+    ///     Member access, conditional member binding, and bare method names are read directly, so a generic name such
+    ///     as <c>Register&lt;T&gt;</c> reports <c>Register</c>. Callers use this name to skip semantic binding for
+    ///     invocations that cannot match the method they are looking for.
+    /// </remarks>
+    internal static string? GetInvokedMethodName(InvocationExpressionSyntax invocation)
+    {
+        var expression = invocation.Expression;
+
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression switch
+        {
+            MemberAccessExpressionSyntax memberAccess => memberAccess.Name.Identifier.ValueText,
+            MemberBindingExpressionSyntax memberBinding => memberBinding.Name.Identifier.ValueText,
+            SimpleNameSyntax simpleName => simpleName.Identifier.ValueText,
+            _ => null,
+        };
     }
 
     /// <summary>

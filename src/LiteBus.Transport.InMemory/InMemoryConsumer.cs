@@ -59,6 +59,10 @@ public sealed class InMemoryConsumer : IMessageConsumer
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     The caller token cancels startup only. The consume loop runs on a subscription-owned source so cancelling
+    ///     or disposing the startup token after startup does not stop deliveries, matching the AMQP consumer.
+    /// </remarks>
     public async Task StartAsync(
         TransportConsumerOptions options,
         Func<TransportMessage, CancellationToken, Task> handler,
@@ -79,7 +83,7 @@ public sealed class InMemoryConsumer : IMessageConsumer
             }
 
             _stoppedTcs = CreateStoppedTaskSource();
-            _consumeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _consumeCts = new CancellationTokenSource();
             var endpoint = _broker.GetOrCreateEndpoint(options.Destination);
             _consumeTask = RunConsumeLoopAsync(
                 endpoint,

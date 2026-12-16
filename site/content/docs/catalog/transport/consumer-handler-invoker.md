@@ -26,6 +26,9 @@ AMQP consumers copy the broker delivery body before invoking application code. R
 | --- | --- |
 | `TransportConsumerHandlerInvoker.InvokeAsync(message, handler, cancellationToken)` | Executes handler with default requeue-on-failure behavior |
 | `TransportConsumerHandlerInvoker.ShouldRequeueOnFailure(exception, cancellationToken)` | Distinguishes shutdown cancellation from retryable failure |
+| `TransportConsumerHandlerInvoker.CreateBoundedHandler(handler, maxInFlightMessages)` | Handler limited by a subscription-scoped semaphore before settlement |
+| `TransportConsumerHandlerInvoker.CreateBoundedOutcomeHandler(handler, maxInFlightMessages)` | Outcome-reporting handler with the same admission limit |
+| `TransportConsumerHandlerInvoker.InvokeWithOutcomeAsync(message, handler, cancellationToken)` | Reports `Handled` or `Requeued` in `TransportConsumerInvocationOutcome` |
 
 ## Packages
 

@@ -118,7 +118,7 @@ public sealed class AuditChain : IAuditChain
         }
 
         return await _verifier
-            .VerifyAsync(new AuditChainVerificationRequest(segment, checkpoint.Sequence), cancellationToken)
+            .VerifyFromAsync(segment, checkpoint, cancellationToken)
             .ConfigureAwait(false);
     }
 

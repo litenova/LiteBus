@@ -10,14 +10,13 @@ namespace LiteBus.Inbox.UnitTests.Ingress;
 public sealed class IngressAckPolicyTests
 {
     /// <summary>
-    ///     Verifies poison and capacity failures are discarded when requeue on failure is enabled.
+    ///     Verifies poison failures are discarded when requeue on failure is enabled.
     /// </summary>
     /// <param name="exception">The exception thrown during acceptance.</param>
     [Theory]
     [InlineData(typeof(MessageContractNotRegisteredException))]
     [InlineData(typeof(InboxDispatchException))]
     [InlineData(typeof(InboxIngressException))]
-    [InlineData(typeof(InboxStorageException))]
     [InlineData(typeof(InvalidOperationException))]
     [InlineData(typeof(ArgumentException))]
     [InlineData(typeof(FormatException))]
@@ -35,6 +34,36 @@ public sealed class IngressAckPolicyTests
     public void ShouldRequeue_WhenRequeueOnFailureTrueAndTransientIOException_ShouldReturnTrue()
     {
         IngressAckPolicy.ShouldRequeue(new IOException("disk full"), true).Should().BeTrue();
+    }
+
+    /// <summary>
+    ///     Verifies transient storage failures requeue when requeue on failure is enabled so a store outage does
+    ///     not discard the broker delivery.
+    /// </summary>
+    [Fact]
+    public void ShouldRequeue_WhenInboxStorageException_ShouldReturnTrue()
+    {
+        IngressAckPolicy.ShouldRequeue(new InboxStorageException("store unavailable"), true).Should().BeTrue();
+    }
+
+    /// <summary>
+    ///     Verifies wrapped transient storage failures requeue when requeue on failure is enabled.
+    /// </summary>
+    [Fact]
+    public void ShouldRequeue_WhenInboxStorageExceptionIsWrapped_ShouldReturnTrue()
+    {
+        var exception = new IOException("transport wrapper", new InboxStorageException("store unavailable"));
+
+        IngressAckPolicy.ShouldRequeue(exception, true).Should().BeTrue();
+    }
+
+    /// <summary>
+    ///     Verifies storage failures discard when requeue on failure is disabled.
+    /// </summary>
+    [Fact]
+    public void ShouldRequeue_WhenRequeueOnFailureFalseAndInboxStorageException_ShouldReturnFalse()
+    {
+        IngressAckPolicy.ShouldRequeue(new InboxStorageException("store unavailable"), false).Should().BeFalse();
     }
 
     /// <summary>
@@ -66,11 +95,6 @@ public sealed class IngressAckPolicyTests
         if (exceptionType == typeof(InboxIngressException))
         {
             return new InboxIngressException("ingress rejected");
-        }
-
-        if (exceptionType == typeof(InboxStorageException))
-        {
-            return new InboxStorageException("capacity exceeded");
         }
 
         if (exceptionType == typeof(JsonException))

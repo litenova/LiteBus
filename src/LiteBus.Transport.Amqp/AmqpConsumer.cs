@@ -111,10 +111,11 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
             _consumeCts = new CancellationTokenSource();
             var consumeToken = _consumeCts.Token;
             _activeQueueName = options.QueueName;
-            _consumerChannel = await _connectionManager.CreateChannelAsync(cancellationToken).ConfigureAwait(false);
 
             try
             {
+                _consumerChannel = await _connectionManager.CreateChannelAsync(cancellationToken).ConfigureAwait(false);
+
                 _consumerChannel.ChannelShutdownAsync += OnChannelShutdownAsync;
 
                 if (options.DeclareQueue)
@@ -144,10 +145,11 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
                     }
 
                     var settlement = new AmqpDeliverySettlement();
+                    AmqpReceivedMessage? message = null;
 
                     try
                     {
-                        var message = CreateReceivedMessage(_consumerChannel, delivery, settlement);
+                        message = CreateReceivedMessage(_consumerChannel, delivery, settlement);
                         await boundedHandler(message, consumeToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (consumeToken.IsCancellationRequested)
@@ -158,7 +160,7 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
                     catch (Exception exception) when (AmqpConsumerAckPolicy.ShouldNack(exception, consumeToken))
 #pragma warning restore CA1031
                     {
-                        if (settlement.IsSettled)
+                        if (settlement.IsSettled || message is null)
                         {
                             return;
                         }
@@ -167,9 +169,7 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
                         {
                             try
                             {
-                                await _consumerChannel
-                                    .BasicNackAsync(delivery.DeliveryTag, false, true, consumeToken)
-                                    .ConfigureAwait(false);
+                                await message.NackDelegate(false, true, consumeToken).ConfigureAwait(false);
                             }
                             catch (AlreadyClosedException)
                             {
@@ -221,6 +221,11 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     Expected broker shutdown failures from the cancel call are swallowed so stopping always releases the
+    ///     channel, clears subscription state, and signals stopped. Any other failure still runs the same cleanup
+    ///     in a finally block before the exception escapes, so a failed stop never poisons a later start.
+    /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -233,41 +238,63 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
                 return;
             }
 
-            if (_consumeCts is not null)
-            {
-                await _consumeCts.CancelAsync().ConfigureAwait(false);
-            }
+            var channel = _consumerChannel;
+            var consumeCts = _consumeCts;
+            var consumerTag = _consumerTag;
+            _consumerChannel = null;
+            _consumerTag = null;
+            _activeQueueName = null;
+            _consumeCts = null;
 
-            _consumerChannel.ChannelShutdownAsync -= OnChannelShutdownAsync;
-
-            if (!string.IsNullOrWhiteSpace(_consumerTag))
+            try
             {
-                if (_consumerChannel.IsOpen)
+                if (consumeCts is not null)
+                {
+                    await consumeCts.CancelAsync().ConfigureAwait(false);
+                }
+
+                channel.ChannelShutdownAsync -= OnChannelShutdownAsync;
+
+                if (!string.IsNullOrWhiteSpace(consumerTag) && channel.IsOpen)
                 {
                     try
                     {
-                        await _consumerChannel.BasicCancelAsync(_consumerTag, cancellationToken: cancellationToken).ConfigureAwait(false);
+                        await channel.BasicCancelAsync(consumerTag, cancellationToken: cancellationToken).ConfigureAwait(false);
                     }
                     catch (AlreadyClosedException)
                     {
                         // The broker or caller already closed the shared connection.
                     }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // The stop caller cancelled the shutdown token; cleanup continues below.
+                    }
+                    catch (BrokerUnreachableException)
+                    {
+                        // The broker is unreachable; the channel disposal below releases local state.
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // The channel was already disposed by a racing shutdown path.
+                    }
+                    catch (OperationInterruptedException)
+                    {
+                        // The broker interrupted the cancel because the channel is shutting down.
+                    }
                 }
-
-                _consumerTag = null;
             }
-
-            await _consumerChannel.DisposeAsync().ConfigureAwait(false);
-            _consumerChannel = null;
-            _activeQueueName = null;
-
-            if (_consumeCts is not null)
+            finally
             {
-                _consumeCts.Dispose();
-                _consumeCts = null;
+                try
+                {
+                    await channel.DisposeAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    consumeCts?.Dispose();
+                    SignalStopped();
+                }
             }
-
-            SignalStopped();
         }
         finally
         {
@@ -447,21 +474,55 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
             Redelivered = delivery.Redelivered,
             AckDelegate = async (multiple, token) =>
             {
-                if (!settlement.TryMarkSettled())
+                if (!settlement.TryBeginSettlement())
                 {
                     return;
                 }
 
-                await channel.BasicAckAsync(delivery.DeliveryTag, multiple, token).ConfigureAwait(false);
+                var completed = false;
+
+                try
+                {
+                    await channel.BasicAckAsync(delivery.DeliveryTag, multiple, token).ConfigureAwait(false);
+                    completed = true;
+                }
+                finally
+                {
+                    if (completed)
+                    {
+                        settlement.CompleteSettlement();
+                    }
+                    else
+                    {
+                        settlement.RollbackSettlement();
+                    }
+                }
             },
             NackDelegate = async (multiple, requeue, token) =>
             {
-                if (!settlement.TryMarkSettled())
+                if (!settlement.TryBeginSettlement())
                 {
                     return;
                 }
 
-                await channel.BasicNackAsync(delivery.DeliveryTag, multiple, requeue, token).ConfigureAwait(false);
+                var completed = false;
+
+                try
+                {
+                    await channel.BasicNackAsync(delivery.DeliveryTag, multiple, requeue, token).ConfigureAwait(false);
+                    completed = true;
+                }
+                finally
+                {
+                    if (completed)
+                    {
+                        settlement.CompleteSettlement();
+                    }
+                    else
+                    {
+                        settlement.RollbackSettlement();
+                    }
+                }
             }
         };
     }

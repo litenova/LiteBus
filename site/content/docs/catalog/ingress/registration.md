@@ -39,7 +39,7 @@ flowchart TD
 | `UseAwsSqsIngress(Action<AwsSqsInboxIngressModuleBuilder>)` | `LiteBus.Inbox.Ingress.AwsSqs` |
 | `UseInMemoryIngress(Action<InMemoryInboxIngressModuleBuilder>)` | `LiteBus.Inbox.Ingress.InMemory` |
 
-Broker module builders expose `UseOptions`, `DisableIngressConsumer()`, and `HostOptions` or `ConfigureHost` where applicable. Every ingress module registers the same shared services: `TransportInboxIngressHandler`, `TransportInboxIngressOptions`, and optionally `TransportInboxIngressConsumer` as a manifest background service.
+Every builder exposes a `HostOptions` property; the Kafka builder also exposes `ConfigureHost(...)` as a convenience over it. Builders also expose `UseOptions` and `DisableIngressConsumer()`. Every ingress module registers the same shared services: `TransportInboxIngressHandler`, `TransportInboxIngressOptions`, and optionally `TransportInboxIngressConsumer` as a manifest background service.
 
 ## Broker Registration Matrix
 
@@ -100,7 +100,7 @@ Registration emits no activities or log events. Consumer restart and ack-failure
 | `UseAmqpIngress_WithEnabledIngressConsumer_ShouldRegisterConsumerInManifest` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
 | `UseAmqpIngress_WithDisabledIngressConsumer_ShouldOmitConsumerFromManifest` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
 | `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
-| `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 | `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 
 ### Untested

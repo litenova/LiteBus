@@ -5,11 +5,11 @@
 
 ## Summary
 
-Durable storage persists inbox and outbox envelopes through store interfaces split by role, with PostgreSQL, EF Core, and in-memory implementations.
+Durable storage persists inbox and outbox envelopes through store interfaces split by role, with PostgreSQL, SQLite, EF Core, and in-memory implementations.
 
 ## What It Does
 
-Storage adapters implement narrow roles: append (writer), lease (processor), state persist (processor), dead letter, retention, diagnostics, query, and purge. A single class typically implements all roles on one table set. PostgreSQL inbox and saga components use schema version 1. The PostgreSQL outbox component uses schema version 2, which adds the nullable `handler` column for per-handler delivery. `EnsureAsync` upgrades a version 1 table automatically. EF Core schemas are owned by the application. The shared PostgreSQL primitives are in `LiteBus.Storage.PostgreSql`.
+Storage adapters implement narrow roles: append (writer), lease (processor), state persist (processor), dead letter, retention, diagnostics, query, and purge. A single class typically implements all roles on one table set. The PostgreSQL inbox component uses schema version 1. The PostgreSQL saga component uses schema version 2. The PostgreSQL outbox component uses schema version 2, which adds the nullable `handler` column for per-handler delivery. `EnsureAsync` upgrades a version 1 table automatically. The SQLite inbox and outbox components each use schema version 1. EF Core schemas are owned by the application. The shared PostgreSQL primitives are in `LiteBus.Storage.PostgreSql`.
 
 `IOutboxTargetedLeaseStore` is an additional outbox lease role that claims specific envelopes by message identifier for immediate dispatch after commit. It is a separate interface from `IOutboxLeaseStore`, so stores written outside LiteBus keep compiling without it.
 
@@ -36,6 +36,7 @@ Query and purge roles are exposed through manager APIs backed by the same store 
 | `UseInMemoryStorage()` | `LiteBus.Inbox.Storage.InMemory`, `LiteBus.Outbox.Storage.InMemory` | Process-local and single-worker |
 | `UsePostgreSqlStorage(configure)` | `LiteBus.Inbox.Storage.PostgreSql`, `LiteBus.Outbox.Storage.PostgreSql` | PostgreSQL schema v1 (inbox), v2 (outbox) |
 | `UseEntityFrameworkCoreStorage(configure)` | `LiteBus.Inbox.Storage.EntityFrameworkCore`, `LiteBus.Outbox.Storage.EntityFrameworkCore` | Application-owned EF migrations |
+| `UseSqliteStorage(configure)` | `LiteBus.Inbox.Storage.Sqlite`, `LiteBus.Outbox.Storage.Sqlite` | SQLite schema v1 on both axes |
 | `UseDataSource(NpgsqlDataSource)` | `LiteBus.Storage.PostgreSql` | Shared connection pool across axes |
 | `EnsureSchemaCreationOnStartup()` | PostgreSQL storage modules | Dev-only schema bootstrap through a startup task |
 
@@ -45,6 +46,7 @@ Register storage only inside the **`AddInbox(...)`** and **`AddOutbox(...)`** bu
 
 - For PostgreSQL, set the connection string or a shared **`NpgsqlDataSource`**, the schema name, and the table prefix options on the module builders
 - For EF Core, set the **`DbContext`** type, schema ownership, and transactional interceptor pairing (see the transactional-writes capability)
+- For SQLite, set the database path and store options on the SQLite module builders. The shared SQLite primitives are in `LiteBus.Storage.Sqlite`
 - In-memory storage needs no external configuration. It uses a process-wide lock and does not support multiple workers
 
 ### Runtime Dependencies
@@ -59,17 +61,15 @@ Register storage only inside the **`AddInbox(...)`** and **`AddOutbox(...)`** bu
 - The shared PostgreSQL infrastructure in **`LiteBus.Storage.PostgreSql`** provides ambient transactions and NOTIFY work signals
 - Custom stores that support immediate dispatch implement `IOutboxTargetedLeaseStore` alongside `IOutboxLeaseStore`. `EnableImmediateDispatch` with a registered store that does not implement it fails at composition with `LiteBusConfigurationException`
 
-## Store Roles
+## Query and Purge Roles
 
-| Role | Inbox | Outbox |
+Query and purge are exposed through the manager APIs backed by the same store implementations, not through separate store-role interfaces:
+
+| Operation | Inbox | Outbox |
 | --- | --- | --- |
-| Append | `IInboxStore` | `IOutboxStore` |
-| Lease | `IInboxLeaseStore` | `IOutboxLeaseStore` |
-| Terminal persist | `IInboxStateWriter` | `IOutboxStateWriter` |
-| Dead letter ops | `IInboxDeadLetterStore` | `IOutboxDeadLetterStore` |
-| Retention | `IInboxRetentionStore` | `IOutboxRetentionStore` |
-| Diagnostics | `IInboxDiagnosticsStore` | `IOutboxDiagnosticsStore` |
-| Targeted lease (immediate dispatch) | None | `IOutboxTargetedLeaseStore` |
+| Query | `IInboxManager.QueryAsync` | `IOutboxManager.QueryAsync` |
+| Purge | `IInboxManager.PurgeAsync` | `IOutboxManager.PurgeAsync` |
+| Retention purge | `IInboxManager.RunRetentionPurgeAsync` | `IOutboxManager.RunRetentionPurgeAsync` |
 
 ## Targeted Lease by Identifier
 
@@ -77,7 +77,7 @@ Register storage only inside the **`AddInbox(...)`** and **`AddOutbox(...)`** bu
 
 It leases, atomically, only the listed envelopes that are pending and not under an active lease, regardless of `VisibleAfter`, with the same side effects as `LeasePendingAsync` (owner, expiry, attempt count, lease generation). Envelopes it cannot claim are skipped and not returned, so two callers never both receive one message.
 
-`PostgreSqlOutboxStore`, `EfCoreOutboxStore`, `InMemoryOutboxStore`, and `TestOutboxStore` implement it. A null request tenant means no tenant restriction, and an empty string matches only unscoped rows, matching `LeasePendingAsync` on every adapter.
+`PostgreSqlOutboxStore`, `SqliteOutboxStore`, `EfCoreOutboxStore`, `InMemoryOutboxStore`, and `TestOutboxStore` implement it. A null request tenant means no tenant restriction, and an empty string matches only unscoped rows, matching `LeasePendingAsync` on every adapter.
 
 ## Packages
 
@@ -85,6 +85,9 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 | --- | --- |
 | `LiteBus.Storage.PostgreSql` | Shared Npgsql helpers and ambient transaction provider |
 | `LiteBus.Outbox.Storage.Marten` | Queued transactional outbox writer on the current Marten session |
+| `LiteBus.Storage.Sqlite` | Shared SQLite helpers, connection factory, ambient transaction, and work signal |
+| `LiteBus.Inbox.Storage.Sqlite` | SQLite inbox store (`UseSqliteStorage`) |
+| `LiteBus.Outbox.Storage.Sqlite` | SQLite outbox store (`UseSqliteStorage`) |
 | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | Axis-specific stores |
 | `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox.Abstractions` | Store interface definitions |
 
@@ -99,12 +102,11 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - The default table is `litebus_inbox_messages` (or the outbox equivalent), with `message_id` as the primary key
 - The in-memory store uses a process-wide lock. It does not support multi-worker production simulation
 - Custom stores implement the roles and use envelope factories for serialization
-- PostgreSQL inbox and saga components use schema version 1. The outbox component uses schema version 2, with automatic upgrade from version 1 under `EnsureAsync`
+- The PostgreSQL inbox component uses schema version 1 and the saga component uses schema version 2. The outbox component uses schema version 2, with automatic upgrade from version 1 under `EnsureAsync`
 
 ## Non-Goals
 
 - A dedicated SQL Server store. The EF Core adapter supports the SQL Server provider, and a dedicated adapter is planned (see [Roadmap](../../roadmap/README.md))
-- A SQLite production store
 - A shared storage implementation across adapters. Each adapter owns its provider-specific behavior
 
 ## Observability
@@ -135,11 +137,16 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Source**: The diagnostics store role reads status counts during the metric scrape
 - **Registration**: `AddLiteBusInboxMetrics()` or `AddLiteBusOutboxMetrics()`
 
-### PostgreSQL NOTIFY Work Signal
+### Processor Work Signals
 
-- **Kind**: Internal wake mechanism (not a public meter)
-- **When emitted**: A row insert triggers NOTIFY, and the processor may wake before the poll timeout
-- **Operational note**: This reduces latency after an accept. The poll interval still applies as a fallback
+Processors wait on `IProcessorWorkSignal` and its per-axis forms `IInboxWorkSignal` and `IOutboxWorkSignal`. The poll interval still applies as a fallback on every store.
+
+| Store | Signal | Wake behavior |
+| --- | --- | --- |
+| PostgreSQL | NOTIFY on row insert | The processor may wake before the poll timeout when a row is inserted |
+| SQLite | `SqliteInboxWorkSignal` commit signal | A commit wakes a waiting processor. The SQLite inbox registers the signal by default (`SqliteInboxStoreOptions.UseWorkSignal = true`) and falls back to `InboxPollingWorkSignal` when it is set to `false`. The SQLite outbox always registers `SqliteOutboxWorkSignal` |
+| EF Core | `InboxPollingWorkSignal` / `OutboxPollingWorkSignal` | The processor waits for the poll interval |
+| In-memory | Polling signals | The processor waits for the poll interval |
 
 ### Retention Cleanup Errors
 
@@ -160,7 +167,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 ### Consolidated Test Projects
 
 - `LiteBus.Storage.UnitTests` (`InMemory/`, `EntityFrameworkCore/`)
-- `LiteBus.Storage.IntegrationTests` (`PostgreSql/`, `EntityFrameworkCore/`)
+- `LiteBus.Storage.IntegrationTests` (`PostgreSql/`, `Sqlite/`, `EntityFrameworkCore/`)
 - `LiteBus.Storage.Testing` (shared inbox/outbox store contract suites)
 
 ### Covered Use Cases
@@ -226,7 +233,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: Schema bootstrap for inbox tables
 - **Behavior**: **`EnsureAsync`** runs twice
 - **Expected outcome**: Tables are created once, and the second call succeeds without error
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlOutboxSchemaTests.EnsureAsync_ShouldCreateSchemaAndBeIdempotent`
 
@@ -235,7 +242,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: Schema bootstrap for outbox tables
 - **Behavior**: **`EnsureAsync`** runs twice
 - **Expected outcome**: The DDL is idempotent
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlSchemaDriftTests.InboxValidateAsync_WhenRequiredColumnMissing_ShouldThrowWithMissingColumns`
 
@@ -244,7 +251,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: Schema drift detection for the inbox
 - **Behavior**: **`ValidateAsync`** runs against an incomplete schema
 - **Expected outcome**: An actionable drift error with the missing column names
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlSchemaDriftTests.OutboxValidateAsync_WhenRequiredColumnMissing_ShouldThrowWithMissingColumns`
 
@@ -253,7 +260,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: Schema drift detection for the outbox
 - **Behavior**: **`ValidateAsync`** runs against an incomplete schema
 - **Expected outcome**: The missing columns are reported
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlSchemaHostingTests.InboxSchemaInitializer_WhenEnabled_ShouldCreateSchemaOnStartup`
 
@@ -262,7 +269,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: The **`EnsureSchemaCreationOnStartup()`** startup task
 - **Behavior**: A host run with the schema initializer enabled
 - **Expected outcome**: The schema is present after startup
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapVersion1Columns`
 
@@ -298,7 +305,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: PostgreSQL module registration
 - **Behavior**: **`UsePostgreSqlStorage`** runs on the inbox builder
 - **Expected outcome**: The writer, lease, and state interfaces are available
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlModuleRegistrationTests.SharedDataSource_inbox_and_outbox_modules_should_resolve_same_instance`
 
@@ -307,7 +314,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: The **`UseDataSource(NpgsqlDataSource)`** shared configuration
 - **Behavior**: Both modules register with the same data source
 - **Expected outcome**: The same singleton pool instance
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlInboxWorkSignalNotifyTests.WaitForWorkOrDelayAsync_when_row_inserted_should_wake_before_poll_timeout`
 
@@ -316,7 +323,7 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 - **Description**: The work signal NOTIFY path
 - **Behavior**: Insert a row while the processor waits
 - **Expected outcome**: An early wake before the poll timeout
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `EfCoreOutboxStoreParityTests.LeasePendingAsync_FiltersByTenantId`
 
@@ -355,6 +362,6 @@ It leases, atomically, only the listed envelopes that are pending and not under 
 
 ### Out-of-Scope Use Cases
 
-- SQL Server and SQLite production stores
+- SQL Server production stores
 - Automatic deep storage payload dedup refactor
 - Cross-process in-memory durability

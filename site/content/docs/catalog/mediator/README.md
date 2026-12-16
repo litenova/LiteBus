@@ -9,6 +9,7 @@ The mediator axis provides in-process command, query, and event mediation on top
 | ID | Name | Maturity |
 | --- | --- | --- |
 | [mediator.commands](commands.md) | Commands | GA |
+| [mediator.command-batches](command-batches.md) | Command batches | GA |
 | [mediator.queries](queries.md) | Queries | GA |
 | [mediator.events](events.md) | Events | GA |
 | [mediator.handler-pipeline](handler-pipeline.md) | Handler pipeline | GA |
@@ -27,6 +28,8 @@ The mediator axis provides in-process command, query, and event mediation on top
 | [mediator.command-idempotency](command-idempotency.md) | Command idempotency | GA |
 | [mediator.unit-of-work](unit-of-work.md) | Unit of work | GA |
 | [mediator.fault-refusal-classification](fault-refusal-classification.md) | Fault refusal classification | GA |
+| [mediator.refusal-catalog](refusal-catalog.md) | Refusal catalog | GA |
+| [mediator.holds](holds.md) | Holds | GA |
 
 ## Package Map
 

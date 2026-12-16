@@ -11,18 +11,24 @@
     "inbox-ef-core-storage",
     "outbox-ef-core-storage",
     "outbox-marten-storage",
+    "sqlite-inbox-storage",
+    "sqlite-outbox-storage",
     "postgresql-schema-management",
     "recurring-commands",
     "commands-postgresql-idempotency-store",
     "commands-marten",
+    "commands-sqlite",
     "auditing-marten",
     "auditing-postgresql",
     "auditing-entity-framework-core",
+    "auditing-sqlite",
     "auditing-s3-anchor",
     "auditing-azure-blob-anchor",
     "auditing-rfc3161-timestamp",
     "aspnetcore-idempotency-key",
     "aspnetcore-execution-identity",
-    "aspnetcore-problem-details"
+    "aspnetcore-problem-details",
+    "opentelemetry",
+    "autofac"
   ]
 }

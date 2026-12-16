@@ -35,7 +35,10 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 ///         appends, reads, erasure, expiry, and the checkpoint methods run on connections opened from
 ///         <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />, with writes serialized through the factory's <c>BEGIN IMMEDIATE</c>
 ///         write gate and transient lock retry policy. A caller that needs those operations inside its own transaction
-///         binds the store with <see cref="UseExistingConnection" />.
+///         binds the store with <see cref="UseExistingConnection" />. When a matching
+///         <see cref="SqliteAmbientTransaction.Current" /> scope is active for this store's database, writes enlist in
+///         that scope on its connection and reads borrow it, so neither blocks on the SQLite write lock the ambient
+///         transaction already holds.
 ///     </para>
 ///     <para>
 ///         Appends serialize under <c>BEGIN IMMEDIATE</c>. The store checks the expected head version explicitly and
@@ -304,6 +307,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                         exception);
                 }
             },
+            joinAmbientTransaction: true,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -334,7 +338,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         ISqliteTransactionProvider? transactionProvider,
         CancellationToken cancellationToken)
     {
-        return StageCoreAsync(segment, document, transactionProvider, cancellationToken);
+        return StageCoreAsync(segment, document, transactionProvider, joinAmbientTransaction: true, cancellationToken);
     }
 
     /// <summary>
@@ -354,7 +358,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     public ValueTask StageOutOfBandAsync(string segment, TDocument document, CancellationToken cancellationToken)
     {
-        return StageCoreAsync(segment, document, null, cancellationToken);
+        return StageCoreAsync(segment, document, null, joinAmbientTransaction: false, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -447,9 +451,10 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Documents stream in sequence windows of <see cref="SegmentPageSize" />, so verifying a large segment
-    ///     holds one page at a time. The cursor advances past the last sequence returned, which stays correct
-    ///     across gaps.
+    ///     Documents stream in keyset pages of <see cref="SegmentPageSize" /> ordered by sequence, so verifying a
+    ///     large segment holds one page at a time. The cursor advances past the last sequence returned, which stays
+    ///     correct across gaps of any size: each page starts at the first sequence after the last one returned, and
+    ///     an empty page ends the enumeration.
     /// </remarks>
     public async IAsyncEnumerable<TDocument> ReadSegmentAsync(
         string segment,
@@ -481,24 +486,19 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var windowEnd = cursor > long.MaxValue - SegmentPageSize
-                    ? long.MaxValue
-                    : cursor + SegmentPageSize - 1;
-                var pageEnd = toSequence.HasValue ? Math.Min(toSequence.Value, windowEnd) : windowEnd;
-
                 using var command = scope.CreateCommand(
                     $"""
                      SELECT document_key, sequence, document
                      FROM {_recordsTable}
                      WHERE segment = @segment
                        AND sequence >= @cursor
-                       AND sequence <= @pageEnd
+                       AND (@toSequence IS NULL OR sequence <= @toSequence)
                      ORDER BY sequence ASC
                      LIMIT {SegmentPageSize};
                      """);
                 command.Parameters.AddWithValue("@segment", segment);
                 command.Parameters.AddWithValue("@cursor", cursor);
-                command.Parameters.AddWithValue("@pageEnd", pageEnd);
+                AddNullableParameter(command, "@toSequence", toSequence);
 
                 List<TDocument> page = [];
                 var last = 0L;
@@ -655,6 +655,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
                 await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             },
+            joinAmbientTransaction: true,
             cancellationToken);
     }
 
@@ -780,6 +781,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
                 await failed.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             },
+            joinAmbientTransaction: true,
             cancellationToken);
     }
 
@@ -794,7 +796,10 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///         Segments are matched by their heads using <c>json_each</c> for attribute predicates, and deleted via
     ///         <c>json_each</c> over the matched segment list. A staged document whose segment has no head yet is
     ///         matched by its own tenant when the filter names one, so erasure by tenant removes staged documents even
-    ///         before the linker positions them.
+    ///         before the linker positions them. A staged document whose segment has a head is deleted only when
+    ///         that head matches the whole filter, attributes and opened-before included, through the matched
+    ///         segment list; the tenant-only staged delete covers headless segments and leaves the staged rows of a
+    ///         headed segment that fails any predicate intact.
     ///     </para>
     /// </remarks>
     public ValueTask EraseAsync(AuditSegmentFilter filter, CancellationToken cancellationToken)
@@ -857,12 +862,17 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                         $"""
                          DELETE FROM {_recordsTable}
                          WHERE sequence = 0
-                           AND tenant_id = @tenantId;
+                           AND tenant_id = @tenantId
+                           AND NOT EXISTS (
+                               SELECT 1
+                               FROM {_headsTable}
+                               WHERE {_headsTable}.segment = {_recordsTable}.segment);
                          """);
                     deleteStaged.Parameters.AddWithValue("@tenantId", filter.TenantId);
                     await deleteStaged.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 }
             },
+            joinAmbientTransaction: true,
             cancellationToken);
     }
 
@@ -922,6 +932,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                     await expireHead.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 }
             },
+            joinAmbientTransaction: true,
             cancellationToken);
     }
 
@@ -964,8 +975,8 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="ambient">
     ///     The provider of the business transaction to join, which is the success path, or <see langword="null" />
-    ///     for the out-of-band path, which opens its own connection and transaction and commits them before
-    ///     returning.
+    ///     for the out-of-band path, which enlists in a matching ambient SQLite transaction when one is active and
+    ///     otherwise opens its own connection and transaction and commits them before returning.
     /// </param>
     /// <param name="map">Maps the record with the scope's connection and transaction.</param>
     /// <param name="segmentOf">Returns the segment of the mapped document.</param>
@@ -991,14 +1002,43 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
                 return (document, segment);
             },
+            joinAmbientTransaction: true,
             cancellationToken);
     }
 
     /// <summary>
-    ///     Opens a read scope on the bound connection or a leased connection from the factory.
+    ///     Determines whether an ambient transaction scope targets the SQLite database this store writes to.
+    /// </summary>
+    /// <param name="scope">The ambient scope to test.</param>
+    /// <returns>
+    ///     <see langword="true" /> when <paramref name="scope" /> matches this store's database key; otherwise,
+    ///     <see langword="false" />.
+    /// </returns>
+    internal bool MatchesAmbientDatabase(SqliteAmbientTransactionScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return scope.MatchesDatabase(_connectionFactory.DatabaseKey);
+    }
+
+    /// <summary>
+    ///     Gets the active ambient SQLite transaction scope when it targets this store's database, or
+    ///     <see langword="null" /> when no matching scope is active.
+    /// </summary>
+    private SqliteAmbientTransactionScope? MatchingAmbientScope =>
+        SqliteAmbientTransaction.Current is { } ambient && MatchesAmbientDatabase(ambient) ? ambient : null;
+
+    /// <summary>
+    ///     Opens a read scope on the bound connection, the matching ambient transaction connection, or a leased
+    ///     connection from the factory.
     /// </summary>
     /// <param name="cancellationToken">The token used to cancel opening the connection.</param>
     /// <returns>The read scope that owns disposing any leased connection.</returns>
+    /// <remarks>
+    ///     A borrowed ambient connection reads the transaction's own uncommitted rows and never contends for the
+    ///     SQLite write lock the ambient transaction holds. The scope borrows without disposing: the ambient owner
+    ///     disposes the connection when its transaction completes.
+    /// </remarks>
     private async ValueTask<AuditReadScope> OpenReadScopeAsync(CancellationToken cancellationToken)
     {
         if (_transactionConnection is not null && _transaction is not null)
@@ -1006,22 +1046,38 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             return AuditReadScope.FromBorrowed(_transactionConnection, _transaction);
         }
 
+        if (MatchingAmbientScope is { } ambientScope)
+        {
+            return AuditReadScope.FromBorrowed(ambientScope.Connection, ambientScope.Transaction);
+        }
+
         var lease = await _connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return AuditReadScope.FromLease(lease);
     }
 
     /// <summary>
-    ///     Executes a write callback on the bound connection, an ambient transaction, or a factory-managed
-    ///     <c>BEGIN IMMEDIATE</c> transaction.
+    ///     Executes a write callback on the bound connection, an ambient transaction, a matching ambient SQLite
+    ///     transaction scope, or a factory-managed <c>BEGIN IMMEDIATE</c> transaction.
     /// </summary>
     /// <typeparam name="TResult">The result returned by <paramref name="action" />.</typeparam>
     /// <param name="ambient">The optional ambient transaction provider to enlist with.</param>
     /// <param name="action">The write callback.</param>
+    /// <param name="joinAmbientTransaction">
+    ///     <see langword="true" /> to enlist in the matching ambient SQLite transaction scope when neither a bound
+    ///     connection nor <paramref name="ambient" /> supplies a transaction; otherwise, <see langword="false" />.
+    /// </param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>The result of <paramref name="action" />.</returns>
+    /// <remarks>
+    ///     Enlisting in the matching ambient scope runs the callback inside that scope's exclusive gate on its
+    ///     connection and transaction, so the write commits or rolls back with the ambient transaction instead of
+    ///     opening a second writer against the SQLite write lock it holds. Callers that already run inside the
+    ///     ambient scope pass a provider for it and never reach the ambient branch, so the gate is not re-entered.
+    /// </remarks>
     private async ValueTask<TResult> ExecuteWriteAsync<TResult>(
         ISqliteTransactionProvider? ambient,
         Func<SqliteConnection, SqliteTransaction?, CancellationToken, ValueTask<TResult>> action,
+        bool joinAmbientTransaction,
         CancellationToken cancellationToken)
     {
         if (_transactionConnection is not null && _transaction is not null)
@@ -1034,6 +1090,14 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             return await action(connection, transaction, cancellationToken).ConfigureAwait(false);
         }
 
+        if (joinAmbientTransaction && MatchingAmbientScope is { } ambientScope)
+        {
+            return await ambientScope.RunExclusiveAsync(
+                async (ambientConnection, ambientTransaction, ambientCancellationToken) =>
+                    await action(ambientConnection, ambientTransaction, ambientCancellationToken).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         return await _connectionFactory.ExecuteWriteAsync(
             async (ownedConnection, ownedTransaction, ct) =>
                 await action(ownedConnection, ownedTransaction, ct).ConfigureAwait(false),
@@ -1041,16 +1105,21 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <summary>
-    ///     Executes a non-returning write callback on the bound connection, an ambient transaction, or a
-    ///     factory-managed <c>BEGIN IMMEDIATE</c> transaction.
+    ///     Executes a non-returning write callback on the bound connection, an ambient transaction, a matching
+    ///     ambient SQLite transaction scope, or a factory-managed <c>BEGIN IMMEDIATE</c> transaction.
     /// </summary>
     /// <param name="ambient">The optional ambient transaction provider to enlist with.</param>
     /// <param name="action">The write callback.</param>
+    /// <param name="joinAmbientTransaction">
+    ///     <see langword="true" /> to enlist in the matching ambient SQLite transaction scope when neither a bound
+    ///     connection nor <paramref name="ambient" /> supplies a transaction; otherwise, <see langword="false" />.
+    /// </param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>A task representing the asynchronous write.</returns>
     private async ValueTask ExecuteWriteAsync(
         ISqliteTransactionProvider? ambient,
         Func<SqliteConnection, SqliteTransaction?, CancellationToken, ValueTask> action,
+        bool joinAmbientTransaction,
         CancellationToken cancellationToken)
     {
         await ExecuteWriteAsync<int>(
@@ -1060,6 +1129,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                 await action(connection, transaction, ct).ConfigureAwait(false);
                 return 0;
             },
+            joinAmbientTransaction,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -1069,8 +1139,13 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
     /// <param name="ambient">
-    ///     The provider of the business transaction to join, or <see langword="null" /> to stage on the store's own
-    ///     connection.
+    ///     The provider of the business transaction to join, or <see langword="null" /> when no provider supplies
+    ///     one.
+    /// </param>
+    /// <param name="joinAmbientTransaction">
+    ///     <see langword="true" /> to enlist in the matching ambient SQLite transaction scope when
+    ///     <paramref name="ambient" /> supplies no transaction; <see langword="false" /> to always stage on the
+    ///     store's own connection.
     /// </param>
     /// <param name="cancellationToken">The token used to cancel the staging.</param>
     /// <returns>A task representing the asynchronous staging.</returns>
@@ -1079,6 +1154,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         string segment,
         TDocument document,
         ISqliteTransactionProvider? ambient,
+        bool joinAmbientTransaction,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -1087,6 +1163,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return ExecuteWriteAsync(
             ambient,
             (connection, transaction, ct) => StageInScopeAsync(connection, transaction, segment, document, ct),
+            joinAmbientTransaction,
             cancellationToken);
     }
 

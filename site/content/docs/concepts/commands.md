@@ -79,7 +79,7 @@ public sealed class PublishProductCreated : ICommandPostHandler<CreateProductCom
     {
         return result is null
             ? Task.CompletedTask
-            : _eventMediator.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
+            : _eventMediator.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken: cancellationToken);
     }
 }
 ```
@@ -105,7 +105,7 @@ public sealed class LogPaymentFailure : ICommandErrorHandler<ProcessPaymentComma
 
 An error handler runs when any stage throws. By default the outcome stays `MessageErrorOutcome.Unhandled` and LiteBus rethrows the original exception with its stack trace intact. Set `context.Outcome` to `MessageErrorOutcome.Handled` to recover. For a result-bearing command, also set `context.HandledResult` to the fallback value the caller receives.
 
-A `Handled` outcome without a usable `HandledResult` on a result-bearing command does not recover. LiteBus rethrows the original exception with its stack trace intact.
+A `Handled` outcome on a result-bearing command recovers the mediation even without a usable `HandledResult`; the caller then receives the default value for the result type. Set `HandledResult` to hand the caller a fallback value instead.
 
 ## Send a Command
 

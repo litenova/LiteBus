@@ -48,6 +48,33 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
             "Azure Service Bus consumer processor session failed and will restart with backoff.");
 
     /// <summary>
+    ///     The delegate that writes the transient Service Bus failure restart event.
+    /// </summary>
+    private static readonly Action<ILogger, string?, ServiceBusFailureReason, Exception?> ServiceBusProcessorRestartMessage =
+        LoggerMessage.Define<string?, ServiceBusFailureReason>(
+            LogLevel.Warning,
+            new EventId(4002, "ServiceBusProcessorSessionRestarting"),
+            "Azure Service Bus consumer processor session failed for entity {EntityPath} with reason {Reason} and will restart with backoff.");
+
+    /// <summary>
+    ///     The delegate that writes the terminal Service Bus failure event.
+    /// </summary>
+    private static readonly Action<ILogger, string?, ServiceBusFailureReason, Exception?> ServiceBusProcessorTerminalMessage =
+        LoggerMessage.Define<string?, ServiceBusFailureReason>(
+            LogLevel.Error,
+            new EventId(4003, "ServiceBusProcessorSessionFailed"),
+            "Azure Service Bus consumer processor session failed terminally for entity {EntityPath} with reason {Reason}.");
+
+    /// <summary>
+    ///     The delegate that writes the disposed client terminal event.
+    /// </summary>
+    private static readonly Action<ILogger, Exception> ProcessorDisposedMessage =
+        LoggerMessage.Define(
+            LogLevel.Error,
+            new EventId(4004, "ServiceBusProcessorDisposed"),
+            "Azure Service Bus consumer processor ended because the Service Bus client was disposed while the consumer was running.");
+
+    /// <summary>
     ///     Gets the cancellation source used to stop the active recovery loop.
     /// </summary>
     private CancellationTokenSource? _consumeCts;
@@ -117,6 +144,12 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     A faulted recovery loop is captured into the stop signal instead of thrown here, so the terminal failure
+    ///     surfaces through <see cref="WaitUntilStoppedAsync" />. When the caller cancels the stop wait while the
+    ///     loop is still running, the loop handles are kept and the stopped signal is not raised, so a later
+    ///     <see cref="StopAsync" /> call can finish the drain instead of racing the abandoned loop.
+    /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -130,30 +163,49 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
             }
 
             var consumeCts = _consumeCts;
+            var consumeTask = _consumeTask;
 
-            try
+            await consumeCts.CancelAsync().ConfigureAwait(false);
+
+            Exception? fault = null;
+
+            if (consumeTask is not null)
             {
-                await consumeCts.CancelAsync().ConfigureAwait(false);
-
-                if (_consumeTask is not null)
+                try
                 {
-                    try
-                    {
-                        await _consumeTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Expected when cancellation stops the recovery loop.
-                    }
+                    await consumeTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // The caller abandoned the stop wait. When the loop has not completed yet, the handles stay in
+                    // place so a later stop can finish the drain.
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected when cancellation stops the recovery loop.
+                }
+#pragma warning disable CA1031 // A faulted loop surfaces through WaitUntilStoppedAsync, not StopAsync.
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    fault = exception;
                 }
             }
-            finally
+
+            if (consumeTask is not null && !consumeTask.IsCompleted)
             {
-                consumeCts.Dispose();
+                return;
+            }
+
+            consumeCts.Dispose();
+
+            if (ReferenceEquals(_consumeCts, consumeCts))
+            {
                 _consumeCts = null;
                 _consumeTask = null;
-                SignalStopped();
             }
+
+            SignalStopped(fault);
         }
         finally
         {
@@ -174,6 +226,10 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     When the recovery loop is still running after the stop wait, the lifecycle gate stays alive instead of
+    ///     being disposed underneath the abandoned loop.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -182,7 +238,16 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
         }
 
         await StopAsync().ConfigureAwait(false);
-        _lifecycleGate.Dispose();
+
+        if (_consumeTask is null)
+        {
+            _lifecycleGate.Dispose();
+        }
+        else
+        {
+            // The loop is still running. A later DisposeAsync call retries the stop and the cleanup.
+            Interlocked.Exchange(ref _disposed, 0);
+        }
     }
 
     /// <summary>
@@ -192,6 +257,11 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
     ///     <see cref="ServiceBusException" /> and <see cref="ObjectDisposedException" /> are handled explicitly before
     ///     the final <see cref="Exception" /> handler, which logs unexpected processor failures and retries with
     ///     exponential backoff because SDK-specific fault types cannot enumerate every recoverable session failure.
+    ///     A transient <see cref="ServiceBusException" /> is logged with its reason and entity path and the session
+    ///     restarts with backoff. A non-transient <see cref="ServiceBusException" /> is logged as a terminal failure
+    ///     and faults the loop instead of restarting forever. An <see cref="ObjectDisposedException" /> raised while
+    ///     shutdown is cancelling the loop is a clean stop; the same exception without cancellation means the client
+    ///     was disposed underneath the running consumer and faults the loop.
     /// </remarks>
     /// <param name="options">The consumer options for the active subscription.</param>
     /// <param name="handler">The handler invoked for each delivery.</param>
@@ -217,21 +287,37 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
                 {
                     break;
                 }
-                catch (ServiceBusException)
+                catch (ServiceBusException exception)
                 {
                     if (cancellationToken.IsCancellationRequested)
                     {
                         break;
                     }
 
+                    if (!exception.IsTransient)
+                    {
+                        ServiceBusProcessorTerminalMessage(_logger, exception.EntityPath, exception.Reason, exception);
+                        SignalStopped(exception);
+                        throw;
+                    }
+
+                    ServiceBusProcessorRestartMessage(_logger, exception.EntityPath, exception.Reason, exception);
+
                     await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
 
                     retryDelay = TimeSpan.FromMilliseconds(
                         Math.Min(retryDelay.TotalMilliseconds * 2, _options.ConsumerErrorRetryMaxInterval.TotalMilliseconds));
                 }
-                catch (ObjectDisposedException)
+                catch (ObjectDisposedException exception)
                 {
-                    break;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
+                    ProcessorDisposedMessage(_logger, exception);
+                    SignalStopped(exception);
+                    throw;
                 }
 #pragma warning disable CA1031 // Last-resort recovery boundary: unexpected processor failures restart the session with backoff.
                 catch (Exception exception)
@@ -347,8 +433,15 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
     /// <summary>
     ///     Marks the current consume session as stopped.
     /// </summary>
-    private void SignalStopped()
+    /// <param name="exception">The broker failure that stopped the session, when one was supplied.</param>
+    private void SignalStopped(Exception? exception = null)
     {
+        if (exception is not null)
+        {
+            _stoppedTcs.TrySetException(exception);
+            return;
+        }
+
         _stoppedTcs.TrySetResult();
     }
 }

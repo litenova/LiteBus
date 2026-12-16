@@ -152,27 +152,47 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
     ///     commit listener dispatches exactly the immediate envelopes the mediation staged. Identifiers that this
     ///     instance did not mark are ignored, so callers pass every staged envelope without deciding immediacy
     ///     themselves. Duplicate submissions report the existing row instead of staging, so callers pass only
-    ///     <see cref="OutboxEnqueueOutcome.Enqueued" /> results.
+    ///     <see cref="OutboxEnqueueOutcome.Enqueued" /> results. Reporting consumes the mark, so every marked
+    ///     identifier leaves the set exactly once and the set never grows with the number of enqueues.
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void RecordStagedImmediateEnvelope(Guid envelopeId)
     {
-        if (_serviceProvider is null)
-        {
-            return;
-        }
-
         lock (_immediateGate)
         {
-            if (!_immediateEnvelopeIds.Contains(envelopeId))
+            if (!_immediateEnvelopeIds.Remove(envelopeId))
             {
                 return;
             }
         }
 
+        if (_serviceProvider is null)
+        {
+            return;
+        }
+
         if (_serviceProvider.GetService(typeof(StagedImmediateEnvelopes)) is StagedImmediateEnvelopes staged)
         {
             staged.Add(envelopeId);
+        }
+    }
+
+    /// <summary>
+    ///     Discards the immediate dispatch mark recorded for one envelope identifier.
+    /// </summary>
+    /// <param name="envelopeId">The envelope identifier whose mark is discarded.</param>
+    /// <remarks>
+    ///     The plain outbox writer calls this after it appends an envelope directly, because no commit listener
+    ///     stages that envelope for dispatch after a commit. Discarding removes the identifier from the mark set, so
+    ///     envelopes persisted without commit staging never accumulate in this instance. Identifiers that this
+    ///     instance did not mark are ignored.
+    /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void DiscardImmediateEnvelopeMark(Guid envelopeId)
+    {
+        lock (_immediateGate)
+        {
+            _immediateEnvelopeIds.Remove(envelopeId);
         }
     }
 

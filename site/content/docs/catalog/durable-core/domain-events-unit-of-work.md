@@ -9,6 +9,10 @@ Aggregates record application-owned domain events during business operations. At
 
 The guide [Domain Events and Unit of Work](../../reliable-messaging/domain-events-and-unit-of-work.md) describes the collector shape, the transaction boundary steps, the timing choices, the pipeline guidance, and harvesting from tracked aggregates. This page lists the public surface, package mapping, invariants, observability, and test coverage behind that guide.
 
+## What It Does
+
+Aggregates record application-owned domain events during business operations. At the transaction boundary the application drains those events, maps them to integration contracts, and stages them through `ITransactionalOutbox` before committing domain state. Harvesters move events buffered on tracked aggregates into the collector first, and per-event decisions made on `OutboxModuleBuilder` decide how each drained event is translated, staged, ignored, or published in process.
+
 ## Mapping
 
 The mapper sets the integration-specific metadata. For example, an order mapping can derive a stable idempotency key from the aggregate identifier and route the contract to `orders.events`:
@@ -40,13 +44,13 @@ registry.AddOutbox(outbox =>
 
 Staging runs only when the outcome is `MediationOutcome.Succeeded`. A failed mediation stages nothing. The staging handler resolves `ITransactionalOutbox` lazily and only when the drain is non-empty, so mediations that collect nothing never touch it.
 
-The application must register a scoped non-generic `ITransactionalOutbox` (the ambient PostgreSQL provider, the Entity Framework Core interceptor adapter, or the Marten writer). Collecting events without one fails staging with a descriptive error. Entity Framework Core registers the non-generic adapter over `ITransactionalOutbox<TContext>` only when `EnableSaveChangesInterceptor()` is set. When `UseAmbientTrace` is also enabled, staged envelopes stamp ambient trace.
+The application must register a scoped non-generic `ITransactionalOutbox` (the ambient PostgreSQL provider, the Entity Framework Core interceptor adapter, or the Marten writer). Collecting events without one fails staging with a descriptive error. Entity Framework Core registers the non-generic adapter over `ITransactionalOutbox<TContext>` only when `EnableSaveChangesInterceptor()` is set. When `UseAmbientTrace` is also enabled, staged envelopes stamp ambient trace. When `UseAmbientTenant()` is also enabled, staged envelopes stamp the ambient execution identity tenant onto envelopes whose item tenant is `TenantScope.Unscoped`.
 
 ## Harvesting from Tracked Aggregates
 
-Before draining, the staging handler runs every registered `IDomainEventHarvester` against the collector, so domain events buffered on tracked aggregates move into the collector and stage with the same unit of work. Without a registered harvester, the collector drains as before. Harvesters run only on `MediationOutcome.Succeeded`; a failed mediation runs no harvester and stages nothing.
+Before draining, the staging handler runs every registered `IDomainEventHarvester` against the collector, so domain events buffered on tracked aggregates move into the collector and stage with the same unit of work. Without a registered harvester, only collected events drain. Harvesters run only on `MediationOutcome.Succeeded`; a failed mediation runs no harvester and stages nothing.
 
-Aggregates that implement `IHasDomainEvents` are harvested by default once a storage harvester is registered. Aggregates with their own event storage configure accessor pairs with `OutboxModuleBuilder.HarvestDomainEvents<TAggregate>(Func<TAggregate, IEnumerable<object>> events, Action<TAggregate> clear)`. A configured accessor wins over the default for its aggregate type, applies to derived types and proxies through the configured base type, and replaces the previous pair when the same aggregate type is registered twice. A harvester collects each entity's events before clearing them, so a failure leaves the buffered events on the entity, and clearing keeps nested mediations safe: a child mediation harvests and clears first, and the parent finds nothing left.
+Aggregates that implement `IHasDomainEvents` are harvested by default once a storage harvester is registered. Aggregates with their own event storage configure accessor pairs with `OutboxModuleBuilder.HarvestDomainEvents<TAggregate>(Func<TAggregate, IEnumerable<object>> events, Action<TAggregate> clear)`. The `HarvestDomainEvents(Type, Func<object, IEnumerable<object>>, Action<object>)` overload accepts a runtime aggregate type, including open generic definitions such as `typeof(AggregateRoot<>)`, which match through the base-type chain and interfaces. Closed types registered through it behave like the generic overload. `HarvestDomainEventsWhere(Func<Type, bool>, Func<object, IEnumerable<object>>, Action<object>)` registers a predicate-based accessor: exact type matches win first, then the first matching predicate in registration order. A configured accessor wins over the default for its aggregate type, applies to derived types and proxies through the configured base type, and replaces the previous pair when the same aggregate type is registered twice. A harvester collects each entity's events before clearing them, so a failure leaves the buffered events on the entity, and clearing keeps nested mediations safe: a child mediation harvests and clears first, and the parent finds nothing left.
 
 The Marten harvester reads the pending inserts, updates, and deletions of the scoped `IDocumentSession`. A deletion harvests only when it carries a document, as with `session.Delete(entity)`; `DeleteWhere` carries no document, so flows that delete by predicate collect their events on `IDomainEventCollector` by hand. The Entity Framework Core harvester reads the `ChangeTracker` entries of the configured `DbContext` in every state: a loaded aggregate that raises an event without touching a mapped property stays `Unchanged`, and its events still harvest. Each storage builder registers its harvester through its own `HarvestDomainEvents()` method.
 
@@ -63,6 +67,14 @@ The Marten harvester reads the pending inserts, updates, and deletions of the sc
 | `IDomainEventHarvester` | Moves the domain events of tracked entities into the collector through `HarvestInto` |
 | `IHasDomainEvents` | Optional entity contract harvested by default: `DomainEvents` plus `ClearDomainEvents` |
 | `OutboxModuleBuilder.HarvestDomainEvents<TAggregate>` | Configures the read and clear accessors for one aggregate type with its own event storage |
+| `OutboxModuleBuilder.HarvestDomainEvents(Type, ...)` | Configures accessors for a runtime aggregate type, including open generic definitions that match through the base-type chain and interfaces |
+| `OutboxModuleBuilder.HarvestDomainEventsWhere(...)` | Configures accessors by type predicate. Exact type matches win first, then the first matching predicate in registration order |
+| `OutboxModuleBuilder.TranslateDomainEvent<TEvent>(Func<TEvent, IReadOnlyList<object>>)` | Translates one domain event type into the messages to stage, through a function. One decision per event type: an identical repeat is a no-op, a different decision fails composition naming both |
+| `OutboxModuleBuilder.TranslateDomainEvent<TEvent, TTranslator>()` | Translates one domain event type through a translator resolved from the dispatch scope. One decision per event type, with the same conflict rule |
+| `OutboxModuleBuilder.IgnoreDomainEvent<TEvent>()` | Drops one domain event type without staging it. Ignoring an event that a handler or projection subscribes to fails composition. One decision per event type, with the same conflict rule |
+| `OutboxModuleBuilder.PublishDomainEventInProcess<TEvent>()` | Publishes one domain event type in process through the event mediator after the commit, as a root mediation with a cause. One decision per event type, with the same conflict rule |
+| `OutboxModuleBuilder.StageDomainEvent<TEvent>()` | Stages one domain event type unchanged in its collected shape. Counts as decided under `RequireDomainEventDecision()`. One decision per event type, with the same conflict rule |
+| `OutboxModuleBuilder.RequireDomainEventDecision()` | Fails staging before the commit when a drained domain event has no registered decision, naming the event type and the missing decision |
 | `DomainEventAccessors` | Applies configured accessors with an `IHasDomainEvents` fallback, and clears what it moved |
 | `PostgreSqlOutboxModuleBuilder.HarvestDomainEvents()` | Registers the Marten harvester over the scoped `IDocumentSession` pending inserts, updates, and deletions |
 | `EfCoreOutboxStorageModuleBuilder.HarvestDomainEvents()` | Registers the harvester over the configured `DbContext` change tracker entries |
@@ -81,6 +93,11 @@ The Marten harvester reads the pending inserts, updates, and deletions of the sc
 | `LiteBus.Outbox.Storage.Marten` | Marten session harvesting through the PostgreSQL storage builder |
 | `LiteBus.Outbox.Storage.PostgreSql` | Bound or ambient PostgreSQL transactional staging |
 | `LiteBus.Events` | Optional after-commit in-process mediation |
+
+## Requires
+
+- Register a scoped non-generic `ITransactionalOutbox` for staging, and `StageCollectedEvents()` (with harvester or decision registrations as needed) on the outbox builder.
+- Register the contract for each staged integration event type.
 
 ## Invariants
 
@@ -107,6 +124,8 @@ The Marten harvester reads the pending inserts, updates, and deletions of the sc
 Domain event collection has no LiteBus meter because it is application-owned. After commit, staged integration events appear in `litebus.outbox.queue.depth`. Successful background publication increments `litebus.outbox.processor.published`. An event that is never drained does not reach either signal, so applications can add a collector-specific counter when this failure mode needs monitoring.
 
 ## Test Coverage
+
+### Covered
 
 - `DomainEventOutboxPatternTests.HandleAsync_WithRecordedDomainEvent_ShouldDrainMapAndEnqueueIntegrationEvent` defines an aggregate buffer, an explicit collector, an explicit mapper, a handler, and a bound transactional writer. It verifies the aggregate buffer is cleared and the stored envelope carries the registered contract, the topic, a deterministic idempotency key, and the mapped payload.
 - `DomainEventStagingTests.PublishAsync_should_stage_collected_events_on_success` verifies collected events drain into `ITransactionalOutbox` when the mediation succeeds. `PublishAsync_should_stage_nothing_on_failure` verifies a failed mediation stages nothing.

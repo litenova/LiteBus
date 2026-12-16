@@ -24,15 +24,29 @@ namespace LiteBus.Auditing.Checkpoints;
 ///         instead of failing the cut or the append that triggered it.
 ///     </para>
 ///     <para>
-///         The conflict retry loop covers the read, sign, and store only. A concurrent writer that moves the head
-///         between the read and the head advance fails the advance with <see cref="AuditHeadConflictException" />;
-///         the stored checkpoint remains as a valid prefix anchor and the next pass cuts from the newer head.
-///         Publishers run outside that loop, so a publisher that throws a storage exception never spins the cut.
+///         The conflict retry loop covers the read, sign, and conditional head advance only. The checkpoint is
+///         stored after the head advance succeeds, so a lost race stores no orphan checkpoint. A concurrent writer
+///         that moves the head between the read and the advance fails the advance with
+///         <see cref="AuditHeadConflictException" />; the cut re-reads the newer head and retries a bounded number
+///         of times with a capped backoff, then propagates the conflict. Publishers run outside that loop, so a
+///         publisher that throws a storage exception never spins the cut.
 ///     </para>
 /// </remarks>
 internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
     where TDocument : class, IAuditChainDocument
 {
+    /// <summary>
+    ///     The most times a conflicted cut is retried against the winning head before the conflict is reported
+    ///     to the caller.
+    /// </summary>
+    private const int MaxConflictRetries = 32;
+
+    /// <summary>
+    ///     The longest pause between conflict retries, so sustained contention backs off without stalling a
+    ///     cut for long.
+    /// </summary>
+    private const int MaxConflictBackoffMilliseconds = 25;
+
     /// <summary>
     ///     The store heads, documents, and checkpoints are read from and written to. Held for the life of the lifecycle.
     /// </summary>
@@ -107,6 +121,7 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
         }
 
         var signers = ResolveSigners();
+        var conflicts = 0;
 
         while (true)
         {
@@ -162,8 +177,6 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
                 Signature = signatures.Count == 0 ? null : signatures[0],
             };
 
-            await _store.StoreCheckpointAsync(checkpoint, cancellationToken).ConfigureAwait(false);
-
             var updated = head with
             {
                 LastCheckpointSequence = checkpoint.Sequence,
@@ -176,13 +189,28 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
                 await _store
                     .AppendAsync(segment, head, [], updated, cancellationToken)
                     .ConfigureAwait(false);
-
-                return checkpoint;
             }
             catch (AuditHeadConflictException)
             {
+                // Another writer committed first. The checkpoint was not stored yet, so the retry stores no
+                // orphan. After the bounded retries the conflict propagates instead of spinning forever.
+                conflicts++;
+
+                if (conflicts > MaxConflictRetries)
+                {
+                    throw;
+                }
+
                 AuditingLogMessages.CheckpointCutRetried(_logger, segment, checkpoint.Id);
+
+                await DelayBeforeConflictRetryAsync(conflicts, cancellationToken).ConfigureAwait(false);
+
+                continue;
             }
+
+            await _store.StoreCheckpointAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+
+            return checkpoint;
         }
     }
 
@@ -289,6 +317,31 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
             }
 #pragma warning restore CA1031
         }
+    }
+
+    /// <summary>
+    ///     Pauses before a conflict retry, with a small capped exponential backoff and jitter.
+    /// </summary>
+    /// <param name="conflicts">The conflicts so far, starting at one for the first lost race.</param>
+    /// <param name="cancellationToken">The token used to cancel the pause.</param>
+    /// <returns>A task that completes when the pause ends.</returns>
+    /// <remarks>
+    ///     The first two retries run immediately, so ordinary contention costs no time. Later retries wait an
+    ///     exponentially growing pause capped at <c>MaxConflictBackoffMilliseconds</c>, plus up to two
+    ///     milliseconds of jitter, so cuts that lost the same race do not retry in lockstep.
+    /// </remarks>
+    private static async ValueTask DelayBeforeConflictRetryAsync(int conflicts, CancellationToken cancellationToken)
+    {
+        if (conflicts <= 2)
+        {
+            return;
+        }
+
+        var shift = Math.Min(conflicts - 3, 4);
+        var delayMilliseconds = Math.Min(MaxConflictBackoffMilliseconds, 2 << shift)
+            + Random.Shared.Next(0, 3);
+
+        await Task.Delay(TimeSpan.FromMilliseconds(delayMilliseconds), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -78,18 +78,35 @@ public sealed class EfCoreOutboxStore :
     private readonly bool _saveChangesOnAdd = true;
 
     /// <summary>
+    ///     The clock used for lease timestamps when an explicit <see cref="TimeProvider" /> was supplied by the caller.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    ///     Whether an explicit <see cref="TimeProvider" /> was supplied by the caller instead of reading the database clock.
+    /// </summary>
+    private readonly bool _useExplicitClock;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="EfCoreOutboxStore" /> class using an EF Core context factory.
     /// </summary>
     /// <param name="operationContextFactory">The factory that creates one database context per store operation.</param>
     /// <param name="options">The store options.</param>
+    /// <param name="timeProvider">
+    ///     Optional clock for lease timestamps in deterministic tests; when <see langword="null" /> or
+    ///     <see cref="TimeProvider.System" />, relational providers read the authoritative database clock.
+    /// </param>
     internal EfCoreOutboxStore(
         IEfCoreOutboxDbContextFactory operationContextFactory,
-        EntityFrameworkCoreOutboxStoreOptions options)
+        EntityFrameworkCoreOutboxStoreOptions options,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(operationContextFactory);
         ArgumentNullException.ThrowIfNull(options);
         _operationContextFactory = operationContextFactory;
         _options = options;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
     /// <summary>
@@ -102,12 +119,21 @@ public sealed class EfCoreOutboxStore :
     ///     avoids this by creating and disposing one context per operation through <c>IDbContextFactory</c>.
     /// </param>
     /// <param name="options">The store options.</param>
+    /// <param name="timeProvider">
+    ///     Optional clock for lease timestamps in deterministic tests; when <see langword="null" /> or
+    ///     <see cref="TimeProvider.System" />, relational providers read the authoritative database clock.
+    /// </param>
     public EfCoreOutboxStore(
         Func<CancellationToken, Task<IOutboxDbContext>> contextFactory,
-        EntityFrameworkCoreOutboxStoreOptions options)
+        EntityFrameworkCoreOutboxStoreOptions options,
+        TimeProvider? timeProvider = null)
     {
-        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
+        ArgumentNullException.ThrowIfNull(contextFactory);
+        ArgumentNullException.ThrowIfNull(options);
+        _contextFactory = contextFactory;
+        _options = options;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
     /// <summary>
@@ -120,15 +146,26 @@ public sealed class EfCoreOutboxStore :
     ///     inside
     ///     <see cref="AddAsync(OutboxEnvelope, CancellationToken)" />; otherwise, <see langword="false" />.
     /// </param>
+    /// <param name="timeProvider">Optional explicit clock carried over from the store that created this instance.</param>
     private EfCoreOutboxStore(
         IOutboxDbContext context,
         EntityFrameworkCoreOutboxStoreOptions options,
-        bool saveChangesOnAdd)
+        bool saveChangesOnAdd,
+        TimeProvider? timeProvider = null)
     {
-        _existingContext = context ?? throw new ArgumentNullException(nameof(context));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(options);
+        _existingContext = context;
+        _options = options;
         _saveChangesOnAdd = saveChangesOnAdd;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
+
+    /// <summary>
+    ///     Gets the timestamp recorded when a terminal envelope carries no published or dead-lettered instant of its own.
+    /// </summary>
+    private DateTimeOffset TerminalFallbackNow => _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()
@@ -337,10 +374,12 @@ public sealed class EfCoreOutboxStore :
             }
 
             var provider = EfCoreProviderResolver.Resolve(dbContext, _options.LeaseProvider);
-            var expiresAt = provider == EfCoreStorageProvider.InMemory
-                ? request.RequestedExpiresAt
-                : (await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, token).ConfigureAwait(false))
-                    .Add(request.LeaseDuration);
+            var expiresAt = _useExplicitClock
+                ? _timeProvider.GetUtcNow().Add(request.LeaseDuration)
+                : provider == EfCoreStorageProvider.InMemory
+                    ? request.RequestedExpiresAt
+                    : (await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, token).ConfigureAwait(false))
+                        .Add(request.LeaseDuration);
 
             var renewalQuery = dbContext.Set<OutboxMessageEntity>()
                 .Where(message =>
@@ -484,10 +523,13 @@ public sealed class EfCoreOutboxStore :
 
             if (provider == EfCoreStorageProvider.InMemory)
             {
-                return await LeasePendingInMemoryAsync(context, request, token).ConfigureAwait(false);
+                var effectiveRequest = _useExplicitClock ? request with { Now = _timeProvider.GetUtcNow() } : request;
+                return await LeasePendingInMemoryAsync(context, effectiveRequest, token).ConfigureAwait(false);
             }
 
-            var databaseNow = await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, token).ConfigureAwait(false);
+            var databaseNow = _useExplicitClock
+                ? _timeProvider.GetUtcNow()
+                : await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, token).ConfigureAwait(false);
             var databaseRequest = request with { Now = databaseNow };
 
             if (provider == EfCoreStorageProvider.Sqlite)
@@ -531,10 +573,13 @@ public sealed class EfCoreOutboxStore :
 
             if (provider == EfCoreStorageProvider.InMemory)
             {
-                return await LeaseByIdInMemoryAsync(context, request, token).ConfigureAwait(false);
+                var effectiveRequest = _useExplicitClock ? request with { Now = _timeProvider.GetUtcNow() } : request;
+                return await LeaseByIdInMemoryAsync(context, effectiveRequest, token).ConfigureAwait(false);
             }
 
-            var databaseNow = await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, token).ConfigureAwait(false);
+            var databaseNow = _useExplicitClock
+                ? _timeProvider.GetUtcNow()
+                : await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, token).ConfigureAwait(false);
             var databaseRequest = request with { Now = databaseNow };
 
             if (provider == EfCoreStorageProvider.Sqlite)
@@ -938,7 +983,7 @@ public sealed class EfCoreOutboxStore :
         where TContext : DbContext, IOutboxDbContext
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new EfCoreOutboxStore(context, _options, false);
+        return new EfCoreOutboxStore(context, _options, false, _timeProvider);
     }
 
     /// <summary>
@@ -948,7 +993,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="envelopes">The published envelopes to persist.</param>
     /// <param name="cancellationToken">A token that cancels the update.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
-    private static async Task<HashSet<Guid>> ApplyPublishedAsync(
+    private async Task<HashSet<Guid>> ApplyPublishedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -967,7 +1012,7 @@ public sealed class EfCoreOutboxStore :
 
         foreach (var envelope in envelopes)
         {
-            var publishedAt = envelope.PublishedAt ?? DateTimeOffset.UtcNow;
+            var publishedAt = envelope.PublishedAt ?? TerminalFallbackNow;
 
             var affected = await dbContext.Set<OutboxMessageEntity>()
                 .Where(message =>
@@ -1007,7 +1052,7 @@ public sealed class EfCoreOutboxStore :
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
     ///     lease-generation concurrency token instead of failing the whole batch.
     /// </remarks>
-    private static async Task<HashSet<Guid>> ApplyPublishedTrackedAsync(
+    private async Task<HashSet<Guid>> ApplyPublishedTrackedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1048,7 +1093,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="envelopes">The failed envelopes to persist.</param>
     /// <param name="cancellationToken">A token that cancels the update.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
-    private static async Task<HashSet<Guid>> ApplyFailedAsync(
+    private async Task<HashSet<Guid>> ApplyFailedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1107,7 +1152,7 @@ public sealed class EfCoreOutboxStore :
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
     ///     lease-generation concurrency token instead of failing the whole batch.
     /// </remarks>
-    private static async Task<HashSet<Guid>> ApplyFailedTrackedAsync(
+    private async Task<HashSet<Guid>> ApplyFailedTrackedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1148,7 +1193,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
     /// <param name="cancellationToken">A token that cancels the update.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
-    private static async Task<HashSet<Guid>> ApplyDeadLetteredAsync(
+    private async Task<HashSet<Guid>> ApplyDeadLetteredAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1183,7 +1228,7 @@ public sealed class EfCoreOutboxStore :
                         .SetProperty(message => message.LastError, envelope.LastError)
                         .SetProperty(message => message.ErrorType, envelope.ErrorType)
                         .SetProperty(message => message.FirstFailedAt, message => message.FirstFailedAt ?? envelope.FirstFailedAt)
-                        .SetProperty(message => message.DeadLetteredAt, envelope.DeadLetteredAt ?? DateTimeOffset.UtcNow),
+                        .SetProperty(message => message.DeadLetteredAt, envelope.DeadLetteredAt ?? TerminalFallbackNow),
                     cancellationToken)
                 .ConfigureAwait(false);
 
@@ -1207,7 +1252,7 @@ public sealed class EfCoreOutboxStore :
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
     ///     lease-generation concurrency token instead of failing the whole batch.
     /// </remarks>
-    private static async Task<HashSet<Guid>> ApplyDeadLetteredTrackedAsync(
+    private async Task<HashSet<Guid>> ApplyDeadLetteredTrackedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1595,7 +1640,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="request">The lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The leased message envelopes.</returns>
-    private static async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingInMemoryAsync(
+    private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingInMemoryAsync(
         IOutboxDbContext context,
         OutboxLeaseRequest request,
         CancellationToken cancellationToken)
@@ -1619,7 +1664,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="request">The lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The leased message envelopes.</returns>
-    private static async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingInMemoryCoreAsync(
+    private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingInMemoryCoreAsync(
         IOutboxDbContext context,
         OutboxLeaseRequest request,
         CancellationToken cancellationToken)
@@ -1876,7 +1921,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="request">The targeted lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The envelopes claimed by this call.</returns>
-    private static async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdInMemoryAsync(
+    private async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdInMemoryAsync(
         IOutboxDbContext context,
         OutboxTargetedLeaseRequest request,
         CancellationToken cancellationToken)
@@ -1900,7 +1945,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="request">The targeted lease request.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The envelopes claimed by this call.</returns>
-    private static async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdInMemoryCoreAsync(
+    private async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdInMemoryCoreAsync(
         IOutboxDbContext context,
         OutboxTargetedLeaseRequest request,
         CancellationToken cancellationToken)
@@ -2311,7 +2356,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="entity">The entity to update.</param>
     /// <param name="envelope">The envelope produced by a transition method.</param>
     /// <param name="leasedAt">The lease timestamp recorded as <c>last_attempted_at</c> when supplied.</param>
-    private static void ApplyMutableState(
+    private void ApplyMutableState(
         OutboxMessageEntity entity,
         OutboxEnvelope envelope,
         DateTimeOffset? leasedAt = null)
@@ -2345,7 +2390,7 @@ public sealed class EfCoreOutboxStore :
             : entity.FirstFailedAt ?? envelope.FirstFailedAt;
 
         entity.DeadLetteredAt = envelope.Status == OutboxStatus.DeadLettered
-            ? envelope.DeadLetteredAt ?? DateTimeOffset.UtcNow
+            ? envelope.DeadLetteredAt ?? TerminalFallbackNow
             : envelope.DeadLetteredAt;
 
         if (envelope.Status == OutboxStatus.Publishing && leasedAt is not null)
@@ -2355,7 +2400,7 @@ public sealed class EfCoreOutboxStore :
 
         if (envelope.Status == OutboxStatus.Published)
         {
-            entity.PublishedAt = envelope.PublishedAt ?? DateTimeOffset.UtcNow;
+            entity.PublishedAt = envelope.PublishedAt ?? TerminalFallbackNow;
         }
     }
 

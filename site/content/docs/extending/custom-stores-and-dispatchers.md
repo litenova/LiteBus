@@ -1,6 +1,6 @@
 # Custom Stores and Dispatchers
 
-The inbox and outbox modules define storage as narrow interfaces and ship PostgreSQL, EF Core, and InMemory implementations. When you need a different database, or want the outbox to publish to a message broker instead of in-process handlers, you implement these roles yourself. Read [Reliable Messaging](../reliable-messaging/README.md) first.
+The inbox and outbox modules define storage as narrow interfaces and ship PostgreSQL, SQLite, EF Core, and in-memory implementations, with Marten transactional storage for the outbox. The saga module defines its store the same way and ships PostgreSQL, SQLite, EF Core, Marten, and in-memory implementations. When you need a different database, or want the outbox to publish to a message broker instead of in-process handlers, you implement these roles yourself. Read [Reliable Messaging](../reliable-messaging/README.md) first.
 
 ## Custom Stores and Transactional Writes
 
@@ -30,6 +30,14 @@ The writer receives envelopes with identifier, contract name and version, payloa
 | `IOutboxLeaseStore` | `PipelinedOutboxProcessor` | Atomically claim due messages. |
 | `IOutboxStateWriter` | `PipelinedOutboxProcessor` | `PersistAsync` published, retry, or dead-letter state. |
 
+## Saga Store Roles
+
+| Role | Used by | Responsibility |
+| --- | --- | --- |
+| `ISagaStore` | Saga orchestrator | Persist saga state keyed by correlation with optimistic concurrency: load state, save state, save and complete, complete, query, and purge. |
+
+Built-in saga stores register through `UseInMemoryStorage()` on `SagaModuleBuilder` and through the PostgreSQL, SQLite, EF Core, and Marten saga storage adapters selected inside `EnableSaga(...)`. A custom store implements `ISagaStore` and registers that implementation in place of a built-in adapter.
+
 ## Dispatchers
 
 ```csharp
@@ -41,15 +49,18 @@ public interface IInboxDispatcher
 public interface IOutboxDispatcher
 {
     Task DispatchAsync(OutboxEnvelope message, CancellationToken cancellationToken = default);
+    Task DispatchAsync(OutboxEnvelope message, OutboxDispatchKind kind, CancellationToken cancellationToken = default);
 }
 ```
+
+The delivery-kind overload names the path that started the dispatch. The default implementation delegates to the single-argument overload, so transport dispatchers and test fakes keep their behavior. The in-process dispatcher overrides it to stamp the kind into the reaction dispatch context, which immediate dispatch relies on.
 
 Register built-in dispatchers through nested `Use*` extensions:
 
 | Path | In-process | External broker |
 | --- | --- | --- |
-| Inbox | `UseInProcessDispatch()`: `LiteBus.Inbox.Dispatch.InProcess` | Root `AddAmqpTransport(...)` plus `UseAmqpDispatch(...)`: `LiteBus.Inbox.Dispatch.Amqp`; root `AddInMemoryTransport()` plus `UseInMemoryDispatch(...)`: `LiteBus.Inbox.Dispatch.InMemory` |
-| Outbox | `UseInProcessDispatch()`: `LiteBus.Outbox.Dispatch.InProcess` | Root `AddAmqpTransport(...)` plus `UseAmqpDispatch(...)`: `LiteBus.Outbox.Dispatch.Amqp`; root `AddInMemoryTransport()` plus `UseInMemoryDispatch(...)`: `LiteBus.Outbox.Dispatch.InMemory` |
+| Inbox | `UseInProcessDispatch()`: `LiteBus.Inbox.Dispatch.InProcess` | Root `AddAmqpTransport(...)` plus `UseAmqpDispatch(...)`: `LiteBus.Inbox.Dispatch.Amqp`; root `AddKafkaTransport(...)` plus `UseKafkaDispatch(...)`: `LiteBus.Inbox.Dispatch.Kafka`; root `AddAzureServiceBusTransport(...)` plus `UseAzureServiceBusDispatch(...)`: `LiteBus.Inbox.Dispatch.AzureServiceBus`; root `AddAwsSqsTransport(...)` plus `UseAwsSqsDispatch(...)`: `LiteBus.Inbox.Dispatch.AwsSqs`; root `AddInMemoryTransport()` plus `UseInMemoryDispatch(...)`: `LiteBus.Inbox.Dispatch.InMemory` |
+| Outbox | `UseInProcessDispatch()`: `LiteBus.Outbox.Dispatch.InProcess` | Root `AddAmqpTransport(...)` plus `UseAmqpDispatch(...)`: `LiteBus.Outbox.Dispatch.Amqp`; root `AddKafkaTransport(...)` plus `UseKafkaDispatch(...)`: `LiteBus.Outbox.Dispatch.Kafka`; root `AddAzureServiceBusTransport(...)` plus `UseAzureServiceBusDispatch(...)`: `LiteBus.Outbox.Dispatch.AzureServiceBus`; root `AddAwsSqsTransport(...)` plus `UseAwsSqsDispatch(...)`: `LiteBus.Outbox.Dispatch.AwsSqs`; root `AddInMemoryTransport()` plus `UseInMemoryDispatch(...)`: `LiteBus.Outbox.Dispatch.InMemory` |
 
 Throw when dispatch fails. The processor records retry or dead-letter state from the exception.
 
@@ -74,7 +85,7 @@ builder.AddInbox(inbox =>
 - **Reclaimable expiry** means expired leases become claimable again.
 - **Generation fencing** increments a monotonic generation on every acquisition. Renewal and terminal persistence require the owner plus the generation.
 - **Lease release** implements `ILeaseRenewable.ReleaseLeaseAsync`: it returns the row to `Pending` (or `Failed` when it already carries an error) with the lease cleared, `AttemptCount` decremented, and visibility unchanged. The default returns `false`, in which case a shutdown or drain still spends an attempt.
-- **Authoritative clock** means relational implementations calculate eligibility and expiry from database time, not the caller's wall clock.
+- **Authoritative clock** means relational implementations calculate eligibility and expiry from database time, not the caller's wall clock. When an explicit non-`System` `TimeProvider` is supplied, such as a fake clock in tests, relational inbox and outbox stores use that provider for visibility, expiry, and renewal.
 - **Terminal persistence** returns explicit outcomes from `PersistAsync` when the lease is lost (see `PersistResult`).
 
 ## Next

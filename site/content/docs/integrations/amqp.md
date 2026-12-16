@@ -12,13 +12,14 @@ LiteBus connects to an AMQP 0.9.1 broker such as RabbitMQ or LavinMQ through `Li
 | `LiteBus.Inbox.Dispatch.Amqp` | Outbound command dispatch from inbox processor |
 | `LiteBus.Outbox.Dispatch.Amqp` | Outbound event publish from outbox processor |
 | `LiteBus.Inbox.Ingress.Amqp` | Broker intake into `IInbox.AcceptAsync` |
-| `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` | Optional `AddLiteBusAmqpMetrics()` registration |
+| `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` | Optional `AddLiteBusAmqpMetrics()` registration; see [OpenTelemetry](opentelemetry.md) |
 
 Install inbox or outbox core and a storage package alongside the transport. Durable processing needs a store and a processor host. The transport alone persists nothing. See [Dependency Graph](../architecture/dependency-graph.md).
 
 ## Registration
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
 var connection = new AmqpConnectionOptions
 {
     HostName = "localhost",
@@ -26,27 +27,30 @@ var connection = new AmqpConnectionOptions
     Password = "guest"
 };
 
-builder.AddMessaging(_ => { });
-builder.AddCommands(c => c.RegisterFromAssembly(typeof(ShipOrderCommandHandler).Assembly));
-builder.AddAmqpTransport(connection);
-
-builder.AddInbox(inbox =>
+services.AddLiteBus(builder =>
 {
-    inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-    inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
-    inbox.UseAmqpDispatch(transport => transport.DefaultDestination = "orders.commands");
+    builder.AddMessaging(_ => { });
+    builder.AddCommands(commands => commands.RegisterFromAssembly(typeof(ShipOrderCommandHandler).Assembly));
+    builder.AddAmqpTransport(connection);
 
-    inbox.UseAmqpIngress(ingress =>
+    builder.AddInbox(inbox =>
     {
-        ingress.UseOptions(new AmqpInboxIngressOptions
-        {
-            QueueName = "orders.commands",
-            PrefetchCount = 10,
-            RequeueOnFailure = true
-        });
-    });
+        inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
+        inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
+        inbox.UseAmqpDispatch(transport => transport.DefaultDestination = "orders.commands");
 
-    inbox.EnableInboxProcessor();
+        inbox.UseAmqpIngress(ingress =>
+        {
+            ingress.UseOptions(new AmqpInboxIngressOptions
+            {
+                QueueName = "orders.commands",
+                PrefetchCount = 10,
+                RequeueOnFailure = true
+            });
+        });
+
+        inbox.EnableInboxProcessor();
+    });
 });
 ```
 
@@ -78,7 +82,24 @@ The `StartAsync` cancellation token cancels subscription startup only. Cancellin
 | | `DeclareQueue` | `true` | Declare the queue before consuming. |
 | | `DurableQueue` | `true` | Declare the queue as durable. |
 | | `RequeueOnFailure` | `true` | `basic.nack` with requeue on transient accept failure. Poison failures are still discarded. |
-| | `Safety.MaxInFlightMessages` | `32` requested | The enforced bound is 1, because the AMQP adapter runs one handler at a time. |
+| | `Safety.MaxInFlightMessages` | `32` | Maximum concurrent deliveries admitted by the ingress consumer |
+| | `Safety.EnableBatchAccept` | `false` | Buffer deliveries and accept them in batches instead of one at a time |
+| | `Safety.BatchSize` | 10 | Buffered deliveries that trigger a batch flush. Must be at least 1 |
+| | `Safety.BatchMaxWait` | 200 ms | Longest wait before a partial batch flushes. Must be positive when `EnableBatchAccept` is `true` |
+
+## Dispatch Options
+
+Dispatch is configured in the `UseAmqpDispatch` lambda through `TransportInboxDispatcherOptions` (inbox) or `TransportOutboxDispatcherOptions` (outbox) for every broker transport. The two options types carry the same settings; the outbox options also carry `TenantRoutingStrategy`.
+
+| Property | Applies to | Default | Notes |
+| --- | --- | --- | --- |
+| `DefaultDestination` | Both | `""` | Destination used when an envelope carries no route of its own |
+| `ContentType` | Both | `"application/json"` | Content type written to outbound messages |
+| `Persistent` | Both | `true` | Requests persistent delivery where the broker supports it; the AMQP publisher honors it |
+| `Mandatory` | Both | `true` | Requests mandatory routing where the broker supports it; the AMQP publisher honors it (see Guarantees and Non-Guarantees) |
+| `ResolveRoute` | Both | `null` | Optional delegate that resolves the route for one envelope, ahead of the envelope topic and contract name |
+| `ValidatePayloadBeforeDispatch` | Both | `false` | Validates the serialized payload before dispatch when set |
+| `TenantRoutingStrategy` | Outbox only | `null` | Optional tenant routing strategy applied ahead of `ResolveRoute` |
 
 ## Connection Recovery
 

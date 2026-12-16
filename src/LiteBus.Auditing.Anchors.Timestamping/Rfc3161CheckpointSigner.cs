@@ -30,10 +30,14 @@ namespace LiteBus.Auditing.Anchors.Timestamping;
 ///     <para>
 ///         The signer is thread-safe: the options are immutable once constructed, and the HTTP client is shared
 ///         across calls. An application that needs proxying, authentication headers, or handler lifetime tuning
-///         passes its own <see cref="HttpClient" />; otherwise the signer keeps one client for its own lifetime.
+///         passes its own <see cref="HttpClient" />; otherwise the signer keeps one client for its own lifetime
+///         and disposes it when the signer is disposed. A caller-supplied client remains the caller's to dispose.
+///         The client the signer creates has no timeout of its own, so the configured
+///         <see cref="Rfc3161TimestampOptions.Timeout" /> is the single bound; a caller-supplied client keeps its
+///         own timeout as a second bound.
 ///     </para>
 /// </remarks>
-public sealed class Rfc3161CheckpointSigner : ICheckpointSigner
+public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
 {
     /// <summary>
     ///     The scheme an <see cref="AuditCheckpointSignature" /> carries when its value is an RFC 3161 time-stamp
@@ -77,6 +81,16 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner
     ///     the signer.
     /// </summary>
     private readonly ILogger<Rfc3161CheckpointSigner>? _logger;
+
+    /// <summary>
+    ///     Gets a value indicating whether the signer created the HTTP client and disposes it.
+    /// </summary>
+    private readonly bool _ownsHttpClient;
+
+    /// <summary>
+    ///     Gets a value indicating whether the signer has been disposed. Zero while the signer is live.
+    /// </summary>
+    private int _disposed;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="Rfc3161CheckpointSigner" /> class.
@@ -130,7 +144,8 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner
         }
 
         _options = options;
-        _httpClient = httpClient ?? new HttpClient();
+        _ownsHttpClient = httpClient is null;
+        _httpClient = httpClient ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         _trustedSignerCertificates = [.. options.TrustedSignerCertificates];
         _logger = logger;
 
@@ -142,12 +157,33 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner
         }
     }
 
+    /// <summary>
+    ///     Releases the HTTP client this signer created itself. A caller-supplied client is left undisposed.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        if (_ownsHttpClient)
+        {
+            _httpClient.Dispose();
+        }
+    }
+
     /// <inheritdoc />
     public async ValueTask<AuditCheckpointSignature> SignAsync(
         AuditCheckpoint checkpoint,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
+
+        ObjectDisposedException.ThrowIf(
+            Volatile.Read(ref _disposed) != 0,
+            nameof(Rfc3161CheckpointSigner));
+
         cancellationToken.ThrowIfCancellationRequested();
 
         var hashBytes = ParseCheckpointHash(checkpoint);

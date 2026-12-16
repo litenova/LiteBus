@@ -46,7 +46,7 @@ flowchart TD
 | Invalid or non-positive `litebus-contract-version` | `InboxIngressException` (wrapped mapping exception) | Non-requeue class by default policy |
 | Body exceeds `MaxMessageBytes` | `InboxIngressException` | Non-requeue class by default policy |
 | Unknown registered contract | `MessageContractNotRegisteredException` | Non-requeue class by default policy |
-| Invalid JSON payload | `JsonException` | Non-requeue class by default policy |
+| Invalid JSON payload | `MessageSerializationException` (inner `JsonException` with the default serializer) | Non-requeue class by default policy |
 | Authorization callback throws | Callback exception type | Requeue or discard based on `IngressAckPolicy` |
 
 ## Packages
@@ -120,7 +120,7 @@ Mapping and contract validation failures throw before accept, and the consumer l
 | `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
 | `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 | `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
-| `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 
 ### Untested
 

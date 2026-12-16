@@ -73,6 +73,12 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     private readonly PropertyInfo? _tenantProperty;
 
     /// <summary>
+    ///     Gets the readable occurrence time property of the stored document type, or <see langword="null" />
+    ///     when the type carries none.
+    /// </summary>
+    private readonly PropertyInfo? _occurredAtProperty;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="MartenAuditChainStore{TDocument}" /> class.
     /// </summary>
     /// <param name="documentStore">The application-owned Marten document store.</param>
@@ -88,6 +94,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         _clock = clock ?? TimeProvider.System;
         _identityProperty = ResolveIdentityProperty();
         _tenantProperty = ResolveTenantProperty();
+        _occurredAtProperty = ResolveOccurredAtProperty();
     }
 
     /// <inheritdoc />
@@ -601,9 +608,14 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Stored by checkpoint identity, so storing the same checkpoint twice overwrites rather than
-    ///     duplicates: the identity stays stable across publish retries and anchors never diverge.
+    ///     Storing the identical checkpoint twice is a no-op without a write, so a cut that retries after a
+    ///     publish attempt keeps its stored publish state, attempt count, and last publish error instead of
+    ///     returning to pending. Storing a checkpoint whose identity matches a stored checkpoint with
+    ///     different evidence fails loudly instead of overwriting the stored anchor.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     A stored checkpoint carries the same identity with different evidence.
+    /// </exception>
     public async ValueTask StoreCheckpointAsync(AuditCheckpoint checkpoint, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
@@ -612,6 +624,20 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
         await using (session.ConfigureAwait(false))
         {
+            var stored = await session
+                .LoadAsync<MartenAuditCheckpoint>(checkpoint.Id, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (stored is not null)
+            {
+                if (CheckpointsEqual(stored, checkpoint))
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException($"The stored audit checkpoint '{checkpoint.Id}' differs from the checkpoint with the same identity, so it cannot be stored again.");
+            }
+
             session.Store(MartenAuditCheckpoint.FromAuditCheckpoint(checkpoint));
 
             await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -717,9 +743,15 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///         matches every segment.
     ///     </para>
     ///     <para>
-    ///         Segments are matched by their heads. A staged document whose segment has no head yet is matched by
-    ///         its staged entry when the filter names the entry tenant, so erasure by tenant removes staged
-    ///         documents even before the linker positions them.
+    ///         Segments are matched by their heads. A staged document whose segment has no head yet is matched
+    ///         through its staged entry when the entry satisfies the tenant and opened-before predicates the
+    ///         filter names, so an empty filter and an opened-before-only filter remove staged-only segments
+    ///         as well, and erasure by tenant removes staged documents even before the linker positions them.
+    ///         The opened-before predicate reads the occurrence time of the staged document when the document
+    ///         type carries one, and the staged time of the entry otherwise. A filter that names attributes
+    ///         matches no staged-only segment, because attributes are stored on the head. A segment that
+    ///         carries a head is matched through the head only, never through a staged entry that names
+    ///         another tenant.
     ///     </para>
     /// </remarks>
     public async ValueTask EraseAsync(AuditSegmentFilter filter, CancellationToken cancellationToken)
@@ -736,25 +768,72 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
+            var headSegments = new HashSet<string>(StringComparer.Ordinal);
+
             foreach (var head in heads)
             {
+                headSegments.Add(head.Id);
+
                 if (MatchesFilterIgnoringExpiry(head, filter))
                 {
                     matched.Add(head.Id);
                 }
             }
 
-            if (filter.TenantId is not null)
+            if (filter.Attributes is null || filter.Attributes.Count == 0)
             {
-                var tenantId = filter.TenantId;
-                var staged = await read
-                    .Query<MartenAuditUnlinkedEntry>()
-                    .Where(entry => entry.TenantId == tenantId)
+                IQueryable<MartenAuditUnlinkedEntry> stagedQuery = read.Query<MartenAuditUnlinkedEntry>();
+
+                if (filter.TenantId is not null)
+                {
+                    var tenantId = filter.TenantId;
+                    stagedQuery = stagedQuery.Where(entry => entry.TenantId == tenantId);
+                }
+
+                var staged = await stagedQuery
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
 
+                Dictionary<string, DateTimeOffset>? occurredByKey = null;
+
+                if (filter.OpenedBefore.HasValue && _occurredAtProperty is not null)
+                {
+                    var unlinkedDocuments = await read
+                        .Query<TDocument>()
+                        .Where(SequenceEquals(0))
+                        .ToListAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    occurredByKey = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+
+                    foreach (var document in unlinkedDocuments)
+                    {
+                        if (DocumentOccurredAt(document) is { } occurredAt)
+                        {
+                            occurredByKey[DocumentKey(document)] = occurredAt;
+                        }
+                    }
+                }
+
                 foreach (var entry in staged)
                 {
+                    if (headSegments.Contains(entry.Segment))
+                    {
+                        continue;
+                    }
+
+                    if (filter.OpenedBefore.HasValue)
+                    {
+                        var openedAt = occurredByKey is not null &&
+                                       occurredByKey.TryGetValue(entry.DocumentKey, out var occurredAt)
+                            ? occurredAt
+                            : entry.StagedAt;
+
+                        if (openedAt >= filter.OpenedBefore.Value)
+                        {
+                            continue;
+                        }
+                    }
+
                     matched.Add(entry.Segment);
                 }
             }
@@ -857,6 +936,49 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <summary>
+    ///     Decides whether a stored checkpoint document carries the same evidence as a checkpoint.
+    /// </summary>
+    /// <param name="stored">The stored checkpoint document.</param>
+    /// <param name="checkpoint">The checkpoint stored again under the same identity.</param>
+    /// <returns><see langword="true" /> when every evidence field matches.</returns>
+    /// <remarks>
+    ///     Only evidence participates: the publish state, attempt count, and last error are store-managed
+    ///     tracking fields, so a cut that retries after a publish attempt still counts as the identical
+    ///     checkpoint and keeps its stored tracking fields.
+    /// </remarks>
+    private static bool CheckpointsEqual(MartenAuditCheckpoint stored, AuditCheckpoint checkpoint)
+    {
+        return string.Equals(stored.Segment, checkpoint.Segment, StringComparison.Ordinal) &&
+            stored.Sequence == checkpoint.Sequence &&
+            stored.Count == checkpoint.Count &&
+            string.Equals(stored.Hash, checkpoint.Hash, StringComparison.Ordinal) &&
+            string.Equals(stored.HashScheme, checkpoint.HashScheme, StringComparison.Ordinal) &&
+            stored.Kind == checkpoint.Kind &&
+            stored.CreatedAt == checkpoint.CreatedAt &&
+            string.Equals(stored.Label, checkpoint.Label, StringComparison.Ordinal) &&
+            SignatureEqual(stored, checkpoint) &&
+            stored.Signatures.SequenceEqual(checkpoint.Signatures);
+    }
+
+    /// <summary>
+    ///     Decides whether a stored checkpoint document carries the single signature of a checkpoint.
+    /// </summary>
+    /// <param name="stored">The stored checkpoint document.</param>
+    /// <param name="checkpoint">The checkpoint stored again under the same identity.</param>
+    /// <returns><see langword="true" /> when both carry no signature or the same scheme and value.</returns>
+    private static bool SignatureEqual(MartenAuditCheckpoint stored, AuditCheckpoint checkpoint)
+    {
+        if (checkpoint.Signature is null)
+        {
+            return stored.Signature is null;
+        }
+
+        return stored.Signature is not null &&
+            string.Equals(stored.Signature.Scheme, checkpoint.Signature.Scheme, StringComparison.Ordinal) &&
+            string.Equals(stored.Signature.Value, checkpoint.Signature.Value, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Returns the text identity of a stored document.
     /// </summary>
     /// <param name="document">The document.</param>
@@ -892,6 +1014,26 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         var tenant = _tenantProperty.GetValue(document) as string;
 
         return string.IsNullOrWhiteSpace(tenant) ? null : tenant;
+    }
+
+    /// <summary>
+    ///     Returns when a stored document occurred, when the document type carries a readable occurrence time.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The occurrence time, or <see langword="null" /> when the type carries none.</returns>
+    private DateTimeOffset? DocumentOccurredAt(TDocument document)
+    {
+        if (_occurredAtProperty is null)
+        {
+            return null;
+        }
+
+        return _occurredAtProperty.GetValue(document) switch
+        {
+            DateTimeOffset occurredAt => occurredAt,
+            DateTime occurredAt => new DateTimeOffset(occurredAt.ToUniversalTime(), TimeSpan.Zero),
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -1003,6 +1145,29 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
 
         if (property is null || !property.CanRead || property.PropertyType != typeof(string))
+        {
+            return null;
+        }
+
+        return property;
+    }
+
+    /// <summary>
+    ///     Resolves the readable occurrence time property of the stored document type, when it has one.
+    /// </summary>
+    /// <returns>
+    ///     The <c>OccurredAt</c> property when it is a <see cref="DateTimeOffset" /> or <see cref="DateTime" />;
+    ///     otherwise, <see langword="null" />.
+    /// </returns>
+    private static PropertyInfo? ResolveOccurredAtProperty()
+    {
+        var property = typeof(TDocument).GetProperty(
+            "OccurredAt",
+            BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+
+        if (property is null ||
+            !property.CanRead ||
+            (property.PropertyType != typeof(DateTimeOffset) && property.PropertyType != typeof(DateTime)))
         {
             return null;
         }

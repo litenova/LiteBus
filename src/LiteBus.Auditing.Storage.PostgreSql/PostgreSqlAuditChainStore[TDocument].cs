@@ -44,9 +44,13 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 ///         race reports <see cref="AuditHeadConflictException" /> and the caller retries against the winner.
 ///     </para>
 ///     <para>
-///         Each statement opens its own pooled connection and no connection is held between statements, so the store
-///         works behind PgBouncer in transaction mode and with pooling disabled. Every timestamp the store stamps
-///         itself comes from the injected clock; every other timestamp is persisted as the engine passed it.
+///         On its own connections, each operation holds one pooled connection for its duration, and a
+///         multi-statement write holds one transaction on that connection until it commits or rolls back, so a
+///         connection is held for the whole operation rather than one statement at a time. Streaming reads hold
+///         their connection until the enumeration ends. The store therefore works behind PgBouncer in session
+///         mode and with pooling disabled, but not in PgBouncer transaction pooling mode. Every timestamp the
+///         store stamps itself comes from the injected clock; every other timestamp is persisted as the engine
+///         passed it.
 ///     </para>
 /// </remarks>
 public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
@@ -424,9 +428,12 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Documents stream in sequence windows of <see cref="SegmentPageSize" />, so verifying a large segment
-    ///     holds one page at a time. The cursor advances past the last sequence returned, which stays correct
-    ///     across gaps.
+    ///     Documents stream in keyset pages of <see cref="SegmentPageSize" /> ordered by sequence, so verifying
+    ///     a large segment holds one page at a time. Each page starts after the last sequence returned instead
+    ///     of inside a fixed numeric window, so a gap wider than one page does not truncate the segment: the
+    ///     next page begins at the first sequence after the cursor wherever that sequence falls. An empty page
+    ///     is the only end of the segment, because the keyset query has already passed every stored sequence
+    ///     up to the requested end.
     /// </remarks>
     public async IAsyncEnumerable<TDocument> ReadSegmentAsync(
         string segment,
@@ -450,23 +457,19 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         }
 
         using var scope = await OpenScopeAsync(false, null, cancellationToken).ConfigureAwait(false);
-        var cursor = Math.Max(fromSequence, 1);
+        var cursor = fromSequence <= 1 ? 0L : fromSequence - 1;
+        var pageEnd = toSequence ?? long.MaxValue;
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            var windowEnd = cursor > long.MaxValue - SegmentPageSize
-                ? long.MaxValue
-                : cursor + SegmentPageSize - 1;
-            var pageEnd = toSequence.HasValue ? Math.Min(toSequence.Value, windowEnd) : windowEnd;
 
             using var command = scope.CreateCommand(
                 $"""
                  SELECT document_key, sequence, document::text
                  FROM {_recordsTable}
                  WHERE segment = @segment
-                   AND sequence >= @cursor
+                   AND sequence > @cursor
                    AND sequence <= @pageEnd
                  ORDER BY sequence ASC
                  LIMIT {SegmentPageSize};
@@ -476,7 +479,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             command.Parameters.AddWithValue("pageEnd", pageEnd);
 
             List<TDocument> page = [];
-            var last = 0L;
+            var last = cursor;
 
             using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
@@ -496,17 +499,12 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
                 yield return document;
             }
 
-            if (toSequence.HasValue && last >= toSequence.Value)
+            if (page.Count < SegmentPageSize || last >= pageEnd)
             {
                 yield break;
             }
 
-            if (last == long.MaxValue)
-            {
-                yield break;
-            }
-
-            cursor = last + 1;
+            cursor = last;
         }
     }
 
@@ -765,9 +763,13 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     ///         matches every segment.
     ///     </para>
     ///     <para>
-    ///         Segments are matched by their heads. A staged document whose segment has no head yet is matched by
-    ///         its own tenant when the filter names one, so erasure by tenant removes staged documents even before
-    ///         the linker positions them.
+    ///         Segments are matched by their heads, and the matched head rows are locked for update before any
+    ///         record is deleted, so a concurrent append waits for the erasure to commit and then finds no head
+    ///         instead of leaving linked documents behind without one. A staged document whose segment has no
+    ///         head yet is matched by its own tenant only when the filter names a tenant and carries no attribute
+    ///         or opened-before predicate, because those predicates are carried by the head row that a headless
+    ///         segment does not have yet. Staged documents of a headed segment that the filter does not match
+    ///         stay in place with the rest of that segment.
     ///     </para>
     /// </remarks>
     public async ValueTask EraseAsync(AuditSegmentFilter filter, CancellationToken cancellationToken)
@@ -816,13 +818,18 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             }
         }
 
-        if (filter.TenantId is not null)
+        if (filter.TenantId is not null &&
+            filter.Attributes is not { Count: > 0 } &&
+            filter.OpenedBefore is null)
         {
             using var deleteStaged = scope.CreateCommand(
                 $"""
-                 DELETE FROM {_recordsTable}
-                 WHERE sequence = 0
-                   AND tenant_id = @tenantId;
+                 DELETE FROM {_recordsTable} AS records
+                 WHERE records.sequence = 0
+                   AND records.tenant_id = @tenantId
+                   AND NOT EXISTS (
+                       SELECT 1 FROM {_headsTable} AS heads
+                       WHERE heads.segment = records.segment);
                  """);
             deleteStaged.Parameters.AddWithValue("tenantId", filter.TenantId);
 
@@ -1281,7 +1288,9 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// <remarks>
     ///     Erasure leaves nothing identifying, so it matches expired segments with the rest. Attribute
     ///     predicates carry over from <see cref="ListHeadsAsync" />: a segment matches only when it carries
-    ///     every named value.
+    ///     every named value. The matched head rows are selected for update in segment order, so the caller
+    ///     holds their locks from this listing until its transaction ends and a concurrent append waits
+    ///     instead of moving a head that erasure is about to delete.
     /// </remarks>
     private async ValueTask<IReadOnlyList<string>> ListMatchingSegmentsAsync(
         AuditStoreScope scope,
@@ -1317,7 +1326,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             sql.Append(" AND opened_at < @openedBefore");
         }
 
-        sql.Append(';');
+        sql.Append(" ORDER BY segment ASC FOR UPDATE;");
 
         using var command = scope.CreateCommand(sql.ToString());
 

@@ -1,11 +1,12 @@
 using System.Reflection;
 using LiteBus.Transport.Amqp;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 
 namespace LiteBus.Transport.UnitTests.Amqp;
 
 /// <summary>
-///     Verifies a failed AMQP consumer start releases its channel so a later start succeeds.
+///     Verifies a failed AMQP consumer start or stop releases its channel so a later start succeeds.
 /// </summary>
 public sealed class AmqpConsumerStartRecoveryTests
 {
@@ -42,9 +43,111 @@ public sealed class AmqpConsumerStartRecoveryTests
         }
     }
 
+    /// <summary>
+    ///     Verifies a start that fails while creating the channel signals stopped and releases state for a retry.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StartAsync_WhenChannelCreationFails_ShouldSignalStoppedAndAllowRetry()
+    {
+        var connectionManager = new FlakyConnectionManager
+        {
+            FailCreateChannel = true,
+            FailConsume = false
+        };
+        var consumer = new AmqpConsumer(connectionManager);
+        await using (consumer.ConfigureAwait(false))
+        {
+            var options = new AmqpConsumerOptions { QueueName = "orders" };
+            static Task OnMessage(AmqpReceivedMessage message, CancellationToken token) => Task.CompletedTask;
+
+            var first = () => consumer.StartAsync(options, OnMessage);
+            await first.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            var failedWait = () => consumer.WaitUntilStoppedAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await failedWait.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            connectionManager.FailCreateChannel = false;
+
+            var second = () => consumer.StartAsync(options, OnMessage);
+            await second.Should().NotThrowAsync().ConfigureAwait(false);
+
+            await consumer.StopAsync().ConfigureAwait(false);
+            await consumer.WaitUntilStoppedAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+            connectionManager.CreatedChannels.Should().Be(1);
+            connectionManager.DisposedChannels.Should().Be(1);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies a broker failure during BasicCancel does not skip stop cleanup or block a later start.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StopAsync_WhenBasicCancelFailsWithBrokerUnreachable_ShouldCleanUpAndAllowRestart()
+    {
+        var harness = new AmqpConsumerTestHarness();
+        var consumer = new AmqpConsumer(harness);
+        await using (consumer.ConfigureAwait(false))
+        {
+            static Task OnMessage(AmqpReceivedMessage message, CancellationToken token) => Task.CompletedTask;
+
+            await consumer.StartAsync(new AmqpConsumerOptions { QueueName = "orders" }, OnMessage).ConfigureAwait(false);
+            harness.ActiveChannel!.BasicCancelException =
+                new BrokerUnreachableException(new InvalidOperationException("The broker went away."));
+
+            var stop = () => consumer.StopAsync();
+            await stop.Should().NotThrowAsync().ConfigureAwait(false);
+
+            await consumer.WaitUntilStoppedAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            harness.ActiveChannel.CancelCount.Should().Be(1);
+
+            harness.ActiveChannel.BasicCancelException = null;
+            var restart = () => consumer.StartAsync(new AmqpConsumerOptions { QueueName = "orders" }, OnMessage);
+            await restart.Should().NotThrowAsync().ConfigureAwait(false);
+
+            await consumer.StopAsync().ConfigureAwait(false);
+            await consumer.WaitUntilStoppedAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies an unexpected BasicCancel failure still cleans up after the exception escapes stop.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StopAsync_WhenBasicCancelThrowsUnexpected_ShouldCleanUpBeforeThrowing()
+    {
+        var harness = new AmqpConsumerTestHarness();
+        var consumer = new AmqpConsumer(harness);
+        await using (consumer.ConfigureAwait(false))
+        {
+            static Task OnMessage(AmqpReceivedMessage message, CancellationToken token) => Task.CompletedTask;
+
+            await consumer.StartAsync(new AmqpConsumerOptions { QueueName = "orders" }, OnMessage).ConfigureAwait(false);
+            harness.ActiveChannel!.BasicCancelException =
+                new InvalidOperationException("The broker rejected the cancel request.");
+
+            var stop = () => consumer.StopAsync();
+            await stop.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            await consumer.WaitUntilStoppedAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+            harness.ActiveChannel.BasicCancelException = null;
+            var restart = () => consumer.StartAsync(new AmqpConsumerOptions { QueueName = "orders" }, OnMessage);
+            await restart.Should().NotThrowAsync().ConfigureAwait(false);
+
+            await consumer.StopAsync().ConfigureAwait(false);
+            await consumer.WaitUntilStoppedAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+    }
+
     private sealed class FlakyConnectionManager : IAmqpConnectionManager
     {
         public bool FailConsume { get; set; } = true;
+
+        public bool FailCreateChannel { get; set; }
 
         public int CreatedChannels { get; private set; }
 
@@ -57,6 +160,11 @@ public sealed class AmqpConsumerStartRecoveryTests
 
         public Task<IChannel> CreateChannelAsync(CancellationToken cancellationToken = default)
         {
+            if (FailCreateChannel)
+            {
+                throw new InvalidOperationException("The broker rejected channel creation.");
+            }
+
             CreatedChannels++;
             var channel = DispatchProxy.Create<IChannel, FakeChannelProxy>();
             var fake = (FakeChannelProxy) (object) channel;

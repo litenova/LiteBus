@@ -17,6 +17,9 @@
 | `RegisterStartupTask(Type)` | Startup manifest collection |
 | `RegisterBackgroundService(Type)` | Background service manifest collection |
 | `RegisterDiagnosticCheck(Type, string)` | Diagnostic probe manifest collection |
+| `StartupTasks` | Startup task types collected through `RegisterStartupTask(Type)`, in first registration order |
+| `BackgroundServices` | Background service types collected through `RegisterBackgroundService(Type)`, in first registration order |
+| `DiagnosticChecks` | Diagnostic probe descriptors collected through `RegisterDiagnosticCheck(Type, string)` |
 | `CompositionValidations` | Cross-module rules collected during build |
 | `RegisterCompositionValidation(Action)` | Registers a rule that runs after every module has been built |
 | `GetContext<T>()`, `SetContext<T>()`, `TryGetContext<T>()`, `GetOrCreateContext<T>()` | Typed context bag |
@@ -36,6 +39,7 @@
 - Startup-task types cannot be registered as background services.
 - Retrieving a missing context throws `LiteBusConfigurationException`.
 - `AddLiteBus` runs every composition validation after the module loop. A custom host adapter must do the same.
+- Host adapters read `StartupTasks`, `BackgroundServices`, and `DiagnosticChecks` after the module loop to run startup tasks, start background services, and register diagnostic probes. `AddLiteBus` reads the same three properties through its hosting bridges.
 
 ## Non-Goals
 

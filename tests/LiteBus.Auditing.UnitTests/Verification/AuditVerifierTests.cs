@@ -880,6 +880,118 @@ public sealed class AuditVerifierTests
     }
 
     [Fact]
+    public async Task A_large_gap_is_reported_as_one_gap_break()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var timeProvider = new VerificationTestTimeProvider(DateTimeOffset.UtcNow);
+        var store = new VerificationTestStore(timeProvider);
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 2).ConfigureAwait(false);
+        documents[1].Sequence = 1_000_000;
+        store.SeedLinked(Segment, documents);
+        var storedSource = new VerificationTestSource();
+        var serviceProvider = new VerificationTestServiceProvider();
+        serviceProvider.Add<VerificationTestSource>(storedSource);
+        var options = VerificationTestData.ChainOptions(sourceTypes: [typeof(VerificationTestSource)]);
+        var verifier = new AuditVerifier<VerificationTestDocument>(
+            store, new VerificationTestSchemeRegistry([scheme]), options, serviceProvider, timeProvider);
+
+        var verification = await verifier
+            .VerifyAsync(new AuditChainVerificationRequest(Segment), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var gap = verification.Breaks.Single(breakItem => breakItem.Kind == AuditChainBreakKind.Gap);
+        gap.Sequence.Should().Be(2);
+        gap.Detail.Should().Contain("999999").And.Contain("999998");
+    }
+
+    [Fact]
+    public async Task Verify_from_a_named_trusted_checkpoint_reports_a_tampered_trusted_document()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var timeProvider = new VerificationTestTimeProvider(DateTimeOffset.UtcNow);
+        var store = new VerificationTestStore(timeProvider);
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 5).ConfigureAwait(false);
+        var trusted = VerificationTestData.CheckpointFor(Segment, documents.GetRange(0, 2));
+        documents[1].Hash = "tampered-hash";
+        store.SeedLinked(Segment, documents);
+        var storedSource = new VerificationTestSource();
+        storedSource.SetCheckpoint(VerificationTestData.CheckpointFor(Segment, documents));
+        var serviceProvider = new VerificationTestServiceProvider();
+        serviceProvider.Add<VerificationTestSource>(storedSource);
+        var options = VerificationTestData.ChainOptions(sourceTypes: [typeof(VerificationTestSource)]);
+        var verifier = new AuditVerifier<VerificationTestDocument>(
+            store, new VerificationTestSchemeRegistry([scheme]), options, serviceProvider, timeProvider);
+
+        var verification = await verifier
+            .VerifyFromAsync(Segment, trusted, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var single = verification.Breaks.Should().ContainSingle().Subject;
+        single.Kind.Should().Be(AuditChainBreakKind.CheckpointHashMismatch);
+        single.Sequence.Should().Be(2);
+        verification.IsChainIntact.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Verify_from_a_named_trusted_checkpoint_with_a_matching_document_verifies()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var timeProvider = new VerificationTestTimeProvider(DateTimeOffset.UtcNow);
+        var store = new VerificationTestStore(timeProvider);
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 5).ConfigureAwait(false);
+        var trusted = VerificationTestData.CheckpointFor(Segment, documents.GetRange(0, 2));
+        store.SeedLinked(Segment, documents);
+        var storedSource = new VerificationTestSource();
+        storedSource.SetCheckpoint(trusted);
+        var serviceProvider = new VerificationTestServiceProvider();
+        serviceProvider.Add<VerificationTestSource>(storedSource);
+        var options = VerificationTestData.ChainOptions(sourceTypes: [typeof(VerificationTestSource)]);
+        var verifier = new AuditVerifier<VerificationTestDocument>(
+            store, new VerificationTestSchemeRegistry([scheme]), options, serviceProvider, timeProvider);
+
+        var verification = await verifier
+            .VerifyFromAsync(Segment, trusted, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        verification.IsIntact.Should().BeTrue();
+        verification.RecordCount.Should().Be(3);
+        verification.MatchesLatestCheckpoint.Should().BeTrue();
+        verification.Comparisons.Should().ContainSingle().Subject.HashMatches.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Verify_from_a_named_trusted_checkpoint_verifies_its_signature()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var timeProvider = new VerificationTestTimeProvider(DateTimeOffset.UtcNow);
+        var store = new VerificationTestStore(timeProvider);
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 5).ConfigureAwait(false);
+        var trusted = VerificationTestData.CheckpointFor(Segment, documents.GetRange(0, 2));
+        store.SeedLinked(Segment, documents);
+        var signer = new VerificationTestSigner([7, 8, 9, 10]);
+        var headCheckpoint = VerificationTestData.CheckpointFor(Segment, documents);
+        var headSignature = await signer.SignAsync(headCheckpoint, CancellationToken.None).ConfigureAwait(false);
+        var storedSource = new VerificationTestSource();
+        storedSource.SetCheckpoint(headCheckpoint with { Signature = headSignature });
+        var serviceProvider = new VerificationTestServiceProvider();
+        serviceProvider.Add<VerificationTestSource>(storedSource);
+        serviceProvider.Add<VerificationTestSigner>(signer);
+        var options = VerificationTestData.ChainOptions(
+            sourceTypes: [typeof(VerificationTestSource)],
+            signerTypes: [typeof(VerificationTestSigner)]);
+        var verifier = new AuditVerifier<VerificationTestDocument>(
+            store, new VerificationTestSchemeRegistry([scheme]), options, serviceProvider, timeProvider);
+
+        var verification = await verifier
+            .VerifyFromAsync(Segment, trusted, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var single = verification.Breaks.Should().ContainSingle().Subject;
+        single.Kind.Should().Be(AuditChainBreakKind.CheckpointSignatureInvalid);
+        single.Sequence.Should().Be(2);
+    }
+
+    [Fact]
     public async Task An_unknown_scheme_from_the_registry_is_reported()
     {
         var scheme = VerificationTestData.TestScheme("sha256-v1");

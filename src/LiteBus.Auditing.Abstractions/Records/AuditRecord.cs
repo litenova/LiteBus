@@ -119,9 +119,16 @@ public sealed record AuditRecord
     ///     Gets the stable failure code for a non-success outcome.
     /// </summary>
     /// <remarks>
-    ///     Defaults to the exception type name when the mediation failed, so a trail is useful before an application
-    ///     defines its own failure taxonomy. A guard denial carries no code, because <see cref="Outcome" /> and
-    ///     <see cref="Reason" /> already say what happened and why.
+    ///     <para>
+    ///         The outcome mapper decides the value. A refusal that supplied a code carries that code, so a guard
+    ///         denial or an invalid message with a stable code is recorded with it. A
+    ///         <see cref="MessageFaultException" /> contributes its own code instead of its type name.
+    ///     </para>
+    ///     <para>
+    ///         Any other failure defaults to the exception type name, so a trail is useful before an application
+    ///         defines its own failure taxonomy. A refusal that supplied no code stays uncoded: naming the refusal
+    ///         exception would only restate <see cref="Outcome" />, and <see cref="Reason" /> already says why.
+    ///     </para>
     /// </remarks>
     public string? FailureCode { get; init; }
 

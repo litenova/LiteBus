@@ -9,6 +9,8 @@
 
 `MessageContractRegistry` implements `IMessageContractRegistry` (`IContractWriter` and `IContractReader`). It supports explicit registration, assembly scanning for types marked with `[MessageContract]`, and lookup of message types from stored contract keys.
 
+`MessageContractBuilder` is the separate deferred writer used at configuration time. Axis builders capture contract registrations on it during composite child declaration, before any live registry exists, and apply them to the live `IMessageContractRegistry` during module build through `ApplyTo`. Module builders must not register contracts directly against a live registry during `DeclareChildren`, because no live registry exists at that point.
+
 ## Public Surface
 
 | API | Role |
@@ -33,7 +35,7 @@
 
 - Contract version defaults to 1 and must be positive.
 - Explicit registration rejects open generic message types. Assembly scanning skips them.
-- When a type or key mapping conflicts with an existing one, registration throws.
+- An identical repeat is a no-op. A conflicting type or key mapping throws.
 
 ## Non-Goals
 

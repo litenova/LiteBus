@@ -2,7 +2,7 @@
 
 - **ID**: `storage.postgresql.shared-infra`
 - **Package**: `LiteBus.Storage.PostgreSql` (technology adapter)
-- **Summary**: Shared primitives that the PostgreSQL inbox and outbox adapters use for schema lifecycle, identifier safety, locking, work signaling, and transactional participation.
+- **Summary**: Shared primitives that the PostgreSQL inbox and outbox adapters use for schema lifecycle, identifier safety, locking, work signaling, transactional participation, shared defaults, holds, and constraint refusal classification.
 
 ## Main Contracts and Methods
 
@@ -11,13 +11,20 @@
 | `IPostgreSqlTransactionProvider` | `TryGetCurrent(out connection, out transaction)` |
 | `TransactionalWriteMode` | `RequireActiveTransaction`, `AllowImmediateCommit` |
 | `PostgreSqlWorkSignal` | `WaitForWorkOrDelayAsync`, async listener lifecycle |
-| `PostgreSqlSchemaInspector` | `TableExistsAsync`, `IndexExistsAsync`, `GetColumnNamesAsync`, `InferVersionFromColumns` |
-| `PostgreSqlAdvisoryLockScope` | `TryAcquireAsync`, `AcquireAsync`, `DisposeAsync` unlock |
-| `PostgreSqlSchemaVersionStore` | reads and writes `litebus_schema_versions` metadata |
+| `LiteBusBuilderPostgreSqlDefaultsExtensions.UsePostgreSqlDefaults` | Three overloads: `Action<PostgreSqlStorageDefaultsBuilder> configure`, `string connectionString` with optional configure callback, and `NpgsqlDataSource dataSource` with optional configure callback |
+| `PostgreSqlStorageDefaults` and `PostgreSqlStorageDefaultsBuilder` | Shared defaults every PostgreSQL storage bridge without its own data source builds from; builder methods `UseDataSource`, `UseConnectionString`, `DisableSchemaInitialization`, and `UseAmbientTransactionMode` |
+| `PostgreSqlHoldProvider` | `IHoldProvider` implementation; register with `liteBus.UsePostgreSqlHolds()` at the root composition boundary |
+| `PostgreSqlConstraintRefusalClassifier` | `IFaultRefusalClassifier` that turns unique violations into refusal values |
+| `PostgreSqlSchemaInspector` (internal) | `TableExistsAsync`, `IndexExistsAsync`, `GetColumnNamesAsync`, `InferVersionFromColumns` |
+| `PostgreSqlAdvisoryLockScope` (internal) | `TryAcquireAsync`, `AcquireAsync`, `DisposeAsync` unlock |
+| `PostgreSqlSchemaVersionStore` (internal) | reads and writes `litebus_schema_versions` metadata |
 | `PostgreSqlIdentifier` and `PostgreSqlTableReference` | deterministic quoting, naming, and table token mapping |
 
 ## SQL and Metadata Behavior
 
+- Every PostgreSQL bridge without its own data source falls back to the shared defaults registered by `UsePostgreSqlDefaults(...)`.
+- `UsePostgreSqlHolds()` registers the `IHoldProvider` port over `PostgreSqlHoldProvider`; an explicit application registration wins over the default.
+- `PostgreSqlConstraintRefusalClassifier` maps PostgreSQL unique violations to refusal values through `IFaultRefusalClassifier`.
 - The infrastructure stores schema metadata in `litebus_schema_versions`.
 - It renders table and index names from SQL resource templates and tokens.
 - It derives advisory lock key pairs from a stable hash of the lock name.

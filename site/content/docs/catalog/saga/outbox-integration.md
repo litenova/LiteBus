@@ -34,7 +34,7 @@ await scheduler.ScheduleAfterAsync(
 await scheduler.CancelScheduledAsync($"order-timeout:{orderId}", cancellationToken).ConfigureAwait(false);
 ```
 
-The scheduler needs an outbox writer and an outbox storage adapter that registers `IOutboxMessageQuery` and `IOutboxPurgeStore`. The in-memory, SQLite, and PostgreSQL outbox stores register both.
+The scheduler needs an outbox writer and an outbox storage adapter that registers `IOutboxMessageQuery` and `IOutboxPurgeStore`. The in-memory, SQLite, PostgreSQL, and EF Core outbox stores register both.
 
 A scheduled wakeup is an ordinary outbox event. The scheduler stamps `MessageVisibility.After(delay)`, an idempotency key with the `saga-schedule:` prefix, and a schedule causation id on the envelope. Scheduling the same key again removes its pending rows before enqueueing the replacement, so a superseded key never delivers. Cancelling a key removes its pending rows. A leased row cannot be removed, so a wakeup leased just before a cancel can still deliver once; the pre-handler suppresses it when its saga is already completed.
 
@@ -68,7 +68,7 @@ A scheduled wakeup is an ordinary outbox event. The scheduler stamps `MessageVis
 - When storage is missing or selected twice, composition fails.
 - Registering saga on both the inbox and the outbox fails composition.
 - A repeat schedule of the same key removes the pending rows before the replacement is enqueued.
-- A cancelled key removes its pending rows and never delivers.
+- A cancelled key removes its pending rows and never delivers, except for a row that is already leased (`Publishing`).
 - A wakeup that is already leased can deliver once after a cancel. It is suppressed before the dispatcher runs when its saga is completed.
 - Outbox processor options such as `BatchSize`, `LeaseDuration`, and `DispatcherConcurrency` apply unchanged.
 

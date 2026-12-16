@@ -193,7 +193,7 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
                 }
                 catch (Exception exception)
                 {
-                    IdempotencySettlementLogMessages.PostCommitReleaseFailed(_logger, settlement.Claimed.Value, exception);
+                    IdempotencySettlementLogMessages.AfterCommitReleaseFailed(_logger, settlement.Claimed.Value, exception);
                 }
 #pragma warning restore CA1031
             }
@@ -212,7 +212,7 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
             }
             catch (Exception exception)
             {
-                IdempotencySettlementLogMessages.PostCommitReleaseFailed(_logger, settlement.Claimed.Value, exception);
+                IdempotencySettlementLogMessages.RollbackReleaseFailed(_logger, settlement.Claimed.Value, exception);
             }
 #pragma warning restore CA1031
         }

@@ -3,11 +3,11 @@
 - **ID**: `runtime.module-dependencies`
 - **Name**: Module dependency ordering
 - **Maturity**: GA
-- **Summary**: Dependency edges come from `IRequires<TModule>` markers, read through `ModuleDescriptor.Create`.
+- **Summary**: Dependency edges come from `IRequires<TModule>` markers read through `ModuleDescriptor.Create`, plus composite parent-child ordering edges the registry stages during registration and concatenates in `BuildOrder()`.
 
 ## What It Does
 
-Modules declare dependencies by implementing `IRequires<TModule>`. Descriptor creation reads these markers and provides dependency sets for the topological sort.
+Modules declare dependencies by implementing `IRequires<TModule>`. Descriptor creation reads these markers and provides dependency sets for the topological sort. Composite registration stages an ordering edge per child, and `BuildOrder()` concatenates those implicit dependencies onto the descriptor dependencies before the sort, which is why a child builds before its parent.
 
 ## Public Surface
 

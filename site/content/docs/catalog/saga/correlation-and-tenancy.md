@@ -11,10 +11,10 @@
 
 LiteBus resolves the correlation id in one of two ways:
 
-- **Business key.** `StartsWith<TMessage>(sagaDefinitionId, selector)` and `ContinuesWith<TMessage>(sagaDefinitionId, selector)` register a selector that reads the key from the message body. A starter creates the instance when no row exists and continues it when one does, so two envelopes with different trace correlation identifiers converge on one saga row. A continuer with no row is skipped and logged at debug level.
+- **Business key.** `StartsWith<TMessage>(sagaDefinitionId, selector)` and `ContinuesWith<TMessage>(sagaDefinitionId, selector)` register a selector that reads the key from the message body. A starter creates the instance when no row exists and continues it when one does, so two envelopes with different trace correlation identifiers converge on one saga row. A continuer with no row suppresses dispatch and is logged at debug level, so the handler does not run.
 - **Envelope correlation.** A contract with no business-key registration keeps the durable trace correlation. The hook reads `IProcessorEnvelope.CorrelationId`, which comes from `MessageTrace.Correlated`, `MessageTrace.Workflow`, or `MessageTrace.Distributed` on the accepted or enqueued item.
 
-`SagaProcessorHook` builds the correlation from `IProcessorEnvelope` and the state registry mappings. If neither source yields a key, the hook does nothing. Dispatch then continues without an active `ISagaContext`.
+`SagaProcessorHook` builds the correlation from `IProcessorEnvelope` and the state registry mappings. If neither source yields a key and no business-key registration exists, the hook does nothing and dispatch continues without an active `ISagaContext`. When a business-key selector returns an empty or whitespace key, or a continuer has no instance, the hook suppresses dispatch (logged at warning level for a blank key and at debug level for a missing continuer instance), so the handler does not run.
 
 ## Public Surface
 
@@ -41,9 +41,9 @@ LiteBus resolves the correlation id in one of two ways:
 ## Invariants
 
 - A starter creates the row under its business key when no row exists and continues the row when one does.
-- A continuer with no row is skipped and logged at debug level instead of creating one.
-- When the business-key selector returns an empty or whitespace key, saga stays disabled for that dispatch.
-- When the correlation id is empty or whitespace and no business-key registration exists, saga stays disabled for that dispatch.
+- A continuer with no row suppresses dispatch, logged at debug level, instead of creating a row or running the handler without a scope.
+- When the business-key selector returns an empty or whitespace key, the hook suppresses dispatch and logs at warning level; the handler does not run.
+- When the correlation id is empty or whitespace and no business-key registration exists, the hook does nothing for that dispatch and creates no saga scope.
 - Related messages must carry the same tenant id to target one row.
 - A completed saga row does not reactivate the handler context for mutation.
 - `StartsWith` and `ContinuesWith` register one definition per message type. A conflicting repeat fails composition with `DurableStorageConfigurationException`.
@@ -80,7 +80,7 @@ Use the following instead:
 
 - **Use case**: A starting message creates one saga instance keyed by the business key rather than the trace id.
 - **Test kind**: Unit
-- **Description**: Two despatches carry different trace correlation identifiers but the same business key.
+- **Description**: Two dispatches carry different trace correlation identifiers but the same business key.
 - **Behavior**: The starter selector derives the correlation id from the message body.
 - **Expected outcome**: One instance exists under the business key, and the second dispatch continues it.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
@@ -90,8 +90,8 @@ Use the following instead:
 - **Use case**: A continuing message with no saga instance does not create one.
 - **Test kind**: Unit
 - **Description**: A continuer runs before any starter message.
-- **Behavior**: The hook finds no instance and skips the scope.
-- **Expected outcome**: The handler runs without an active scope and no row is created.
+- **Behavior**: The hook finds no instance, suppresses dispatch, and logs at debug level.
+- **Expected outcome**: Dispatch is suppressed, the handler does not run, and no row is created.
 - **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `SagaProcessorHookTests.ProcessPendingAsync_PersistsSagaStateAfterSuccessfulDispatch`

@@ -13,6 +13,7 @@ This page owns the transactional writer pattern. It covers which API to inject, 
 | `IInbox` / `IOutbox` vs `ITransactionalInbox` / `ITransactionalOutbox` | Yes |
 | EF Core with shared `DbContext` | Yes |
 | PostgreSQL with ambient `IPostgreSqlTransactionProvider` | Yes |
+| SQLite with ambient `ISqliteTransactionProvider` | Yes |
 | Marten queued writer | Pointer only: see [Outbox Marten Storage](../integrations/outbox-marten-storage.md) |
 | Manual PostgreSQL bind (`CreateTransactionalStore`) | Yes |
 | Ingress, processors, connection pooling | Yes (brief) |
@@ -88,6 +89,7 @@ Per request, use one connection and one transaction for atomic domain plus messa
 | --- | --- |
 | EF Core `DbContext` for domain plus outbox table | [EF Core](#ef-core-shared-dbcontext) |
 | PostgreSQL plus Marten, Dapper, or raw SQL | [Ambient provider](#postgresql-ambient-provider) (recommended) or [Manual bind](#postgresql-manual-bind) |
+| SQLite with raw SQL or ADO.NET | [SQLite ambient provider](#sqlite-ambient-provider) |
 | Marten with one session serving reads and writes | [Queued writer](../integrations/outbox-marten-storage.md) |
 | AMQP/Kafka ingress only storing commands | [Ingress](#ingress-auto-commit): use `IInbox`, not transactional writers |
 | Unit tests with `UseInMemoryStorage` | [Tests](#tests-and-in-memory) |
@@ -273,6 +275,14 @@ await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
 ---
 
+## SQLite (Ambient Provider)
+
+Install `LiteBus.Inbox.Storage.Sqlite` and/or `LiteBus.Outbox.Storage.Sqlite`. Call `EnableAmbientTransactionProvider()` on the SQLite storage builder to register the scoped transactional writer, and activate an `ISqliteTransactionProvider` in the current scope before the handler resolves it. The default mode is `RequireActiveTransaction`; pass a `SqliteTransactionalWriteMode` to `EnableAmbientTransactionProvider(mode)` to name another mode.
+
+When the composition reuses an existing connection, the inbox builder names it `UseExistingConnection(connection)` and the outbox builder names it `UseConnection(connection)`. Both take a caller-owned `SqliteConnection`.
+
+---
+
 ## Ingress (Auto-Commit)
 
 Broker ingress calls `IInbox.AcceptAsync`. That path auto-commits to the singleton store. The edge uses no shared domain transaction.
@@ -296,7 +306,7 @@ PostgreSQL transactional tests are in `tests/LiteBus.Storage.IntegrationTests` a
 | Inject `IOutbox` inside a handler that already opened a domain transaction | Outbox commits in a separate transaction |
 | `UseConnectionString` on inbox and outbox separately when both use one database | Duplicate `NpgsqlDataSource` instances |
 | Expect the processor to reuse the request connection | Processors lease on their own connections by design |
-| `EnableAmbientTransactionProvider()` without registering `IPostgreSqlTransactionProvider` | `RequireActiveTransaction` throws at enqueue time |
+| `EnableAmbientTransactionProvider()` without registering `IPostgreSqlTransactionProvider` | `RequireActiveTransaction` throws when `ITransactionalOutbox` is resolved (handler injection), before any enqueue call |
 
 ---
 
@@ -310,7 +320,7 @@ When the outbox row exists but the domain change rolled back, check:
 
 When the error is `requires an active PostgreSQL transaction`, check:
 
-- `EnableAmbientTransactionProvider()` uses default mode, but no provider was activated before enqueue. Open and expose the transaction at the start of the unit of work. See [Troubleshooting](../operations/troubleshooting.md).
+- `EnableAmbientTransactionProvider()` uses default mode, but no provider was activated before the transactional writer was resolved. Open and expose the transaction at the start of the unit of work. See [Troubleshooting](../operations/troubleshooting.md).
 
 ---
 

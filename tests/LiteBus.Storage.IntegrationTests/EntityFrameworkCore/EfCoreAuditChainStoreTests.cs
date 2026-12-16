@@ -378,7 +378,7 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
     }
 
     [Fact]
-    public async Task Staging_writes_a_placeholder_head_that_the_first_append_promotes()
+    public async Task Staging_writes_no_placeholder_head_and_first_append_creates_it()
     {
         var segment = UniqueSegment("placeholder");
         var clock = new ManualClock(OpenedAt);
@@ -398,15 +398,10 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             var store = CreateStore(clock);
 
             var placeholder = await store.ReadHeadAsync(segment, CancellationToken.None).ConfigureAwait(false);
-            placeholder.Should().NotBeNull();
-            placeholder!.Info.Key.Should().Be(segment);
-            placeholder.Info.TenantId.Should().Be("tenant-a");
-            placeholder.Info.Attributes.Should().BeEmpty();
-            placeholder.LastSequence.Should().Be(0);
-            placeholder.Count.Should().Be(0);
-            placeholder.Version.Should().Be(0);
+            placeholder.Should().BeNull();
 
-            var updated = InitialHead(segment, "tenant-a") with
+            var expected = InitialHead(segment, "tenant-a");
+            var updated = expected with
             {
                 LastSequence = 1,
                 LastHash = "hash-1",
@@ -415,7 +410,7 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             };
 
             await store
-                .AppendAsync(segment, placeholder!, [LinkedDocument(segment, 1, null, "hash-1")], updated, CancellationToken.None)
+                .AppendAsync(segment, expected, [LinkedDocument(segment, 1, null, "hash-1")], updated, CancellationToken.None)
                 .ConfigureAwait(false);
 
             var head = await store.ReadHeadAsync(segment, CancellationToken.None).ConfigureAwait(false);
@@ -490,8 +485,9 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             pending[1].HashScheme = "sha256-v2";
 
             var placeholder = await store.ReadHeadAsync(segment, CancellationToken.None).ConfigureAwait(false);
-            placeholder.Should().NotBeNull();
-            var updated = InitialHead(segment, "tenant-a") with
+            placeholder.Should().BeNull();
+            var expected = InitialHead(segment, "tenant-a");
+            var updated = expected with
             {
                 LastSequence = 2,
                 LastHash = "hash-2",
@@ -500,7 +496,7 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             };
 
             await store
-                .AppendAsync(segment, placeholder!, pending, updated, CancellationToken.None)
+                .AppendAsync(segment, expected, pending, updated, CancellationToken.None)
                 .ConfigureAwait(false);
 
             var unlinked = await CollectAsync(
@@ -1104,7 +1100,7 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             erasedUnlinked.Should().BeEmpty();
 
             var keptHead = await store.ReadHeadAsync(keptSegment, CancellationToken.None).ConfigureAwait(false);
-            keptHead.Should().NotBeNull();
+            keptHead.Should().BeNull();
 
             var keptUnlinked = await CollectAsync(
                     store.ListUnlinkedAsync(keptSegment, null, CancellationToken.None))
@@ -1409,8 +1405,9 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             pending[1].HashScheme = "sha256-v2";
 
             var placeholder = await store.ReadHeadAsync(segment, CancellationToken.None).ConfigureAwait(false);
-            placeholder.Should().NotBeNull();
-            var updated = InitialHead(segment, "tenant-a") with
+            placeholder.Should().BeNull();
+            var expected = InitialHead(segment, "tenant-a");
+            var updated = expected with
             {
                 LastSequence = 2,
                 LastHash = "hash-2",
@@ -1419,7 +1416,7 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             };
 
             await store
-                .AppendAsync(segment, placeholder!, pending, updated, CancellationToken.None)
+                .AppendAsync(segment, expected, pending, updated, CancellationToken.None)
                 .ConfigureAwait(false);
 
             var stored = await CollectAsync(

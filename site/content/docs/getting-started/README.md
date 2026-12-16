@@ -48,7 +48,7 @@ Use `RegisterFromAssembly` on the command, query, and event module builders to d
 
 `RegisterFromAssembly` on `AddMessaging` registers every applicable construct it finds, including main handlers and all durable contracts in the assembly. Prefer the semantic module scans for handlers, and use the messaging scan for contracts and messaging-level pipeline roles. When both the messaging scan and a semantic scan cover the same assembly, the semantic module registers the handlers for dependency injection with scoped lifetime.
 
-`RegisterFromAssembly` scans an assembly once at startup and records every handler, pre-handler, post-handler, and error-handler it finds. That scan is the only reflection-heavy step. After it, mediation reads cached metadata.
+`RegisterFromAssembly` scans an assembly once at startup and records every handler it finds: main handlers, guards, validators, shortcuts, pre-handlers, post-handlers, error handlers, and completion handlers. The messaging scan also reads `[MessageContract]` attributes in the same pass. After scanning, mediation reads cached metadata.
 
 ### Microsoft DI (`Program.cs`)
 
@@ -186,7 +186,7 @@ public sealed class ProductCreationNotifier : ICommandPostHandler<CreateProductC
     public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
     {
         if (result is not null)
-            return _eventMediator.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
+            return _eventMediator.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken: cancellationToken);
 
         return Task.CompletedTask;
     }

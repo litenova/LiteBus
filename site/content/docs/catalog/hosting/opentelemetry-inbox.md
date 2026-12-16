@@ -25,8 +25,19 @@ These methods subscribe to public constants from `LiteBusInboxTelemetry`.
 
 ### Consumer Contracts
 
-- `LiteBusInboxTelemetry.ActivitySourceName`
-- `LiteBusInboxTelemetry.MeterName`
+- `LiteBusInboxTelemetry.ActivitySourceName` (`LiteBus.Inbox`)
+- `LiteBusInboxTelemetry.MeterName` (`LiteBus.Inbox`)
+- `LiteBusInboxTelemetry.QueueDepthInstrumentName` (`litebus.inbox.queue.depth`)
+- `LiteBusInboxTelemetry.ProcessorStateInstrumentName` (`litebus.inbox.processor.state`)
+- `LiteBusInboxTelemetry.QueueStatusAttributeName` (`litebus.inbox.status`)
+- `LiteBusInboxTelemetry.ProcessorLeaseLostInstrumentName` (`litebus.inbox.processor.lease_lost`)
+- `LiteBusInboxTelemetry.ProcessorPersistSkippedInstrumentName` (`litebus.inbox.processor.persist_skipped`)
+- `LiteBusInboxTelemetry.CleanupErrorInstrumentName` (`litebus.inbox.cleanup.errors`)
+- `LiteBusInboxTelemetry.ProcessorDispatchDurationInstrumentName` (`litebus.inbox.processor.dispatch_duration`)
+- `LiteBusInboxTelemetry.ProcessorLeasesAcquiredInstrumentName` (`litebus.inbox.processor.leases_acquired`)
+- `LiteBusInboxTelemetry.ProcessorPersistRejectedInstrumentName` (`litebus.inbox.processor.persist_rejected`)
+- `LiteBusInboxTelemetry.DiagnosticsUnavailableInstrumentName` (`litebus.inbox.diagnostics.unavailable`)
+- `LiteBusInboxTelemetry.ProcessorPersistFailedInstrumentName` (`litebus.inbox.processor.persist_failed`)
 
 ## Packages
 

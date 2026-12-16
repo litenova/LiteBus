@@ -139,21 +139,28 @@ public sealed class RetryMediationStrategy<TMessage> : IMessageMediationStrategy
 
         if (decision.StopsPipeline)
         {
+            if (decision.IsRefusal)
+            {
+                throw decision.CreateRefusalException(message.GetType());
+            }
+
             return;
         }
 
-        var handler = deps.MainHandlers.Single().Handler.Value;
+        var directHandlers = deps.MainHandlers.ToList();
+        var candidates = directHandlers.Count > 0 ? directHandlers : deps.IndirectMainHandlers.ToList();
+        var handler = (IAsyncMessageHandler<TMessage>)candidates.Single().Handler.Value;
 
         for (var i = 0; i < _retryCount; i++)
         {
             try
             {
-                await ((Task)handler.Handle(message)).ConfigureAwait(false);
+                await handler.HandleAsync(message, context.CancellationToken).ConfigureAwait(false);
                 break; // Success
             }
             catch (Exception) when (i < _retryCount - 1)
             {
-                await Task.Delay(100 * (i + 1), context.CancellationToken).ConfigureAwait(false); // Exponential backoff
+                await Task.Delay(100 * (i + 1), context.CancellationToken).ConfigureAwait(false); // Linear backoff
             }
         }
 
@@ -161,6 +168,8 @@ public sealed class RetryMediationStrategy<TMessage> : IMessageMediationStrategy
     }
 }
 ```
+
+This skeleton shows the retry loop only. A production strategy must also run the error handlers when the handler fails and the completion handlers after the post-handlers, as the shipped single-handler strategy does.
 
 ## Custom Message Resolution
 

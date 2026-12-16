@@ -12,11 +12,11 @@ Handler instances resolve from the dispatch scope when a mediation runs, not whe
 
 Register all handlers during application startup. LiteBus supports runtime registration, but the registry is built to be composed once.
 
-## Keep Handlers Lean
+## Handler Cancellation and Work Per Message
 
 The core mediation pipeline allocates little per call. The primary sources of allocations in a LiteBus application sit inside the handlers themselves. Profile handler code first.
 
-Your handlers must handle cancellation for responsive and resilient applications.
+Pass the `CancellationToken` to async calls in the handler and check it in long running loops, so a caller that stops waiting does not leave the handler running.
 
 - Pass the `CancellationToken` down through your business logic and to any async library calls (e.g., database queries, HTTP requests).
 - In long-running, CPU-bound handlers, periodically check the token and abort if cancellation is requested.

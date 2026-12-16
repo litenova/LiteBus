@@ -1,6 +1,6 @@
 # Cookbook and Scenarios
 
-The same scenarios come up repeatedly when building with LiteBus: contextual handling, caching, result overriding, validation, durable wiring, and more. This page solves each one in a self-contained recipe that links to the concept page that explains it. Use this page as a lookup once you know the basics from [Getting Started](README.md).
+The same scenarios come up repeatedly when building with LiteBus: contextual handling, result overriding, validation, durable wiring, and more. This page solves each one in a self-contained recipe that links to the concept page that explains it. Use this page as a lookup once you know the basics from [Getting Started](README.md).
 
 When domain writes and inbox or outbox writes must commit atomically (EF, PostgreSQL, Marten), start with [Transactional Messaging Writes](../reliable-messaging/transactional-writes.md).
 
@@ -170,7 +170,7 @@ builder.Services.AddLiteBus(builder =>
 
 Every command logs automatically:
 
-```
+```text
 Starting command: CreateProductCommand
 Completed command: CreateProductCommand
 Starting command: UpdateStockLevelCommand
@@ -190,6 +190,8 @@ One open generic validator resolves the correct `IValidator<T>` from DI and retu
 ### 1. Define the Generic Validator
 
 ```csharp
+using LiteBusValidationFailure = LiteBus.Messaging.Abstractions.ValidationFailure;
+
 public sealed class FluentValidationCommandValidator<TCommand> : ICommandValidator<TCommand>
     where TCommand : ICommand
 {
@@ -214,7 +216,7 @@ public sealed class FluentValidationCommandValidator<TCommand> : ICommandValidat
         var failures = results
             .SelectMany(r => r.Errors)
             .Where(f => f is not null)
-            .Select(f => new ValidationFailure(f.ErrorMessage, f.PropertyName, f.ErrorCode))
+            .Select(f => new LiteBusValidationFailure(f.ErrorMessage, f.PropertyName, f.ErrorCode))
             .ToList();
 
         return Validity.Invalid(failures);
@@ -320,7 +322,7 @@ A payment workflow must survive process restarts. Commands accepted at the API r
 
 Register storage, `UseInProcessDispatch`, and `EnableInboxProcessor` inside `AddInbox`. Accept commands with `IInbox.AcceptAsync`.
 
-### 2. Wire Modules
+### 1. Wire Modules
 
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
@@ -341,7 +343,7 @@ builder.Services.AddLiteBus(builder =>
 });
 ```
 
-### 3. Accept the Command
+### 2. Accept the Command
 
 ```csharp
 var receipt = await inbox.AcceptAsync(
@@ -544,7 +546,7 @@ builder.Services.AddLiteBus(builder =>
 });
 ```
 
-Command handlers call `IOutbox.EnqueueAsync` inside the same database transaction as domain writes.
+Command handlers must call `ITransactionalOutbox.EnqueueAsync` inside the same database transaction as domain writes, with `EnableAmbientTransactionProvider()` or a Marten session as in the transactional recipe above. `IOutbox` commits on its own and does not join that transaction.
 
 ## Next
 

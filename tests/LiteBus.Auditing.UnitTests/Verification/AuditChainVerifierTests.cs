@@ -126,6 +126,54 @@ public sealed class AuditChainVerifierTests
     }
 
     [Fact]
+    public async Task A_large_gap_is_reported_as_one_gap_break()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 2).ConfigureAwait(false);
+        documents[1].Sequence = 1_000_000_000;
+        var verifier = new AuditChainVerifier<VerificationTestDocument>([scheme]);
+
+        var verification = await verifier.VerifyAsync(Segment, documents).ConfigureAwait(false);
+
+        var gap = verification.Breaks.Single(breakItem => breakItem.Kind == AuditChainBreakKind.Gap);
+        gap.Sequence.Should().Be(2);
+        gap.Detail.Should().Contain("999999999").And.Contain("999999998");
+    }
+
+    [Fact]
+    public async Task A_large_gap_in_pages_is_reported_as_one_gap_break()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var documents = await VerificationTestData.BuildChainAsync(Segment, scheme, 2).ConfigureAwait(false);
+        documents[1].Sequence = 1_000_000_000;
+        var verifier = new AuditChainVerifier<VerificationTestDocument>([scheme]);
+
+        var verification = await verifier.VerifyAsync(Segment, ToPages(documents)).ConfigureAwait(false);
+
+        var gap = verification.Breaks.Single(breakItem => breakItem.Kind == AuditChainBreakKind.Gap);
+        gap.Sequence.Should().Be(2);
+        gap.Detail.Should().Contain("999999999").And.Contain("999999998");
+    }
+
+    [Fact]
+    public async Task A_large_gap_in_a_trusted_suffix_is_reported_as_one_gap_break()
+    {
+        var scheme = VerificationTestData.TestScheme("sha256-v1");
+        var full = await VerificationTestData.BuildChainAsync(Segment, scheme, 5).ConfigureAwait(false);
+        var trusted = VerificationTestData.CheckpointFor(Segment, full.GetRange(0, 2));
+        List<VerificationTestDocument> suffix = full.GetRange(2, 3);
+        suffix.RemoveAt(1);
+        suffix[1].Sequence = 1_000_000_000;
+        var verifier = new AuditChainVerifier<VerificationTestDocument>([scheme]);
+
+        var verification = await verifier.VerifyFromAsync(Segment, suffix, trusted).ConfigureAwait(false);
+
+        var gap = verification.Breaks.Single(breakItem => breakItem.Kind == AuditChainBreakKind.Gap);
+        gap.Sequence.Should().Be(4);
+        gap.Detail.Should().Contain("999999999");
+    }
+
+    [Fact]
     public async Task A_repeated_sequence_is_reported_as_a_duplicate()
     {
         var scheme = VerificationTestData.TestScheme("sha256-v1");

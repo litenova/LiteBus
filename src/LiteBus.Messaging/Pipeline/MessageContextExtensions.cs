@@ -491,13 +491,19 @@ public static class MessageContextExtensions
     ///     </para>
     ///     <para>
     ///         The stage is not cancellable. It observes an ending, and the ending has already happened, so handing it the
-    ///         token that just fired would decision it recording exactly the cancellations and failures it exists to record.
-    ///         Handlers receive <see cref="CancellationToken.None" /> and apply their own deadline if they need one.
+    ///         token that just fired would prevent it from recording exactly the cancellations and failures it exists to
+    ///         record. Handlers receive <see cref="CancellationToken.None" /> and apply their own deadline if they need one.
     ///     </para>
     ///     <para>
-    ///         A fault raised by a completion handler propagates when the mediation was otherwise clean. When an
-    ///         exception already ended the mediation, the fault is attached to it under
-    ///         <see cref="MediationExceptionData.SuppressedCompletionFaults" /> rather than replacing it.
+    ///         Every completion handler runs even when an earlier one faults. When no exception ended the mediation,
+    ///         one fault propagates after the stage finishes and every other fault is attached to it under
+    ///         <see cref="MediationExceptionData.SuppressedCompletionFaults" />, appended to any faults already attached
+    ///         to it. A <see cref="MessageFaultException" /> among the faults propagates ahead of earlier faults, so a
+    ///         configuration fault from a later handler is never buried behind a fault that a classifier could rewrite
+    ///         as a refusal. When the fault that propagates carries read-only data and more than one fault was collected,
+    ///         every fault propagates together in an <see cref="AggregateException" /> so that no fault is lost. When an
+    ///         exception already ended the mediation, every completion fault is appended to it under the same key rather
+    ///         than replacing it or any faults already attached to it.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
@@ -515,17 +521,76 @@ public static class MessageContextExtensions
             return;
         }
 
-        List<Exception>? suppressed = null;
+        var activeContext = context;
+        List<Exception>? faults = null;
 
         foreach (var completionHandler in messageDependencies.CompletionHandlers)
         {
-            suppressed = await InvokeCompletionHandlerAsync(completionHandler, context, suppressed).ConfigureAwait(false);
+            var faultCountBefore = faults?.Count ?? 0;
+            faults = await InvokeCompletionHandlerAsync(completionHandler, activeContext, faults).ConfigureAwait(false);
+
+            if (activeContext.Outcome == MediationOutcome.Succeeded && faults is not null && faults.Count > faultCountBefore)
+            {
+                activeContext = new MessageCompletionContext
+                {
+                    Message = context.Message,
+                    Identity = context.Identity,
+                    Outcome = MediationOutcome.Failed,
+                    MessageResult = context.MessageResult,
+                    Exception = faults[faultCountBefore],
+                    Reason = context.Reason,
+                    Code = context.Code,
+                    Duration = context.Duration
+                };
+            }
         }
 
-        if (suppressed is not null)
+        if (faults is null)
         {
-            context.Exception!.Data[MediationExceptionData.SuppressedCompletionFaults] = suppressed;
+            return;
         }
+
+        if (context.Exception is not null)
+        {
+            AttachSuppressedFaults(context.Exception, faults);
+            return;
+        }
+
+        // Running every handler first is what keeps a fault in an early handler from skipping the rest of the
+        // stage, including hold release. A MessageFaultException, when one was collected, propagates ahead of
+        // earlier faults so a configuration fault from a later handler is never buried behind a fault that a
+        // classifier could rewrite as a refusal. Every remaining fault travels on the fault that propagates under
+        // the suppressed-faults key so none of them is lost.
+        var primaryIndex = faults.FindIndex(fault => fault is MessageFaultException);
+
+        if (primaryIndex < 0)
+        {
+            primaryIndex = 0;
+        }
+
+        var primaryFault = faults[primaryIndex];
+
+        if (faults.Count > 1)
+        {
+            if (primaryFault.Data.IsReadOnly)
+            {
+                throw new AggregateException(faults);
+            }
+
+            var additionalFaults = new List<Exception>(faults.Count - 1);
+
+            for (var index = 0; index < faults.Count; index++)
+            {
+                if (index != primaryIndex)
+                {
+                    additionalFaults.Add(faults[index]);
+                }
+            }
+
+            AttachSuppressedFaults(primaryFault, additionalFaults);
+        }
+
+        ExceptionDispatchInfo.Capture(primaryFault).Throw();
     }
 
     /// <summary>
@@ -549,8 +614,8 @@ public static class MessageContextExtensions
     ///         an audit trail while the caller received a different one.
     ///     </para>
     ///     <para>
-    ///         A fault that escapes the completion stage is offered to the registered refusal classifiers and then to
-    ///         the registered exception translators before it supersedes the mediation ending. A recognized fault, such
+    ///         The first fault that escapes the completion stage is offered to the registered refusal classifiers and
+    ///         then to the registered exception translators before it supersedes the mediation ending. A recognized fault, such
     ///         as a duplicate key raised by a unit-of-work commit, reaches the caller as the refusal exception instead
     ///         of the raw fault, and a <c>Try</c> call reports it as a value. Handlers that already ran keep the outcome
     ///         they observed; only what the caller receives changes. With no classifier or translator registered the
@@ -715,16 +780,64 @@ public static class MessageContextExtensions
     }
 
     /// <summary>
-    ///     Invokes one completion handler, collecting its fault when the mediation had already failed.
+    ///     Attaches completion faults to an exception, preserving any faults already attached to it.
+    /// </summary>
+    /// <param name="target">The exception the faults are attached to.</param>
+    /// <param name="faultsToAttach">The faults to append, in the order their handlers ran.</param>
+    /// <remarks>
+    ///     Nothing is written when the target carries read-only data, so attaching faults never replaces the target
+    ///     with a <see cref="NotSupportedException" /> raised by the data dictionary itself.
+    /// </remarks>
+    private static void AttachSuppressedFaults(Exception target, List<Exception> faultsToAttach)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(faultsToAttach);
+
+        if (faultsToAttach.Count == 0 || target.Data.IsReadOnly)
+        {
+            return;
+        }
+
+        object? existing = target.Data.Contains(MediationExceptionData.SuppressedCompletionFaults)
+            ? target.Data[MediationExceptionData.SuppressedCompletionFaults]
+            : null;
+
+        if (existing is List<Exception> existingList)
+        {
+            existingList.AddRange(faultsToAttach);
+            return;
+        }
+
+        if (existing is IEnumerable<Exception> existingFaults)
+        {
+            var combined = new List<Exception>(existingFaults);
+            combined.AddRange(faultsToAttach);
+            target.Data[MediationExceptionData.SuppressedCompletionFaults] = combined;
+            return;
+        }
+
+        if (existing is Exception existingFault)
+        {
+            List<Exception> combined = [existingFault];
+            combined.AddRange(faultsToAttach);
+            target.Data[MediationExceptionData.SuppressedCompletionFaults] = combined;
+            return;
+        }
+
+        target.Data[MediationExceptionData.SuppressedCompletionFaults] = new List<Exception>(faultsToAttach);
+    }
+
+    /// <summary>
+    ///     Invokes one completion handler, collecting its fault so the remaining handlers still run.
     /// </summary>
     /// <param name="completionHandler">The resolved completion handler and its descriptor.</param>
     /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="suppressed">The faults collected so far, or <see langword="null" /> when there are none.</param>
-    /// <returns>The fault list, created on the first suppressed fault.</returns>
+    /// <param name="faults">The faults collected so far, or <see langword="null" /> when there are none.</param>
+    /// <returns>The fault list, created on the first fault.</returns>
     private static async Task<List<Exception>?> InvokeCompletionHandlerAsync(
         LazyHandler<IMessageCompletionHandler, ICompletionHandlerDescriptor> completionHandler,
         MessageCompletionContext context,
-        List<Exception>? suppressed)
+        List<Exception>? faults)
     {
         try
         {
@@ -735,14 +848,14 @@ public static class MessageContextExtensions
                     CancellationToken.None)
                 .ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // A completion handler observes the outcome and must never replace the original fault.
-        catch (Exception exception) when (context.Exception is not null)
+#pragma warning disable CA1031 // A completion handler fault is collected so later handlers still run; the caller decides whether it propagates or is attached to the ending fault.
+        catch (Exception exception)
 #pragma warning restore CA1031
         {
-            (suppressed ??= []).Add(exception);
+            (faults ??= []).Add(exception);
         }
 
-        return suppressed;
+        return faults;
     }
 
     /// <summary>

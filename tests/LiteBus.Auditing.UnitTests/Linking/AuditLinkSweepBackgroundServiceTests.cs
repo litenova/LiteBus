@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using LiteBus.Auditing.Engine;
+using LiteBus.Auditing.Abstractions;
 using LiteBus.Auditing.Linking;
 using Microsoft.Extensions.Logging;
 

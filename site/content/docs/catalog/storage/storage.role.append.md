@@ -54,6 +54,10 @@
 - `PostgreSqlTransactionalWritersIntegrationTests` covers ambient and manual transactional append.
 - `PostgreSqlReliableMessagingEndToEndTests` covers the append-to-process flow with a duplicate delivery scenario.
 
+### `LiteBus.Storage.IntegrationTests` (`Sqlite/`)
+
+- `SqliteInboxStoreContractTests` and `SqliteOutboxStoreContractTests` verify append contract parity against the native SQLite stores.
+
 ## Concrete Example
 
 When a command with the same tenant and idempotency key is accepted twice, the second append call returns `InboxAppendResult(firstEnvelope, AlreadyAccepted)`. The processor then sees one pending message, not two.

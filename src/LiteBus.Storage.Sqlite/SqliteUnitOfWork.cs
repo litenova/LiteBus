@@ -56,6 +56,12 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     private SqliteTransaction? _transaction;
 
     /// <summary>
+    ///     The outer ambient SQLite transaction scope joined by a nested unit-of-work scope, or <see langword="null" />
+    ///     when this unit of work owns its own transaction.
+    /// </summary>
+    private SqliteAmbientTransactionScope? _joinedAmbientScope;
+
+    /// <summary>
     ///     Tracks whether the transaction has already been committed or rolled back.
     /// </summary>
     private bool _completed;
@@ -75,18 +81,25 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     /// <summary>
     ///     Gets the active SQLite connection when a unit-of-work transaction is open.
     /// </summary>
-    public SqliteConnection? Connection => _lease?.Connection;
+    public SqliteConnection? Connection => _joinedAmbientScope?.Connection ?? _lease?.Connection;
 
     /// <summary>
     ///     Gets the active SQLite transaction when a unit-of-work transaction is open.
     /// </summary>
-    public SqliteTransaction? Transaction => _transaction;
+    public SqliteTransaction? Transaction => _joinedAmbientScope?.Transaction ?? _transaction;
 
     /// <inheritdoc />
     public bool TryGetCurrent(
         [NotNullWhen(true)] out SqliteConnection? connection,
         [NotNullWhen(true)] out SqliteTransaction? transaction)
     {
+        if (!_completed && _joinedAmbientScope is { IsActive: true } joined)
+        {
+            connection = joined.Connection;
+            transaction = joined.Transaction;
+            return true;
+        }
+
         if (!_completed && _lease is not null && _transaction is not null)
         {
             connection = _lease.Connection;
@@ -102,8 +115,16 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     /// <inheritdoc />
     public Task BeginAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is not null)
+        if (_transaction is not null || _joinedAmbientScope is not null)
         {
+            return Task.CompletedTask;
+        }
+
+        if (SqliteAmbientTransaction.Current is { IsActive: true } activeAmbient
+            && activeAmbient.MatchesDatabase(_connectionFactory.DatabaseKey))
+        {
+            _completed = false;
+            _joinedAmbientScope = activeAmbient;
             return Task.CompletedTask;
         }
 
@@ -128,7 +149,11 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
                 _ => Task.FromResult(_lease.Connection.BeginTransaction(IsolationLevel.Serializable, deferred: false)),
                 _connectionFactory.PragmaOptions,
                 cancellationToken).ConfigureAwait(false);
-            _ambientScope = SqliteAmbientTransaction.Push(_lease.Connection, _transaction, _serviceProvider);
+            _ambientScope = SqliteAmbientTransaction.Push(
+                _lease.Connection,
+                _transaction,
+                _serviceProvider,
+                _connectionFactory.DatabaseKey);
         }
         catch
         {
@@ -142,6 +167,13 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     /// <inheritdoc />
     public async Task CommitAsync(CancellationToken cancellationToken = default)
     {
+        if (_joinedAmbientScope is not null)
+        {
+            _completed = true;
+            _joinedAmbientScope = null;
+            return;
+        }
+
         if (_transaction is null || _completed)
         {
             return;
@@ -155,7 +187,7 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
             await CleanupAsync().ConfigureAwait(false);
             if (scope is not null)
             {
-                await scope.RunDeferredAfterCompletionAsync(cancellationToken).ConfigureAwait(false);
+                await scope.RunDeferredAfterCompletionAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
         finally
@@ -167,6 +199,13 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     /// <inheritdoc />
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
+        if (_joinedAmbientScope is not null)
+        {
+            _completed = true;
+            _joinedAmbientScope = null;
+            return;
+        }
+
         if (_transaction is null || _completed)
         {
             var idleScope = DetachAmbientScope();

@@ -3,7 +3,7 @@
 - **ID**: `storage.commands.adapter.postgresql`
 - **Package**: `LiteBus.Commands.Storage.PostgreSql` (feature bridge)
 - **Shared dependency**: `LiteBus.Storage.PostgreSql` (technology adapter)
-- **Summary**: A single `PostgreSqlIdempotencyStore` instance implements command idempotency claims on PostgreSQL. The command module registers it as a child module.
+- **Summary**: A single `PostgreSqlIdempotencyStore` instance implements command idempotency claims on PostgreSQL. Register it with `commands.UsePostgreSqlIdempotencyStore(...)` inside `AddCommands`; the command module registers it as a child module.
 
 ## Interface Methods
 
@@ -14,6 +14,8 @@
 ## SQL Behavior
 
 - The table is configurable and defaults to `public.litebus_idempotency_keys`.
+- The configuration action on `PostgreSqlIdempotencyModuleBuilder` selects the data source: `UseDataSource(NpgsqlDataSource)`, `UseConnectionString(connectionString)`, or `UseOptions(PostgreSqlIdempotencyStoreOptions)`.
+- `DisableSchemaInitialization()` leaves table creation to a migration pipeline; the store fails until the table exists.
 - The claim path uses `INSERT ... ON CONFLICT DO NOTHING` with a generated claim token fenced into the row. An inserted row reports `Granted` with that token, while a refused insert reads the winner.
 - A winner marked applied reports `AlreadyCompleted` with the stored payload, or `FingerprintMismatch` when the stored and incoming fingerprints are both set and differ. A winner still unsettled reports `InFlight`.
 - A winner that vanished between the refused insert and the read was released concurrently, so the claim loops and inserts again.

@@ -5,7 +5,7 @@ LiteBus integration tests prove broker, storage, and host-adapter behavior again
 For handler-level and in-memory processor recipes, see [Testing LiteBus](application-testing.md). For durable messaging setup snippets, see [Testing](README.md).
 
 > [!NOTE]
-> Project counts, trait names, and container images reflect the repository at the time this page was written. When in doubt, inspect `tests/` and `.github/workflows/ci.yml`.
+> Project, trait, and image names follow `tests/` and `.github/workflows/ci.yml` in this repository.
 
 ## How Integration Tests Are Organized
 
@@ -44,8 +44,8 @@ flowchart TB
 | Project | Path | Layer tested | Docker | Primary fixture |
 |---------|------|--------------|:------:|-----------------|
 | `LiteBus.Durable.IntegrationTests` | `tests/LiteBus.Durable.IntegrationTests/` | Broker ingress and dispatch (all brokers) | Per scenario | `KafkaBrokerFixture`, `LocalStackSqsFixture`, `ServiceBusEmulatorFixture`, RabbitMQ/LavinMQ fixtures |
-| `LiteBus.Storage.IntegrationTests` | `tests/LiteBus.Storage.IntegrationTests/` | PostgreSQL inbox/outbox/saga storage, EF Core stores, schema, hosting | Yes | `PostgreSqlFixture`, `SqlServerFixture`, `MySqlFixture` |
-| `LiteBus.Transport.IntegrationTests` | `tests/LiteBus.Transport.IntegrationTests/` | AMQP publish/consume/ack/nack wire behavior | Yes | `RabbitMqFixture`, `LavinMqFixture` |
+| `LiteBus.Storage.IntegrationTests` | `tests/LiteBus.Storage.IntegrationTests/` | PostgreSQL, SQLite, EF Core, and Marten stores, audit anchors, schema, hosting | Per folder | `PostgreSqlFixture`, `SqlServerFixture`, `MySqlFixture`, SQLite WAL fixtures, `AzuriteFixture`, `MinioFixture` |
+| `LiteBus.Transport.IntegrationTests` | `tests/LiteBus.Transport.IntegrationTests/` | Transport contract suites for every broker, plus AMQP publish/consume/ack/nack wire behavior | Yes | `RabbitMqFixture`, `LavinMqFixture`, and one broker fixture per `Kafka/`, `Aws/`, and `Azure/` folder |
 | `LiteBus.Extensions.IntegrationTests` | `tests/LiteBus.Extensions.IntegrationTests/` | Management HTTP endpoints, health checks, OpenTelemetry | Partial | `PostgreSqlFixture` for AspNetCore; InMemory inbox for health |
 
 ### Folder Layout
@@ -60,11 +60,31 @@ tests/
 |   `-- Registration/         # Use*Dispatch / Use*Ingress resolve without live broker
 |-- LiteBus.Storage.IntegrationTests/
 |   |-- PostgreSql/           # reference PG store, schema, saga, reliable messaging
-|   `-- EntityFrameworkCore/
-|       |-- Inbox/
-|       `-- Outbox/
+|   |   `-- Marten/           # Marten scenarios on PostgreSQL
+|   |-- EntityFrameworkCore/
+|   |   |-- CommandBatches/
+|   |   |-- Commands/
+|   |   |-- Inbox/
+|   |   |-- Outbox/
+|   |   |-- Projections/
+|   |   |-- Recurring/
+|   |   |-- Saga/
+|   |   `-- UnitOfWork/
+|   |-- Sqlite/               # file based stores on a WAL database, no container
+|   |   |-- Auditing/
+|   |   |-- Commands/
+|   |   |-- Inbox/
+|   |   |-- Outbox/
+|   |   |-- Recurring/
+|   |   `-- Saga/
+|   |-- Marten/               # Marten stores on the PostgreSQL fixture
+|   `-- Auditing/
+|       `-- Anchors/          # AzureBlob on Azurite, S3 on Minio
 |-- LiteBus.Transport.IntegrationTests/
-|   `-- Amqp/                 # low-level wire protocol (no inbox/outbox)
+|   |-- Amqp/                 # low-level wire protocol (no inbox/outbox)
+|   |-- Aws/                  # SQS transport contract suite on LocalStack
+|   |-- Azure/                # Azure Service Bus transport contract suite on the emulator
+|   `-- Kafka/                # Kafka transport contract suite on Redpanda
 |-- LiteBus.Extensions.IntegrationTests/
 |   |-- AspNetCore/
 |   |-- HealthChecks/
@@ -85,8 +105,8 @@ Supporting libraries (not test executors):
 | `LiteBus.Transport.Testing` (`tests/`, also published as a package) | Abstract `TransportContractTests` suite for payload/header round trips, redelivery, and cancellation (not a vstest executor; `IsTestProject=false`) |
 | `LiteBus.Storage.Testing` (`tests/`, also published as a package) | Abstract `InboxStoreContractTests`, `OutboxStoreContractTests`, retention contract suites, lease renewal ownership checks (not a vstest executor; `IsTestProject=false`) |
 | `LiteBus.Testing` | Framework-neutral `ManualTimeProvider` and `LiteBusTestBase` |
-| `LiteBus.Testing.DurableMessaging` | `AddInboxStoreRoles`, `AddOutboxStoreRoles`, in-memory host, and processor helpers |
-| `LiteBus.Testing.Hosting` | Generic Host lifecycle and manifest helpers |
+| `LiteBus.Testing.DurableMessaging` | `AddInboxStoreRoles`, `AddOutboxStoreRoles`, in-memory host, processor helpers, `OutboxTestHarness`, and `SagaTestHelpers` |
+| `LiteBus.Testing.Hosting` | Generic Host lifecycle and manifest helpers, `DisableLiteBusBackgroundServices`, and `WaitForOutboxIdleAsync` |
 
 ## Shared Infrastructure Patterns
 
@@ -124,7 +144,7 @@ Projects differ in how they handle a missing Docker daemon:
 | **Throw after retries** | `Storage.IntegrationTests` (SQL Server) | Fixture throws `InvalidOperationException` after its container start retry loop |
 | **No Docker needed** | `TransportFast` cases in `LiteBus.Durable.IntegrationTests`, health checks, OpenTelemetry | Always runs |
 
-CI (`.github/workflows/ci.yml`) runs the suites as parallel shards, each on its own runner: unit tests without Docker (`FullyQualifiedName!~IntegrationTests`), the durable transport categories (`TransportFast`, `TransportDocker` for the durable and wire suites, `TransportAzure`), and the remaining integration tests (`FullyQualifiedName~IntegrationTests` excluding those categories and the opt-in `TransportLiveAzure` category), split by project, with PostgreSQL storage in its own shard and one shard for matching tests outside the integration projects. A coverage job merges every shard and enforces the 90 percent line gate.
+CI (`.github/workflows/ci.yml`) runs the suites as parallel shards, each on its own runner. The `unit-core` and `unit-durable` shards target explicit unit test projects with an empty filter and need no Docker. Durable and transport integration tests run by project and category (`TransportFast`, `TransportDocker`, `TransportAzure`). The storage integration project splits across PostgreSQL (inbox, outbox, saga, other), EF Core (outbox-mysql, outbox-other, inbox, other), Marten, and SQLite/other shards. A coverage job merges every shard and enforces the 90 percent line gate.
 
 ### Environment Variable Overrides (Local Troubleshooting)
 
@@ -270,10 +290,12 @@ Header edge cases, duplicate MessageId idempotency, and full requeue on and off 
 
 - `MessageContractNotRegisteredException`
 - `InboxDispatchException` (missing or invalid transport headers)
-- `InboxStorageException` (capacity or persistence rejection)
+- `InboxIngressException`
+- `MessageSerializationException`
 - `InvalidOperationException`, `ArgumentException`, `FormatException`, `JsonException`
+- `OperationCanceledException` (only when the delivery token is cancelled for host shutdown)
 
-Other failures honor `RequeueOnFailure` (default `true`). Unit coverage lives in `LiteBus.Inbox.UnitTests/Ingress/TransportInboxIngressConsumerTests.cs`.
+`IngressAckPolicy` unwraps `TargetInvocationException` and single-item `AggregateException` wrappers, then inspects the whole inner exception chain, so a serializer that wraps a malformed payload in `MessageSerializationException` still discards the delivery. An `OperationCanceledException` discards only when the delivery token is cancelled for host shutdown; a cancellation from an internal acceptance timeout requeues. Storage failures such as `InboxStorageException` requeue as transient outages. All other failures honor `RequeueOnFailure` (default `true`). Unit coverage lives in `LiteBus.Inbox.UnitTests/Ingress/TransportInboxIngressConsumerTests.cs`.
 
 ### Coverage Matrix (Ingress)
 
@@ -285,8 +307,8 @@ In the legend, **yes** means a broker Docker or emulator integration test, **par
 | Unknown contract | yes | yes | yes | yes | yes |
 | Invalid JSON | yes | yes | yes | yes | yes |
 | Store full | yes | yes | yes | yes | yes |
-| Duplicate MessageId | yes |: | yes |: | partial |
-| Header edge cases | yes |: | partial |: | partial |
+| Duplicate MessageId | yes | - | yes | - | partial |
+| Header edge cases | yes | - | partial | - | partial |
 | Requeue on/off | yes | partial | yes | partial | partial |
 
 Duplicate MessageId is partial on AMQP: the proof is `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` in `LiteBus.Storage.IntegrationTests` (PostgreSQL + AMQP reliable-messaging chain), not a dedicated ingress-only idempotency test.
@@ -302,7 +324,9 @@ Requeue on/off is partial where only the enabled path is covered (`RequeueEnable
 | Inbox E2E + headers | yes | yes | yes | yes | yes |
 | Outbox E2E + headers | yes | yes | yes | yes | yes |
 | Contract-name route fallback | yes | yes | yes | yes | yes |
-| Unreachable broker / circuit breaker |: | yes | yes |: | Transport.IntegrationTests |
+| Unreachable broker / circuit breaker | - | yes | yes | - | - |
+
+The AMQP unreachable broker and circuit breaker scenario is proven by the wire tests in `LiteBus.Transport.IntegrationTests`, not by a durable dispatch test.
 
 AMQP ingress and dispatch scenarios live in `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`, `Dispatch/Inbox/Amqp/`, `Dispatch/Outbox/Amqp/`). Low-level AMQP wire behavior is in `LiteBus.Transport.IntegrationTests/Amqp/`.
 
@@ -347,7 +371,7 @@ PostgreSQL is the reference durable store for inbox, outbox, saga, schema manage
 ## Entity Framework Core Storage Integration Tests
 
 - Project: `tests/LiteBus.Storage.IntegrationTests/`
-- Folders: `EntityFrameworkCore/Inbox/`, `EntityFrameworkCore/Outbox/`
+- Folders: `EntityFrameworkCore/CommandBatches/`, `EntityFrameworkCore/Commands/`, `EntityFrameworkCore/Inbox/`, `EntityFrameworkCore/Outbox/`, `EntityFrameworkCore/Projections/`, `EntityFrameworkCore/Recurring/`, `EntityFrameworkCore/Saga/`, `EntityFrameworkCore/UnitOfWork/`
 
 Both use the same fixture pattern as PostgreSQL storage (Testcontainers PostgreSQL, SQL Server, and MySQL, while SQLite contract tests run without a container). Tests use dedicated `IntegrationInboxDbContext` and `IntegrationOutboxDbContext` types and EF interceptors where transactional behavior matters.
 
@@ -379,6 +403,55 @@ Both use the same fixture pattern as PostgreSQL storage (Testcontainers PostgreS
 | `EfCoreOutboxSaveChangesInterceptorIntegrationTests` | Interceptor persists all envelope fields, with rollback behavior |
 
 Outbox EF Core PostgreSQL tests can share `PostgreSqlCollection` for collection-scoped fixture reuse.
+
+---
+
+## SQLite Storage Integration Tests
+
+- Project: `tests/LiteBus.Storage.IntegrationTests/`
+- Folders: `Sqlite/Inbox/`, `Sqlite/Outbox/`, `Sqlite/Commands/`, `Sqlite/Auditing/`, `Sqlite/Recurring/`, `Sqlite/Saga/`
+
+SQLite suites run against a WAL file database and need no container. Fixtures create a temporary database file per test class, so these suites run in the SQLite/other CI shard without Docker.
+
+| Area | Representative tests | Scenarios |
+|------|---------------------|-----------|
+| **Inbox** | `SqliteInboxStoreContractTests`, `SqliteInboxWalConcurrencyTests`, `SqliteInboxRetentionStoreContractTests` | Full inbox store contract, WAL concurrency, retention roles |
+| **Outbox** | `SqliteOutboxStoreContractTests`, `SqliteOutboxWalConcurrencyTests`, `SqliteOutboxRetentionStoreContractTests` | Full outbox store contract, WAL concurrency, retention roles |
+| **Commands** | `SqliteIdempotencyStoreContractTests`, `SqliteMediatedIdempotencyTests`, `SqliteUnitOfWorkAndIdempotencyTests` | Idempotency store contract, mediated claims, unit of work |
+| **Auditing** | `SqliteAuditChainStoreContractTests`, `SqliteAuditTrailAndWalTests` | Audit chain store contract, trail writes under WAL concurrency |
+| **Recurring** | `SqliteRecurringCommandLeaseContractTests`, `SqliteRecurringOccurrenceStoreContractTests`, `SqliteRecurringWalConcurrencyTests` | Lease and occurrence store contracts, WAL concurrency |
+| **Saga** | `SqliteSagaStoreContractTests`, `SqliteSagaWalConcurrencyTests`, `SqliteSagaSchemaUpgradeTests` | Saga store contract, WAL concurrency, schema upgrade |
+
+---
+
+## Marten Storage Integration Tests
+
+- Project: `tests/LiteBus.Storage.IntegrationTests/`
+- Folder: `Marten/`
+- Fixture: `PostgreSqlFixture` (PostgreSQL container, shared database per test class)
+
+Marten suites run on the PostgreSQL fixture in the Marten CI shard. They prove the Marten-backed saga, audit, projection, and domain-event behavior against a real PostgreSQL database.
+
+| Area | Representative tests | Scenarios |
+|------|---------------------|-----------|
+| **Saga** | `MartenSagaStoreContractTests`, `MartenSagaStoreOperationsTests` | Saga store contract and operations on the Marten session |
+| **Auditing** | `MartenAuditChainStoreContractTests`, `MartenAuditChainTests`, `MartenHashChainAuditTrailTests` | Audit chain store, hash chain trail, background linking |
+| **Projections** | `MartenProjectionIntegrationTests` | Projection store contract on Marten |
+| **Domain events** | `MartenDomainEventHarvestTests` | Domain event harvest into the Marten-backed outbox |
+
+---
+
+## Audit Anchor Integration Tests
+
+- Project: `tests/LiteBus.Storage.IntegrationTests/`
+- Folder: `Auditing/Anchors/`
+
+Anchor suites prove checkpoint publication against object storage emulators. The Azure Blob suite uses Azurite (`AzuriteFixture`) and the S3 suite uses Minio (`MinioFixture`), so both need Docker and skip with the fixture docker message when it is unavailable.
+
+| Anchor | Representative tests | Scenarios |
+|--------|---------------------|-----------|
+| **Azure Blob** | `AzureBlobCheckpointAnchorTests`, `AzureBlobCheckpointAnchorConfigurationTests` | Write-once publication, latest checkpoint reads, idempotent republish, configuration validation |
+| **S3** | `S3CheckpointAnchorTests`, `S3CheckpointAnchorConfigurationTests` | Write-once publication through the S3 API, latest checkpoint reads, idempotent republish, configuration validation |
 
 ---
 
@@ -473,7 +546,7 @@ The abstract `TransportContractTests` class verifies the common `ITransportPubli
 | Return to queue | Deliver the same payload again before acknowledgement |
 | Pre-cancelled publish | Throw `OperationCanceledException` without accepting the message |
 
-LiteBus runs this suite against `LiteBus.Transport.InMemory` in unit tests and RabbitMQ in Docker integration tests. Custom adapter authors should reference `LiteBus.Transport.Testing`, derive one concrete xUnit class, and run it against the real broker used by their adapter.
+LiteBus runs this suite against `LiteBus.Transport.InMemory` in unit tests and against RabbitMQ, Kafka, SQS on LocalStack, and Azure Service Bus on the emulator in `LiteBus.Transport.IntegrationTests`. Custom adapter authors should reference `LiteBus.Transport.Testing`, derive one concrete xUnit class, and run it against the real broker used by their adapter.
 
 ---
 
@@ -483,12 +556,12 @@ The shared contracts live in the `LiteBus.Storage.Testing` NuGet package (`tests
 
 Abstract test classes define store behavior contracts inherited by InMemory unit tests, PostgreSQL integration tests, and EF Core integration tests. One implementation covers many backends.
 
+Direct PostgreSQL and EF Core PostgreSQL suites also pass a caller timestamp ten years ahead of database time. The tests verify that future-visible rows remain hidden and that lease expiry uses the database clock.
+
 | Suite | Covers (high level) |
 |-------|---------------------|
 | `InboxStoreContractTests` | Idempotency, leasing, renewal owner and generation guards, stale terminal-write fencing, attempt counts, dead-letter, retention, diagnostics query, purge |
 | `OutboxStoreContractTests` | Enqueue, lease, renewal owner and generation guards, stale terminal-write fencing, publish marking, retry visibility, dead-letter |
-
-Direct PostgreSQL and EF Core PostgreSQL suites also pass a caller timestamp ten years ahead of database time. The tests verify that future-visible rows remain hidden and that lease expiry uses the database clock.
 | `InboxRetentionStoreContractTests` / `OutboxRetentionStoreContractTests` | Retention-specific roles |
 
 When adding a custom inbox or outbox store, reference `LiteBus.Storage.Testing` and inherit these suites in your test project before writing provider-specific tests.
@@ -537,7 +610,7 @@ Do not combine reports produced from different source revisions or build states.
 dotnet test LiteBus.slnx
 ```
 
-If Docker is not running, PostgreSQL and AMQP integration tests fail during fixture setup. Durable transport Docker and Azure categories skip individual tests where `[SkippableFact]` is used. CI runs `docker info` before these suites and treats unavailable Docker as a failed prerequisite, so local skip behavior does not hide a CI environment error.
+If Docker is not running, behavior differs per project (see Docker Unavailable Behavior above): PostgreSQL and MySQL storage tests skip with the docker message, SQL Server fixture tests throw after retries, and durable broker tests skip unless strict transport mode (`LITEBUS_CI_STRICT_TRANSPORT=true`) is enabled. CI runs `docker info` before Docker-backed shards and treats unavailable Docker as a failed prerequisite, so local skip behavior does not hide a CI environment error.
 
 ### Unit Tests Only
 
@@ -550,6 +623,8 @@ dotnet test LiteBus.slnx --filter "FullyQualifiedName!~IntegrationTests"
 ```bash
 dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
 ```
+
+This filter still runs the other Docker-backed integration suites. For unit tests only, run a per-project command such as `dotnet test tests/LiteBus.Outbox.UnitTests --no-build`, or the `FullyQualifiedName!~IntegrationTests` filter in the Unit Tests Only section above.
 
 ### By Concern
 

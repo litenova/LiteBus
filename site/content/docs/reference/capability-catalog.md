@@ -2,7 +2,7 @@
 
 LiteBus ships as small packages grouped into feature axes such as mediation, storage, and transport. This catalog is the root index of the capabilities those axes provide. Each entry names one behavior with a stable ID, a maturity tier, its packages, and a link to the page that describes it. It consolidates the per-axis catalogs under `docs/catalog/` without duplicating their full content. Use it for expansion planning, gap analysis, test coverage review, and finding which packages and pages apply to a use case.
 
-The catalog indexes 189 capabilities across 10 axes: 21 analyzers, 16 dispatch, 26 durable core, 16 hosting, 14 ingress, 26 mediator, 18 runtime, 13 saga, 24 storage, and 15 transport.
+The catalog indexes 214 capabilities across 10 axes: 29 analyzers, 16 dispatch, 26 durable core, 16 hosting, 14 ingress, 26 mediator, 18 runtime, 16 saga, 38 storage, and 15 transport.
 
 ---
 
@@ -66,7 +66,7 @@ LiteBus capability axes
 |
 +-- Durable messaging
 |     durable-core (accept/enqueue, processors, semantics, operations, projections)
-|     storage (store roles, PostgreSQL/EF/InMemory adapters)
+|     storage (store roles, PostgreSQL/SQLite/EF/InMemory/Marten adapters)
 |     dispatch (in-process and broker dispatchers)
 |     ingress (broker intake into inbox)
 |     saga (correlated inbox state; Extension tier)
@@ -117,11 +117,14 @@ flowchart TB
 
 One row per capability. Packages list primary install targets. Transitive abstractions are omitted unless they are the main surface.
 
-### Analyzers (21)
+### Analyzers (29)
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
+| `analyzers.contract-registration-mismatch` | Contract registration mismatch (LB1030) | analyzers | GA | Warns when a contract registration name or version disagrees with the message type contract attribute | `LiteBus.Analyzers` | [contract-registration.md](../catalog/analyzers/contract-registration.md) |
 | `analyzers.cross-assembly-handler-name` | Cross-assembly handler name collision | analyzers | GA | Warns when handler simple names collide across assemblies | `LiteBus.Analyzers` | [cross-assembly-handlers.md](../catalog/analyzers/cross-assembly-handlers.md) |
+| `analyzers.definition-mixes-concerns` | Definition mixes concerns (LB1028) | analyzers | GA | Reports an info diagnostic when one definition class declares more than one metadata concern | `LiteBus.Analyzers` | [definition-concerns.md](../catalog/analyzers/definition-concerns.md) |
+| `analyzers.domain-event-outbox-decision` | Domain event outbox decision (LB1031) | analyzers | GA | Reports domain events that state no outbox decision while required decisions are on | `LiteBus.Analyzers` | [domain-event-decisions.md](../catalog/analyzers/domain-event-decisions.md) |
 | `analyzers.duplicate-command-handler` | Duplicate command handler detection | analyzers | GA | Reports an error when more than one main command handler exists | `LiteBus.Analyzers` | [handler-duplicates.md](../catalog/analyzers/handler-duplicates.md) |
 | `analyzers.duplicate-query-handler` | Duplicate query handler detection | analyzers | GA | Reports an error when more than one main query handler exists | `LiteBus.Analyzers` | [handler-duplicates.md](../catalog/analyzers/handler-duplicates.md) |
 | `analyzers.explicit-contract-registration` | Explicit contract registration recommendation | analyzers | GA | Recommends module `Register` for attributed durable types | `LiteBus.Analyzers` | [contract-registration.md](../catalog/analyzers/contract-registration.md) |
@@ -133,15 +136,20 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `analyzers.missing-declaration` | Missing required declaration | analyzers | GA | Warns when messages state no position on a required declaration | `LiteBus.Analyzers` | [required-declarations.md](../catalog/analyzers/required-declarations.md) |
 | `analyzers.missing-query-handler` | Missing query handler detection | analyzers | GA | Reports an error when a query type has no handler | `LiteBus.Analyzers` | [handler-coverage.md](../catalog/analyzers/handler-coverage.md) |
 | `analyzers.nested-mediation-in-command-handler` | Nested mediation in command handler | analyzers | GA | Warns when a command handler mediates another message inside its handle method | `LiteBus.Analyzers` | [nested-mediation-in-command-handler.md](../catalog/analyzers/nested-mediation-in-command-handler.md) |
+| `analyzers.non-transactional-outbox-in-command-handler` | Non-transactional outbox in command handler (LB1025) | analyzers | GA | Warns when a command handler injects the non-transactional outbox while the compilation configures the transactional one | `LiteBus.Analyzers` | [transactional-outbox-wiring.md](../catalog/analyzers/transactional-outbox-wiring.md) |
 | `analyzers.open-generic-handler-shape` | Open generic handler arity check | analyzers | GA | Reports an error on unsupported open generic handler shapes | `LiteBus.Analyzers` | [open-generic-handlers.md](../catalog/analyzers/open-generic-handlers.md) |
 | `analyzers.orphan-handler-tag` | Orphan handler tag detection | analyzers | GA | Warns when handler tags are never referenced | `LiteBus.Analyzers` | [handler-tags.md](../catalog/analyzers/handler-tags.md) |
 | `analyzers.processor-dispatcher-coupling` | Processor requires dispatcher registration | analyzers | GA | Reports an error when processor is enabled without dispatch | `LiteBus.Analyzers` | [processor-dispatcher-coupling.md](../catalog/analyzers/processor-dispatcher-coupling.md) |
 | `analyzers.query-handler-purity` | Query handler side-effect guard | analyzers | GA | Warns when query handlers take event mediator dependencies | `LiteBus.Analyzers` | [query-handler-purity.md](../catalog/analyzers/query-handler-purity.md) |
 | `analyzers.reserved-handler-priority` | Reserved handler priority | analyzers | GA | Warns when `[HandlerPriority]` falls inside the range LiteBus reserves | `LiteBus.Analyzers` | [reserved-handler-priority.md](../catalog/analyzers/reserved-handler-priority.md) |
+| `analyzers.required-declaration-unresolved` | Required declaration type not found (LB1021) | analyzers | GA | Reports a required declaration type named in configuration that does not resolve in the compilation | `LiteBus.Analyzers` | [required-declarations.md](../catalog/analyzers/required-declarations.md) |
 | `analyzers.transactional-ef-interceptor` | Transactional EF requires save interceptor | analyzers | GA | Warns when EF transactional storage lacks interceptor | `LiteBus.Analyzers` | [transactional-ef-interceptor.md](../catalog/analyzers/transactional-ef-interceptor.md) |
+| `analyzers.subscriber-name-reused` | Subscriber name reused (LB1027) | analyzers | GA | Warns when two handlers of different messages share one subscriber name | `LiteBus.Analyzers` | [subscriber-names.md](../catalog/analyzers/subscriber-names.md) |
 | `analyzers.transactional-inbox-dbcontext` | Transactional inbox requires DbContext | analyzers | GA | Warns when transactional inbox store lacks DbContext | `LiteBus.Analyzers` | [transactional-inbox-wiring.md](../catalog/analyzers/transactional-inbox-wiring.md) |
+| `analyzers.transactional-outbox-context` | Transactional outbox context not configured (LB1026) | analyzers | GA | Reports a transactional outbox dependency for a context no outbox storage call in the compilation configures | `LiteBus.Analyzers` | [transactional-outbox-wiring.md](../catalog/analyzers/transactional-outbox-wiring.md) |
 | `analyzers.transactional-outbox-dbcontext` | Transactional outbox requires DbContext | analyzers | GA | Warns when transactional outbox store lacks DbContext | `LiteBus.Analyzers` | [transactional-outbox-wiring.md](../catalog/analyzers/transactional-outbox-wiring.md) |
 | `analyzers.untyped-shortcut-on-result-message` | Untyped shortcut on a result message | analyzers | GA | Warns on untyped shortcuts for messages that produce a result | `LiteBus.Analyzers` | [shortcut-contracts.md](../catalog/analyzers/shortcut-contracts.md) |
+| `analyzers.unattributed-contract-in-registered-assembly` | Unattributed contract in registered assembly (LB1029) | analyzers | GA | Reports durable types without a contract attribute in an assembly that declares where its contracts are registered | `LiteBus.Analyzers` | [contract-registration.md](../catalog/analyzers/contract-registration.md) |
 
 ### Dispatch (16)
 
@@ -261,7 +269,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `mediator.open-generic-handlers` | Open generic handlers | mediator | GA | One handler class closed for every matching message | `LiteBus.Messaging` | [open-generic-handlers.md](../catalog/mediator/open-generic-handlers.md) |
 | `mediator.polymorphic-dispatch` | Polymorphic dispatch | mediator | GA | Target base types or interfaces for pipeline handlers | `LiteBus.Messaging` | [polymorphic-dispatch.md](../catalog/mediator/polymorphic-dispatch.md) |
 | `mediator.recurring-commands` | Recurring commands | mediator | GA | Send one command, or one batch from a source, on a fixed interval through `CommandModuleBuilder.AddRecurring` and `AddRecurringBatch` | `LiteBus.Commands.Recurring` | [recurring-commands.md](../catalog/mediator/recurring-commands.md) |
-| `mediator.recurring-single-flight-lease` | Recurring single-flight lease | mediator | GA | Run a recurring pass on at most one replica through a named lease | `LiteBus.Commands.Recurring.Storage.PostgreSql` | [Recurring commands](../integrations/recurring-commands.md#running-on-several-replicas) |
+| `mediator.recurring-single-flight-lease` | Recurring single-flight lease | mediator | GA | Run a recurring pass on at most one replica through a named lease | `LiteBus.Commands.Recurring.Storage.PostgreSql`, `LiteBus.Commands.Recurring.Storage.Sqlite`, `LiteBus.Commands.Recurring.Storage.EntityFrameworkCore` | [Recurring commands](../integrations/recurring-commands.md#running-on-several-replicas) |
 | `mediator.shortcut-denial` | Shortcut denial | mediator | GA | Deny a message at the shortcut stage when only that stage can decide | `LiteBus.Messaging.Abstractions` | [The handler pipeline](../concepts/handler-pipeline.md#shortcut-contracts) |
 | `mediator.unit-of-work-commit` | Unit-of-work commit | mediator | GA | Commit staged work from a completion handler after a successful mediation | `LiteBus.Messaging.Abstractions`, `LiteBus.Commands`, `LiteBus.Queries` | [Domain events and unit of work](../reliable-messaging/domain-events-and-unit-of-work.md#command-pipeline-boundary) |
 | `mediator.queries` | Queries | mediator | GA | Read state with one handler, and stream large sets | `LiteBus.Queries` | [queries.md](../catalog/mediator/queries.md) |
@@ -289,7 +297,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `runtime.payload-protection` | Payload encryption at rest | runtime | GA | `IPayloadEncryptor` hook for stored message bodies | `LiteBus.Messaging` | [payload-protection.md](../catalog/runtime/payload-protection.md) |
 | `runtime.trace-metadata` | Trace metadata and propagation | runtime | GA | W3C trace context and correlation on envelopes | `LiteBus.Messaging.Abstractions` | [trace-metadata.md](../catalog/runtime/trace-metadata.md) |
 
-### Saga (13)
+### Saga (16)
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -300,6 +308,9 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `saga.inbox-integration` | Inbox saga integration | saga | Extension | `EnableSaga()` on inbox module builder | `LiteBus.Saga.InboxIntegration` | [inbox-integration.md](../catalog/saga/inbox-integration.md) |
 | `saga.optimistic-concurrency` | Optimistic concurrency | saga | Extension | Version checks on concurrent saga saves | `LiteBus.Saga` | [optimistic-concurrency.md](../catalog/saga/optimistic-concurrency.md) |
 | `saga.postgresql-storage` | PostgreSQL saga storage | saga | Extension | Durable `ISagaStore` on PostgreSQL | `LiteBus.Saga.Storage.PostgreSql` | [postgresql-storage.md](../catalog/saga/postgresql-storage.md) |
+| `saga.entity-framework-core-storage` | Entity Framework Core saga storage | saga | Extension | Durable `ISagaStore` on Entity Framework Core | `LiteBus.Saga.Storage.EntityFrameworkCore` | [entity-framework-core-storage.md](../catalog/saga/entity-framework-core-storage.md) |
+| `saga.marten-storage` | Marten saga storage | saga | Extension | Durable `ISagaStore` on Marten | `LiteBus.Saga.Storage.Marten` | [marten-storage.md](../catalog/saga/marten-storage.md) |
+| `saga.sqlite-storage` | SQLite saga storage | saga | Extension | Durable `ISagaStore` on SQLite | `LiteBus.Saga.Storage.Sqlite` | [sqlite-storage.md](../catalog/saga/sqlite-storage.md) |
 | `saga.processor-hook` | Saga processor hook | saga | Extension | Load and save saga state around inbox dispatch | `LiteBus.Saga` | [processor-hook.md](../catalog/saga/processor-hook.md) |
 | `saga.state-registration` | Saga state type registration | saga | Extension | Map command contracts to saga state types | `LiteBus.Saga.InboxIntegration` | [state-registration.md](../catalog/saga/state-registration.md) |
 | `saga.store` | Saga store contract | saga | Extension | `ISagaStore` persistence abstraction | `LiteBus.Saga.Abstractions` | [store.md](../catalog/saga/store.md) |
@@ -307,26 +318,39 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `saga.outbox-integration` | Saga outbox integration | saga | Extension | Attach saga scope to outbox event dispatch instead of inbox command dispatch | `LiteBus.Saga.OutboxIntegration` | [outbox-integration.md](../catalog/saga/outbox-integration.md) |
 | `saga.opentelemetry` | Saga OpenTelemetry | saga | Extension | Saga lifecycle counters and the stuck-instance diagnostic probe | `LiteBus.Saga.Extensions.OpenTelemetry` | [opentelemetry.md](../catalog/saga/opentelemetry.md) |
 
-### Storage (24)
+### Storage (38)
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
+| `storage.auditing.adapter.efcore` | Auditing EF Core adapter | storage | GA | EF Core audit trail and chain store over application entities | `LiteBus.Auditing.Storage.EntityFrameworkCore` | [storage.auditing.adapter.efcore.md](../catalog/storage/storage.auditing.adapter.efcore.md) |
+| `storage.auditing.adapter.marten` | Auditing Marten adapter | storage | GA | Marten audit trail and chain store over audit documents | `LiteBus.Auditing.Storage.Marten` | [storage.auditing.adapter.marten.md](../catalog/storage/storage.auditing.adapter.marten.md) |
+| `storage.auditing.adapter.postgresql` | Auditing PostgreSQL adapter | storage | GA | Npgsql audit trail and chain store on the audit tables | `LiteBus.Auditing.Storage.PostgreSql` | [storage.auditing.adapter.postgresql.md](../catalog/storage/storage.auditing.adapter.postgresql.md) |
+| `storage.auditing.adapter.sqlite` | Auditing SQLite adapter | storage | GA | SQLite audit trail and chain store on the audit tables | `LiteBus.Auditing.Storage.Sqlite` | [storage.auditing.adapter.sqlite.md](../catalog/storage/storage.auditing.adapter.sqlite.md) |
+| `storage.commands.adapter.efcore` | Command EF Core adapter | storage | GA | EF Core command unit of work and idempotency store | `LiteBus.Commands.Storage.EntityFrameworkCore` | [storage.commands.adapter.efcore.md](../catalog/storage/storage.commands.adapter.efcore.md) |
 | `storage.commands.adapter.marten` | Command Marten adapter | storage | GA | Unit of work, idempotency store, and audit trail over the Marten session | `LiteBus.Commands.Storage.Marten` | [Marten unit of work, idempotency, and audit](../integrations/commands-marten.md) |
+| `storage.commands.adapter.sqlite` | Command SQLite idempotency adapter | storage | GA | File based idempotency-key store for commands on one host | `LiteBus.Commands.Storage.Sqlite` | [storage.commands.adapter.sqlite.md](../catalog/storage/storage.commands.adapter.sqlite.md) |
 | `storage.commands.adapter.postgresql` | Command PostgreSQL idempotency adapter | storage | GA | Shared idempotency-key table for commands mediated on several hosts | `LiteBus.Commands.Storage.PostgreSql` | [PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md) |
+| `storage.commands.recurring.efcore` | Command recurring EF Core adapter | storage | GA | EF Core recurring single-flight lease and occurrence store | `LiteBus.Commands.Recurring.Storage.EntityFrameworkCore` | [storage.commands.recurring.efcore.md](../catalog/storage/storage.commands.recurring.efcore.md) |
+| `storage.commands.recurring.postgresql` | Command recurring PostgreSQL adapter | storage | GA | PostgreSQL recurring single-flight lease and occurrence store | `LiteBus.Commands.Recurring.Storage.PostgreSql` | [storage.commands.recurring.postgresql.md](../catalog/storage/storage.commands.recurring.postgresql.md) |
+| `storage.commands.recurring.sqlite` | Command recurring SQLite adapter | storage | GA | SQLite recurring single-flight lease and occurrence store | `LiteBus.Commands.Recurring.Storage.Sqlite` | [storage.commands.recurring.sqlite.md](../catalog/storage/storage.commands.recurring.sqlite.md) |
 | `storage.composite.operations-store` | Operations composite store | storage | GA | Dead-letter, retention, diagnostics, query, purge roles | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.composite.operations-store.md](../catalog/storage/storage.composite.operations-store.md) |
 | `storage.composite.processing-store` | Processing composite store | storage | GA | Lease and state-writer roles for processors | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.composite.processing-store.md](../catalog/storage/storage.composite.processing-store.md) |
 | `storage.efcore.schema-ownership` | EF Core schema ownership | storage | GA | App-owned migrations, with LiteBus mapping helpers only | `LiteBus.Storage.EntityFrameworkCore` | [storage.efcore.schema-ownership.md](../catalog/storage/storage.efcore.schema-ownership.md) |
 | `storage.efcore.shared-infra` | EF Core shared infrastructure | storage | GA | Provider-specific lease SQL and bulk updates | `LiteBus.Storage.EntityFrameworkCore` | [storage.efcore.shared-infra.md](../catalog/storage/storage.efcore.shared-infra.md) |
+| `storage.efcore.sqlite-unit-of-work` | EF Core SQLite unit of work | storage | GA | EF Core commits EF Core and native SQLite writes in the same command unit of work | `LiteBus.Storage.EntityFrameworkCore.Sqlite` | [storage.efcore.sqlite-unit-of-work.md](../catalog/storage/storage.efcore.sqlite-unit-of-work.md) |
 | `storage.inbox.adapter.efcore` | Inbox EF Core adapter | storage | GA | DbContext-backed inbox store with all roles | `LiteBus.Inbox.Storage.EntityFrameworkCore` | [storage.inbox.adapter.efcore.md](../catalog/storage/storage.inbox.adapter.efcore.md) |
 | `storage.inbox.adapter.inmemory` | Inbox InMemory adapter | storage | GA | Thread-safe in-process inbox store for tests | `LiteBus.Inbox.Storage.InMemory` | [storage.inbox.adapter.inmemory.md](../catalog/storage/storage.inbox.adapter.inmemory.md) |
+| `storage.inbox.adapter.sqlite` | Inbox SQLite adapter | storage | GA | File based inbox store with all roles on one host | `LiteBus.Inbox.Storage.Sqlite` | [storage.inbox.adapter.sqlite.md](../catalog/storage/storage.inbox.adapter.sqlite.md) |
 | `storage.inbox.adapter.postgresql` | Inbox PostgreSQL adapter | storage | GA | Npgsql inbox store with all roles on one singleton | `LiteBus.Inbox.Storage.PostgreSql` | [storage.inbox.adapter.postgresql.md](../catalog/storage/storage.inbox.adapter.postgresql.md) |
 | `storage.outbox.adapter.efcore` | Outbox EF Core adapter | storage | GA | DbContext-backed outbox store with all roles | `LiteBus.Outbox.Storage.EntityFrameworkCore` | [storage.outbox.adapter.efcore.md](../catalog/storage/storage.outbox.adapter.efcore.md) |
 | `storage.outbox.adapter.inmemory` | Outbox InMemory adapter | storage | GA | Thread-safe in-process outbox store for tests | `LiteBus.Outbox.Storage.InMemory` | [storage.outbox.adapter.inmemory.md](../catalog/storage/storage.outbox.adapter.inmemory.md) |
 | `storage.outbox.adapter.marten` | Outbox Marten adapter | storage | GA | Transactional outbox writes queued on the current Marten session | `LiteBus.Outbox.Storage.Marten` | [Outbox Marten storage](../integrations/outbox-marten-storage.md) |
 | `storage.outbox.adapter.postgresql` | Outbox PostgreSQL adapter | storage | GA | Npgsql outbox store with all roles on one singleton | `LiteBus.Outbox.Storage.PostgreSql` | [storage.outbox.adapter.postgresql.md](../catalog/storage/storage.outbox.adapter.postgresql.md) |
+| `storage.outbox.adapter.sqlite` | Outbox SQLite adapter | storage | GA | File based outbox store with all roles on one host | `LiteBus.Outbox.Storage.Sqlite` | [storage.outbox.adapter.sqlite.md](../catalog/storage/storage.outbox.adapter.sqlite.md) |
 | `storage.postgresql.schema-management` | PostgreSQL schema management | storage | GA | DDL templates, ensure and validate, drift detection | `LiteBus.Storage.PostgreSql` | [storage.postgresql.schema-management.md](../catalog/storage/storage.postgresql.schema-management.md) |
 | `storage.postgresql.shared-infra` | PostgreSQL shared infrastructure | storage | GA | Quoting, advisory locks, idempotency helpers | `LiteBus.Storage.PostgreSql` | [storage.postgresql.shared-infra.md](../catalog/storage/storage.postgresql.shared-infra.md) |
 | `storage.postgresql.work-signal` | PostgreSQL work signal | storage | GA | NOTIFY-driven processor wake with poll fallback | `LiteBus.Storage.PostgreSql` | [storage.postgresql.work-signal.md](../catalog/storage/storage.postgresql.work-signal.md) |
+| `storage.projections.adapter` | Projection storage adapters | storage | GA | EF Core and Marten projection processed-event stores | `LiteBus.Projections.Storage.EntityFrameworkCore`, `LiteBus.Projections.Storage.Marten` | [storage.projections.adapter.md](../catalog/storage/storage.projections.adapter.md) |
 | `storage.role.append` | Append store role | storage | GA | Accept inbox commands and enqueue outbox events | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.role.append.md](../catalog/storage/storage.role.append.md) |
 | `storage.role.dead-letter` | Dead-letter store role | storage | GA | Manual replay of dead-lettered rows | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.role.dead-letter.md](../catalog/storage/storage.role.dead-letter.md) |
 | `storage.role.diagnostics` | Diagnostics store role | storage | GA | Status counts and schema version for operators | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.role.diagnostics.md](../catalog/storage/storage.role.diagnostics.md) |
@@ -334,6 +358,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 | `storage.role.query-purge` | Query and purge store roles | storage | GA | Filtered message queries and destructive purge | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.role.query-purge.md](../catalog/storage/storage.role.query-purge.md) |
 | `storage.role.retention` | Retention store role | storage | GA | Delete aged terminal rows by completion time | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.role.retention.md](../catalog/storage/storage.role.retention.md) |
 | `storage.role.state-writer` | State writer store role | storage | GA | Persist completed, retry, and dead-letter outcomes | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.role.state-writer.md](../catalog/storage/storage.role.state-writer.md) |
+| `storage.sqlite.shared-infra` | SQLite shared infrastructure | storage | GA | Shared SQLite connection, schema, transaction, and work-signal primitives | `LiteBus.Storage.Sqlite` | [storage.sqlite.shared-infra.md](../catalog/storage/storage.sqlite.shared-infra.md) |
 | `storage.transactional.writes` | Transactional store bindings | storage | GA | Domain and messaging rows in one database transaction | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | [storage.transactional.writes.md](../catalog/storage/storage.transactional.writes.md) |
 
 ### Transport (15)
@@ -360,7 +385,7 @@ One row per capability. Packages list primary install targets. Transitive abstra
 
 ## Axis Index
 
-### [Analyzers](../catalog/analyzers/README.md) (21 capabilities)
+### [Analyzers](../catalog/analyzers/README.md) (29 capabilities)
 
 This axis ships compile-time Roslyn rules (LB1001 through LB1031; LB1002 and LB1006 are reserved and never shipped) that guard handler registration, durable contracts, inbox accept semantics, EF transactional wiring, processor and dispatcher coupling, audit and required declarations, shortcut contracts, handler priority, command handler discipline, and domain-event outbox decisions. It has no runtime dependency on LiteBus libraries.
 
@@ -402,15 +427,15 @@ This axis covers the module graph, message registry, contract registry, core med
 
 It requires nothing beyond platform contracts, and hosting bridges consume its output.
 
-### [Saga](../catalog/saga/README.md) (13 capabilities)
+### [Saga](../catalog/saga/README.md) (16 capabilities)
 
 Saga keeps Extension-tier correlated state for inbox command dispatch and outbox event dispatch, with an orchestrator for step workflows, storage adapters for PostgreSQL, SQLite, Entity Framework Core, and Marten, and OpenTelemetry counters with a stuck-instance probe. It is not a full workflow engine.
 
 It requires `durable-core.inbox-processor`, `durable-core.processor-hooks`, and inbox in-process or remote dispatch with a shared store for multi-step workflows.
 
-### [Storage](../catalog/storage/README.md) (24 capabilities)
+### [Storage](../catalog/storage/README.md) (38 capabilities)
 
-This axis covers store roles, the PostgreSQL, EF, InMemory, and Marten adapters, command idempotency stores, schema management, transactional bindings, and work signals.
+This axis covers store roles, the PostgreSQL, SQLite, EF, InMemory, and Marten adapters for inbox, outbox, auditing, commands, recurring leases, and projections, command idempotency stores, the EF Core SQLite unit of work, schema management, transactional bindings, and work signals.
 
 It requires `durable-core.durable-storage`, and its adapters register inside `AddInbox` and `AddOutbox` builders.
 
@@ -516,7 +541,7 @@ Write one covered use case block per test method:
 
 ## Cross-Axis Gaps
 
-This table synthesizes the per-capability **Untested use cases** and **Out-of-scope use cases** sections. "Expansion candidate" indicates whether a first-class LiteBus capability is a natural fit (Yes), partial or roadmap (Partial), or an intentional non-goal (No).
+This table synthesizes the per-capability **Untested use cases** and **Out-of-scope use cases** sections. "Expansion candidate" indicates whether a LiteBus capability is a natural fit (Yes), partial or roadmap (Partial), or an intentional non-goal (No).
 
 | Priority | Gap | Affected axes | Current Alternative | Expansion candidate? |
 | --- | --- | --- | --- | --- |

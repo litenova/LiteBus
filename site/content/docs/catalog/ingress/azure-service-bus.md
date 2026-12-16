@@ -44,7 +44,7 @@ bus.AddInbox(inbox => inbox.UseAzureServiceBusIngress(ingress =>
 | --- | --- |
 | `InboxModuleBuilder.UseAzureServiceBusIngress(Action<AzureServiceBusInboxIngressModuleBuilder>)` | Registration extension |
 | `AzureServiceBusInboxIngressModuleBuilder.UseOptions(AzureServiceBusInboxIngressOptions)` | Queue or topic path and ingress behavior |
-| `AzureServiceBusInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without processor loop |
+| `AzureServiceBusInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without consumer loop |
 | `AzureServiceBusInboxIngressModule` | Child module |
 
 ## Azure Options and Parity vs AMQP
@@ -107,7 +107,7 @@ The meter is `LiteBus.Inbox`, registered through `AddLiteBusInboxMetrics()`.
 
 ### Structured Logs
 
-The shared consumer logs EventId 3002, 3003, and 3004 from `TransportInboxIngressLogMessages`.
+The shared consumer logs EventId 3002, 3003, 3004, 3005, and 3006 where batch accept is enabled, from `TransportInboxIngressLogMessages`.
 
 ## Identity, Idempotency, and Trusted Headers
 

@@ -84,7 +84,7 @@ Every ingress adapter uses this same mapper. Broker pages differ in test coverag
 
 ## Observability
 
-Mapping has no metrics or activities of its own. Failures surface as exceptions (`InboxIngressException`, `TransportHeaderMappingException`) logged by `ingress.transport-consumer` when the consumer discards or requeues.
+Mapping has no metrics or activities of its own. Failures surface as `InboxIngressException` logged by `ingress.transport-consumer` when the consumer discards or requeues. The handler wraps `TransportHeaderMappingException` as `InboxIngressException` and preserves the mapping exception as the inner exception.
 
 Contract header validation (missing name, non-positive version) throws before mapping completes. Poison paths are classified by `ingress.ack-policy` and appear in consumer logs without dedicated mapping counters.
 
@@ -104,7 +104,7 @@ Contract header validation (missing name, non-positive version) throws before ma
 | `AcceptAsync_FromTwoQueuesBoundToOneExchange_ShouldProduceTwoRowsWithQueueScopedKeys` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
 | `AcceptAsync_WithoutQueueName_ShouldFallBackToExchange` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
 | `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/Kafka/`, `Ingress/AwsSqs/`) |
-| `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 | `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/Kafka/`, `Ingress/AwsSqs/`) |
 | `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 | `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/Kafka/`, `Ingress/AwsSqs/`) |

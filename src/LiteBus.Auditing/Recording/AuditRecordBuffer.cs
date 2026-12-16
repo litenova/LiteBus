@@ -16,8 +16,10 @@ namespace LiteBus.Auditing.Recording;
 ///         rollback and writes it after.
 ///     </para>
 ///     <para>
-///         The type lives in <c>LiteBus.Messaging</c> because the writer may not reference <c>LiteBus.Commands</c>; the
-///         batch reaches it through the assembly's <c>InternalsVisibleTo</c> grant.
+///         The type lives in the <c>LiteBus.Auditing</c> assembly, in namespace <c>LiteBus.Auditing.Recording</c>,
+///         beside the writer and the batch participant that use it. The participant creates the buffer when the
+///         batch starts and places it in every command's execution context items; the writer, in the same
+///         assembly, finds it there. No other assembly reaches the type.
 ///     </para>
 /// </remarks>
 internal sealed class AuditRecordBuffer

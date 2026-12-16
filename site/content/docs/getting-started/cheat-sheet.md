@@ -82,6 +82,7 @@ Register horizontal transport infrastructure once on `ILiteBusBuilder`. Dispatch
 | `UseInMemoryStorage()` | `LiteBus.Inbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Inbox.Storage.PostgreSql` |
 | `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
+| `UseSqliteStorage(...)` | `LiteBus.Inbox.Storage.Sqlite` |
 | `UseInProcessDispatch()` | `LiteBus.Inbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(...)` | `LiteBus.Inbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(...)` | `LiteBus.Inbox.Dispatch.AzureServiceBus` |
@@ -103,6 +104,8 @@ Register horizontal transport infrastructure once on `ILiteBusBuilder`. Dispatch
 | `UseInMemoryStorage()` | `LiteBus.Outbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Outbox.Storage.PostgreSql` |
 | `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| `UseSqliteStorage(...)` | `LiteBus.Outbox.Storage.Sqlite` |
+| `UseMartenTransactionalOutbox()` on the PostgreSQL outbox builder | `LiteBus.Outbox.Storage.Marten` |
 | `UseInProcessDispatch()` | `LiteBus.Outbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(...)` | `LiteBus.Outbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(...)` | `LiteBus.Outbox.Dispatch.AzureServiceBus` |
@@ -139,14 +142,14 @@ builder.AddInbox(inbox =>
     inbox.UsePostgreSqlStorage(pg =>
     {
         pg.UseDataSource(dataSource);
-        pg.EnsureSchemaCreationOnStartup(); // dev only; production uses migration-owned DDL
+        pg.UseOptions(new PostgreSqlInboxStoreOptions { EnsureSchemaCreationOnStartup = false }); // production: migration-owned DDL; the default is true and creates the schema on startup
     });
     inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor();
 });
 ```
 
-Inbox, outbox, and saga use PostgreSQL schema version 1. The version 1 scripts hold the full current schema. See the [Migration Guide v6](../migration/v6.md) for historical table transitions.
+Inbox uses PostgreSQL schema version 1; outbox and saga use version 2. For PostgreSQL outbox and saga tables, the version 2 create script holds the full baseline schema, while the 1-to-2 script upgrades an existing version 1 table. See the [Migration Guide v6](../migration/v6.md) for historical table transitions.
 
 ## Health and Operations
 

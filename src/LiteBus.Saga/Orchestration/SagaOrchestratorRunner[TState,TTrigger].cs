@@ -392,10 +392,12 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
                 faultedRecord = records[index];
             }
 
+            // Held and failed checkpoints stay Running until the wakeup is scheduled after the step loop. The
+            // final held save after scheduling sets Held, so a scheduling failure never persists a saga as held
+            // with no wakeup that could resume it.
             var checkpointStatus = outcome switch
             {
                 StepOutcome.Faulted => SagaStatus.Faulted,
-                StepOutcome.Held or StepOutcome.Failed => SagaStatus.Held,
                 _ => SagaStatus.Running
             };
 

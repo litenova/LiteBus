@@ -25,8 +25,26 @@ These methods subscribe to public constants from `LiteBusOutboxTelemetry`.
 
 ### Consumer Contracts
 
-- `LiteBusOutboxTelemetry.ActivitySourceName`
-- `LiteBusOutboxTelemetry.MeterName`
+- `LiteBusOutboxTelemetry.ActivitySourceName` (`LiteBus.Outbox`)
+- `LiteBusOutboxTelemetry.MeterName` (`LiteBus.Outbox`)
+- `LiteBusOutboxTelemetry.QueueDepthInstrumentName` (`litebus.outbox.queue.depth`)
+- `LiteBusOutboxTelemetry.ProcessorStateInstrumentName` (`litebus.outbox.processor.state`)
+- `LiteBusOutboxTelemetry.QueueStatusAttributeName` (`litebus.outbox.status`)
+- `LiteBusOutboxTelemetry.ProcessorLeaseLostInstrumentName` (`litebus.outbox.processor.lease_lost`)
+- `LiteBusOutboxTelemetry.ProcessorPersistSkippedInstrumentName` (`litebus.outbox.processor.persist_skipped`)
+- `LiteBusOutboxTelemetry.CleanupErrorInstrumentName` (`litebus.outbox.cleanup.errors`)
+- `LiteBusOutboxTelemetry.ProcessorDispatchDurationInstrumentName` (`litebus.outbox.processor.dispatch_duration`)
+- `LiteBusOutboxTelemetry.ProcessorLeasesAcquiredInstrumentName` (`litebus.outbox.processor.leases_acquired`)
+- `LiteBusOutboxTelemetry.ProcessorPersistRejectedInstrumentName` (`litebus.outbox.processor.persist_rejected`)
+- `LiteBusOutboxTelemetry.DiagnosticsUnavailableInstrumentName` (`litebus.outbox.diagnostics.unavailable`)
+- `LiteBusOutboxTelemetry.ProcessorPersistFailedInstrumentName` (`litebus.outbox.processor.persist_failed`)
+- `LiteBusOutboxTelemetry.ImmediateDispatchCountInstrumentName` (`litebus.outbox.immediate_dispatch.count`)
+- `LiteBusOutboxTelemetry.ImmediateDispatchDurationInstrumentName` (`litebus.outbox.immediate_dispatch.duration`)
+- `LiteBusOutboxTelemetry.ImmediateDispatchOutcomeAttributeName` (`litebus.outbox.immediate_dispatch.outcome`)
+- `LiteBusOutboxTelemetry.ImmediateDispatchSkippedScheduledInstrumentName` (`litebus.outbox.immediate_dispatch.skipped_scheduled`)
+- `LiteBusOutboxTelemetry.ImmediateDispatchContractAttributeName` (`litebus.contract.name`)
+- `LiteBusOutboxTelemetry.ReactionRetryInstrumentName` (`litebus.outbox.reaction_retry.retries`)
+- `LiteBusOutboxTelemetry.ReactionRetryExhaustedInstrumentName` (`litebus.outbox.reaction_retry.exhausted`)
 
 ## Packages
 

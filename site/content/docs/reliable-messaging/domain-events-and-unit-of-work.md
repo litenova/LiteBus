@@ -38,7 +38,7 @@ public abstract class AggregateRoot : IHasDomainEvents
     }
 }
 
-public sealed record OrderPlaced(Guid OrderId, DateTime OccurredAtUtc) : IDomainEvent;
+public sealed record OrderPlaced(Guid OrderId, DateTimeOffset OccurredAtUtc) : IDomainEvent;
 ```
 
 ## Dispatch Timing

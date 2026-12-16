@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using LiteBus.Auditing.Abstractions;
 using System.Threading.Tasks;
@@ -18,4 +19,24 @@ internal interface IAuditVerifier
     ValueTask<AuditChainVerification> VerifyAsync(
         AuditChainVerificationRequest request,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Verifies only the records after one trusted checkpoint, comparing the document at the trusted
+    ///     sequence against the checkpoint hash and verifying the named checkpoint signatures.
+    /// </summary>
+    /// <param name="segment">The segment to verify.</param>
+    /// <param name="trustedCheckpoint">The stored checkpoint the caller named as the trust anchor.</param>
+    /// <param name="cancellationToken">The token used to cancel the verification.</param>
+    /// <returns>Every break found after the trusted sequence, and one comparison per source.</returns>
+    ValueTask<AuditChainVerification> VerifyFromAsync(
+        string segment,
+        AuditCheckpoint trustedCheckpoint,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trustedCheckpoint);
+
+        return VerifyAsync(
+            new AuditChainVerificationRequest(segment, trustedCheckpoint.Sequence),
+            cancellationToken);
+    }
 }

@@ -130,34 +130,55 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
         }
 
         var workSignal = new SqliteOutboxWorkSignal();
-        var store = new SqliteOutboxStore(connectionFactory, moduleBuilder.Options, workSignal);
-        var registration = new SqliteOutboxStoreRegistration(connectionFactory, moduleBuilder.Options, workSignal);
+        SqliteOutboxStore? store = null;
+        var storeLock = new object();
+        Func<IServiceProvider, SqliteOutboxStore> resolveStore = services =>
+        {
+            lock (storeLock)
+            {
+                store ??= new SqliteOutboxStore(
+                    connectionFactory,
+                    moduleBuilder.Options,
+                    workSignal,
+                    services.GetService(typeof(TimeProvider)) as TimeProvider);
+                return store;
+            }
+        };
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteOutboxStoreRegistration),
-            registration));
+            services =>
+            {
+                _ = services.GetService(typeof(SqliteDatabaseOwner<SqliteOutboxModule>));
+                return new SqliteOutboxStoreRegistration(
+                    connectionFactory,
+                    moduleBuilder.Options,
+                    workSignal,
+                    services.GetService(typeof(TimeProvider)) as TimeProvider);
+            },
+            InstanceLifetime.Singleton));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxLeaseStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxLeaseStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxTargetedLeaseStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxTargetedLeaseStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxStateWriter), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxStateWriter), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxDeadLetterStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxDeadLetterStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxRetentionStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxRetentionStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxDiagnosticsStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxDiagnosticsStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxMessageQuery), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxMessageQuery), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxPurgeStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxPurgeStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxProcessingStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxProcessingStore), services => resolveStore(services)));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxOperationsStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxOperationsStore), services => resolveStore(services)));
 
         configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(SqliteOutboxWorkSignal), workSignal));
 
@@ -238,6 +259,33 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
             {
                 _ = services.GetService(typeof(SqliteDatabaseOwner<SqliteOutboxModule>));
                 return instance;
+            },
+            InstanceLifetime.Singleton);
+    }
+
+    /// <summary>
+    ///     Creates a singleton registration that resolves the module's database owner before delegating to
+    ///     <paramref name="factory" />.
+    /// </summary>
+    /// <param name="dependencyType">The service type to register.</param>
+    /// <param name="factory">The factory that creates or returns the service from the resolving provider.</param>
+    /// <returns>A singleton factory registration.</returns>
+    /// <remarks>
+    ///     Resolving the owner from every store registration makes the container create and capture it the first time
+    ///     any of the module's services is used, so disposing the container disposes a connection factory the module
+    ///     created. The factory receives the resolving provider so the store can resolve an application registered
+    ///     <see cref="TimeProvider" /> at first use instead of capturing a clock at composition time.
+    /// </remarks>
+    private static DependencyDescriptor CreateOwnedRegistration(Type dependencyType, Func<IServiceProvider, object> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+
+        return new DependencyDescriptor(
+            dependencyType,
+            services =>
+            {
+                _ = services.GetService(typeof(SqliteDatabaseOwner<SqliteOutboxModule>));
+                return factory(services);
             },
             InstanceLifetime.Singleton);
     }

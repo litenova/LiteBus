@@ -281,6 +281,110 @@ public sealed class SqliteTransactionalSagaStoreTests
     }
 
     /// <summary>
+    ///     Verifies writes are rejected in require mode even when a connection factory backs the fallback store,
+    ///     and no row is committed by the rejected writes.
+    /// </summary>
+    [Fact]
+    public async Task Writes_WhenRequireModeHasConnectionFactoryButNoAmbientTransaction_ShouldThrowAndPersistNothing()
+    {
+        using var factory = new SqliteConnectionFactory("Data Source=:memory:");
+        var options = new SqliteSagaStoreOptions();
+        await SqliteSagaSchema.EnsureAsync(factory, options).ConfigureAwait(false);
+
+        var serializer = new SystemTextJsonMessageSerializer();
+        var store = new SqliteTransactionalSagaStore(
+            factory,
+            null,
+            serializer,
+            options,
+            SqliteTransactionalWriteMode.RequireActiveTransaction);
+        var correlation = CreateCorrelation("order-require-with-factory");
+
+        var save = () => store.SaveAsync(
+            SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0),
+            CancellationToken.None);
+        await save.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var saveAndComplete = () => store.SaveAndCompleteAsync(
+            SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0),
+            CancellationToken.None);
+        await saveAndComplete.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var complete = () => store.CompleteAsync(SagaCompleteItem.From(correlation, 1), CancellationToken.None);
+        await complete.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var purge = () => store.PurgeAsync(
+            new SagaPurgeFilter { SagaDefinitionId = "orders" },
+            CancellationToken.None);
+        await purge.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var loaded = await store.LoadAsync<TestSagaState>(correlation, CancellationToken.None).ConfigureAwait(false);
+        loaded.Should().BeNull();
+    }
+
+    /// <summary>
+    ///     Verifies reads use the fallback store in require mode when a connection factory was supplied, without an
+    ///     ambient transaction.
+    /// </summary>
+    [Fact]
+    public async Task LoadAndQuery_WhenRequireModeHasConnectionFactoryButNoAmbientTransaction_ShouldUseFallbackStore()
+    {
+        using var factory = new SqliteConnectionFactory("Data Source=:memory:");
+        var options = new SqliteSagaStoreOptions();
+        await SqliteSagaSchema.EnsureAsync(factory, options).ConfigureAwait(false);
+
+        var serializer = new SystemTextJsonMessageSerializer();
+        var correlation = CreateCorrelation("order-require-read-fallback");
+        await new SqliteSagaStore(factory, serializer, options)
+            .SaveAsync(
+                SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 7 }, 0),
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var store = new SqliteTransactionalSagaStore(
+            factory,
+            null,
+            serializer,
+            options,
+            SqliteTransactionalWriteMode.RequireActiveTransaction);
+
+        var loaded = await store.LoadAsync<TestSagaState>(correlation, CancellationToken.None).ConfigureAwait(false);
+        loaded.Should().NotBeNull();
+        loaded!.State.Step.Should().Be(7);
+
+        var queried = await store.QueryAsync(
+            new SagaQueryFilter { SagaDefinitionId = "orders", Take = 10 },
+            CancellationToken.None).ConfigureAwait(false);
+        queried.Should().ContainSingle()
+            .Which.Correlation.CorrelationId.Should().Be("order-require-read-fallback");
+    }
+
+    /// <summary>
+    ///     Verifies a read without an ambient transaction and without a connection factory reports the missing read
+    ///     path instead of the writes message.
+    /// </summary>
+    [Fact]
+    public async Task Load_WhenRequireModeHasNoConnectionFactory_ShouldThrowReadMessage()
+    {
+        var serializer = new SystemTextJsonMessageSerializer();
+        var store = new SqliteTransactionalSagaStore(
+            null,
+            null,
+            serializer,
+            new SqliteSagaStoreOptions(),
+            SqliteTransactionalWriteMode.RequireActiveTransaction);
+
+        var load = () => store.LoadAsync<TestSagaState>(CreateCorrelation("order-require-read"), CancellationToken.None);
+
+        await load.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga reads require*").ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Creates one correlation in the shared orders saga definition.
     /// </summary>
     /// <param name="correlationId">The correlation identifier.</param>

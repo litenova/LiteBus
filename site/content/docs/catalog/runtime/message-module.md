@@ -21,7 +21,12 @@
 | `MessageModuleBuilder.UseTimeProvider(TimeProvider)` | Optional custom clock |
 | `MessageModuleBuilder.UseTelemetry(MediationTelemetryOptions)` | Mediation telemetry selection (spans and metrics on, stage spans and metrics opt-in) |
 | `MessageModuleBuilder.RequireExplicitOpenGenerics()` | Fails composition on unnamed scan-found open generics |
-| `LiteBusCompositionSummary` | Resolvable summary of per-axis message counts, open-generic closures, required declarations, audit configuration, and composition checks |
+| `MessageModuleBuilder.RequireDeclaration<TValue>()` / `DeclareConvention<TValue>()` / `DeclareDefault` | Declaration group: required declarations, conventions, and defaults. See [Message definitions](../mediator/message-definitions.md) |
+| `MessageModuleBuilder.UseFaultRefusalClassifier<TClassifier>()` / `UseRefusalExceptionTranslator` | Refusal group: fault refusal classification and refusal exception translation. See [Fault refusal classification](../mediator/fault-refusal-classification.md) |
+| `MessageModuleBuilder.UseMessageSampleFactory<TFactory>()` | Sample group: message sample factory registration. See [Application testing](../../testing/application-testing.md) |
+| `MessageModuleBuilder.UseSerializer` group | Serializer group: payload serializer, options, and options providers. See [Message serialization](message-serialization.md) |
+| `MessageModuleBuilder.ValidateComposition(Action<ICompositionModel>)` | Registers a composition check over the read-only composition model. See [Composition model](composition-model.md) |
+| `LiteBusCompositionSummary` | Resolvable summary of per-axis message counts, open-generic closures, duplicate stage coverages, required declarations, relaxed safeguards, and composition checks. Log `ToString()` once at startup |
 
 ## Packages
 

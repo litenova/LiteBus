@@ -372,4 +372,61 @@ public sealed class MissingQueryHandlerAnalyzerTests
             0,
             "StreamUsersQuery");
     }
+
+    /// <summary>
+    ///     Verifies that a referenced query covered only by a referenced open generic handler produces no diagnostic
+    ///     on the referenced pass, which reads the same collector after the source pass has already run.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedQueryCoveredByReferencedOpenGenericHandler_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              public sealed class Placeholder
+                              {
+                              }
+                              """;
+
+        const string contractsSource = """
+                                       using LiteBus.Messaging.Abstractions;
+                                       using LiteBus.Queries.Abstractions;
+
+                                       [assembly: MessageContractsRegisteredIn("TestProject")]
+
+                                       public sealed record GetUserQuery(int UserId) : IQuery<string>;
+                                       """;
+
+        const string handlersSource = """
+                                      using System.Threading;
+                                      using System.Threading.Tasks;
+                                      using LiteBus.Queries.Abstractions;
+
+                                      public sealed class AuditQueryHandler<TQuery, TResult> : IQueryHandler<TQuery, TResult>
+                                          where TQuery : IQuery<TResult>
+                                      {
+                                          public Task<TResult> HandleAsync(TQuery query, CancellationToken cancellationToken = default)
+                                              => Task.FromResult<TResult>(default!);
+                                      }
+                                      """;
+
+        var queriesReference = MetadataReference.CreateFromFile(typeof(IQuery<>).Assembly.Location);
+        var messagingReference = MetadataReference.CreateFromFile(typeof(HandlerPriorityAttribute).Assembly.Location);
+        var contractsReference = AnalyzerTest.CompileToMetadataReference(
+            "ContractsAssembly",
+            contractsSource,
+            queriesReference,
+            messagingReference);
+        var handlersReference = AnalyzerTest.CompileToMetadataReference(
+            "HandlersAssembly",
+            handlersSource,
+            queriesReference,
+            messagingReference);
+
+        return AnalyzerTest.VerifyNoDiagnosticsWithReferencesAsync<MissingQueryHandlerAnalyzer>(
+            source,
+            queriesReference,
+            messagingReference,
+            contractsReference,
+            handlersReference);
+    }
 }

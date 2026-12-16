@@ -54,6 +54,7 @@ Publishers record documented broker SDK exceptions. The publisher traces caller 
 - Only one caller enters half-open state after the break duration.
 - Outcomes from an older permit generation cannot change current circuit state.
 - Publisher state is isolated by exact destination values.
+- One circuit is retained per distinct destination string for the life of the process. Do not publish to unbounded caller-supplied destination values.
 - Ingress does not update publisher failure state.
 - Shared metric names remain on `LiteBusTransportTelemetry` constants.
 
@@ -61,6 +62,7 @@ Publishers record documented broker SDK exceptions. The publisher traces caller 
 
 - Consumer handler failure budget policy.
 - Automatic secondary broker failover.
+- `TransportReconnectOptions` is public in `LiteBus.Transport` but no current adapter consumes it. AMQP recovery uses `AmqpConnectionOptions.AutomaticRecoveryEnabled` and `NetworkRecoveryInterval`.
 
 ## Observability
 

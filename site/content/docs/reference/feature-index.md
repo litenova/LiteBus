@@ -18,7 +18,7 @@ This index maps each LiteBus capability to its documentation and primary package
 | Completion stage | [The handler pipeline](../concepts/handler-pipeline.md#completion-observing-how-mediation-ended) | Core mediator packages |
 | Auditing | [Auditing](../concepts/auditing.md) | `LiteBus.Auditing`, `LiteBus.Auditing.Abstractions`, axis packages |
 | In-process idempotency | [In-process idempotency](../concepts/idempotency.md) | `LiteBus.Messaging`, `LiteBus.Commands` |
-| Idempotency outcomes and stores | [In-process idempotency](../concepts/idempotency.md#what-happens-on-each-path) | `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten` |
+| Idempotency outcomes and stores | [In-process idempotency](../concepts/idempotency.md#what-happens-on-each-path) | `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten`, `LiteBus.Commands.Storage.Sqlite`, `LiteBus.Commands.Storage.EntityFrameworkCore` |
 | PostgreSQL idempotency store | [PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md) | `LiteBus.Commands.Storage.PostgreSql` |
 | Marten unit of work, idempotency, and audit | [Marten unit of work, idempotency, and audit](../integrations/commands-marten.md) | `LiteBus.Commands.Storage.Marten`, `LiteBus.Auditing.Storage.Marten` |
 | ASP.NET Core Idempotency-Key filter | [ASP.NET Core idempotency key](../integrations/aspnetcore-idempotency-key.md) | `LiteBus.Extensions.AspNetCore` |
@@ -28,7 +28,7 @@ This index maps each LiteBus capability to its documentation and primary package
 | Shortcut denial | [The handler pipeline](../concepts/handler-pipeline.md#shortcut-contracts) | Core mediator packages |
 | Authorization declarations and guards | [Authorization declarations](../concepts/authorization-declarations.md) | `LiteBus.Messaging.Abstractions` |
 | Audit selectors | [Auditing](../concepts/auditing.md#declaring-what-the-message-already-knows) | `LiteBus.Auditing.Abstractions` |
-| Recurring commands, recurring batches, and single-flight lease | [Recurring commands](../integrations/recurring-commands.md) | `LiteBus.Commands.Recurring`, `LiteBus.Commands.Recurring.Storage.PostgreSql` |
+| Recurring commands, recurring batches, and single-flight lease | [Recurring commands](../integrations/recurring-commands.md) | `LiteBus.Commands.Recurring`, `LiteBus.Commands.Recurring.Storage.PostgreSql`, `LiteBus.Commands.Recurring.Storage.Sqlite`, `LiteBus.Commands.Recurring.Storage.EntityFrameworkCore` |
 | Recording mediator doubles | [Application testing](../testing/application-testing.md#recording-mediator-doubles) | `LiteBus.Testing.Mediation` |
 | Message definitions | [Message definitions](../concepts/message-definitions.md) | `LiteBus.Messaging.Abstractions` |
 | Required declarations | [Required declarations](../catalog/analyzers/required-declarations.md) | `LiteBus.Messaging`, `LiteBus.Analyzers` |
@@ -75,7 +75,7 @@ Saga storage ships for PostgreSQL, SQLite, Entity Framework Core, and Marten (`L
 
 `LiteBus.Storage.PostgreSql` holds the shared PostgreSQL primitives.
 
-The command idempotency stores are `LiteBus.Commands.Storage.PostgreSql` ([PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md)) and `LiteBus.Commands.Storage.Marten` ([Marten unit of work, idempotency, and audit](../integrations/commands-marten.md)).
+The command idempotency stores are `LiteBus.Commands.Storage.PostgreSql` ([PostgreSQL idempotency store](../integrations/commands-postgresql-idempotency-store.md)), `LiteBus.Commands.Storage.Marten` ([Marten unit of work, idempotency, and audit](../integrations/commands-marten.md)), `LiteBus.Commands.Storage.Sqlite` ([SQLite commands](../integrations/commands-sqlite.md)), and `LiteBus.Commands.Storage.EntityFrameworkCore`.
 
 ## Dispatch
 
@@ -136,7 +136,20 @@ See [Analyzers](analyzers.md) for LB1001-LB1031. LB1002 and LB1006 are reserved 
 | LB1022 | `[HandlerPriority]` value inside the range LiteBus reserves for its own handlers |
 | LB1023 | Command handler sends or publishes another message through a mediator inside its handle method |
 | LB1024 | Command handler injects an external side-effect type through its constructor |
+| LB1025 / LB1026 | Command handler injects the non-transactional outbox, or a transactional outbox context that no outbox storage call configures |
+| LB1027 | Two handlers of different messages share one subscriber name |
+| LB1028 | One definition class declares more than one metadata concern |
+| LB1029 / LB1030 | Durable type without a contract attribute in a registered assembly, or a contract registration that disagrees with its attribute |
 | LB1031 | Domain event states no outbox decision while required decisions are on |
+
+## Testing
+
+| Capability | Doc | Package |
+| --- | --- | --- |
+| Outbox test harness (`OutboxTestHarness`, `OutboxTestEnvelope<TEvent>`) | [Application testing](../testing/application-testing.md#deterministic-outbox-and-saga-delivery) | `LiteBus.Testing.DurableMessaging` |
+| Saga test helpers (`SagaTestHelpers`) | [Application testing](../testing/application-testing.md#deterministic-outbox-and-saga-delivery) | `LiteBus.Testing.DurableMessaging` |
+| Disable LiteBus background services and wait for the outbox to idle | [Application testing](../testing/application-testing.md#deterministic-outbox-and-saga-delivery) | `LiteBus.Testing.Hosting` |
+| Audit link sweep in tests (`IAuditLinker.SweepAsync`) | [Application testing](../testing/application-testing.md#deterministic-outbox-and-saga-delivery) | `LiteBus.Auditing.Abstractions` |
 
 ## Related Documentation
 

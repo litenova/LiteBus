@@ -49,16 +49,19 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     /// <param name="connection">The open SQLite connection backing the outer transaction.</param>
     /// <param name="transaction">The active outer SQLite transaction.</param>
     /// <param name="scopeServices">Optional DI scope services associated with the outer transaction.</param>
+    /// <param name="databaseKey">Optional normalized database key identifying the SQLite database.</param>
     /// <param name="restoreAmbient">Callback restoring the previous ambient scope on deactivation.</param>
     internal SqliteAmbientTransactionScope(
         SqliteConnection connection,
         SqliteTransaction transaction,
         IServiceProvider? scopeServices,
+        string? databaseKey,
         Action restoreAmbient)
     {
         Connection = connection;
         Transaction = transaction;
         ScopeServices = scopeServices;
+        DatabaseKey = databaseKey;
         _restoreAmbient = restoreAmbient;
     }
 
@@ -79,9 +82,28 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     public IServiceProvider? ScopeServices { get; }
 
     /// <summary>
+    ///     Gets the optional normalized database key identifying which SQLite database this scope targets.
+    /// </summary>
+    public string? DatabaseKey { get; }
+
+    /// <summary>
     ///     Gets a value indicating whether the outer transaction is still active and accepts enlisted operations.
     /// </summary>
     public bool IsActive => Volatile.Read(ref _active) == 1;
+
+    /// <summary>
+    ///     Determines whether this ambient scope targets the same SQLite database as <paramref name="databaseKey" />.
+    /// </summary>
+    /// <param name="databaseKey">The normalized database key to compare against.</param>
+    /// <returns>
+    ///     <see langword="true" /> when either key is unset or both keys match; otherwise, <see langword="false" />.
+    /// </returns>
+    public bool MatchesDatabase(string? databaseKey)
+    {
+        return DatabaseKey is null
+            || databaseKey is null
+            || string.Equals(DatabaseKey, databaseKey, StringComparison.Ordinal);
+    }
 
     /// <summary>
     ///     Serializes execution against the shared outer <see cref="SqliteConnection" /> and
@@ -112,12 +134,19 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     ///     Registers a callback to run after the outer transaction completes and releases its SQLite write gate.
     /// </summary>
     /// <param name="callback">The asynchronous callback to execute after transaction completion.</param>
+    /// <exception cref="InvalidOperationException">The ambient transaction scope is no longer active.</exception>
     public void OnAfterCompletion(Func<CancellationToken, Task> callback)
     {
         ArgumentNullException.ThrowIfNull(callback);
 
         lock (_deferredGate)
         {
+            if (!IsActive || Volatile.Read(ref _disposed) != 0)
+            {
+                throw new InvalidOperationException(
+                    "Cannot register a deferred callback on an inactive SQLite ambient transaction scope.");
+            }
+
             _deferred.Add(callback);
         }
     }
@@ -138,23 +167,54 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     /// </summary>
     /// <param name="cancellationToken">A token forwarded to each deferred callback.</param>
     /// <returns>A task that completes when every deferred callback has finished.</returns>
+    /// <remarks>
+    ///     Every registered callback runs even when an earlier callback throws so no post-completion write is skipped.
+    ///     When one or more callbacks fail, the failures are thrown after the drain finishes.
+    /// </remarks>
     public async Task RunDeferredAfterCompletionAsync(CancellationToken cancellationToken = default)
     {
-        List<Func<CancellationToken, Task>> callbacks;
-        lock (_deferredGate)
+        List<Exception>? failures = null;
+
+        while (true)
         {
-            if (_deferred.Count == 0)
+            List<Func<CancellationToken, Task>> callbacks;
+            lock (_deferredGate)
             {
-                return;
+                if (_deferred.Count == 0)
+                {
+                    break;
+                }
+
+                callbacks = [.. _deferred];
+                _deferred.Clear();
             }
 
-            callbacks = [.. _deferred];
-            _deferred.Clear();
+            foreach (var callback in callbacks)
+            {
+                try
+                {
+                    await callback(cancellationToken).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // Every deferred post-completion callback must run even when an earlier one fails.
+                catch (Exception exception)
+                {
+                    failures ??= [];
+                    failures.Add(exception);
+                }
+#pragma warning restore CA1031
+            }
         }
 
-        foreach (var callback in callbacks)
+        if (failures is { Count: 1 })
         {
-            await callback(cancellationToken).ConfigureAwait(false);
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        if (failures is { Count: > 1 })
+        {
+            throw new AggregateException(
+                "One or more deferred SQLite post-completion callbacks failed.",
+                failures);
         }
     }
 

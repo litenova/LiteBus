@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Autofac;
 using Autofac.Builder;
+using Autofac.Core;
 using LiteBus.Runtime.Abstractions;
 using LiteBus.Runtime.Abstractions.Exceptions;
 using LiteBus.Runtime.Dependencies;
@@ -54,7 +55,9 @@ internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
     /// </exception>
     /// <remarks>
     ///     Duplicate registrations with equal descriptors are ignored; see
-    ///     <see cref="DependencyDescriptor.Equals(DependencyDescriptor?)" />.
+    ///     <see cref="DependencyDescriptor.Equals(DependencyDescriptor?)" />. A descriptor marked as a LiteBus
+    ///     default yields to a registration the application made directly on the container builder before
+    ///     <c>AddLiteBus</c> ran, matching the Microsoft DI adapter.
     /// </remarks>
     public void Register(DependencyDescriptor descriptor)
     {
@@ -88,8 +91,10 @@ internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
         }
 
         // Autofac resolves the last registration for a service, so registering after the tracker
-        // records the replacement is enough to make resolution return the replacement.
-        ConvertToAutofacRegistration(descriptor);
+        // records the replacement is enough to make resolution return the replacement. Replace is a
+        // deliberate override, so the replacement never yields to an existing registration the way a
+        // LiteBus default registered through Register does.
+        ConvertToAutofacRegistration(descriptor, yieldToExistingRegistration: false);
     }
 
     /// <inheritdoc />
@@ -140,17 +145,29 @@ internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
             return;
         }
 
-        ConvertToAutofacRegistration(descriptor);
+        ConvertToAutofacRegistration(descriptor, yieldToExistingRegistration: true);
     }
 
     /// <summary>
     ///     Converts a LiteBus dependency descriptor to an Autofac registration.
     /// </summary>
     /// <param name="descriptor">The dependency descriptor to convert.</param>
+    /// <param name="yieldToExistingRegistration">
+    ///     When <see langword="true" /> and the descriptor is a LiteBus default, the registration is skipped at
+    ///     container build time if the service type is already registered on the builder.
+    /// </param>
     /// <exception cref="ArgumentException">
     ///     Thrown when the descriptor is invalid (missing Instance, Factory, or ImplementationType).
     /// </exception>
-    private void ConvertToAutofacRegistration(DependencyDescriptor descriptor)
+    /// <remarks>
+    ///     A <see cref="ContainerBuilder" /> queues registrations without applying them, so whether the
+    ///     application already registered the service type cannot be answered when the descriptor arrives. The
+    ///     yield is therefore expressed as a conditional registration: Autofac evaluates the predicate when the
+    ///     queued registrations run at build time, in queue order, so a registration queued before this default
+    ///     is visible to the predicate and one queued after it still wins by resolving last, exactly as the
+    ///     Microsoft DI adapter behaves against a service collection.
+    /// </remarks>
+    private void ConvertToAutofacRegistration(DependencyDescriptor descriptor, bool yieldToExistingRegistration)
     {
         IRegistrationBuilder<object, object, object> registration;
 
@@ -174,6 +191,12 @@ internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
         else
         {
             throw new ArgumentException("Invalid dependency descriptor: must have either Instance, Factory, or ImplementationType.", nameof(descriptor));
+        }
+
+        if (yieldToExistingRegistration && descriptor.IsLiteBusDefault)
+        {
+            registration = registration.OnlyIf(
+                registry => !registry.IsRegistered(new TypedService(descriptor.DependencyType)));
         }
 
         switch (descriptor.Lifetime)

@@ -18,7 +18,9 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 /// <remarks>
 ///     <para>
 ///         Both conflict modes resolve tracked, pending, and persisted rows by message identifier or tenant-scoped
-///         idempotency key before staging. <see cref="IdempotencyConflictMode.Strict" /> throws
+///         idempotency key before staging. A message identifier that already exists for another tenant is always an
+///         <see cref="IdempotencyConflictException" />, regardless of conflict mode, so a second tenant's message is
+///         never silently dropped behind the first tenant's row. <see cref="IdempotencyConflictMode.Strict" /> throws
 ///         <see cref="IdempotencyConflictException" /> for conflicting content known at staging time; only concurrent
 ///         races surface as <see cref="DbUpdateException" /> on <c>SaveChanges</c> and roll back the caller unit of work.
 ///     </para>
@@ -113,37 +115,48 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
     {
-        var staged = new OutboxAppendResult[envelopes.Count];
-        var pending = new List<OutboxEnvelope>(envelopes.Count);
-
-        for (var index = 0; index < envelopes.Count; index++)
+        try
         {
-            var envelope = envelopes[index];
-            var existing = await FindExistingAsync(envelope, cancellationToken, pending).ConfigureAwait(false);
+            var staged = new OutboxAppendResult[envelopes.Count];
+            var pending = new List<OutboxEnvelope>(envelopes.Count);
 
-            if (existing is not null)
+            for (var index = 0; index < envelopes.Count; index++)
             {
-                if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict)
+                var envelope = envelopes[index];
+                var existing = await FindExistingAsync(envelope, cancellationToken, pending).ConfigureAwait(false);
+
+                if (existing is not null)
                 {
-                    ThrowIfStrictConflict(envelope, existing);
+                    ThrowIfCrossTenantMessageIdMatch(envelope, existing);
+
+                    if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict)
+                    {
+                        ThrowIfStrictConflict(envelope, existing);
+                    }
+
+                    DiscardImmediateEnvelopeMark(envelope.Id);
+                    staged[index] = new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
+                    continue;
                 }
 
-                staged[index] = new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
-                continue;
+                staged[index] = new OutboxAppendResult(envelope, OutboxEnqueueOutcome.Enqueued);
+                pending.Add(envelope);
             }
 
-            staged[index] = new OutboxAppendResult(envelope, OutboxEnqueueOutcome.Enqueued);
-            pending.Add(envelope);
-        }
+            foreach (var envelope in pending)
+            {
+                _interceptor.Enqueue(_dbContext, envelope);
+            }
 
-        foreach (var envelope in pending)
+            RecordStagedImmediateEnvelopes(staged);
+
+            return staged;
+        }
+        catch
         {
-            _interceptor.Enqueue(_dbContext, envelope);
+            DiscardImmediateEnvelopeMarks(envelopes);
+            throw;
         }
-
-        RecordStagedImmediateEnvelopes(staged);
-
-        return staged;
     }
 
     /// <summary>
@@ -154,25 +167,38 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
     /// <returns>The staged or existing envelope with its enqueue outcome.</returns>
     /// <remarks>
     ///     Strict conflict mode resolves known duplicates here and throws for conflicting content; only concurrent races
-    ///     unknown at staging time are left for the database unique index to reject during <c>SaveChanges</c>.
+    ///     unknown at staging time are left for the database unique index to reject during <c>SaveChanges</c>. A
+    ///     duplicate submission discards the newly created envelope immediate mark, and a staging failure discards it
+    ///     before the failure rethrows, so neither path leaks a mark in the factory.
     /// </remarks>
     private async Task<OutboxAppendResult> StageAsync(OutboxEnvelope envelope, CancellationToken cancellationToken)
     {
-        var existing = await FindExistingAsync(envelope, cancellationToken).ConfigureAwait(false);
-
-        if (existing is not null)
+        try
         {
-            if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict)
+            var existing = await FindExistingAsync(envelope, cancellationToken).ConfigureAwait(false);
+
+            if (existing is not null)
             {
-                ThrowIfStrictConflict(envelope, existing);
+                ThrowIfCrossTenantMessageIdMatch(envelope, existing);
+
+                if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict)
+                {
+                    ThrowIfStrictConflict(envelope, existing);
+                }
+
+                DiscardImmediateEnvelopeMark(envelope.Id);
+                return new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
             }
 
-            return new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
+            _interceptor.Enqueue(_dbContext, envelope);
+            RecordStagedImmediateEnvelope(envelope.Id);
+            return new OutboxAppendResult(envelope, OutboxEnqueueOutcome.Enqueued);
         }
-
-        _interceptor.Enqueue(_dbContext, envelope);
-        RecordStagedImmediateEnvelope(envelope.Id);
-        return new OutboxAppendResult(envelope, OutboxEnqueueOutcome.Enqueued);
+        catch
+        {
+            DiscardImmediateEnvelopeMark(envelope.Id);
+            throw;
+        }
     }
 
     /// <summary>
@@ -201,6 +227,33 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
         {
             factory.RecordStagedImmediateEnvelope(envelopeId);
+        }
+    }
+
+    /// <summary>
+    ///     Discards the immediate dispatch mark recorded for one newly created envelope identifier.
+    /// </summary>
+    /// <param name="envelopeId">The newly created envelope identifier whose mark is discarded.</param>
+    private void DiscardImmediateEnvelopeMark(Guid envelopeId)
+    {
+        if (_envelopeFactory is OutboxEnvelopeFactory factory)
+        {
+            factory.DiscardImmediateEnvelopeMark(envelopeId);
+        }
+    }
+
+    /// <summary>
+    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
+    /// </summary>
+    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
+    private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
+    {
+        if (_envelopeFactory is OutboxEnvelopeFactory factory)
+        {
+            for (var index = 0; index < envelopes.Count; index++)
+            {
+                factory.DiscardImmediateEnvelopeMark(envelopes[index].Id);
+            }
         }
     }
 
@@ -328,6 +381,33 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
             TraceContext = entity.TraceContext,
             PublishedAt = entity.PublishedAt
         };
+    }
+
+    /// <summary>
+    ///     Throws when a message identifier already exists for another tenant.
+    /// </summary>
+    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
+    /// <param name="existing">The staged or stored envelope that shares the message identifier.</param>
+    /// <exception cref="IdempotencyConflictException">
+    ///     The existing envelope shares the message id but belongs to a different tenant.
+    /// </exception>
+    /// <remarks>
+    ///     The message identifier lookup is global while the idempotency-key lookup is tenant-scoped, so only an
+    ///     identifier match can span tenants. Returning the foreign row would expose its metadata and silently drop
+    ///     the second tenant's message, so a cross-tenant identifier hit is always a conflict, regardless of the
+    ///     configured conflict mode. This matches the guard in <see cref="EfCoreOutboxStore" />.
+    /// </remarks>
+    private static void ThrowIfCrossTenantMessageIdMatch(OutboxEnvelope envelope, OutboxEnvelope existing)
+    {
+        if (existing.Id == envelope.Id &&
+            !string.Equals(
+                EfCoreIdempotencyResolution.NormalizeTenantId(envelope.TenantId),
+                EfCoreIdempotencyResolution.NormalizeTenantId(existing.TenantId),
+                StringComparison.Ordinal))
+        {
+            throw new IdempotencyConflictException(
+                $"An outbox message with message id '{envelope.Id}' already exists for a different tenant.");
+        }
     }
 
     /// <summary>

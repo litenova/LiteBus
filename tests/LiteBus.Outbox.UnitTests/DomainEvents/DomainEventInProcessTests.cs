@@ -340,6 +340,7 @@ public sealed class DomainEventInProcessTests : LiteBusTestBase
 
         (await act.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false))
             .WithMessage("*IEventMediator*AddEvents*");
+        buffer.IsEmpty.Should().BeFalse();
     }
 
     /// <summary>
