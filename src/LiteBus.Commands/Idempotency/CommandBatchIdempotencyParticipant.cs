@@ -159,7 +159,7 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
 
         foreach (var settlement in _pending)
         {
-            if (settlement.Outcome == MediationOutcome.Succeeded)
+            if (settlement.Outcome == MediationOutcome.Succeeded && !settlement.ReleaseClaim)
             {
                 await _store.CompleteAsync(settlement.Claimed.Value, settlement.Claimed.ClaimToken, settlement.Payload, CancellationToken.None).ConfigureAwait(false);
             }
@@ -180,22 +180,13 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
 
         foreach (var settlement in _pending)
         {
-            if (settlement.Outcome == MediationOutcome.Succeeded)
+            if (settlement.Outcome == MediationOutcome.Succeeded && !settlement.ReleaseClaim)
             {
                 await CompleteWithRetryAsync(settlement).ConfigureAwait(false);
             }
             else
             {
-#pragma warning disable CA1031 // The data is already committed, so a release failure is logged and never fails the batch.
-                try
-                {
-                    await _store.ReleaseAsync(settlement.Claimed.Value, settlement.Claimed.ClaimToken, CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    IdempotencySettlementLogMessages.AfterCommitReleaseFailed(_logger, settlement.Claimed.Value, exception);
-                }
-#pragma warning restore CA1031
+                await ReleaseWithRetryAsync(settlement).ConfigureAwait(false);
             }
         }
     }
@@ -227,7 +218,42 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
     ///     A completion that still fails after its retries is logged and does not fail the batch: the data is
     ///     already committed. The key stays claimed until the store's claim timeout, after which a repeat runs again.
     /// </remarks>
-    private async Task CompleteWithRetryAsync(PendingIdempotencySettlement settlement)
+    private Task CompleteWithRetryAsync(PendingIdempotencySettlement settlement)
+    {
+        return SettleWithRetryAsync(
+            () => _store.CompleteAsync(settlement.Claimed.Value, settlement.Claimed.ClaimToken, settlement.Payload, CancellationToken.None),
+            IdempotencySettlementLogMessages.PostCommitCompleteFailed,
+            settlement.Claimed.Value);
+    }
+
+    /// <summary>
+    ///     Releases one deferred claim after the batch committed, retrying a failure three times before logging it.
+    /// </summary>
+    /// <param name="settlement">The deferred settlement to release.</param>
+    /// <returns>A task representing the asynchronous release.</returns>
+    /// <remarks>
+    ///     A release that still fails after its retries is logged and does not fail the batch: the data is already
+    ///     committed. The key stays claimed until the store's claim timeout, after which a repeat runs again.
+    /// </remarks>
+    private Task ReleaseWithRetryAsync(PendingIdempotencySettlement settlement)
+    {
+        return SettleWithRetryAsync(
+            () => _store.ReleaseAsync(settlement.Claimed.Value, settlement.Claimed.ClaimToken, CancellationToken.None),
+            IdempotencySettlementLogMessages.AfterCommitReleaseFailed,
+            settlement.Claimed.Value);
+    }
+
+    /// <summary>
+    ///     Executes a post-commit store settlement action, retrying a failure three times before logging it.
+    /// </summary>
+    /// <param name="settleAsync">The store settlement delegate to invoke.</param>
+    /// <param name="logFailure">The logger callback invoked when all retry attempts fail.</param>
+    /// <param name="key">The idempotency key being settled.</param>
+    /// <returns>A task representing the asynchronous settlement.</returns>
+    private async Task SettleWithRetryAsync(
+        Func<Task> settleAsync,
+        Action<ILogger, string, Exception> logFailure,
+        string key)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -239,14 +265,14 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
 #pragma warning disable CA1031 // Any failure leaves the key claimed, so every kind is retried the same way.
             try
             {
-                await _store.CompleteAsync(settlement.Claimed.Value, settlement.Claimed.ClaimToken, settlement.Payload, CancellationToken.None).ConfigureAwait(false);
+                await settleAsync().ConfigureAwait(false);
                 return;
             }
             catch (Exception exception)
             {
                 if (attempt >= PostCommitRetryDelays.Length)
                 {
-                    IdempotencySettlementLogMessages.PostCommitCompleteFailed(_logger, settlement.Claimed.Value, exception);
+                    logFailure(_logger, key, exception);
                     return;
                 }
             }

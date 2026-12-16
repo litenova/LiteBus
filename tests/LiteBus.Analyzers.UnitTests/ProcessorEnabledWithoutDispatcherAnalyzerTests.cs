@@ -275,4 +275,107 @@ public sealed class ProcessorEnabledWithoutDispatcherAnalyzerTests
             "Inbox",
             "UseInProcessDispatch");
     }
+
+    /// <summary>
+    ///     Verifies inbox processor enablement with a dispatcher registered by an extension method produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task InboxProcessorWithExtensionDispatcher_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              namespace LiteBus.Inbox.Abstractions;
+
+                              public sealed class InboxModuleBuilder
+                              {
+                                  public InboxModuleBuilder EnableInboxProcessor() => this;
+                              }
+
+                              public static class InboxDispatchExtensions
+                              {
+                                  public static InboxModuleBuilder UseInProcessDispatch(this InboxModuleBuilder inbox) => inbox;
+                              }
+
+                              public static class InboxConfiguration
+                              {
+                                  public static void Configure(InboxModuleBuilder inbox)
+                                  {
+                                      inbox.UseInProcessDispatch();
+                                      inbox.EnableInboxProcessor();
+                                  }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies inbox processor enablement with only an outbox dispatcher in scope still produces LB1014.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task InboxProcessorWithOutboxOnlyDispatcher_ProducesDiagnostic()
+    {
+        const string source = """
+                              namespace LiteBus.Inbox.Abstractions
+                              {
+                                  public sealed class InboxModuleBuilder
+                                  {
+                                      public InboxModuleBuilder EnableInboxProcessor() => this;
+                                      public InboxModuleBuilder UseInProcessDispatch() => this;
+                                  }
+                              }
+
+                              namespace LiteBus.Outbox.Abstractions
+                              {
+                                  public sealed class OutboxModuleBuilder
+                                  {
+                                      public OutboxModuleBuilder EnableOutboxProcessor() => this;
+                                      public OutboxModuleBuilder UseInProcessDispatch() => this;
+                                  }
+                              }
+
+                              public static class ModuleConfiguration
+                              {
+                                  public static void Configure(
+                                      LiteBus.Inbox.Abstractions.InboxModuleBuilder inbox,
+                                      LiteBus.Outbox.Abstractions.OutboxModuleBuilder outbox)
+                                  {
+                                      outbox.UseInProcessDispatch();
+                                      {|#0:inbox.EnableInboxProcessor()|};
+                                  }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(
+            source,
+            DiagnosticDescriptors.ProcessorEnabledWithoutDispatcher,
+            0,
+            "Inbox module configuration",
+            "Inbox",
+            "UseInProcessDispatch");
+    }
+
+    /// <summary>
+    ///     Verifies that a processor enablement name on a builder in the global namespace produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task EnableInboxProcessorOnGlobalNamespaceBuilder_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              public sealed class InboxModuleBuilder
+                              {
+                                  public InboxModuleBuilder EnableInboxProcessor() => this;
+                              }
+
+                              public static class InboxConfiguration
+                              {
+                                  public static void Configure(InboxModuleBuilder builder)
+                                      => builder.EnableInboxProcessor();
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<ProcessorEnabledWithoutDispatcherAnalyzer>(source);
+    }
 }

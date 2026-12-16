@@ -35,7 +35,9 @@ public sealed class UnattributedContractAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        if (!ContractRegistrationAnalysis.AnyDurableMarkerResolves(context.Compilation) ||
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (!symbols.HasAnyDurableMarker ||
             !ContractRegistrationAnalysis.CarriesRegisteredInAttribute(context.Compilation.Assembly))
         {
             return;
@@ -47,10 +49,11 @@ public sealed class UnattributedContractAnalyzer : DiagnosticAnalyzer
             nodeContext => AnalyzeTypeDeclaration(nodeContext, candidates),
             SyntaxKind.ClassDeclaration,
             SyntaxKind.StructDeclaration,
-            SyntaxKind.RecordDeclaration);
+            SyntaxKind.RecordDeclaration,
+            SyntaxKind.RecordStructDeclaration);
 
         context.RegisterCompilationEndAction(
-            endContext => AnalyzeCompilationEnd(endContext, candidates));
+            endContext => AnalyzeCompilationEnd(endContext, candidates, symbols));
     }
 
     /// <summary>
@@ -79,13 +82,15 @@ public sealed class UnattributedContractAnalyzer : DiagnosticAnalyzer
     /// </summary>
     /// <param name="context">The compilation analysis context.</param>
     /// <param name="candidates">The declared types, one entry per declaration node.</param>
+    /// <param name="symbols">The per-compilation cached symbols shared by every analyzer.</param>
     /// <remarks>
     ///     Consuming compilations trust the named assembly for every type declared here, and the named compilation
     ///     checks only attributed types, so an unattributed durable message type would never be checked anywhere.
     /// </remarks>
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
-        ConcurrentBag<INamedTypeSymbol> candidates)
+        ConcurrentBag<INamedTypeSymbol> candidates,
+        LiteBusKnownSymbols symbols)
     {
         if (candidates.IsEmpty)
         {
@@ -112,7 +117,7 @@ public sealed class UnattributedContractAnalyzer : DiagnosticAnalyzer
             if (symbol.TypeKind == TypeKind.TypeParameter ||
                 HandlerAnalysis.IsGenericTypeDefinition(symbol) ||
                 ContractRegistrationAnalysis.HasMessageContractAttribute(symbol) ||
-                !ContractRegistrationAnalysis.IsDurableMessageType(symbol, context.Compilation))
+                !symbols.IsDurableMessageType(symbol))
             {
                 continue;
             }

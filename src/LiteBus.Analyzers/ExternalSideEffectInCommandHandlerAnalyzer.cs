@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
 using LiteBus.Analyzers.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -46,6 +48,16 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
     ];
 
     /// <summary>
+    ///     Messaging-level main handler interfaces, reported only for command message types.
+    /// </summary>
+    private static readonly string[] MessagingHandlerInterfaceMetadataNames =
+    [
+        "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1",
+        "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`2",
+        "LiteBus.Messaging.Abstractions.IMessageHandler`2"
+    ];
+
+    /// <summary>
     ///     The separators accepted between type names in the configured list.
     /// </summary>
     private static readonly char[] NameSeparators = [',', ';'];
@@ -59,18 +71,125 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
+        context.RegisterCompilationStartAction(RegisterExternalSideEffectAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-type analysis when the compilation references a command handler contract.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    /// <remarks>
+    ///     The messaging-level main handler interfaces are resolved once here through the shared per-compilation
+    ///     cache. The default forbidden types resolve lazily on first use and the configured forbidden type lists
+    ///     resolve once per distinct configured value, both held in per-compilation state captured here, so a
+    ///     constructor parameter never triggers a fresh metadata name lookup.
+    /// </remarks>
+    private static void RegisterExternalSideEffectAnalysis(CompilationStartAnalysisContext context)
+    {
+        var cache = LiteBusCompilationCache.Get(context.Compilation);
+        var symbols = cache.Symbols;
+        var messagingHandlers = ResolveHandlerInterfaces(cache, MessagingHandlerInterfaceMetadataNames);
+
+        if (symbols.ICommandHandler is null &&
+            symbols.ICommandHandlerWithResult is null &&
+            messagingHandlers.IsEmpty)
+        {
+            return;
+        }
+
+        var defaultForbiddenTypes = new Lazy<ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>>(
+            () => ResolveForbiddenTypes(cache, DefaultForbiddenTypeMetadataNames),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        var configuredForbiddenTypes = new ConcurrentDictionary<string, ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>>(StringComparer.Ordinal);
+
+        context.RegisterSymbolAction(
+            symbolContext => AnalyzeNamedType(
+                symbolContext,
+                symbols,
+                messagingHandlers,
+                defaultForbiddenTypes,
+                configuredForbiddenTypes,
+                cache),
+            SymbolKind.NamedType);
+    }
+
+    /// <summary>
+    ///     Resolves handler interface symbols by metadata name once for one compilation.
+    /// </summary>
+    /// <param name="cache">The shared per-compilation cache.</param>
+    /// <param name="metadataNames">The handler interface metadata names.</param>
+    /// <returns>The handler interfaces that resolved in the compilation.</returns>
+    private static ImmutableArray<INamedTypeSymbol> ResolveHandlerInterfaces(
+        LiteBusCompilationCache cache,
+        string[] metadataNames)
+    {
+        var builder = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
+
+        foreach (var metadataName in metadataNames)
+        {
+            var resolved = cache.GetTypeByMetadataName(metadataName);
+
+            if (resolved is not null)
+            {
+                builder.Add(resolved);
+            }
+        }
+
+        return builder.ToImmutable();
+    }
+
+    /// <summary>
+    ///     Resolves forbidden type metadata names to symbols once for one compilation.
+    /// </summary>
+    /// <param name="cache">The shared per-compilation cache.</param>
+    /// <param name="metadataNames">The forbidden type metadata names.</param>
+    /// <returns>The resolved forbidden types paired with their metadata names.</returns>
+    /// <remarks>
+    ///     Resolution goes through the shared per-compilation cache, so each distinct name costs one metadata lookup
+    ///     per compilation regardless of how many constructors the rule inspects. Names that do not resolve are
+    ///     omitted from the result.
+    /// </remarks>
+    private static ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> ResolveForbiddenTypes(
+        LiteBusCompilationCache cache,
+        IEnumerable<string> metadataNames)
+    {
+        var builder = ImmutableArray.CreateBuilder<(string MetadataName, INamedTypeSymbol Symbol)>();
+
+        foreach (var metadataName in metadataNames)
+        {
+            var resolved = cache.GetTypeByMetadataName(metadataName);
+
+            if (resolved is not null)
+            {
+                builder.Add((metadataName, resolved));
+            }
+        }
+
+        return builder.ToImmutable();
     }
 
     /// <summary>
     ///     Reports public constructor parameters whose type is a forbidden side-effect type.
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="messagingHandlers">The resolved messaging-level main handler interfaces.</param>
+    /// <param name="defaultForbiddenTypes">The lazily resolved default forbidden types for this compilation.</param>
+    /// <param name="configuredForbiddenTypes">
+    ///     Per-compilation cache from one raw configured value to its resolved forbidden types.
+    /// </param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <remarks>
     ///     Only public constructors are inspected, matching the transactional-constructor rules: a private test-seam
     ///     constructor is never called by the container, so its parameters are not injected dependencies.
     /// </remarks>
-    private static void AnalyzeNamedType(SymbolAnalysisContext context)
+    private static void AnalyzeNamedType(
+        SymbolAnalysisContext context,
+        LiteBusKnownSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> messagingHandlers,
+        Lazy<ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>> defaultForbiddenTypes,
+        ConcurrentDictionary<string, ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>> configuredForbiddenTypes,
+        LiteBusCompilationCache cache)
     {
         if (context.Symbol is not INamedTypeSymbol handlerType ||
             !SymbolEqualityComparer.Default.Equals(handlerType.ContainingAssembly, context.Compilation.Assembly))
@@ -78,16 +197,16 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
             return;
         }
 
-        if (!CommandHandlerAnalysis.IsCommandHandler(handlerType, context.Compilation))
+        if (!CommandHandlerAnalysis.IsCommandHandler(handlerType, symbols, messagingHandlers))
         {
             return;
         }
 
         foreach (var constructor in handlerType.InstanceConstructors.Where(constructor => constructor.DeclaredAccessibility == Accessibility.Public))
         {
-            var forbiddenTypes = GetForbiddenTypes(context, constructor);
+            var forbiddenTypes = GetForbiddenTypes(context, constructor, defaultForbiddenTypes, configuredForbiddenTypes, cache);
 
-            if (forbiddenTypes.Count == 0)
+            if (forbiddenTypes.IsEmpty)
             {
                 continue;
             }
@@ -100,12 +219,27 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
     }
 
     /// <summary>
-    ///     Gets the forbidden side-effect type names configured for the constructor's syntax tree.
+    ///     Gets the forbidden side-effect types configured for the constructor's syntax tree.
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
     /// <param name="constructor">The constructor symbol.</param>
-    /// <returns>The configured metadata names, or the defaults when nothing is configured.</returns>
-    private static IReadOnlyList<string> GetForbiddenTypes(SymbolAnalysisContext context, IMethodSymbol constructor)
+    /// <param name="defaultForbiddenTypes">The lazily resolved default forbidden types for this compilation.</param>
+    /// <param name="configuredForbiddenTypes">
+    ///     Per-compilation cache from one raw configured value to its resolved forbidden types.
+    /// </param>
+    /// <param name="cache">The shared per-compilation cache.</param>
+    /// <returns>The resolved forbidden types, or the defaults when nothing is configured.</returns>
+    /// <remarks>
+    ///     A configured value is split and resolved once per compilation and then served from
+    ///     <paramref name="configuredForbiddenTypes" />, keyed by the raw value, so two trees sharing one global
+    ///     setting share one resolution and a per-tree override keeps its own entry.
+    /// </remarks>
+    private static ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> GetForbiddenTypes(
+        SymbolAnalysisContext context,
+        IMethodSymbol constructor,
+        Lazy<ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>> defaultForbiddenTypes,
+        ConcurrentDictionary<string, ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>> configuredForbiddenTypes,
+        LiteBusCompilationCache cache)
     {
         var tree = constructor.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree;
 
@@ -113,16 +247,39 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
             context.Options.AnalyzerConfigOptionsProvider.GetOptions(tree).TryGetValue(ForbiddenTypesOption, out var treeValue) &&
             treeValue is not null)
         {
-            return SplitConfiguredNames(treeValue);
+            return ResolveConfiguredForbiddenTypes(treeValue, configuredForbiddenTypes, cache);
         }
 
         if (context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(ForbiddenTypesOption, out var globalValue) &&
             globalValue is not null)
         {
-            return SplitConfiguredNames(globalValue);
+            return ResolveConfiguredForbiddenTypes(globalValue, configuredForbiddenTypes, cache);
         }
 
-        return DefaultForbiddenTypeMetadataNames;
+        return defaultForbiddenTypes.Value;
+    }
+
+    /// <summary>
+    ///     Gets the resolved forbidden types for one raw configured value, resolving it once per compilation.
+    /// </summary>
+    /// <param name="value">The raw configuration value.</param>
+    /// <param name="configuredForbiddenTypes">
+    ///     Per-compilation cache from one raw configured value to its resolved forbidden types.
+    /// </param>
+    /// <param name="cache">The shared per-compilation cache.</param>
+    /// <returns>The resolved forbidden types named by the value.</returns>
+    private static ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> ResolveConfiguredForbiddenTypes(
+        string value,
+        ConcurrentDictionary<string, ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>> configuredForbiddenTypes,
+        LiteBusCompilationCache cache)
+    {
+        if (configuredForbiddenTypes.TryGetValue(value, out var cached))
+        {
+            return cached;
+        }
+
+        var resolved = ResolveForbiddenTypes(cache, SplitConfiguredNames(value));
+        return configuredForbiddenTypes.GetOrAdd(value, resolved);
     }
 
     /// <summary>
@@ -153,14 +310,14 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
     /// <param name="context">The symbol analysis context.</param>
     /// <param name="handlerType">The command handler type symbol.</param>
     /// <param name="parameter">The constructor parameter symbol.</param>
-    /// <param name="forbiddenTypes">The forbidden side-effect type metadata names.</param>
+    /// <param name="forbiddenTypes">The resolved forbidden types paired with their metadata names.</param>
     private static void ReportIfForbidden(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
         IParameterSymbol parameter,
-        IReadOnlyList<string> forbiddenTypes)
+        ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> forbiddenTypes)
     {
-        var forbiddenName = GetForbiddenMetadataName(parameter.Type, forbiddenTypes, context.Compilation);
+        var forbiddenName = GetForbiddenMetadataName(parameter.Type, forbiddenTypes);
 
         if (forbiddenName is null)
         {
@@ -180,26 +337,17 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
     ///     Gets the forbidden metadata name matched by the parameter type, if any.
     /// </summary>
     /// <param name="parameterType">The parameter type symbol.</param>
-    /// <param name="forbiddenTypes">The forbidden side-effect type metadata names.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="forbiddenTypes">The resolved forbidden types paired with their metadata names.</param>
     /// <returns>The matched metadata name, if the parameter type is forbidden.</returns>
     private static string? GetForbiddenMetadataName(
         ITypeSymbol parameterType,
-        IReadOnlyList<string> forbiddenTypes,
-        Compilation compilation)
+        ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> forbiddenTypes)
     {
-        foreach (var metadataName in forbiddenTypes)
+        foreach (var forbiddenType in forbiddenTypes)
         {
-            var expected = compilation.GetTypeByMetadataName(metadataName);
-
-            if (expected is null)
+            if (IsForbiddenType(parameterType, forbiddenType.Symbol))
             {
-                continue;
-            }
-
-            if (IsForbiddenType(parameterType, expected))
-            {
-                return metadataName;
+                return forbiddenType.MetadataName;
             }
         }
 

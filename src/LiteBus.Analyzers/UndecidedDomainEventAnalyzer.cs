@@ -67,7 +67,7 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        var state = new CompilationState(context.Compilation);
+        var state = new CompilationState(LiteBusCompilationCache.Get(context.Compilation));
 
         if (!state.HasEventMarker)
         {
@@ -82,7 +82,8 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
             nodeContext => AnalyzeTypeDeclaration(nodeContext, state),
             SyntaxKind.ClassDeclaration,
             SyntaxKind.StructDeclaration,
-            SyntaxKind.RecordDeclaration);
+            SyntaxKind.RecordDeclaration,
+            SyntaxKind.RecordStructDeclaration);
 
         context.RegisterCompilationEndAction(
             endContext => AnalyzeCompilationEnd(endContext, state));
@@ -96,6 +97,16 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, CompilationState state)
     {
         if (context.Node is not InvocationExpressionSyntax invocation)
+        {
+            return;
+        }
+
+        if (ModuleConfigurationAnalysis.GetInvokedMethodName(invocation) is not (
+                "RequireDomainEventDecision"
+                or "IgnoreDomainEvent"
+                or "TranslateDomainEvent"
+                or "StageDomainEvent"
+                or "PublishDomainEventInProcess"))
         {
             return;
         }
@@ -144,6 +155,11 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeTypeDeclaration(SyntaxNodeAnalysisContext context, CompilationState state)
     {
         if (context.Node is not TypeDeclarationSyntax declaration)
+        {
+            return;
+        }
+
+        if (declaration.BaseList is null)
         {
             return;
         }
@@ -367,14 +383,15 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         /// <summary>
         ///     Initializes a new instance of the <see cref="CompilationState" /> class.
         /// </summary>
-        /// <param name="compilation">The compilation being analyzed.</param>
-        internal CompilationState(Compilation compilation)
+        /// <param name="cache">The shared compilation cache for the compilation being analyzed.</param>
+        internal CompilationState(LiteBusCompilationCache cache)
         {
-            OutboxModuleBuilder = compilation.GetTypeByMetadataName("LiteBus.Outbox.Abstractions.OutboxModuleBuilder");
-            EventHandler = compilation.GetTypeByMetadataName("LiteBus.Events.Abstractions.IEventHandler`1");
-            Projection = compilation.GetTypeByMetadataName("LiteBus.Projections.Abstractions.IProjection`3");
-            Translator = compilation.GetTypeByMetadataName("LiteBus.Messaging.Abstractions.IDomainEventTranslator`1");
-            DomainEvent = compilation.GetTypeByMetadataName("LiteBus.Events.Abstractions.IEvent");
+            var knownSymbols = cache.Symbols;
+            OutboxModuleBuilder = knownSymbols.OutboxModuleBuilder;
+            EventHandler = knownSymbols.IEventHandler;
+            Projection = cache.GetTypeByMetadataName("LiteBus.Projections.Abstractions.IProjection`3");
+            Translator = knownSymbols.IDomainEventTranslator;
+            DomainEvent = knownSymbols.IEvent;
         }
 
         /// <summary>

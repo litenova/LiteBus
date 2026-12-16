@@ -60,6 +60,116 @@ internal sealed class ThrowingQueryUnitOfWork : IUnitOfWork
 }
 
 /// <summary>
+///     A query unit of work whose commit always fails after it began a transaction.
+/// </summary>
+internal sealed class ThrowingCommitQueryUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary
+{
+    /// <summary>
+    ///     The recorder shared with the test.
+    /// </summary>
+    private readonly QueryUnitOfWorkRecorder _recorder;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ThrowingCommitQueryUnitOfWork" /> class.
+    /// </summary>
+    /// <param name="recorder">The recorder shared with the test.</param>
+    public ThrowingCommitQueryUnitOfWork(QueryUnitOfWorkRecorder recorder)
+    {
+        ArgumentNullException.ThrowIfNull(recorder);
+        _recorder = recorder;
+    }
+
+    /// <inheritdoc />
+    public Task BeginAsync(CancellationToken cancellationToken = default)
+    {
+        _recorder.Events.Enqueue("begin");
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task CommitAsync(CancellationToken cancellationToken = default)
+    {
+        throw new InvalidOperationException("commit failed");
+    }
+
+    /// <inheritdoc />
+    public Task RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        _recorder.Events.Enqueue("rollback");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+///     A query unit of work whose commit always fails and whose rollback also fails.
+/// </summary>
+internal sealed class ThrowingCommitAndRollbackQueryUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary
+{
+    /// <summary>
+    ///     The recorder shared with the test.
+    /// </summary>
+    private readonly QueryUnitOfWorkRecorder _recorder;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ThrowingCommitAndRollbackQueryUnitOfWork" /> class.
+    /// </summary>
+    /// <param name="recorder">The recorder shared with the test.</param>
+    public ThrowingCommitAndRollbackQueryUnitOfWork(QueryUnitOfWorkRecorder recorder)
+    {
+        ArgumentNullException.ThrowIfNull(recorder);
+        _recorder = recorder;
+    }
+
+    /// <inheritdoc />
+    public Task BeginAsync(CancellationToken cancellationToken = default)
+    {
+        _recorder.Events.Enqueue("begin");
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task CommitAsync(CancellationToken cancellationToken = default)
+    {
+        throw new InvalidOperationException("commit failed");
+    }
+
+    /// <inheritdoc />
+    public Task RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        _recorder.Events.Enqueue("rollback");
+        throw new InvalidOperationException("rollback failed");
+    }
+}
+
+/// <summary>
+///     A query unit-of-work commit listener that records each notification instead of dispatching work.
+/// </summary>
+internal sealed class RecordingQueryCommitListener : IUnitOfWorkCommitListener
+{
+    /// <summary>
+    ///     The recorder shared with the test.
+    /// </summary>
+    private readonly QueryUnitOfWorkRecorder _recorder;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="RecordingQueryCommitListener" /> class.
+    /// </summary>
+    /// <param name="recorder">The recorder shared with the test.</param>
+    public RecordingQueryCommitListener(QueryUnitOfWorkRecorder recorder)
+    {
+        ArgumentNullException.ThrowIfNull(recorder);
+        _recorder = recorder;
+    }
+
+    /// <inheritdoc />
+    public Task OnCommittedAsync(CancellationToken cancellationToken = default)
+    {
+        _recorder.Events.Enqueue("listener");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
 ///     A query whose pipeline path is chosen by the test.
 /// </summary>
 internal sealed class UnitOfWorkQuery : IQuery<string>

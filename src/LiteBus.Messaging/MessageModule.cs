@@ -209,6 +209,7 @@ public sealed class MessageModule : IModule
         }
 
         ReportDuplicateStageCoverage(summary, reader);
+        ReportCrossAssemblyHandlerNameCollisions(summary, reader);
 
         foreach (var requirement in moduleBuilder.RequiredDeclarations)
         {
@@ -253,6 +254,85 @@ public sealed class MessageModule : IModule
                 descriptor.MessageType,
                 descriptor.CompletionHandlers,
                 descriptor.IndirectCompletionHandlers);
+        }
+    }
+
+    /// <summary>
+    ///     Finds groups of deduplicated main handlers on one message that share a simple type name across distinct
+    ///     assemblies without explicit subscriber names.
+    /// </summary>
+    /// <param name="descriptor">The message descriptor holding the subscribed main handlers.</param>
+    /// <returns>
+    ///     One formatted description per colliding simple name, naming the message type, the colliding simple name,
+    ///     and each colliding handler's full type name and assembly name.
+    /// </returns>
+    internal static IReadOnlyList<string> FindCrossAssemblyHandlerNameCollisions(IMessageDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+
+        var messageName = descriptor.MessageType.FullName ?? descriptor.MessageType.Name;
+        var handlers = descriptor.Handlers
+            .Concat(descriptor.IndirectHandlers)
+            .GroupBy(static handler => handler.HandlerType)
+            .Select(static group => group.First())
+            .OrderBy(static handler => handler.HandlerType.FullName ?? handler.HandlerType.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (handlers.Count < 2)
+        {
+            return [];
+        }
+
+        List<string> collisions = [];
+
+        foreach (var group in handlers
+                     .GroupBy(static handler => handler.HandlerType.Name, StringComparer.Ordinal)
+                     .OrderBy(static group => group.Key, StringComparer.Ordinal))
+        {
+            var groupHandlers = group.ToList();
+
+            if (groupHandlers.Select(static handler => handler.HandlerType.Assembly).Distinct().Count() < 2)
+            {
+                continue;
+            }
+
+            var undisambiguated = groupHandlers
+                .Where(static handler => handler.SubscriberName is null)
+                .ToList();
+
+            if (undisambiguated.Select(static handler => handler.HandlerType.Assembly).Distinct().Count() < 2)
+            {
+                continue;
+            }
+
+            var collidingDescriptions = undisambiguated.Select(static handler =>
+                $"'{handler.HandlerType.FullName ?? handler.HandlerType.Name}' " +
+                $"(assembly '{handler.HandlerType.Assembly.GetName().Name ?? handler.HandlerType.Assembly.FullName}')");
+
+            collisions.Add(
+                $"Message '{messageName}' has main handlers across distinct assemblies sharing the simple name '{group.Key}' " +
+                $"without explicit [SubscriberName(...)]: {string.Join(", ", collidingDescriptions)}");
+        }
+
+        return collisions;
+    }
+
+    /// <summary>
+    ///     Reports main handlers across distinct assemblies that share a simple type name for one message without
+    ///     explicit subscriber names into the composition summary.
+    /// </summary>
+    /// <param name="summary">The summary receiving the collision descriptions.</param>
+    /// <param name="reader">The registry holding every registered message descriptor.</param>
+    private static void ReportCrossAssemblyHandlerNameCollisions(LiteBusCompositionSummary summary, IMessageReader reader)
+    {
+        foreach (var descriptor in reader.OrderBy(
+                     static descriptor => descriptor.MessageType.FullName ?? descriptor.MessageType.Name,
+                     StringComparer.Ordinal))
+        {
+            foreach (var collision in FindCrossAssemblyHandlerNameCollisions(descriptor))
+            {
+                summary.RecordCrossAssemblyHandlerNameCollision(collision);
+            }
         }
     }
 

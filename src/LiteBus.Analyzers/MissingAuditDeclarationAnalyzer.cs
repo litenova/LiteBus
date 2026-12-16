@@ -54,7 +54,7 @@ public sealed class MissingAuditDeclarationAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        var symbols = new DeclarationSymbols(context.Compilation);
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols.Declarations;
         var auditDeclaration = symbols.AuditDeclaration;
 
         if (auditDeclaration is null)
@@ -75,22 +75,42 @@ public sealed class MissingAuditDeclarationAnalyzer : DiagnosticAnalyzer
             symbolContext => DeclarationAnalysis.AnalyzeNamedType(symbolContext, collector, symbols),
             SymbolKind.NamedType);
 
-        if (symbols.Declarations is not null)
+        if (symbols.Declarations is not null ||
+            (symbols.DeclarationCatalog is not null && symbols.CatalogSourceContract is not null))
         {
             context.RegisterSyntaxNodeAction(
-                nodeContext => DeclarationAnalysis.AnalyzeDescribeMethod(nodeContext, collector, symbols),
-                SyntaxKind.MethodDeclaration);
-        }
-
-        if (symbols.DeclarationCatalog is not null && symbols.CatalogSourceContract is not null)
-        {
-            context.RegisterSyntaxNodeAction(
-                nodeContext => DeclarationAnalysis.AnalyzeCatalogDescribeMethod(nodeContext, collector, symbols),
+                nodeContext => AnalyzeDescribeMethods(nodeContext, collector, symbols),
                 SyntaxKind.MethodDeclaration);
         }
 
         context.RegisterCompilationEndAction(
             endContext => ReportUndeclared(endContext, collector, symbols, auditDeclaration));
+    }
+
+    /// <summary>
+    ///     Records what one method body declares through either <c>Describe</c> shape.
+    /// </summary>
+    /// <param name="context">The syntax node analysis context.</param>
+    /// <param name="collector">The collector holding the compilation's facts.</param>
+    /// <param name="symbols">The resolved declaration symbols.</param>
+    /// <remarks>
+    ///     One callback visits each method declaration once and dispatches to the definition reader and the catalog
+    ///     reader. Each reader filters on its own parameter type, so a method matches at most one shape.
+    /// </remarks>
+    private static void AnalyzeDescribeMethods(
+        SyntaxNodeAnalysisContext context,
+        DeclarationCollector collector,
+        DeclarationSymbols symbols)
+    {
+        if (symbols.Declarations is not null)
+        {
+            DeclarationAnalysis.AnalyzeDescribeMethod(context, collector, symbols);
+        }
+
+        if (symbols.DeclarationCatalog is not null && symbols.CatalogSourceContract is not null)
+        {
+            DeclarationAnalysis.AnalyzeCatalogDescribeMethod(context, collector, symbols);
+        }
     }
 
     /// <summary>

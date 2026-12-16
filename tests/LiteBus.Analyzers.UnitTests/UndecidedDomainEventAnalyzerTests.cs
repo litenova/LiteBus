@@ -450,4 +450,68 @@ public sealed class UndecidedDomainEventAnalyzerTests
 
         return AnalyzerTest.VerifyWithEditorConfigAsync<UndecidedDomainEventAnalyzer>(source, RequireDecisionDisabled);
     }
+
+    /// <summary>
+    ///     Verifies a bare record struct domain event produces LB1031 while required decisions are on.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task BareRecordStructEventWhileRequired_ProducesDiagnostic()
+    {
+        const string source = """
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            public record struct {|#0:OrderPlaced|}(int OrderId) : IEvent;
+
+            public static class ModuleConfiguration
+            {
+                public static void Configure(LiteBus.Outbox.Abstractions.OutboxModuleBuilder outbox)
+                {
+                    outbox.RequireDomainEventDecision();
+                }
+            }
+            """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<UndecidedDomainEventAnalyzer>(
+            source,
+            DiagnosticDescriptors.UndecidedDomainEvent,
+            0,
+            "OrderPlaced");
+    }
+
+    /// <summary>
+    ///     Verifies a record struct event with a record struct handler stays silent while required decisions are on.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task RecordStructEventWithRecordStructHandler_ProducesNoDiagnostic()
+    {
+        const string source = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            public record struct OrderPlaced(int OrderId) : IEvent;
+
+            public record struct OrderPlacedHandler(int Sentinel) : IEventHandler<OrderPlaced>
+            {
+                public Task HandleAsync(OrderPlaced message, CancellationToken cancellationToken = default)
+                {
+                    return Task.CompletedTask;
+                }
+            }
+
+            public static class ModuleConfiguration
+            {
+                public static void Configure(LiteBus.Outbox.Abstractions.OutboxModuleBuilder outbox)
+                {
+                    outbox.RequireDomainEventDecision();
+                }
+            }
+            """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<UndecidedDomainEventAnalyzer>(source);
+    }
 }

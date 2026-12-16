@@ -222,7 +222,9 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
     /// <returns>A task representing the asynchronous background dispatch.</returns>
     /// <remarks>
     ///     The mediation scope is gone by the time this runs, so every service is resolved from a fresh dispatch scope,
-    ///     falling back to the mediation services when the fresh scope has none. A failure is logged and never fails the
+    ///     falling back to the mediation services when the fresh scope has none. When the fresh scope resolves a logger,
+    ///     a failure is logged through that logger, because the mediation scope that owns the listener logger may already
+    ///     be disposed. A failure is logged and never fails the
     ///     mediation, because the caller has already continued. The caller runs this inside
     ///     <see cref="RootMediationScope" /> with execution-context flow suppressed, so the reactions start as root
     ///     mediations without the staging mediation's ambient scope.
@@ -230,6 +232,7 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
     private async Task DispatchInBackgroundAsync(IReadOnlyList<Guid> staged)
     {
         var stopwatch = Stopwatch.StartNew();
+        var logger = _logger;
 
         try
         {
@@ -243,7 +246,7 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
             var processorOptions = provider.GetService(typeof(OutboxProcessorOptions)) as OutboxProcessorOptions ?? _processorOptions;
             var options = provider.GetService(typeof(OutboxImmediateDispatchOptions)) as OutboxImmediateDispatchOptions ?? _options;
             var clock = provider.GetService(typeof(TimeProvider)) as TimeProvider ?? _clock;
-            var logger = provider.GetService(typeof(ILogger<OutboxImmediateDispatchListener>)) as ILogger<OutboxImmediateDispatchListener> ?? _logger;
+            logger = provider.GetService(typeof(ILogger<OutboxImmediateDispatchListener>)) as ILogger<OutboxImmediateDispatchListener> ?? _logger;
             var hooks = provider.GetService(typeof(IEnumerable<IProcessorEnvelopeHook>)) as IEnumerable<IProcessorEnvelopeHook>;
 
             await DispatchCoreAsync(
@@ -260,7 +263,7 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
 #pragma warning disable CA1031 // A background dispatch runs after the caller continued, so its fault is logged and the outbox processor remains the fallback.
         catch (Exception exception)
         {
-            OutboxImmediateDispatchLogMessages.BackgroundDispatchFailed(_logger, exception);
+            OutboxImmediateDispatchLogMessages.BackgroundDispatchFailed(logger, exception);
         }
 #pragma warning restore CA1031
         finally

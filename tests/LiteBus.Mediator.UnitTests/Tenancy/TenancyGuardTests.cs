@@ -80,6 +80,37 @@ public sealed class TenancyGuardTests : LiteBusTestBase
     }
 
     /// <summary>
+    ///     Verifies that a tenant-required message decided without an ambient execution context is denied with the
+    ///     tenant-required code instead of failing because no context is current.
+    /// </summary>
+    [Fact]
+    public async Task A_tenant_required_command_decided_without_an_ambient_context_is_denied()
+    {
+        var provider = BuildProvider(typeof(PostWorkspaceEntryCommand), typeof(PostWorkspaceEntryCommandHandler));
+        var accessor = provider.GetRequiredService<IMessageMetadataAccessor>();
+        var guard = new TenancyGuard<PostWorkspaceEntryCommand>(accessor, provider);
+        var command = new PostWorkspaceEntryCommand();
+
+        AmbientExecutionContext.ResetForTesting();
+
+        try
+        {
+            AmbientExecutionContext.HasCurrent.Should().BeFalse();
+
+            var verdict = await guard.DecideAsync(command).ConfigureAwait(false);
+
+            verdict.IsDenied.Should().BeTrue();
+            verdict.Code.Should().Be(TenancyRefusalCodes.TenantRequired);
+            verdict.Reason.Should().Contain("PostWorkspaceEntryCommand").And.Contain("tenant");
+            command.HandlerRan.Should().BeFalse();
+        }
+        finally
+        {
+            AmbientExecutionContext.ResetForTesting();
+        }
+    }
+
+    /// <summary>
     ///     Verifies that a cross-tenant message is allowed without a tenant.
     /// </summary>
     [Fact]

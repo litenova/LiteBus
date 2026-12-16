@@ -23,33 +23,6 @@ namespace LiteBus.Analyzers;
 public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>
-    ///     The metadata name of the open generic definition contract.
-    /// </summary>
-    private const string MessageDefinitionMetadataName = "LiteBus.Messaging.Abstractions.IMessageDefinition`2";
-
-    /// <summary>
-    ///     The metadata name of the authorization declaration value type.
-    /// </summary>
-    private const string AuthorizationDeclarationMetadataName =
-        "LiteBus.Messaging.Abstractions.AuthorizationDeclaration";
-
-    /// <summary>
-    ///     The metadata name of the audit declaration value type.
-    /// </summary>
-    private const string AuditDeclarationMetadataName = "LiteBus.Auditing.Abstractions.AuditDeclaration";
-
-    /// <summary>
-    ///     The metadata name of the tenancy declaration value type.
-    /// </summary>
-    private const string TenancyDeclarationMetadataName = "LiteBus.Messaging.Abstractions.Tenancy.TenancyDeclaration";
-
-    /// <summary>
-    ///     The metadata name of the idempotency declaration value type.
-    /// </summary>
-    private const string IdempotencyDeclarationMetadataName =
-        "LiteBus.Messaging.Abstractions.IdempotencyDeclaration";
-
-    /// <summary>
     ///     The suffix stripped from a custom value type name when suggesting the split definition class name.
     /// </summary>
     private const string DeclarationSuffix = "Declaration";
@@ -72,7 +45,8 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterDefinitionAnalysis(CompilationStartAnalysisContext context)
     {
-        var definitionContract = context.Compilation.GetTypeByMetadataName(MessageDefinitionMetadataName);
+        var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+        var definitionContract = knownSymbols.Declarations.DefinitionContract;
 
         if (definitionContract is null)
         {
@@ -80,10 +54,10 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
         }
 
         var concerns = new DefinitionConcernSymbols(
-            context.Compilation.GetTypeByMetadataName(AuthorizationDeclarationMetadataName),
-            context.Compilation.GetTypeByMetadataName(AuditDeclarationMetadataName),
-            context.Compilation.GetTypeByMetadataName(TenancyDeclarationMetadataName),
-            context.Compilation.GetTypeByMetadataName(IdempotencyDeclarationMetadataName));
+            knownSymbols.Declarations.AuthorizationDeclaration,
+            knownSymbols.Declarations.AuditDeclaration,
+            knownSymbols.TenancyDeclaration,
+            knownSymbols.IdempotencyDeclaration);
 
         context.RegisterSymbolAction(
             symbolContext => AnalyzeNamedType(symbolContext, definitionContract, concerns),
@@ -114,7 +88,7 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
 
         var declared = CollectDeclaredValues(definitionType, definitionContract);
 
-        if (declared.Count < 2)
+        if (declared is null || declared.Count < 2)
         {
             return;
         }
@@ -142,19 +116,23 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
     /// </summary>
     /// <param name="definitionType">The candidate definition class.</param>
     /// <param name="definitionContract">The open generic definition contract symbol.</param>
-    /// <returns>The distinct declared values with the message each was first declared for.</returns>
+    /// <returns>
+    ///     The distinct declared values with the message each was first declared for, or <see langword="null" /> when
+    ///     the type implements no <c>IMessageDefinition</c> contract.
+    /// </returns>
     /// <remarks>
     ///     The named contracts each derive from the open generic definition contract, so matching it covers
     ///     <c>IAuditDefinition</c>, <c>IAuthorizationDefinition</c>, <c>ITenancyDefinition</c>,
     ///     <c>IIdempotencyDefinition</c> and <c>IMessageDefinition</c> implemented directly. The same value declared
-    ///     twice counts once: declaring audit for two messages is one concern, not a mix.
+    ///     twice counts once: declaring audit for two messages is one concern, not a mix. The result list and the
+    ///     deduplication set are allocated only when the first matching definition contract is found.
     /// </remarks>
-    private static List<(INamedTypeSymbol Message, ITypeSymbol Value)> CollectDeclaredValues(
+    private static List<(INamedTypeSymbol Message, ITypeSymbol Value)>? CollectDeclaredValues(
         INamedTypeSymbol definitionType,
         INamedTypeSymbol definitionContract)
     {
-        List<(INamedTypeSymbol Message, ITypeSymbol Value)> declared = [];
-        HashSet<ITypeSymbol> seen = new(SymbolEqualityComparer.Default);
+        List<(INamedTypeSymbol Message, ITypeSymbol Value)>? declared = null;
+        HashSet<ITypeSymbol>? seen = null;
 
         foreach (var contract in definitionType.AllInterfaces)
         {
@@ -172,6 +150,9 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
             }
 
             var value = contract.TypeArguments[1];
+
+            declared ??= [];
+            seen ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
 
             if (seen.Add(value))
             {

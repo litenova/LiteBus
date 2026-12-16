@@ -232,26 +232,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var key = DocumentKey(document);
-
-        if (document.Sequence != 0)
-        {
-            throw new InvalidOperationException(
-                $"The audit document '{key}' already carries sequence {document.Sequence} and cannot be staged as unlinked.");
-        }
-
-        document.Segment = segment;
-        session.Store(document);
-        session.DeleteWhere<MartenAuditUnlinkedEntry>(
-            entry => entry.Segment == segment && entry.DocumentKey == key);
-        session.Store(new MartenAuditUnlinkedEntry
-        {
-            Id = Guid.NewGuid(),
-            Segment = segment,
-            DocumentKey = key,
-            TenantId = DocumentTenant(document),
-            StagedAt = _clock.GetUtcNow()
-        });
+        StageInSession(session, segment, document);
 
         return ValueTask.CompletedTask;
     }
@@ -313,12 +294,30 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
         ArgumentNullException.ThrowIfNull(document);
 
+        StageInSession(session, segment, document);
+
+        await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Validates that a document carries no chain position, assigns its segment, and stores it with a fresh
+    ///     unlinked entry on <paramref name="session" />.
+    /// </summary>
+    /// <param name="session">The Marten session receiving the staged document.</param>
+    /// <param name="segment">The segment the document belongs to.</param>
+    /// <param name="document">The unlinked document to stage.</param>
+    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
+    private void StageInSession(IDocumentSession session, string segment, TDocument document)
+    {
         var key = DocumentKey(document);
 
-        if (document.Sequence != 0)
+        if (document.Sequence != 0 ||
+            document.PreviousHash is not null ||
+            document.Hash is not null ||
+            document.HashScheme is not null)
         {
             throw new InvalidOperationException(
-                $"The audit document '{key}' already carries sequence {document.Sequence} and cannot be staged as unlinked.");
+                $"The audit document '{key}' already carries a chain position and cannot be staged as unlinked.");
         }
 
         document.Segment = segment;
@@ -333,8 +332,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             TenantId = DocumentTenant(document),
             StagedAt = _clock.GetUtcNow()
         });
-
-        await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -691,7 +688,11 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">No stored checkpoint carries <paramref name="checkpointId" />.</exception>
+    /// <remarks>
+    ///     Marking a checkpoint that no longer exists is a no-op: erasure deletes stored checkpoints, and a
+    ///     publish retry that loses that race has nothing left to mark. A successful mark clears the last
+    ///     publish error.
+    /// </remarks>
     public async ValueTask MarkPublishedAsync(
         Guid checkpointId,
         string? publishError,
@@ -712,8 +713,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
 
             if (stored is null)
             {
-                throw new InvalidOperationException(
-                    $"No stored audit checkpoint carries the identifier '{checkpointId}'.");
+                return;
             }
 
             stored.PublishAttempts += 1;

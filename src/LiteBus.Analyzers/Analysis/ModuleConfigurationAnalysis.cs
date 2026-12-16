@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -7,6 +8,13 @@ namespace LiteBus.Analyzers.Analysis;
 /// <summary>
 ///     Semantic helpers for inbox and outbox module builder configuration.
 /// </summary>
+/// <remarks>
+///     Builder identity is decided against the symbols resolved once per compilation by
+///     <see cref="LiteBusCompilationCache" /> and held in <see cref="LiteBusKnownSymbols" />, never by formatting a
+///     type symbol or by resolving a metadata name on each invocation. A structural name and namespace check
+///     remains as a fallback for a builder type declared in the analyzed source beside a referenced builder of the
+///     same full name, where the invoked method symbol and the cached symbol name two distinct declarations.
+/// </remarks>
 internal static class ModuleConfigurationAnalysis
 {
     /// <summary>
@@ -14,15 +22,15 @@ internal static class ModuleConfigurationAnalysis
     /// </summary>
     /// <param name="enableProcessorInvocation">The processor enablement invocation.</param>
     /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
     /// <returns><see langword="true" /> when a dispatcher is configured in the same scope.</returns>
     internal static bool HasDispatcherConfigurationInScope(
         InvocationExpressionSyntax enableProcessorInvocation,
         SemanticModel semanticModel,
-        Compilation compilation)
+        LiteBusKnownSymbols symbols)
     {
         var scope = GetConfigurationScope(enableProcessorInvocation);
-        var isInbox = IsProcessorEnablement(enableProcessorInvocation, semanticModel, true);
+        var isInbox = IsProcessorEnablement(enableProcessorInvocation, semanticModel, true, symbols);
 
         foreach (var invocation in scope.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
@@ -50,12 +58,7 @@ internal static class ModuleConfigurationAnalysis
                 continue;
             }
 
-            if (isInbox && IsInboxDispatcherRegistration(method, compilation))
-            {
-                return true;
-            }
-
-            if (!isInbox && IsOutboxDispatcherRegistration(method, compilation))
+            if (IsDispatcherRegistration(method, symbols, isInbox))
             {
                 return true;
             }
@@ -65,10 +68,29 @@ internal static class ModuleConfigurationAnalysis
     }
 
     /// <summary>
+    ///     Determines whether the enclosing scope configures a dispatcher for the supplied processor enablement call.
+    /// </summary>
+    /// <param name="enableProcessorInvocation">The processor enablement invocation.</param>
+    /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <returns><see langword="true" /> when a dispatcher is configured in the same scope.</returns>
+    internal static bool HasDispatcherConfigurationInScope(
+        InvocationExpressionSyntax enableProcessorInvocation,
+        SemanticModel semanticModel,
+        Compilation compilation)
+    {
+        return HasDispatcherConfigurationInScope(
+            enableProcessorInvocation,
+            semanticModel,
+            LiteBusCompilationCache.Get(compilation).Symbols);
+    }
+
+    /// <summary>
     ///     Determines whether the enclosing scope enables the save-changes interceptor for transactional EF storage.
     /// </summary>
     /// <param name="enforceTransactionalInvocation">The transactional enforcement invocation.</param>
     /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
     /// <returns><see langword="true" /> when the interceptor is enabled in the same scope.</returns>
     /// <remarks>
     ///     The interceptor counts only on the same storage axis (inbox or outbox) as the enforcement call. Each
@@ -77,9 +99,10 @@ internal static class ModuleConfigurationAnalysis
     /// </remarks>
     internal static bool HasSaveChangesInterceptorInScope(
         InvocationExpressionSyntax enforceTransactionalInvocation,
-        SemanticModel semanticModel)
+        SemanticModel semanticModel,
+        LiteBusKnownSymbols symbols)
     {
-        var axis = GetEnforcementAxis(enforceTransactionalInvocation, semanticModel);
+        var axis = GetEnforcementAxis(enforceTransactionalInvocation, semanticModel, symbols);
         var scope = GetConfigurationScope(enforceTransactionalInvocation);
 
         foreach (var invocation in scope.DescendantNodes().OfType<InvocationExpressionSyntax>())
@@ -98,7 +121,7 @@ internal static class ModuleConfigurationAnalysis
 
             if (method is not null &&
                 method.Name == "EnableSaveChangesInterceptor" &&
-                IsSameAxisInterceptor(method, axis))
+                IsSameAxisInterceptor(method, symbols, axis))
             {
                 return true;
             }
@@ -108,51 +131,54 @@ internal static class ModuleConfigurationAnalysis
     }
 
     /// <summary>
-    ///     Gets the storage axis enforced by a transactional setup invocation.
+    ///     Determines whether the enclosing scope enables the save-changes interceptor for transactional EF storage.
     /// </summary>
-    /// <param name="invocation">The transactional enforcement invocation.</param>
+    /// <param name="enforceTransactionalInvocation">The transactional enforcement invocation.</param>
     /// <param name="semanticModel">The semantic model.</param>
-    /// <returns>The enforced axis, or <see langword="null" /> when the receiver type is unknown.</returns>
-    private static string? GetEnforcementAxis(InvocationExpressionSyntax invocation, SemanticModel semanticModel)
+    /// <returns><see langword="true" /> when the interceptor is enabled in the same scope.</returns>
+    internal static bool HasSaveChangesInterceptorInScope(
+        InvocationExpressionSyntax enforceTransactionalInvocation,
+        SemanticModel semanticModel)
     {
-        var method = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
-        var containingType = method?.ContainingType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-        return containingType switch
-        {
-            "global::LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder" or
-            "LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder" => "inbox",
-            "global::LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder" or
-            "LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder" => "outbox",
-            _ => null,
-        };
+        return HasSaveChangesInterceptorInScope(
+            enforceTransactionalInvocation,
+            semanticModel,
+            LiteBusCompilationCache.Get(semanticModel.Compilation).Symbols);
     }
 
     /// <summary>
-    ///     Determines whether the interceptor method runs on the same storage axis as the enforcement call.
+    ///     Determines whether the invocation enables an inbox or outbox processor.
     /// </summary>
-    /// <param name="method">The interceptor candidate method symbol.</param>
-    /// <param name="axis">The enforced axis, or <see langword="null" /> when the receiver type is unknown.</param>
-    /// <returns><see langword="true" /> when the interceptor satisfies the enforcement; otherwise, <see langword="false" />.</returns>
-    private static bool IsSameAxisInterceptor(IMethodSymbol method, string? axis)
+    /// <param name="invocation">The invocation expression syntax.</param>
+    /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="isInbox">When <see langword="true" />, checks inbox processor enablement; otherwise, outbox.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
+    /// <returns><see langword="true" /> when the invocation enables a processor.</returns>
+    internal static bool IsProcessorEnablement(
+        InvocationExpressionSyntax invocation,
+        SemanticModel semanticModel,
+        bool isInbox,
+        LiteBusKnownSymbols symbols)
     {
-        if (axis is null)
+        var method = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
+
+        if (method is null)
         {
-            return true;
+            return false;
         }
 
-        var containingType = method.ContainingType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var expectedName = isInbox ? "EnableInboxProcessor" : "EnableOutboxProcessor";
 
-        return axis switch
+        if (method.Name != expectedName)
         {
-            "inbox" => containingType is
-                "global::LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder" or
-                "LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder",
-            "outbox" => containingType is
-                "global::LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder" or
-                "LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder",
-            _ => true,
-        };
+            return false;
+        }
+
+        var expectedBuilder = isInbox ? symbols.InboxModuleBuilder : symbols.OutboxModuleBuilder;
+        var typeName = isInbox ? "InboxModuleBuilder" : "OutboxModuleBuilder";
+        var namespaceName = isInbox ? "LiteBus.Inbox.Abstractions" : "LiteBus.Outbox.Abstractions";
+
+        return IsExpectedBuilderType(method.ContainingType, expectedBuilder, typeName, namespaceName);
     }
 
     /// <summary>
@@ -167,28 +193,42 @@ internal static class ModuleConfigurationAnalysis
         SemanticModel semanticModel,
         bool isInbox)
     {
+        return IsProcessorEnablement(
+            invocation,
+            semanticModel,
+            isInbox,
+            LiteBusCompilationCache.Get(semanticModel.Compilation).Symbols);
+    }
+
+    /// <summary>
+    ///     Determines whether the invocation enforces transactional EF storage setup.
+    /// </summary>
+    /// <param name="invocation">The invocation expression syntax.</param>
+    /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
+    /// <returns><see langword="true" /> when the invocation enforces transactional setup.</returns>
+    internal static bool IsTransactionalStorageEnforcement(
+        InvocationExpressionSyntax invocation,
+        SemanticModel semanticModel,
+        LiteBusKnownSymbols symbols)
+    {
         var method = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
 
-        if (method is null)
+        if (method?.Name != "EnforceTransactionalSetup")
         {
             return false;
         }
 
-        var expectedName = isInbox ? "EnableInboxProcessor" : "EnableOutboxProcessor";
-
-        var expectedBuilder = isInbox
-            ? "LiteBus.Inbox.Abstractions.InboxModuleBuilder"
-            : "LiteBus.Outbox.Abstractions.OutboxModuleBuilder";
-
-        if (method.Name != expectedName)
-        {
-            return false;
-        }
-
-        var containingType = method.ContainingType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-        return containingType == expectedBuilder ||
-               containingType == $"global::{expectedBuilder}";
+        return IsExpectedBuilderType(
+                   method.ContainingType,
+                   symbols.EfCoreInboxStorageModuleBuilder,
+                   "EfCoreInboxStorageModuleBuilder",
+                   "LiteBus.Inbox.Storage.EntityFrameworkCore") ||
+               IsExpectedBuilderType(
+                   method.ContainingType,
+                   symbols.EfCoreOutboxStorageModuleBuilder,
+                   "EfCoreOutboxStorageModuleBuilder",
+                   "LiteBus.Outbox.Storage.EntityFrameworkCore");
     }
 
     /// <summary>
@@ -201,20 +241,25 @@ internal static class ModuleConfigurationAnalysis
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel)
     {
-        var method = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
+        return IsTransactionalStorageEnforcement(
+            invocation,
+            semanticModel,
+            LiteBusCompilationCache.Get(semanticModel.Compilation).Symbols);
+    }
 
-        if (method?.Name != "EnforceTransactionalSetup")
-        {
-            return false;
-        }
-
-        var containingType = method.ContainingType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-        return containingType is
-            "global::LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder" or
-            "LiteBus.Inbox.Storage.EntityFrameworkCore.EfCoreInboxStorageModuleBuilder" or
-            "global::LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder" or
-            "LiteBus.Outbox.Storage.EntityFrameworkCore.EfCoreOutboxStorageModuleBuilder";
+    /// <summary>
+    ///     Determines whether a type is the Entity Framework Core inbox storage module builder.
+    /// </summary>
+    /// <param name="type">The candidate type symbol.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
+    /// <returns><see langword="true" /> when the type is the inbox storage builder; otherwise, <see langword="false" />.</returns>
+    internal static bool IsEfCoreInboxStorageBuilder(ITypeSymbol? type, LiteBusKnownSymbols symbols)
+    {
+        return IsExpectedBuilderType(
+            type,
+            symbols.EfCoreInboxStorageModuleBuilder,
+            "EfCoreInboxStorageModuleBuilder",
+            "LiteBus.Inbox.Storage.EntityFrameworkCore");
     }
 
     /// <summary>
@@ -264,12 +309,73 @@ internal static class ModuleConfigurationAnalysis
     }
 
     /// <summary>
-    ///     Determines whether the method registers an inbox dispatcher.
+    ///     Gets the storage axis enforced by a transactional setup invocation.
+    /// </summary>
+    /// <param name="invocation">The transactional enforcement invocation.</param>
+    /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
+    /// <returns>
+    ///     <see langword="true" /> for the inbox axis, <see langword="false" /> for the outbox axis, or
+    ///     <see langword="null" /> when the receiver type is unknown.
+    /// </returns>
+    private static bool? GetEnforcementAxis(
+        InvocationExpressionSyntax invocation,
+        SemanticModel semanticModel,
+        LiteBusKnownSymbols symbols)
+    {
+        var method = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
+
+        if (IsEfCoreInboxStorageBuilder(method?.ContainingType, symbols))
+        {
+            return true;
+        }
+
+        if (IsExpectedBuilderType(
+                method?.ContainingType,
+                symbols.EfCoreOutboxStorageModuleBuilder,
+                "EfCoreOutboxStorageModuleBuilder",
+                "LiteBus.Outbox.Storage.EntityFrameworkCore"))
+        {
+            return false;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Determines whether the interceptor method runs on the same storage axis as the enforcement call.
+    /// </summary>
+    /// <param name="method">The interceptor candidate method symbol.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
+    /// <param name="axis">
+    ///     The enforced axis: <see langword="true" /> for inbox, <see langword="false" /> for outbox, or
+    ///     <see langword="null" /> when the receiver type is unknown.
+    /// </param>
+    /// <returns><see langword="true" /> when the interceptor satisfies the enforcement; otherwise, <see langword="false" />.</returns>
+    private static bool IsSameAxisInterceptor(IMethodSymbol method, LiteBusKnownSymbols symbols, bool? axis)
+    {
+        if (axis is null)
+        {
+            return true;
+        }
+
+        return axis.Value
+            ? IsEfCoreInboxStorageBuilder(method.ContainingType, symbols)
+            : IsExpectedBuilderType(
+                method.ContainingType,
+                symbols.EfCoreOutboxStorageModuleBuilder,
+                "EfCoreOutboxStorageModuleBuilder",
+                "LiteBus.Outbox.Storage.EntityFrameworkCore");
+    }
+
+    /// <summary>
+    ///     Determines whether the method registers a dispatcher for the supplied processor axis.
     /// </summary>
     /// <param name="method">The invoked method symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when the method registers an inbox dispatcher.</returns>
-    private static bool IsInboxDispatcherRegistration(IMethodSymbol method, Compilation compilation)
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
+    /// <param name="isInbox">When <see langword="true" />, checks inbox dispatcher registration; otherwise, outbox.</param>
+    /// <returns><see langword="true" /> when the method registers a dispatcher for the axis.</returns>
+    private static bool IsDispatcherRegistration(IMethodSymbol method, LiteBusKnownSymbols symbols, bool isInbox)
     {
         if (method.Name is not (
             "UseInProcessDispatch"
@@ -283,9 +389,11 @@ internal static class ModuleConfigurationAnalysis
             return false;
         }
 
-        var inboxBuilder = compilation.GetTypeByMetadataName("LiteBus.Inbox.Abstractions.InboxModuleBuilder");
+        var expectedBuilder = isInbox ? symbols.InboxModuleBuilder : symbols.OutboxModuleBuilder;
+        var typeName = isInbox ? "InboxModuleBuilder" : "OutboxModuleBuilder";
+        var namespaceName = isInbox ? "LiteBus.Inbox.Abstractions" : "LiteBus.Outbox.Abstractions";
 
-        if (inboxBuilder is not null && SymbolEqualityComparer.Default.Equals(method.ContainingType, inboxBuilder))
+        if (IsExpectedBuilderType(method.ContainingType, expectedBuilder, typeName, namespaceName))
         {
             return true;
         }
@@ -297,78 +405,83 @@ internal static class ModuleConfigurationAnalysis
 
         if (declaredMethod is { IsExtensionMethod: true, Parameters.Length: > 0 })
         {
-            var firstParameterType = declaredMethod.Parameters[0].Type;
-
-            if (inboxBuilder is not null &&
-                SymbolEqualityComparer.Default.Equals(firstParameterType, inboxBuilder))
-            {
-                return true;
-            }
-
-            return IsNamedModuleBuilder(firstParameterType, "InboxModuleBuilder", "LiteBus.Inbox.Abstractions");
+            return IsExpectedBuilderType(declaredMethod.Parameters[0].Type, expectedBuilder, typeName, namespaceName);
         }
 
         return false;
     }
 
     /// <summary>
-    ///     Determines whether the method registers an outbox dispatcher.
+    ///     Determines whether a type is the expected module builder type.
     /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when the method registers an outbox dispatcher.</returns>
-    private static bool IsOutboxDispatcherRegistration(IMethodSymbol method, Compilation compilation)
-    {
-        if (method.Name is not (
-            "UseInProcessDispatch"
-            or "UseAmqpDispatch"
-            or "UseInMemoryDispatch"
-            or "UseAzureServiceBusDispatch"
-            or "UseAwsSqsDispatch"
-            or "UseKafkaDispatch"
-            or "RegisterDispatcher"))
-        {
-            return false;
-        }
-
-        var outboxBuilder = compilation.GetTypeByMetadataName("LiteBus.Outbox.Abstractions.OutboxModuleBuilder");
-
-        if (outboxBuilder is not null && SymbolEqualityComparer.Default.Equals(method.ContainingType, outboxBuilder))
-        {
-            return true;
-        }
-
-        // ReducedFrom carries the original signature including the "this" parameter. It has to be preferred over the
-        // reduced symbol, whose Parameters[0] is the first ordinary parameter and therefore matches the builder only
-        // for extensions that take nothing else. An optional configuration argument is enough to break that.
-        var declaredMethod = method.ReducedFrom ?? method;
-
-        if (declaredMethod is { IsExtensionMethod: true, Parameters.Length: > 0 })
-        {
-            var firstParameterType = declaredMethod.Parameters[0].Type;
-
-            if (outboxBuilder is not null &&
-                SymbolEqualityComparer.Default.Equals(firstParameterType, outboxBuilder))
-            {
-                return true;
-            }
-
-            return IsNamedModuleBuilder(firstParameterType, "OutboxModuleBuilder", "LiteBus.Outbox.Abstractions");
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    ///     Matches module builder extension targets when metadata lookup is unavailable in the analyzed compilation.
-    /// </summary>
-    /// <param name="type">The extension method first parameter type.</param>
+    /// <param name="type">The candidate type symbol.</param>
+    /// <param name="expectedBuilder">The cached builder symbol, when the compilation references it.</param>
     /// <param name="typeName">The expected builder type name.</param>
     /// <param name="namespaceName">The expected builder namespace.</param>
-    /// <returns><see langword="true" /> when the type matches the expected builder.</returns>
-    private static bool IsNamedModuleBuilder(ITypeSymbol type, string typeName, string namespaceName)
+    /// <returns><see langword="true" /> when the type is the expected builder.</returns>
+    /// <remarks>
+    ///     Symbol equality decides first. The name and namespace check that follows covers a builder declared in the
+    ///     analyzed source beside a referenced builder of the same full name, and a compilation whose metadata
+    ///     lookup cannot resolve the builder, without formatting the candidate type.
+    /// </remarks>
+    private static bool IsExpectedBuilderType(
+        ITypeSymbol? type,
+        INamedTypeSymbol? expectedBuilder,
+        string typeName,
+        string namespaceName)
     {
-        return type.Name == typeName &&
-               type.ContainingNamespace?.ToDisplayString() == namespaceName;
+        if (type is null)
+        {
+            return false;
+        }
+
+        if (expectedBuilder is not null &&
+            SymbolEqualityComparer.Default.Equals(type, expectedBuilder))
+        {
+            return true;
+        }
+
+        return type is INamedTypeSymbol namedType &&
+               namedType.ContainingType is null &&
+               namedType.Arity == 0 &&
+               namedType.Name == typeName &&
+               NamespaceMatches(namedType.ContainingNamespace, namespaceName);
+    }
+
+    /// <summary>
+    ///     Determines whether a namespace symbol names the expected dotted namespace without formatting it.
+    /// </summary>
+    /// <param name="namespaceSymbol">The candidate namespace symbol.</param>
+    /// <param name="expectedNamespace">The expected dotted namespace name.</param>
+    /// <returns><see langword="true" /> when the namespace matches the expected name segment by segment.</returns>
+    private static bool NamespaceMatches(INamespaceSymbol? namespaceSymbol, string expectedNamespace)
+    {
+        if (namespaceSymbol is null || namespaceSymbol.IsGlobalNamespace)
+        {
+            return expectedNamespace.Length == 0;
+        }
+
+        var expectedEnd = expectedNamespace.Length;
+
+        for (var current = namespaceSymbol; current is not null && !current.IsGlobalNamespace; current = current.ContainingNamespace)
+        {
+            if (expectedEnd == 0)
+            {
+                return false;
+            }
+
+            var segmentStart = expectedNamespace.LastIndexOf('.', expectedEnd - 1) + 1;
+            var segmentLength = expectedEnd - segmentStart;
+
+            if (current.Name.Length != segmentLength ||
+                string.Compare(expectedNamespace, segmentStart, current.Name, 0, segmentLength, StringComparison.Ordinal) != 0)
+            {
+                return false;
+            }
+
+            expectedEnd = segmentStart == 0 ? 0 : segmentStart - 1;
+        }
+
+        return expectedEnd == 0;
     }
 }

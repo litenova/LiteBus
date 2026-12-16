@@ -74,6 +74,117 @@ public sealed class SqsConsumerTests
     }
 
     /// <summary>
+    ///     Verifies a non-shutdown <see cref="TaskCanceledException" /> during poison deletion is treated as
+    ///     best-effort and does not fault the consume loop.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task PoisonMessage_WhenDeleteTimesOutWithoutShutdown_ShouldContinueLoop()
+    {
+        var client = DispatchProxy.Create<IAmazonSQS, FakeSqsProxy>();
+        var fake = (FakeSqsProxy) (object) client;
+
+        var poison = new Message
+        {
+            MessageId = "poison-timeout",
+            Body = "!!!not-base64!!!",
+            ReceiptHandle = "receipt-poison-timeout",
+            MessageAttributes = new Dictionary<string, MessageAttributeValue>(StringComparer.Ordinal)
+            {
+                [TransportHeaders.ContentEncoding] = new MessageAttributeValue
+                {
+                    DataType = "String",
+                    StringValue = "base64"
+                }
+            }
+        };
+
+        var poisonDeleteAttempts = 0;
+        fake.DeleteFunc = (request, _) =>
+        {
+            if (string.Equals(request.ReceiptHandle, "receipt-poison-timeout", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref poisonDeleteAttempts);
+                return Task.FromException<DeleteMessageResponse>(new TaskCanceledException("Simulated HTTP timeout."));
+            }
+
+            fake.DeletedReceipts.Add(request.ReceiptHandle!);
+            return Task.FromResult(new DeleteMessageResponse());
+        };
+
+        await RunPoisonScenarioAsync(fake, client, poison).ConfigureAwait(false);
+
+        poisonDeleteAttempts.Should().Be(1);
+        fake.DeletedReceipts.Should().NotContain("receipt-poison-timeout");
+        fake.DeletedReceipts.Should().Contain("receipt-good");
+    }
+
+    /// <summary>
+    ///     Verifies a shutdown cancellation during poison deletion exits the consume loop without faulting.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task PoisonMessage_WhenDeleteIsCanceledByShutdown_ShouldStopCleanly()
+    {
+        var client = DispatchProxy.Create<IAmazonSQS, FakeSqsProxy>();
+        var fake = (FakeSqsProxy) (object) client;
+
+        var poison = new Message
+        {
+            MessageId = "poison-shutdown",
+            Body = "!!!not-base64!!!",
+            ReceiptHandle = "receipt-poison-shutdown",
+            MessageAttributes = new Dictionary<string, MessageAttributeValue>(StringComparer.Ordinal)
+            {
+                [TransportHeaders.ContentEncoding] = new MessageAttributeValue
+                {
+                    DataType = "String",
+                    StringValue = "base64"
+                }
+            }
+        };
+
+        var receiveCalls = 0;
+        fake.ReceiveFunc = (_, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref receiveCalls) == 1)
+            {
+                return Task.FromResult(new ReceiveMessageResponse { Messages = [poison] });
+            }
+
+            return BlockUntilCancelledAsync(cancellationToken);
+        };
+
+        var deleteEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fake.DeleteFunc = async (_, cancellationToken) =>
+        {
+            deleteEntered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            return new DeleteMessageResponse();
+        };
+
+        var consumer = new SqsConsumer(client, new AwsSqsTransportOptions());
+        await using (consumer.ConfigureAwait(false))
+        {
+            static Task OnMessage(TransportMessage message, CancellationToken token) => Task.CompletedTask;
+
+            await consumer.StartAsync(
+                new TransportConsumerOptions
+                {
+                    Destination = "https://sqs.us-east-1.amazonaws.com/123/orders",
+                    ReceiveBatchSize = 1
+                },
+                OnMessage).ConfigureAwait(false);
+
+            await deleteEntered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            var wait = () => consumer.WaitUntilStoppedAsync();
+            await wait.Should().NotThrowAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     ///     Verifies an unexpected loop failure surfaces through the wait handle instead of the stop call.
     /// </summary>
     /// <returns>A task that represents the asynchronous test.</returns>
@@ -370,6 +481,11 @@ public sealed class SqsConsumerTests
         public Func<ReceiveMessageRequest, CancellationToken, Task<ReceiveMessageResponse>>? ReceiveFunc { get; set; }
 
         /// <summary>
+        ///     Gets or sets the delete behavior invoked when a message delete is requested.
+        /// </summary>
+        public Func<DeleteMessageRequest, CancellationToken, Task<DeleteMessageResponse>>? DeleteFunc { get; set; }
+
+        /// <summary>
         ///     Gets the receipt handles deleted through delete calls, in call order.
         /// </summary>
         public List<string> DeletedReceipts { get; } = [];
@@ -398,6 +514,15 @@ public sealed class SqsConsumerTests
                     return ReceiveFunc?.Invoke(request, cancellationToken)
                         ?? Task.FromResult(new ReceiveMessageResponse { Messages = [] });
                 case "DeleteMessageAsync" when args![0] is DeleteMessageRequest delete:
+                    var deleteCancellationToken = args.Length > 1 && args[1] is CancellationToken deleteToken
+                        ? deleteToken
+                        : CancellationToken.None;
+
+                    if (DeleteFunc is not null)
+                    {
+                        return DeleteFunc(delete, deleteCancellationToken);
+                    }
+
                     DeletedReceipts.Add(delete.ReceiptHandle!);
                     return Task.FromResult(new DeleteMessageResponse());
                 case "ChangeMessageVisibilityAsync" when args![0] is ChangeMessageVisibilityRequest change:

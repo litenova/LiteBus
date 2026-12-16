@@ -506,6 +506,10 @@ public sealed class SqsConsumer : IMessageConsumer
         {
             throw;
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Best-effort: an SDK request timeout while the consume loop stays live leaves the poison message queued for redelivery.
+        }
         catch (AmazonClientException)
         {
             // Best-effort: the poison message stays queued for redelivery when the delete fails.

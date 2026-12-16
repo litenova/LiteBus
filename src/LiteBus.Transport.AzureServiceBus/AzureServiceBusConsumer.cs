@@ -394,7 +394,11 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
                     options.Destination,
                     ackHandlers);
 
-                await boundedHandler(transportMessage, cancellationToken)
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken,
+                    args.CancellationToken);
+
+                await boundedHandler(transportMessage, linkedCts.Token)
                     .ConfigureAwait(false);
             };
 

@@ -93,7 +93,7 @@ public sealed class TenancyGuard<TMessage> : DeclarationGuard<TMessage, TenancyD
             return Task.FromResult(Verdict.Allow);
         }
 
-        var identity = AmbientExecutionContext.Current.Identity;
+        var identity = AmbientExecutionContext.GetCurrentOrDefault()?.Identity ?? ExecutionIdentity.Anonymous;
 
         if (identity.TenantId is not string tenantId || string.IsNullOrWhiteSpace(tenantId))
         {

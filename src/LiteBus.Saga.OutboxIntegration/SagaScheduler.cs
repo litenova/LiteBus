@@ -39,6 +39,16 @@ public sealed class SagaScheduler : ISagaScheduler
     private const int ScanPageSize = 100;
 
     /// <summary>
+    ///     The synchronization object that guards <see cref="_keyGates" /> registration and removal.
+    /// </summary>
+    private readonly object _keyGateSync = new();
+
+    /// <summary>
+    ///     The per-key gates that serialize concurrent schedule and cancel operations for the same schedule key.
+    /// </summary>
+    private readonly Dictionary<string, KeyGate> _keyGates = new(StringComparer.Ordinal);
+
+    /// <summary>
     ///     Maps schedule keys to the outbox message identifier of their latest wakeup, for the fast removal path.
     /// </summary>
     private readonly ConcurrentDictionary<string, Guid> _scheduledMessageIds = new(StringComparer.Ordinal);
@@ -79,7 +89,7 @@ public sealed class SagaScheduler : ISagaScheduler
     }
 
     /// <inheritdoc />
-    public async Task ScheduleAfterAsync<TMessage>(
+    public Task ScheduleAfterAsync<TMessage>(
         TMessage message,
         TimeSpan delay,
         string key,
@@ -90,30 +100,39 @@ public sealed class SagaScheduler : ISagaScheduler
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
 
-        await RemoveScheduledAsync(key, cancellationToken).ConfigureAwait(false);
+        return ExecuteWithKeyGateAsync(
+            key,
+            async () =>
+            {
+                await RemoveScheduledAsync(key, cancellationToken).ConfigureAwait(false);
 
-        var metadata = OutboxEnqueueMetadata.Immediate with
-        {
-            Visibility = new MessageVisibility.After(delay),
-            Idempotency = new Idempotency.Keyed(SagaScheduleMarker.IdempotencyKeyFor(key)),
-            Trace = SagaScheduleMarker.ScheduleTrace(key),
-            Tenant = ResolveTenant()
-        };
+                var metadata = OutboxEnqueueMetadata.Immediate with
+                {
+                    Visibility = new MessageVisibility.After(delay),
+                    Idempotency = new Idempotency.Keyed(SagaScheduleMarker.IdempotencyKeyFor(key)),
+                    Trace = SagaScheduleMarker.ScheduleTrace(key),
+                    Tenant = ResolveTenant(message)
+                };
 
-        var receipt = await _outbox.EnqueueAsync(
-                OutboxEnqueueItem<TMessage>.From(message, metadata),
-                cancellationToken)
-            .ConfigureAwait(false);
+                var receipt = await _outbox.EnqueueAsync(
+                        OutboxEnqueueItem<TMessage>.From(message, metadata),
+                        cancellationToken)
+                    .ConfigureAwait(false);
 
-        _scheduledMessageIds[key] = receipt.Id;
+                _scheduledMessageIds[key] = receipt.Id;
+            },
+            cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task CancelScheduledAsync(string key, CancellationToken cancellationToken = default)
+    public Task CancelScheduledAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        await RemoveScheduledAsync(key, cancellationToken).ConfigureAwait(false);
+        return ExecuteWithKeyGateAsync(
+            key,
+            () => RemoveScheduledAsync(key, cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>
@@ -188,15 +207,109 @@ public sealed class SagaScheduler : ISagaScheduler
     }
 
     /// <summary>
-    ///     Resolves the tenant metadata stored with a scheduled wakeup from the ambient execution identity.
+    ///     Resolves the tenant metadata stored with a scheduled wakeup from the message payload when present, or
+    ///     otherwise from the ambient execution identity.
     /// </summary>
-    /// <returns>The ambient tenant when one is known; otherwise, unscoped metadata.</returns>
-    private static TenantScope ResolveTenant()
+    /// <param name="message">The scheduled message whose payload may carry an explicit tenant identifier.</param>
+    /// <returns>The explicit or ambient tenant when one is known; otherwise, unscoped metadata.</returns>
+    private static TenantScope ResolveTenant(object message)
     {
+        if (message is SagaOrchestratorWakeup { TenantId: { } tenant } && !string.IsNullOrWhiteSpace(tenant))
+        {
+            return new TenantScope.Isolated(tenant);
+        }
+
         var tenantId = AmbientExecutionContext.GetCurrentOrDefault()?.Identity.TenantId;
 
         return string.IsNullOrWhiteSpace(tenantId)
             ? TenantScope.Unscoped.Instance
             : new TenantScope.Isolated(tenantId);
+    }
+
+    /// <summary>
+    ///     Executes an asynchronous operation inside the serialization gate for one schedule key.
+    /// </summary>
+    /// <param name="key">The schedule key whose concurrent schedule and cancel operations are serialized.</param>
+    /// <param name="operation">The operation to execute while holding the gate for <paramref name="key" />.</param>
+    /// <param name="cancellationToken">A token that cancels waiting for the gate or the operation.</param>
+    /// <returns>A task that completes when the operation finishes and the gate is released.</returns>
+    private async Task ExecuteWithKeyGateAsync(
+        string key,
+        Func<Task> operation,
+        CancellationToken cancellationToken)
+    {
+        var gate = AcquireKeyGate(key);
+
+        try
+        {
+            await gate.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                await operation().ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Semaphore.Release();
+            }
+        }
+        finally
+        {
+            ReleaseKeyGate(key, gate);
+        }
+    }
+
+    /// <summary>
+    ///     Gets or creates the serialization gate for one schedule key and records one active waiter.
+    /// </summary>
+    /// <param name="key">The schedule key to lock.</param>
+    /// <returns>The gate registration for <paramref name="key" />.</returns>
+    private KeyGate AcquireKeyGate(string key)
+    {
+        lock (_keyGateSync)
+        {
+            if (!_keyGates.TryGetValue(key, out var gate))
+            {
+                gate = new KeyGate();
+                _keyGates[key] = gate;
+            }
+
+            gate.WaiterCount++;
+            return gate;
+        }
+    }
+
+    /// <summary>
+    ///     Removes one waiter registration and disposes an idle schedule-key gate.
+    /// </summary>
+    /// <param name="key">The schedule key to release.</param>
+    /// <param name="gate">The gate registration acquired for <paramref name="key" />.</param>
+    private void ReleaseKeyGate(string key, KeyGate gate)
+    {
+        lock (_keyGateSync)
+        {
+            gate.WaiterCount--;
+
+            if (gate.WaiterCount == 0 && _keyGates.Remove(key))
+            {
+                gate.Semaphore.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Tracks one per-key semaphore and its active owners and waiters.
+    /// </summary>
+    private sealed class KeyGate
+    {
+        /// <summary>
+        ///     Gets the semaphore that serializes operations for one schedule key.
+        /// </summary>
+        internal SemaphoreSlim Semaphore { get; } = new(1, 1);
+
+        /// <summary>
+        ///     Gets or sets the number of active owners and waiters for this gate.
+        /// </summary>
+        internal int WaiterCount { get; set; }
     }
 }

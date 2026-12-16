@@ -20,15 +20,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     Open generic handler interfaces analyzed for impure dependencies.
-    /// </summary>
-    private static readonly ImmutableArray<string> QueryHandlerInterfaceMetadataNames =
-    [
-        "LiteBus.Queries.Abstractions.IQueryHandler`2",
-        "LiteBus.Queries.Abstractions.IStreamQueryHandler`2"
-    ];
-
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [DiagnosticDescriptors.QueryHandlerImpurity];
@@ -38,21 +29,52 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
+        context.RegisterCompilationStartAction(RegisterQueryHandlerAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-type analysis when the compilation references a query handler contract and at least one
+    ///     impure dependency contract.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    /// <remarks>
+    ///     The impure dependency symbols come from the shared per-compilation table in
+    ///     <see cref="LiteBusKnownSymbols.QueryHandlerImpureDependencies" />, resolved once instead of once per
+    ///     inspected member. A compilation with no query handler contract or no resolved impure dependency registers
+    ///     no action and reports nothing.
+    /// </remarks>
+    private static void RegisterQueryHandlerAnalysis(CompilationStartAnalysisContext context)
+    {
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (symbols.IQueryHandler is null && symbols.IStreamQueryHandler is null)
+        {
+            return;
+        }
+
+        if (symbols.QueryHandlerImpureDependencies.IsEmpty)
+        {
+            return;
+        }
+
+        context.RegisterSymbolAction(
+            symbolContext => AnalyzeNamedType(symbolContext, symbols),
+            SymbolKind.NamedType);
     }
 
     /// <summary>
     ///     Reports impure dependencies declared on query handlers.
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
-    private static void AnalyzeNamedType(SymbolAnalysisContext context)
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    private static void AnalyzeNamedType(SymbolAnalysisContext context, LiteBusKnownSymbols symbols)
     {
         if (context.Symbol is not INamedTypeSymbol handlerType)
         {
             return;
         }
 
-        if (!ImplementsAnyQueryHandler(handlerType, context.Compilation))
+        if (!ImplementsAnyQueryHandler(handlerType, symbols))
         {
             return;
         }
@@ -63,7 +85,7 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
             current is not null && current.SpecialType != SpecialType.System_Object;
             current = current.BaseType)
         {
-            AnalyzeMembers(context, handlerType, current, reportedDependencies);
+            AnalyzeMembers(context, handlerType, current, symbols, reportedDependencies);
         }
     }
 
@@ -73,11 +95,13 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The symbol analysis context.</param>
     /// <param name="handlerType">The query handler type symbol.</param>
     /// <param name="declaringType">The hierarchy level whose members are inspected.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <param name="reportedDependencies">The impure dependency metadata names already reported.</param>
     private static void AnalyzeMembers(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
         INamedTypeSymbol declaringType,
+        LiteBusKnownSymbols symbols,
         HashSet<string> reportedDependencies)
     {
         foreach (var member in declaringType.GetMembers())
@@ -85,13 +109,13 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
             switch (member)
             {
                 case IMethodSymbol { MethodKind: MethodKind.Constructor } constructor:
-                    AnalyzeParameters(context, handlerType, constructor.Parameters, reportedDependencies);
+                    AnalyzeParameters(context, handlerType, constructor.Parameters, symbols, reportedDependencies);
                     break;
                 case IFieldSymbol field:
-                    ReportIfImpure(context, handlerType, field.Type, field.Locations.FirstOrDefault(), reportedDependencies);
+                    ReportIfImpure(context, handlerType, field.Type, field.Locations.FirstOrDefault(), symbols, reportedDependencies);
                     break;
                 case IPropertySymbol property:
-                    ReportIfImpure(context, handlerType, property.Type, property.Locations.FirstOrDefault(), reportedDependencies);
+                    ReportIfImpure(context, handlerType, property.Type, property.Locations.FirstOrDefault(), symbols, reportedDependencies);
                     break;
             }
         }
@@ -101,12 +125,28 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     ///     Determines whether the handler type implements a supported query handler interface.
     /// </summary>
     /// <param name="handlerType">The handler type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <returns><see langword="true" /> when the type implements a supported query handler interface.</returns>
-    private static bool ImplementsAnyQueryHandler(INamedTypeSymbol handlerType, Compilation compilation)
+    private static bool ImplementsAnyQueryHandler(INamedTypeSymbol handlerType, LiteBusKnownSymbols symbols)
     {
-        return QueryHandlerInterfaceMetadataNames.Any(metadataName =>
-            LiteBusSymbols.ImplementsGenericInterface(handlerType, compilation, metadataName));
+        foreach (var candidate in handlerType.AllInterfaces)
+        {
+            var original = candidate.OriginalDefinition;
+
+            if (symbols.IQueryHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(original, symbols.IQueryHandler))
+            {
+                return true;
+            }
+
+            if (symbols.IStreamQueryHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(original, symbols.IStreamQueryHandler))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -115,16 +155,18 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The symbol analysis context.</param>
     /// <param name="handlerType">The query handler type symbol.</param>
     /// <param name="parameters">The parameters to inspect.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <param name="reportedDependencies">The impure dependency metadata names already reported.</param>
     private static void AnalyzeParameters(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
         ImmutableArray<IParameterSymbol> parameters,
+        LiteBusKnownSymbols symbols,
         HashSet<string> reportedDependencies)
     {
         foreach (var parameter in parameters)
         {
-            ReportIfImpure(context, handlerType, parameter.Type, parameter.Locations.FirstOrDefault(), reportedDependencies);
+            ReportIfImpure(context, handlerType, parameter.Type, parameter.Locations.FirstOrDefault(), symbols, reportedDependencies);
         }
     }
 
@@ -135,15 +177,17 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     /// <param name="handlerType">The query handler type symbol.</param>
     /// <param name="dependencyType">The dependency type symbol.</param>
     /// <param name="location">The diagnostic location.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <param name="reportedDependencies">The impure dependency metadata names already reported.</param>
     private static void ReportIfImpure(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
         ITypeSymbol dependencyType,
         Location? location,
+        LiteBusKnownSymbols symbols,
         HashSet<string> reportedDependencies)
     {
-        var dependencyMetadataName = GetImpureDependencyMetadataName(dependencyType, context.Compilation);
+        var dependencyMetadataName = GetImpureDependencyMetadataName(dependencyType, symbols);
 
         if (dependencyMetadataName is null)
         {
@@ -170,31 +214,33 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     ///     Gets the impure dependency metadata name implemented by the dependency type, if any.
     /// </summary>
     /// <param name="dependencyType">The dependency type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <returns>The impure dependency metadata name, if matched.</returns>
-    private static string? GetImpureDependencyMetadataName(ITypeSymbol dependencyType, Compilation compilation)
+    /// <remarks>
+    ///     Membership is tested against the cached
+    ///     <see cref="LiteBusKnownSymbols.QueryHandlerImpureDependencies" /> set, so one inspection costs one hash
+    ///     lookup for the dependency type itself and one per implemented interface. The matched symbol supplies the
+    ///     metadata name reported in the diagnostic, which keeps the generic arity marker intact.
+    /// </remarks>
+    private static string? GetImpureDependencyMetadataName(ITypeSymbol dependencyType, LiteBusKnownSymbols symbols)
     {
-        foreach (var metadataName in LiteBusSymbols.QueryHandlerImpureDependencyMetadataNames)
+        if (dependencyType is INamedTypeSymbol namedDependency)
         {
-            var expectedType = compilation.GetTypeByMetadataName(metadataName);
+            var direct = namedDependency.OriginalDefinition;
 
-            if (expectedType is null)
+            if (symbols.QueryHandlerImpureDependencies.Contains(direct))
             {
-                continue;
+                return LiteBusSymbols.GetMetadataName(direct);
             }
+        }
 
-            if (dependencyType is INamedTypeSymbol namedDependency &&
-                SymbolEqualityComparer.Default.Equals(namedDependency.OriginalDefinition, expectedType))
-            {
-                return metadataName;
-            }
+        foreach (var candidate in dependencyType.AllInterfaces)
+        {
+            var original = candidate.OriginalDefinition;
 
-            foreach (var candidate in dependencyType.AllInterfaces)
+            if (symbols.QueryHandlerImpureDependencies.Contains(original))
             {
-                if (SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, expectedType))
-                {
-                    return metadataName;
-                }
+                return LiteBusSymbols.GetMetadataName(original);
             }
         }
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 namespace LiteBus.Analyzers.Analysis;
@@ -18,130 +19,111 @@ namespace LiteBus.Analyzers.Analysis;
 ///         Stream handlers are not covered: streaming answers a sequence of results, which is a query shape, so a
 ///         stream handler constrained to commands has no pipeline that would call it.
 ///     </para>
+///     <para>
+///         Every well-known symbol comes from the per-compilation <see cref="LiteBusKnownSymbols" /> table, and the
+///         messaging-level main handler interfaces are resolved once by the calling analyzer at compilation start and
+///         passed in. No member of this type resolves a type by metadata name, so repeated checks stay dictionary and
+///         interface-list lookups only.
+///     </para>
 /// </remarks>
 internal static class CommandHandlerAnalysis
 {
     /// <summary>
-    ///     Open generic command handler interfaces.
-    /// </summary>
-    private static readonly string[] CommandHandlerInterfaceMetadataNames =
-    [
-        "LiteBus.Commands.Abstractions.ICommandHandler`1",
-        "LiteBus.Commands.Abstractions.ICommandHandler`2"
-    ];
-
-    /// <summary>
-    ///     Open generic messaging-level main handler interfaces.
-    /// </summary>
-    private static readonly string[] MessagingHandlerInterfaceMetadataNames =
-    [
-        "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1",
-        "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`2",
-        "LiteBus.Messaging.Abstractions.IMessageHandler`2"
-    ];
-
-    /// <summary>
-    ///     Command message marker interfaces.
-    /// </summary>
-    private static readonly string[] CommandMarkerMetadataNames =
-    [
-        "LiteBus.Commands.Abstractions.ICommand",
-        "LiteBus.Commands.Abstractions.ICommand`1"
-    ];
-
-    /// <summary>
-    ///     Query message marker interfaces.
-    /// </summary>
-    private static readonly string[] QueryMarkerMetadataNames =
-    [
-        "LiteBus.Queries.Abstractions.IQuery",
-        "LiteBus.Queries.Abstractions.IQuery`1",
-        "LiteBus.Queries.Abstractions.IStreamQuery`1"
-    ];
-
-    /// <summary>
     ///     Determines whether the type is a command handler.
     /// </summary>
     /// <param name="type">The candidate handler type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="messagingHandlerInterfaces">
+    ///     The resolved messaging-level main handler interfaces, resolved once per compilation by the caller.
+    /// </param>
     /// <returns><see langword="true" /> when the type handles commands; otherwise, <see langword="false" />.</returns>
-    internal static bool IsCommandHandler(INamedTypeSymbol type, Compilation compilation)
+    internal static bool IsCommandHandler(
+        INamedTypeSymbol type,
+        LiteBusKnownSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> messagingHandlerInterfaces)
     {
-        foreach (var metadataName in CommandHandlerInterfaceMetadataNames)
+        foreach (var candidate in type.AllInterfaces)
         {
-            if (LiteBusSymbols.ImplementsGenericInterface(type, compilation, metadataName))
+            var original = candidate.OriginalDefinition;
+
+            if (symbols.ICommandHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(original, symbols.ICommandHandler))
+            {
+                return true;
+            }
+
+            if (symbols.ICommandHandlerWithResult is not null &&
+                SymbolEqualityComparer.Default.Equals(original, symbols.ICommandHandlerWithResult))
             {
                 return true;
             }
         }
 
-        return ImplementsMessagingHandlerForCommands(type, compilation);
+        return ImplementsMessagingHandlerForCommands(type, symbols, messagingHandlerInterfaces);
     }
 
     /// <summary>
     ///     Determines whether the message type is a command.
     /// </summary>
     /// <param name="messageType">The candidate message type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <returns><see langword="true" /> when the message type is a command; otherwise, <see langword="false" />.</returns>
-    internal static bool IsCommandMessage(ITypeSymbol messageType, Compilation compilation)
+    internal static bool IsCommandMessage(ITypeSymbol messageType, LiteBusKnownSymbols symbols)
     {
-        var markers = GetMarkers(compilation, CommandMarkerMetadataNames);
+        if (symbols.ICommand is null && symbols.ICommandWithResult is null)
+        {
+            return false;
+        }
 
-        return markers.Count > 0 &&
-            MatchesAnyMarker(messageType, markers, new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default));
+        return MatchesAnyMarker(messageType, symbols.ICommand, symbols.ICommandWithResult, null, null);
     }
 
     /// <summary>
     ///     Determines whether the message type is a query or a stream query.
     /// </summary>
     /// <param name="messageType">The candidate message type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <returns><see langword="true" /> when the message type is a query; otherwise, <see langword="false" />.</returns>
     /// <remarks>
     ///     LB1023 uses this to recognize <c>IMessageMediator.Mediate</c> calls that only read: mediating a query
     ///     nests no unit of work, so it is not reported.
     /// </remarks>
-    internal static bool IsQueryMessage(ITypeSymbol messageType, Compilation compilation)
+    internal static bool IsQueryMessage(ITypeSymbol messageType, LiteBusKnownSymbols symbols)
     {
-        var markers = GetMarkers(compilation, QueryMarkerMetadataNames);
+        if (symbols.IQuery is null && symbols.IQueryWithResult is null && symbols.IStreamQuery is null)
+        {
+            return false;
+        }
 
-        return markers.Count > 0 &&
-            MatchesAnyMarker(messageType, markers, new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default));
+        return MatchesAnyMarker(messageType, symbols.IQuery, symbols.IQueryWithResult, symbols.IStreamQuery, null);
     }
 
     /// <summary>
     ///     Determines whether the type implements a messaging-level main handler for commands.
     /// </summary>
     /// <param name="type">The candidate handler type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="messagingHandlerInterfaces">
+    ///     The resolved messaging-level main handler interfaces, resolved once per compilation by the caller.
+    /// </param>
     /// <returns><see langword="true" /> when a messaging handler message type is a command; otherwise, <see langword="false" />.</returns>
-    private static bool ImplementsMessagingHandlerForCommands(INamedTypeSymbol type, Compilation compilation)
+    private static bool ImplementsMessagingHandlerForCommands(
+        INamedTypeSymbol type,
+        LiteBusKnownSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> messagingHandlerInterfaces)
     {
-        List<INamedTypeSymbol> handlers = [];
-
-        foreach (var metadataName in MessagingHandlerInterfaceMetadataNames)
-        {
-            var handler = compilation.GetTypeByMetadataName(metadataName);
-
-            if (handler is not null)
-            {
-                handlers.Add(handler);
-            }
-        }
-
-        if (handlers.Count == 0)
+        if (messagingHandlerInterfaces.IsEmpty)
         {
             return false;
         }
 
         foreach (var candidate in type.AllInterfaces)
         {
-            foreach (var handler in handlers)
+            foreach (var handler in messagingHandlerInterfaces)
             {
                 if (SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, handler) &&
                     candidate.TypeArguments.Length > 0 &&
-                    IsCommandMessage(candidate.TypeArguments[0], compilation))
+                    IsCommandMessage(candidate.TypeArguments[0], symbols))
                 {
                     return true;
                 }
@@ -152,42 +134,25 @@ internal static class CommandHandlerAnalysis
     }
 
     /// <summary>
-    ///     Resolves marker interfaces from the compilation.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="markerMetadataNames">The marker interface metadata names.</param>
-    /// <returns>The resolved marker interfaces.</returns>
-    private static List<INamedTypeSymbol> GetMarkers(Compilation compilation, string[] markerMetadataNames)
-    {
-        List<INamedTypeSymbol> markers = [];
-
-        foreach (var metadataName in markerMetadataNames)
-        {
-            var marker = compilation.GetTypeByMetadataName(metadataName);
-
-            if (marker is not null)
-            {
-                markers.Add(marker);
-            }
-        }
-
-        return markers;
-    }
-
-    /// <summary>
     ///     Determines whether the message type matches one of the marker interfaces.
     /// </summary>
     /// <param name="messageType">The candidate message type symbol.</param>
-    /// <param name="markers">The resolved marker interfaces.</param>
-    /// <param name="visited">The type parameters already inspected while following constraints.</param>
+    /// <param name="firstMarker">The first marker interface, when referenced.</param>
+    /// <param name="secondMarker">The second marker interface, when referenced.</param>
+    /// <param name="thirdMarker">The third marker interface, when referenced.</param>
+    /// <param name="visited">The type parameters already inspected while following constraints, when following any.</param>
     /// <returns><see langword="true" /> when the message type matches a marker; otherwise, <see langword="false" />.</returns>
     private static bool MatchesAnyMarker(
         ITypeSymbol messageType,
-        List<INamedTypeSymbol> markers,
-        HashSet<ITypeParameterSymbol> visited)
+        INamedTypeSymbol? firstMarker,
+        INamedTypeSymbol? secondMarker,
+        INamedTypeSymbol? thirdMarker,
+        HashSet<ITypeParameterSymbol>? visited)
     {
         if (messageType is ITypeParameterSymbol typeParameter)
         {
+            visited ??= new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+
             if (!visited.Add(typeParameter))
             {
                 return false;
@@ -195,7 +160,7 @@ internal static class CommandHandlerAnalysis
 
             foreach (var constraint in typeParameter.ConstraintTypes)
             {
-                if (MatchesAnyMarker(constraint, markers, visited))
+                if (MatchesAnyMarker(constraint, firstMarker, secondMarker, thirdMarker, visited))
                 {
                     return true;
                 }
@@ -204,25 +169,31 @@ internal static class CommandHandlerAnalysis
             return false;
         }
 
-        foreach (var marker in markers)
+        if (IsMarker(messageType, firstMarker) || IsMarker(messageType, secondMarker) || IsMarker(messageType, thirdMarker))
         {
-            if (SymbolEqualityComparer.Default.Equals(messageType.OriginalDefinition, marker))
+            return true;
+        }
+
+        foreach (var candidate in messageType.AllInterfaces)
+        {
+            if (IsMarker(candidate, firstMarker) || IsMarker(candidate, secondMarker) || IsMarker(candidate, thirdMarker))
             {
                 return true;
             }
         }
 
-        foreach (var candidate in messageType.AllInterfaces)
-        {
-            foreach (var marker in markers)
-            {
-                if (SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, marker))
-                {
-                    return true;
-                }
-            }
-        }
-
         return false;
+    }
+
+    /// <summary>
+    ///     Determines whether a candidate type is the given marker interface.
+    /// </summary>
+    /// <param name="candidate">The candidate type symbol.</param>
+    /// <param name="marker">The marker interface symbol, when referenced.</param>
+    /// <returns><see langword="true" /> when the candidate is the marker; otherwise, <see langword="false" />.</returns>
+    private static bool IsMarker(ITypeSymbol candidate, INamedTypeSymbol? marker)
+    {
+        return marker is not null &&
+               SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, marker);
     }
 }

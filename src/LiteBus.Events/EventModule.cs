@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using LiteBus.Events.Abstractions;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Registry;
 using LiteBus.Runtime.Abstractions;
+using LiteBus.Runtime.Abstractions.Exceptions;
 
 namespace LiteBus.Events;
 
@@ -65,6 +67,11 @@ public sealed class EventModule : IModule, IRequires<MessageModule>
 
         DeclareEventAuthorizationDefault(messageRegistry);
 
+        if (moduleBuilder.DistinctHandlerSimpleNamesRequired)
+        {
+            configuration.RegisterCompositionValidation(() => ValidateDistinctEventHandlerSimpleNames(messageRegistry));
+        }
+
         RegisterEventServices(configuration);
         // Recorded for the composition summary. Only this module knows how many messages belong to its axis, because
         // the messaging registry does not reference the axis contracts.
@@ -101,6 +108,76 @@ public sealed class EventModule : IModule, IRequires<MessageModule>
         messageRegistry.TryAddDeclaration(MessageDeclarationItem.For<IEvent, AuthorizationDeclaration>(
             AuthorizationDeclaration.Exempt(
                 "events record facts that already happened, so there is no request to authorize")));
+    }
+
+    /// <summary>
+    ///     Validates that main handlers subscribed to each event across distinct assemblies do not share a simple
+    ///     type name unless explicitly disambiguated with <see cref="SubscriberNameAttribute" />.
+    /// </summary>
+    /// <param name="reader">The registry holding every registered message descriptor.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     Two or more main event handlers from distinct assemblies share the same simple type name for one event
+    ///     without explicit disambiguation.
+    /// </exception>
+    /// <remarks>
+    ///     Runs as a composition validation rather than during <see cref="Build" /> because additional modules may
+    ///     register event handlers after this module builds.
+    /// </remarks>
+    private static void ValidateDistinctEventHandlerSimpleNames(IMessageReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        List<string> collisions = [];
+
+        foreach (var descriptor in reader.OrderBy(
+                     static descriptor => descriptor.MessageType.FullName ?? descriptor.MessageType.Name,
+                     StringComparer.Ordinal))
+        {
+            if (!IsEventDescriptor(descriptor))
+            {
+                continue;
+            }
+
+            foreach (var collision in MessageModule.FindCrossAssemblyHandlerNameCollisions(descriptor))
+            {
+                collisions.Add($"  {collision}.");
+            }
+        }
+
+        if (collisions.Count == 0)
+        {
+            return;
+        }
+
+        throw new LiteBusConfigurationException(
+            "RequireDistinctHandlerSimpleNames is enabled and found duplicate simple event handler names across assemblies:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, collisions) +
+            Environment.NewLine +
+            "Delete the duplicate handler or disambiguate with [SubscriberName(...)].");
+    }
+
+    /// <summary>
+    ///     Determines whether a message descriptor represents an event message.
+    /// </summary>
+    /// <param name="descriptor">The message descriptor to inspect.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the message type implements <see cref="IEvent" /> or has a main handler
+    ///     implementing <see cref="IEventHandler{TEvent}" />; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool IsEventDescriptor(IMessageDescriptor descriptor)
+    {
+        if (typeof(IEvent).IsAssignableFrom(descriptor.MessageType))
+        {
+            return true;
+        }
+
+        return descriptor.Handlers.Concat(descriptor.IndirectHandlers).Any(static handler =>
+            (handler.ContractType.IsGenericType &&
+             handler.ContractType.GetGenericTypeDefinition() == typeof(IEventHandler<>)) ||
+            handler.HandlerType.GetInterfaces().Any(static iface =>
+                iface.IsGenericType &&
+                iface.GetGenericTypeDefinition() == typeof(IEventHandler<>)));
     }
 
     /// <summary>

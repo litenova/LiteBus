@@ -380,4 +380,123 @@ public sealed class MissingCommandHandlerAnalyzerTests
             0,
             "CreateUserCommand");
     }
+
+    /// <summary>
+    ///     Verifies that when two commands share a compilation and only one has a handler, LB1008 is reported only for the unhandled command.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task TwoCommandsOneHandled_ProducesDiagnosticOnlyForUnhandledCommand()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed record CreateUserCommand(string Name) : ICommand;
+
+                              public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+                              {
+                                  public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+
+                              public sealed record {|#0:DeleteUserCommand|}(string Name) : ICommand;
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<MissingCommandHandlerAnalyzer>(
+            source,
+            DiagnosticDescriptors.MissingCommandHandler,
+            0,
+            "DeleteUserCommand");
+    }
+
+    /// <summary>
+    ///     Verifies that a command covered by a handler for an interface it implements produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task CommandCoveredByInterfaceHandler_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public interface IContractCommand : ICommand
+                              {
+                              }
+
+                              public sealed record CreateUserCommand(string Name) : IContractCommand;
+
+                              public sealed class CreateUserCommandHandler : ICommandHandler<IContractCommand>
+                              {
+                                  public Task HandleAsync(IContractCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<MissingCommandHandlerAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies that a command in a referenced assembly naming the analyzed compilation, with its handler in another referenced assembly, produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedCommandNamingCurrentWithHandlerInReferencedAssembly_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              public sealed class Placeholder
+                              {
+                              }
+                              """;
+
+        const string contractsSource = """
+                                       using LiteBus.Commands.Abstractions;
+                                       using LiteBus.Messaging.Abstractions;
+
+                                       [assembly: MessageContractsRegisteredIn("TestProject")]
+
+                                       namespace Contracts;
+
+                                       public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+                                       """;
+
+        const string handlersSource = """
+                                      using System.Threading;
+                                      using System.Threading.Tasks;
+                                      using Contracts;
+                                      using LiteBus.Commands.Abstractions;
+
+                                      namespace Handlers;
+
+                                      public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymentCommand>
+                                      {
+                                          public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+                                              => Task.CompletedTask;
+                                      }
+                                      """;
+
+        var commandsReference = MetadataReference.CreateFromFile(typeof(ICommand).Assembly.Location);
+        var messagingReference = MetadataReference.CreateFromFile(typeof(HandlerPriorityAttribute).Assembly.Location);
+        var contractsProject = AnalyzerTest.CompileToMetadataReference(
+            "ContractsAssembly",
+            contractsSource,
+            commandsReference,
+            messagingReference);
+        var handlersProject = AnalyzerTest.CompileToMetadataReference(
+            "HandlersAssembly",
+            handlersSource,
+            commandsReference,
+            messagingReference,
+            contractsProject);
+
+        return AnalyzerTest.VerifyNoDiagnosticsWithReferencesAsync<MissingCommandHandlerAnalyzer>(
+            source,
+            commandsReference,
+            messagingReference,
+            contractsProject,
+            handlersProject);
+    }
 }

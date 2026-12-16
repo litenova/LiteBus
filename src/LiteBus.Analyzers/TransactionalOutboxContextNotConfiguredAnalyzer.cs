@@ -46,20 +46,29 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        if (context.Compilation.GetTypeByMetadataName("LiteBus.Outbox.Abstractions.ITransactionalOutbox`1") is null)
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+        var transactionalOutbox = symbols.ITransactionalOutboxGeneric;
+
+        if (transactionalOutbox is null)
         {
             return;
         }
 
+        var efCoreInboxStorageModuleBuilder = symbols.EfCoreInboxStorageModuleBuilder;
+        var efCoreOutboxStorageModuleBuilder = symbols.EfCoreOutboxStorageModuleBuilder;
         var configuredContexts = new ConcurrentBag<ITypeSymbol>();
         var injections = new ConcurrentBag<(string InjectingTypeName, ITypeSymbol Context, Location Location)>();
 
         context.RegisterSymbolAction(
-            symbolContext => AnalyzeNamedType(symbolContext, injections),
+            symbolContext => AnalyzeNamedType(symbolContext, transactionalOutbox, injections),
             SymbolKind.NamedType);
 
         context.RegisterSyntaxNodeAction(
-            nodeContext => AnalyzeInvocation(nodeContext, configuredContexts),
+            nodeContext => AnalyzeInvocation(
+                nodeContext,
+                configuredContexts,
+                efCoreInboxStorageModuleBuilder,
+                efCoreOutboxStorageModuleBuilder),
             SyntaxKind.InvocationExpression);
 
         context.RegisterCompilationEndAction(
@@ -70,6 +79,7 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
     ///     Records the transactional outbox contexts injected through one type's public constructors.
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
+    /// <param name="transactionalOutbox">The open generic transactional outbox symbol resolved for this compilation.</param>
     /// <param name="injections">The injected contexts, one entry per constructor parameter.</param>
     /// <remarks>
     ///     Only public constructors are inspected, matching the transactional-constructor rules: a private test-seam
@@ -77,17 +87,11 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
     /// </remarks>
     private static void AnalyzeNamedType(
         SymbolAnalysisContext context,
+        INamedTypeSymbol transactionalOutbox,
         ConcurrentBag<(string InjectingTypeName, ITypeSymbol Context, Location Location)> injections)
     {
         if (context.Symbol is not INamedTypeSymbol typeSymbol ||
             !SymbolEqualityComparer.Default.Equals(typeSymbol.ContainingAssembly, context.Compilation.Assembly))
-        {
-            return;
-        }
-
-        var transactionalOutbox = context.Compilation.GetTypeByMetadataName("LiteBus.Outbox.Abstractions.ITransactionalOutbox`1");
-
-        if (transactionalOutbox is null)
         {
             return;
         }
@@ -135,12 +139,16 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
     /// </summary>
     /// <param name="context">The syntax node analysis context.</param>
     /// <param name="configuredContexts">The contexts passed to storage builder <c>UseDbContext</c> calls.</param>
+    /// <param name="efCoreInboxStorageModuleBuilder">The Entity Framework Core inbox storage builder symbol, when referenced.</param>
+    /// <param name="efCoreOutboxStorageModuleBuilder">The Entity Framework Core outbox storage builder symbol, when referenced.</param>
     /// <remarks>
     ///     The invoked name is checked first, so invocations that cannot match cost one string comparison.
     /// </remarks>
     private static void AnalyzeInvocation(
         SyntaxNodeAnalysisContext context,
-        ConcurrentBag<ITypeSymbol> configuredContexts)
+        ConcurrentBag<ITypeSymbol> configuredContexts,
+        INamedTypeSymbol? efCoreInboxStorageModuleBuilder,
+        INamedTypeSymbol? efCoreOutboxStorageModuleBuilder)
     {
         if (context.Node is not InvocationExpressionSyntax invocation ||
             !IsUseDbContextName(invocation.Expression))
@@ -150,7 +158,7 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
 
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
             method.TypeArguments.Length != 1 ||
-            !IsStorageBuilderUseDbContext(method))
+            !IsStorageBuilderUseDbContext(method, efCoreInboxStorageModuleBuilder, efCoreOutboxStorageModuleBuilder))
         {
             return;
         }
@@ -219,12 +227,19 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
     ///     Determines whether the method is <c>UseDbContext</c> on an inbox or outbox storage builder.
     /// </summary>
     /// <param name="method">The invoked method symbol.</param>
+    /// <param name="efCoreInboxStorageModuleBuilder">The cached Entity Framework Core inbox storage builder symbol, when referenced.</param>
+    /// <param name="efCoreOutboxStorageModuleBuilder">The cached Entity Framework Core outbox storage builder symbol, when referenced.</param>
     /// <returns><see langword="true" /> when the method configures a storage builder context; otherwise, <see langword="false" />.</returns>
     /// <remarks>
     ///     Only the Entity Framework Core inbox and outbox storage builders count. A same-named method on any other
-    ///     type configures something else.
+    ///     type configures something else. The primary check compares the containing type with the cached builder
+    ///     symbols. The fallback compares the type name and walks the containing namespace segments without building
+    ///     a display string.
     /// </remarks>
-    private static bool IsStorageBuilderUseDbContext(IMethodSymbol method)
+    private static bool IsStorageBuilderUseDbContext(
+        IMethodSymbol method,
+        INamedTypeSymbol? efCoreInboxStorageModuleBuilder,
+        INamedTypeSymbol? efCoreOutboxStorageModuleBuilder)
     {
         if (!string.Equals(method.Name, "UseDbContext", StringComparison.Ordinal) ||
             method.ContainingType is null)
@@ -232,11 +247,47 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
             return false;
         }
 
-        var namespaceName = method.ContainingType.ContainingNamespace?.ToDisplayString();
+        var containingType = method.ContainingType.OriginalDefinition;
 
-        return (string.Equals(namespaceName, "LiteBus.Outbox.Storage.EntityFrameworkCore", StringComparison.Ordinal) &&
-                string.Equals(method.ContainingType.Name, "EfCoreOutboxStorageModuleBuilder", StringComparison.Ordinal)) ||
-            (string.Equals(namespaceName, "LiteBus.Inbox.Storage.EntityFrameworkCore", StringComparison.Ordinal) &&
-                string.Equals(method.ContainingType.Name, "EfCoreInboxStorageModuleBuilder", StringComparison.Ordinal));
+        if (efCoreOutboxStorageModuleBuilder is not null &&
+            SymbolEqualityComparer.Default.Equals(containingType, efCoreOutboxStorageModuleBuilder))
+        {
+            return true;
+        }
+
+        if (efCoreInboxStorageModuleBuilder is not null &&
+            SymbolEqualityComparer.Default.Equals(containingType, efCoreInboxStorageModuleBuilder))
+        {
+            return true;
+        }
+
+        return (string.Equals(containingType.Name, "EfCoreOutboxStorageModuleBuilder", StringComparison.Ordinal) &&
+                MatchesNamespace(containingType.ContainingNamespace, "LiteBus", "Outbox", "Storage", "EntityFrameworkCore")) ||
+            (string.Equals(containingType.Name, "EfCoreInboxStorageModuleBuilder", StringComparison.Ordinal) &&
+                MatchesNamespace(containingType.ContainingNamespace, "LiteBus", "Inbox", "Storage", "EntityFrameworkCore"));
+    }
+
+    /// <summary>
+    ///     Determines whether a namespace matches the expected segments without building a display string.
+    /// </summary>
+    /// <param name="namespaceSymbol">The candidate namespace symbol, or <see langword="null" /> when absent.</param>
+    /// <param name="expectedSegments">The expected namespace segments from outermost to innermost.</param>
+    /// <returns><see langword="true" /> when the namespace equals the expected dotted name.</returns>
+    private static bool MatchesNamespace(INamespaceSymbol? namespaceSymbol, params string[] expectedSegments)
+    {
+        var current = namespaceSymbol;
+
+        for (var index = expectedSegments.Length - 1; index >= 0; index--)
+        {
+            if (current is null || current.IsGlobalNamespace ||
+                !string.Equals(current.Name, expectedSegments[index], StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            current = current.ContainingNamespace;
+        }
+
+        return current is { IsGlobalNamespace: true };
     }
 }

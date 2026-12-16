@@ -142,7 +142,7 @@ public sealed class PostgreSqlAuditTrailTests : IClassFixture<PostgreSqlFixture>
 
         await trail.WriteAsync(record).ConfigureAwait(false);
 
-        var stored = await FindUnlinkedAsync(options, action, "orders").ConfigureAwait(false);
+        var stored = await FindUnlinkedAsync(options, action, "orders", "tenant-a").ConfigureAwait(false);
         stored.Should().NotBeNull();
         stored!.Id.Should().Be(identity);
         stored.Action.Should().Be(action);
@@ -158,7 +158,7 @@ public sealed class PostgreSqlAuditTrailTests : IClassFixture<PostgreSqlFixture>
         stored.CorrelationId.Should().Be("correlation-3");
         stored.TenantId.Should().Be("tenant-a");
         stored.Properties.Should().Contain("channel", "web");
-        stored.Segment.Should().Be("orders/2026");
+        stored.Segment.Should().Be("orders/2026/tenant-a");
         stored.Sequence.Should().Be(0);
     }
 
@@ -233,7 +233,8 @@ public sealed class PostgreSqlAuditTrailTests : IClassFixture<PostgreSqlFixture>
     private async Task<PostgreSqlAuditRecord?> FindUnlinkedAsync(
         PostgreSqlAuditStoreOptions options,
         string action,
-        string? category = null)
+        string? category = null,
+        string? tenantId = null)
     {
         var store = new PostgreSqlAuditChainStore<PostgreSqlAuditRecord>(
             new PostgreSqlAuditStoreRegistration(_fixture.DataSource, options));
@@ -242,6 +243,7 @@ public sealed class PostgreSqlAuditTrailTests : IClassFixture<PostgreSqlFixture>
         {
             Action = action,
             Category = category,
+            TenantId = tenantId,
             OccurredAt = PostgreSqlTestInfrastructure.BaseTime
         };
         var segment = segmenter.SegmentOf(probe);

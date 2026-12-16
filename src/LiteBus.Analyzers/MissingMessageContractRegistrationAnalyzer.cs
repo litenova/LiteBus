@@ -33,15 +33,15 @@ public sealed class MissingMessageContractRegistrationAnalyzer : DiagnosticAnaly
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var typeCache = new LiteBusTypeCache(context.Compilation);
+        var symbols = typeCache.Symbols;
 
-        if (!HandlerAnalysis.AnyPipelineInterfaceResolves(typeCache, "command") &&
-            !HandlerAnalysis.AnyPipelineInterfaceResolves(typeCache, "event"))
+        if (!symbols.HasCommandOrEventHandlerInterface)
         {
             return;
         }
 
         var handlers = new HandlerRegistrationCollector(typeCache);
-        var contracts = new ContractRegistrationCollector(context.Compilation);
+        var contracts = new ContractRegistrationCollector(symbols);
 
         context.RegisterSymbolAction(
             symbolContext => AnalyzeSymbol(symbolContext, handlers),

@@ -211,12 +211,18 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
             throw new ArgumentException("Saga orchestrator wakeup carries a blank correlation key.", nameof(wakeup));
         }
 
+        var effectiveTenantId = !string.IsNullOrWhiteSpace(tenantId)
+            ? tenantId
+            : string.IsNullOrWhiteSpace(wakeup.TenantId)
+                ? null
+                : wakeup.TenantId;
+
         await RunPassAsync(
                 new SagaCorrelation
                 {
                     CorrelationId = wakeup.CorrelationKey,
                     SagaDefinitionId = wakeup.SagaDefinitionId,
-                    TenantId = tenantId
+                    TenantId = effectiveTenantId
                 },
                 null,
                 cancellationToken)
@@ -468,7 +474,10 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         var firstReason = firstHeldReason ?? records[openIndexes[0]].Reason;
         var retryAfter = retryDelays.Count > 0 ? retryDelays.Values.Min() : DefaultStepRetryDelay;
 
-        var wakeup = new SagaOrchestratorWakeup(correlation.SagaDefinitionId, correlation.CorrelationId);
+        var wakeup = new SagaOrchestratorWakeup(
+            correlation.SagaDefinitionId,
+            correlation.CorrelationId,
+            correlation.TenantId);
 
         // Schedule before the held save: a scheduling failure then leaves the saga in its previous state instead
         // of persisted as held with no wakeup that could resume it. A save failure after scheduling only leaves a

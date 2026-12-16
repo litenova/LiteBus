@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -49,6 +50,16 @@ internal sealed class ContractRegistrationCollector
     private readonly INamedTypeSymbol? _queryModuleBuilder;
 
     /// <summary>
+    ///     The <c>System.Type</c> symbol, when the compilation references it.
+    /// </summary>
+    private readonly INamedTypeSymbol? _systemType;
+
+    /// <summary>
+    ///     The <c>System.Reflection.Assembly</c> symbol, when the compilation references it.
+    /// </summary>
+    private readonly INamedTypeSymbol? _systemReflectionAssembly;
+
+    /// <summary>
     ///     The message types registered through <c>Register</c> calls.
     /// </summary>
     private readonly ConcurrentDictionary<ITypeSymbol, byte> _registeredTypes = new(SymbolEqualityComparer.Default);
@@ -61,15 +72,22 @@ internal sealed class ContractRegistrationCollector
     /// <summary>
     ///     Initializes a new instance of the <see cref="ContractRegistrationCollector" /> class.
     /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    internal ContractRegistrationCollector(Compilation compilation)
+    /// <param name="symbols">The per-compilation cached symbols shared by every analyzer.</param>
+    internal ContractRegistrationCollector(LiteBusKnownSymbols symbols)
     {
-        _contractWriter = compilation.GetTypeByMetadataName("LiteBus.Messaging.Abstractions.IContractWriter");
-        _contractRegistry = compilation.GetTypeByMetadataName("LiteBus.Messaging.Abstractions.IMessageContractRegistry");
-        _contractBuilder = compilation.GetTypeByMetadataName("LiteBus.Messaging.Abstractions.MessageContractBuilder");
-        _commandModuleBuilder = compilation.GetTypeByMetadataName("LiteBus.Commands.CommandModuleBuilder");
-        _eventModuleBuilder = compilation.GetTypeByMetadataName("LiteBus.Events.EventModuleBuilder");
-        _queryModuleBuilder = compilation.GetTypeByMetadataName("LiteBus.Queries.QueryModuleBuilder");
+        if (symbols is null)
+        {
+            throw new ArgumentNullException(nameof(symbols));
+        }
+
+        _contractWriter = symbols.IContractWriter;
+        _contractRegistry = symbols.IMessageContractRegistry;
+        _contractBuilder = symbols.MessageContractBuilder;
+        _commandModuleBuilder = symbols.CommandModuleBuilder;
+        _eventModuleBuilder = symbols.EventModuleBuilder;
+        _queryModuleBuilder = symbols.QueryModuleBuilder;
+        _systemType = symbols.SystemType;
+        _systemReflectionAssembly = symbols.SystemReflectionAssembly;
     }
 
     /// <summary>
@@ -90,6 +108,50 @@ internal sealed class ContractRegistrationCollector
         {
             AddRegisteredAssembly(semanticModel, invocation, cancellationToken);
         }
+    }
+
+    /// <summary>
+    ///     Determines whether one invocation registers contracts for one message type.
+    /// </summary>
+    /// <param name="semanticModel">The semantic model for the invocation.</param>
+    /// <param name="invocation">The invocation node.</param>
+    /// <param name="messageType">The registered message type symbol to compare against.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true" /> when the invocation is a contract registration for <paramref name="messageType" />.</returns>
+    /// <remarks>
+    ///     The check is stateless: it binds only this invocation and records nothing, so concurrent syntax actions
+    ///     can share one collector without contending on the gathered registrations. Only <c>Register</c> on a
+    ///     contract writer surface counts, through the same receiver matching as <see cref="AddInvocation" />.
+    /// </remarks>
+    internal bool IsRegisterInvocationForType(
+        SemanticModel semanticModel,
+        InvocationExpressionSyntax invocation,
+        ITypeSymbol messageType,
+        CancellationToken cancellationToken)
+    {
+        if (semanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol method ||
+            !IsContractRegisterMethod(method))
+        {
+            return false;
+        }
+
+        if (method.TypeArguments.Length > 0)
+        {
+            return SymbolEqualityComparer.Default.Equals(method.TypeArguments[0], messageType);
+        }
+
+        if (invocation.ArgumentList.Arguments.Count == 0)
+        {
+            return false;
+        }
+
+        var typeArgument = ResolveTypeArgument(
+            invocation.ArgumentList.Arguments[0].Expression,
+            semanticModel,
+            cancellationToken);
+
+        return typeArgument is not null &&
+               SymbolEqualityComparer.Default.Equals(typeArgument, messageType);
     }
 
     /// <summary>
@@ -251,7 +313,7 @@ internal sealed class ContractRegistrationCollector
     ///     either form, as do <c>Assembly.GetExecutingAssembly()</c> and <c>Assembly.GetCallingAssembly()</c>, which
     ///     answer the containing assembly. Assembly instances observed at analysis time are never read from disk.
     /// </remarks>
-    private static IAssemblySymbol? ResolveAssemblyArgument(
+    private IAssemblySymbol? ResolveAssemblyArgument(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
         CancellationToken cancellationToken)
@@ -303,7 +365,7 @@ internal sealed class ContractRegistrationCollector
     /// <param name="semanticModel">The semantic model.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true" /> when the call is <c>Assembly.GetExecutingAssembly()</c> or <c>Assembly.GetCallingAssembly()</c>.</returns>
-    private static bool IsExecutingOrCallingAssemblyCall(
+    private bool IsExecutingOrCallingAssemblyCall(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
         CancellationToken cancellationToken)
@@ -323,8 +385,9 @@ internal sealed class ContractRegistrationCollector
             return false;
         }
 
-        return method.ContainingType?.Name == "Assembly" &&
-               method.ContainingType?.ContainingNamespace?.ToDisplayString() == "System.Reflection";
+        return _systemReflectionAssembly is not null &&
+               method.ContainingType is not null &&
+               SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, _systemReflectionAssembly);
     }
 
     /// <summary>
@@ -393,7 +456,7 @@ internal sealed class ContractRegistrationCollector
     /// </summary>
     /// <param name="method">The invoked method symbol.</param>
     /// <returns><see langword="true" /> when the method is generic or takes a <c>System.Type</c> first.</returns>
-    private static bool HasContractRegisterSignature(IMethodSymbol method)
+    private bool HasContractRegisterSignature(IMethodSymbol method)
     {
         if (method.TypeArguments.Length > 0)
         {
@@ -402,9 +465,10 @@ internal sealed class ContractRegistrationCollector
 
         var firstParameter = method.Parameters.FirstOrDefault();
 
-        return firstParameter is not null &&
-               firstParameter.Type.Name == "Type" &&
-               firstParameter.Type.ContainingNamespace?.ToDisplayString() == "System";
+        return _systemType is not null &&
+               firstParameter is not null &&
+               firstParameter.Type is INamedTypeSymbol firstParameterType &&
+               SymbolEqualityComparer.Default.Equals(firstParameterType.OriginalDefinition, _systemType);
     }
 
     /// <summary>

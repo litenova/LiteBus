@@ -243,6 +243,70 @@ public sealed class LiteBusHostedServiceExtensionsTests
     }
 
     /// <summary>
+    ///     Confirms the idle wait fails when a page reports more rows with a null next cursor.
+    /// </summary>
+    [Fact]
+    public async Task WaitForOutboxIdleAsync_NullCursorWithHasMore_ThrowsInvalidOperationException()
+    {
+        var manager = new PagingStubOutboxManager([new OutboxMessagePage([], true, null)]);
+        IServiceProvider provider = new StubServiceProvider(new Dictionary<Type, object?>
+        {
+            [typeof(IOutboxManager)] = manager
+        });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => LiteBusHostedServiceExtensions.WaitForOutboxIdleAsync(provider, TimeSpan.FromSeconds(5)))
+            .ConfigureAwait(false);
+
+        exception.Message.Should().Contain("does not advance");
+        exception.Message.Should().Contain("keyset pagination");
+    }
+
+    /// <summary>
+    ///     Confirms the idle wait fails when a page repeats the cursor it was queried with.
+    /// </summary>
+    [Fact]
+    public async Task WaitForOutboxIdleAsync_SameCursorWithHasMore_ThrowsInvalidOperationException()
+    {
+        var manager = new PagingStubOutboxManager(
+        [
+            new OutboxMessagePage([], true, "cursor-1"),
+            new OutboxMessagePage([], true, "cursor-1")
+        ]);
+        IServiceProvider provider = new StubServiceProvider(new Dictionary<Type, object?>
+        {
+            [typeof(IOutboxManager)] = manager
+        });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => LiteBusHostedServiceExtensions.WaitForOutboxIdleAsync(provider, TimeSpan.FromSeconds(5)))
+            .ConfigureAwait(false);
+
+        exception.Message.Should().Contain("does not advance");
+        exception.Message.Should().Contain("keyset pagination");
+    }
+
+    /// <summary>
+    ///     Confirms the idle wait completes when pages advance the cursor and then report no more rows.
+    /// </summary>
+    [Fact]
+    public async Task WaitForOutboxIdleAsync_AdvancingCursors_CompletesWhenPagesAreExhausted()
+    {
+        var manager = new PagingStubOutboxManager(
+        [
+            new OutboxMessagePage([], true, "cursor-1"),
+            new OutboxMessagePage([], false, null)
+        ]);
+        IServiceProvider provider = new StubServiceProvider(new Dictionary<Type, object?>
+        {
+            [typeof(IOutboxManager)] = manager
+        });
+
+        await LiteBusHostedServiceExtensions.WaitForOutboxIdleAsync(provider, TimeSpan.FromSeconds(5))
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Confirms the idle wait fails fast when the provider has no outbox manager.
     /// </summary>
     [Fact]
@@ -375,6 +439,72 @@ public sealed class LiteBusHostedServiceExtensionsTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new OutboxMessagePage(_items, false, null));
+        }
+
+        public Task<OutboxEnvelope?> GetMessageAsync(Guid messageId, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> RequeueDeadLettersAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<RequeueResult> RequeueAsync(IReadOnlyList<Guid> messageIds, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> PurgeAsync(
+            OutboxMessageFilter filter,
+            bool confirm = false,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyDictionary<OutboxStatus, int>> GetStatusCountsAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<OutboxFailureSummary>> GetFailureSummaryAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<StoreSchemaInfo> GetSchemaInfoAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<RetentionRunStatus> GetRetentionStatusAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> RunRetentionPurgeAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+    }
+
+    private sealed class PagingStubOutboxManager : IOutboxManager
+    {
+        private readonly Queue<OutboxMessagePage> _pages;
+
+        public PagingStubOutboxManager(IReadOnlyList<OutboxMessagePage> pages)
+        {
+            _pages = new Queue<OutboxMessagePage>(pages);
+        }
+
+        public Task<OutboxMessagePage> QueryAsync(
+            OutboxMessageFilter filter,
+            OutboxMessagePageRequest pageRequest,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(_pages.Dequeue());
         }
 
         public Task<OutboxEnvelope?> GetMessageAsync(Guid messageId, CancellationToken cancellationToken = default)

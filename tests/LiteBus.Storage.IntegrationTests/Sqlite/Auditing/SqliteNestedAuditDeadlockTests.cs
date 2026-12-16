@@ -360,6 +360,7 @@ public sealed class SqliteNestedAuditDeadlockTests
         var segment = new SqliteAuditRecordSegmenter().SegmentOf(new SqliteAuditRecord
         {
             Category = record.Category,
+            TenantId = record.TenantId,
             OccurredAt = record.OccurredAt
         });
 

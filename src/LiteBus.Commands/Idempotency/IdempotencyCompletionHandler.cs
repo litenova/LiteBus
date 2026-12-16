@@ -142,40 +142,55 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
 
         if (_batchParticipant is not null && _batchParticipant.IsActive)
         {
-            string? batchPayload;
+            var batchShouldRelease = false;
+            string? batchPayload = null;
 
-#pragma warning disable CA1031 // The granted claim must be released whatever serialization threw, and the caller must still get that exception.
-            try
+            if (context.Outcome != MediationOutcome.Succeeded)
             {
-                batchPayload = context.Outcome == MediationOutcome.Succeeded && claimed.ReplayResult && context.MessageResult is not null
-                    ? await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false)
-                    : null;
+                batchShouldRelease = true;
             }
-            catch (Exception)
+            else
             {
-                await TryReleaseClaimAsync(claimed).ConfigureAwait(false);
-                throw;
-            }
+#pragma warning disable CA1031 // The granted claim must be released whatever predicate evaluation or serialization threw, and the caller must still get that exception.
+                try
+                {
+                    batchShouldRelease = ShouldReleaseSucceededClaim(executionContext, context.MessageResult);
+
+                    if (!batchShouldRelease && claimed.ReplayResult && context.MessageResult is not null)
+                    {
+                        batchPayload = await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception)
+                {
+                    await TryReleaseClaimAsync(claimed).ConfigureAwait(false);
+                    throw;
+                }
 #pragma warning restore CA1031
+            }
 
-            _batchParticipant.Add(new PendingIdempotencySettlement(claimed, context.Outcome, batchPayload));
+            _batchParticipant.Add(new PendingIdempotencySettlement(claimed, context.Outcome, batchPayload, ReleaseClaim: batchShouldRelease));
             return;
         }
 
         if (context.Outcome != MediationOutcome.Succeeded)
         {
-            await _store.ReleaseAsync(claimed.Value, claimed.ClaimToken, CancellationToken.None).ConfigureAwait(false);
+            await TryReleaseClaimAsync(claimed).ConfigureAwait(false);
             return;
         }
 
-        string? payload;
+        bool shouldRelease;
+        string? payload = null;
 
-#pragma warning disable CA1031 // The granted claim must be released whatever serialization threw, and the caller must still get that exception.
+#pragma warning disable CA1031 // The granted claim must be released whatever predicate evaluation or serialization threw, and the caller must still get that exception.
         try
         {
-            payload = claimed.ReplayResult && context.MessageResult is not null
-                ? await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false)
-                : null;
+            shouldRelease = ShouldReleaseSucceededClaim(executionContext, context.MessageResult);
+
+            if (!shouldRelease && claimed.ReplayResult && context.MessageResult is not null)
+            {
+                payload = await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (Exception)
         {
@@ -186,7 +201,13 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
 
         if (_store is ISeparatelyCommittedIdempotencyStore && _unitOfWork is not null)
         {
-            executionContext.Data.Set(new PendingIdempotencySettlement(claimed, context.Outcome, payload));
+            executionContext.Data.Set(new PendingIdempotencySettlement(claimed, context.Outcome, payload, ReleaseClaim: shouldRelease));
+            return;
+        }
+
+        if (shouldRelease)
+        {
+            await _store.ReleaseAsync(claimed.Value, claimed.ClaimToken, CancellationToken.None).ConfigureAwait(false);
             return;
         }
 
@@ -204,13 +225,38 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
     }
 
     /// <summary>
-    ///     Releases a granted claim after its settlement failed, logging a release failure.
+    ///     Determines whether a succeeded mediation opted out of completing its idempotency claim.
     /// </summary>
-    /// <param name="claimed">The granted claim whose settlement failed.</param>
+    /// <param name="executionContext">The execution context of the mediation in flight.</param>
+    /// <param name="messageResult">The result produced by the mediation, or <see langword="null" /> when none was produced.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the mediation requested claim release or matched the declaration's release
+    ///     predicate; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool ShouldReleaseSucceededClaim(IExecutionContext executionContext, object? messageResult)
+    {
+        if (executionContext.IsIdempotencyClaimReleaseRequested())
+        {
+            return true;
+        }
+
+        if (executionContext.Data.TryGet<ClaimedIdempotencyPolicy>(out var policy)
+            && policy.ReleaseClaimPredicate is { } predicate)
+        {
+            return predicate(messageResult);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Releases a granted claim after a non-success outcome or settlement failure, logging any release failure.
+    /// </summary>
+    /// <param name="claimed">The granted claim to release.</param>
     /// <returns>A task representing the asynchronous release.</returns>
     /// <remarks>
-    ///     A release that throws is logged and never replaces the settlement exception the caller must see. The key
-    ///     stays claimed until the store's claim timeout, after which a retry runs again.
+    ///     A release that throws is logged and never crashes a non-success mediation or replaces the settlement exception
+    ///     the caller must see. The key stays claimed until the store's claim timeout, after which a retry runs again.
     /// </remarks>
     private async Task TryReleaseClaimAsync(ClaimedIdempotencyKey claimed)
     {

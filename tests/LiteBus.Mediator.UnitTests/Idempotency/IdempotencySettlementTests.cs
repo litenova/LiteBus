@@ -5,6 +5,7 @@ using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LiteBus.Mediator.UnitTests.Idempotency;
 
@@ -90,6 +91,84 @@ public sealed class IdempotencySettlementTests : LiteBusTestBase
         store.ReleaseTokens.Should().Equal(store.GrantedTokens);
     }
 
+    [Fact]
+    public async Task A_non_success_release_failure_is_logged_and_does_not_crash_an_answered_mediation()
+    {
+        var applications = new ApplicationCounter();
+        var store = new RecordingGrantStore { ThrowOnRelease = true };
+        var loggerProvider = new CapturingLoggerProvider();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IIdempotencyStore>(store);
+        services.AddSingleton(applications);
+        services.AddLogging(logging => logging.AddProvider(loggerProvider));
+
+        using var provider = services
+            .AddLiteBus(registry =>
+            {
+                registry.AddMessaging(_ => { });
+
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<ApplyPaymentCommand>();
+                    builder.Register<ApplyPaymentCommandHandler>();
+                    builder.Register<ApplyPaymentCommandDefinition>();
+                    builder.Register<AnsweringPaymentShortcut>();
+                    builder.EnableIdempotency();
+                });
+            })
+            .BuildServiceProvider();
+
+        var result = await provider.GetRequiredService<ICommandMediator>()
+            .TrySendAsync(new ApplyPaymentCommand { PaymentId = "p-8" }).ConfigureAwait(false);
+
+        result.Outcome.Should().Be(MediationOutcome.Answered);
+        applications.Count.Should().Be(0);
+        loggerProvider.Entries.Should().ContainSingle(entry =>
+            entry.Level == LogLevel.Warning &&
+            entry.EventId.Id == 2205 &&
+            entry.Message.Contains("p-8", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_non_success_release_failure_preserves_the_handler_exception()
+    {
+        var applications = new ApplicationCounter();
+        var store = new RecordingGrantStore { ThrowOnRelease = true };
+        var loggerProvider = new CapturingLoggerProvider();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IIdempotencyStore>(store);
+        services.AddSingleton(applications);
+        services.AddLogging(logging => logging.AddProvider(loggerProvider));
+
+        using var provider = services
+            .AddLiteBus(registry =>
+            {
+                registry.AddMessaging(_ => { });
+
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<ApplyPaymentCommand>();
+                    builder.Register<ApplyPaymentCommandHandler>();
+                    builder.Register<ApplyPaymentCommandDefinition>();
+                    builder.EnableIdempotency();
+                });
+            })
+            .BuildServiceProvider();
+
+        var act = async () => await provider.GetRequiredService<ICommandMediator>()
+            .SendAsync(new ApplyPaymentCommand { PaymentId = "p-10", ShouldThrow = true }).ConfigureAwait(false);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("the ledger rejected the payment").ConfigureAwait(false);
+
+        loggerProvider.Entries.Should().ContainSingle(entry =>
+            entry.Level == LogLevel.Warning &&
+            entry.EventId.Id == 2205 &&
+            entry.Message.Contains("p-10", StringComparison.Ordinal));
+    }
+
     /// <summary>
     ///     Builds a provider with idempotency enabled and the given store registered.
     /// </summary>
@@ -157,6 +236,8 @@ public sealed class IdempotencySettlementTests : LiteBusTestBase
 
     private sealed class RecordingGrantStore : IIdempotencyStore
     {
+        public bool ThrowOnRelease { get; set; }
+
         public List<string> ClaimCalls { get; } = [];
 
         public List<string> GrantedTokens { get; } = [];
@@ -184,7 +265,53 @@ public sealed class IdempotencySettlementTests : LiteBusTestBase
         {
             ReleaseCalls.Add(key);
             ReleaseTokens.Add(claimToken);
+
+            if (ThrowOnRelease)
+            {
+                throw new TimeoutException("store release timed out");
+            }
+
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed record CapturedLogEntry(LogLevel Level, EventId EventId, string Message, Exception? Exception);
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public List<CapturedLogEntry> Entries { get; } = [];
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            return new CapturingLogger(Entries);
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class CapturingLogger : ILogger
+        {
+            private readonly List<CapturedLogEntry> _entries;
+
+            public CapturingLogger(List<CapturedLogEntry> entries)
+            {
+                _entries = entries;
+            }
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                _entries.Add(new CapturedLogEntry(logLevel, eventId, formatter(state, exception), exception));
+            }
         }
     }
 

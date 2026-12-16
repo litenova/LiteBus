@@ -765,11 +765,13 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     ///     <para>
     ///         Segments are matched by their heads, and the matched head rows are locked for update before any
     ///         record is deleted, so a concurrent append waits for the erasure to commit and then finds no head
-    ///         instead of leaving linked documents behind without one. A staged document whose segment has no
-    ///         head yet is matched by its own tenant only when the filter names a tenant and carries no attribute
-    ///         or opened-before predicate, because those predicates are carried by the head row that a headless
-    ///         segment does not have yet. Staged documents of a headed segment that the filter does not match
-    ///         stay in place with the rest of that segment.
+    ///         instead of leaving linked documents behind without one. When the filter carries no attribute
+    ///         predicates, a staged document whose segment has no head yet is matched by its own tenant when the
+    ///         filter names one and by its <c>staged_at</c> timestamp when the filter names an opened-before
+    ///         cutoff, so an empty filter and an opened-before-only filter also erase headless staged rows. A
+    ///         filter that names attributes matches no headless staged segment, because attributes are stored on
+    ///         the head row. Staged documents of a headed segment that the filter does not match stay in place
+    ///         with the rest of that segment.
     ///     </para>
     /// </remarks>
     public async ValueTask EraseAsync(AuditSegmentFilter filter, CancellationToken cancellationToken)
@@ -818,20 +820,42 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             }
         }
 
-        if (filter.TenantId is not null &&
-            filter.Attributes is not { Count: > 0 } &&
-            filter.OpenedBefore is null)
+        if (filter.Attributes is not { Count: > 0 })
         {
-            using var deleteStaged = scope.CreateCommand(
+            var sql = new StringBuilder();
+            sql.Append(
+                CultureInfo.InvariantCulture,
                 $"""
                  DELETE FROM {_recordsTable} AS records
                  WHERE records.sequence = 0
-                   AND records.tenant_id = @tenantId
                    AND NOT EXISTS (
                        SELECT 1 FROM {_headsTable} AS heads
-                       WHERE heads.segment = records.segment);
+                       WHERE heads.segment = records.segment)
                  """);
-            deleteStaged.Parameters.AddWithValue("tenantId", filter.TenantId);
+
+            if (filter.TenantId is not null)
+            {
+                sql.Append(" AND records.tenant_id = @tenantId");
+            }
+
+            if (filter.OpenedBefore.HasValue)
+            {
+                sql.Append(" AND records.staged_at < @openedBefore");
+            }
+
+            sql.Append(';');
+
+            using var deleteStaged = scope.CreateCommand(sql.ToString());
+
+            if (filter.TenantId is not null)
+            {
+                deleteStaged.Parameters.AddWithValue("tenantId", filter.TenantId);
+            }
+
+            if (filter.OpenedBefore.HasValue)
+            {
+                deleteStaged.Parameters.AddWithValue("openedBefore", filter.OpenedBefore.Value);
+            }
 
             await deleteStaged.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }

@@ -10,6 +10,7 @@ using LiteBus.Outbox.Abstractions;
 using LiteBus.Outbox.Dispatch.InProcess;
 using LiteBus.Outbox.Storage.InMemory;
 using LiteBus.Saga.Abstractions;
+using LiteBus.Saga.Orchestration;
 using LiteBus.Saga.OutboxIntegration;
 using LiteBus.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -222,6 +223,112 @@ public sealed class SagaOrchestratorDispatchTests : LiteBusTestBase
             .ConfigureAwait(false);
 
         rows.Should().BeEmpty();
+    }
+
+    /// <summary>
+    ///     Verifies a held step triggered with an explicit tenant outside an ambient context stamps the tenant on the
+    ///     wakeup envelope and resumes the tenant-scoped row when the wakeup delivers.
+    /// </summary>
+    [Fact]
+    public async Task HeldStep_WhenTriggeredWithExplicitTenantOutsideAmbientContext_ShouldStampWakeupTenantAndResume()
+    {
+        var composition = BuildComposition();
+        var runner = composition.Provider.GetRequiredService<SagaOrchestratorRunner<EraseState, EraseTrigger>>();
+        var outboxStore = composition.Provider.GetRequiredService<InMemoryOutboxStore>();
+
+        AmbientExecutionContext.ResetForTesting();
+        AmbientExecutionContext.HasCurrent.Should().BeFalse();
+
+        await runner.RunTriggerAsync(
+                new EraseTrigger("ws-explicit-tenant", HoldVat: true),
+                "tenant-explicit",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var pendingWakeups = outboxStore.GetAll(OutboxStatus.Pending, SagaOrchestratorWakeup.ContractName);
+        pendingWakeups.Should().ContainSingle();
+        pendingWakeups[0].TenantId.Should().Be("tenant-explicit");
+
+        var held = await composition.SagaStore.LoadAsync<SagaOrchestration<EraseState>>(
+                ErasureCorrelation("ws-explicit-tenant", "tenant-explicit"),
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        held.Should().NotBeNull();
+        held!.Status.Should().Be(SagaStatus.Held);
+
+        composition.Delivered.Commands.Clear();
+        composition.Clock.Advance(TimeSpan.FromMinutes(31));
+
+        var result = await composition.Processor.ProcessPendingAsync(CancellationToken.None)
+            .ConfigureAwait(false);
+
+        result.SucceededCount.Should().Be(1);
+        composition.Delivered.Commands.Should().Equal("vat", "complete");
+
+        var completed = await composition.SagaStore.LoadAsync<SagaOrchestration<EraseState>>(
+                ErasureCorrelation("ws-explicit-tenant", "tenant-explicit"),
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        completed.Should().NotBeNull();
+        completed!.IsCompleted.Should().BeTrue();
+    }
+
+    /// <summary>
+    ///     Verifies a wakeup published through the event mediator without a durable envelope uses its message tenant
+    ///     to resume the tenant-scoped saga row.
+    /// </summary>
+    [Fact]
+    public async Task WakeupWithTenantId_WhenPublishedThroughEventMediatorWithoutEnvelope_ShouldPreferMessageTenant()
+    {
+        var composition = BuildComposition();
+        var runner = composition.Provider.GetRequiredService<SagaOrchestratorRunner<EraseState, EraseTrigger>>();
+
+        await runner.RunTriggerAsync(
+                new EraseTrigger("ws-mediator-tenant", HoldVat: true),
+                "tenant-msg",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        composition.Delivered.Commands.Clear();
+
+        await composition.Provider.GetRequiredService<IEventMediator>()
+            .PublishAsync(
+                new SagaOrchestratorWakeup(SagaDefinitionId, "ws-mediator-tenant", "tenant-msg"),
+                cancellationToken: CancellationToken.None)
+            .ConfigureAwait(false);
+
+        composition.Delivered.Commands.Should().Equal("vat", "complete");
+
+        var completed = await composition.SagaStore.LoadAsync<SagaOrchestration<EraseState>>(
+                ErasureCorrelation("ws-mediator-tenant", "tenant-msg"),
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        completed.Should().NotBeNull();
+        completed!.IsCompleted.Should().BeTrue();
+    }
+
+    /// <summary>
+    ///     Verifies legacy wakeup payloads without a tenant property deserialize with a null tenant identifier.
+    /// </summary>
+    [Fact]
+    public async Task SagaOrchestratorWakeup_WhenDeserializedWithoutTenantId_ShouldDefaultTenantToNull()
+    {
+        var serializer = new SystemTextJsonMessageSerializer();
+        const string legacyJson = """{"SagaDefinitionId":"test-erasure","CorrelationKey":"ws-legacy"}""";
+
+        var wakeup = await serializer.DeserializeAsync(
+                typeof(SagaOrchestratorWakeup),
+                legacyJson,
+                CancellationToken.None)
+            .ConfigureAwait(false) as SagaOrchestratorWakeup;
+
+        wakeup.Should().NotBeNull();
+        wakeup!.SagaDefinitionId.Should().Be("test-erasure");
+        wakeup.CorrelationKey.Should().Be("ws-legacy");
+        wakeup.TenantId.Should().BeNull();
     }
 
     /// <summary>
