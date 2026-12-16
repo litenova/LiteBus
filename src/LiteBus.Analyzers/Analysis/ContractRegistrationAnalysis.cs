@@ -80,31 +80,7 @@ internal static class ContractRegistrationAnalysis
     /// <returns><see langword="true" /> when the type implements a durable message contract.</returns>
     internal static bool IsDurableMessageType(ITypeSymbol messageType, Compilation compilation)
     {
-        var command = compilation.GetTypeByMetadataName("LiteBus.Commands.Abstractions.ICommand");
-        var commandWithResult = compilation.GetTypeByMetadataName("LiteBus.Commands.Abstractions.ICommand`1");
-        var eventType = compilation.GetTypeByMetadataName("LiteBus.Events.Abstractions.IEvent");
-
-        foreach (var candidate in messageType.AllInterfaces)
-        {
-            var original = candidate.OriginalDefinition;
-
-            if (command is not null && SymbolEqualityComparer.Default.Equals(original, command))
-            {
-                return true;
-            }
-
-            if (commandWithResult is not null && SymbolEqualityComparer.Default.Equals(original, commandWithResult))
-            {
-                return true;
-            }
-
-            if (eventType is not null && SymbolEqualityComparer.Default.Equals(original, eventType))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return LiteBusCompilationCache.Get(compilation).Symbols.IsDurableMessageType(messageType);
     }
 
     /// <summary>
@@ -114,9 +90,7 @@ internal static class ContractRegistrationAnalysis
     /// <returns><see langword="true" /> when a durable marker resolves; otherwise, <see langword="false" />.</returns>
     internal static bool AnyDurableMarkerResolves(Compilation compilation)
     {
-        return compilation.GetTypeByMetadataName("LiteBus.Commands.Abstractions.ICommand") is not null ||
-            compilation.GetTypeByMetadataName("LiteBus.Commands.Abstractions.ICommand`1") is not null ||
-            compilation.GetTypeByMetadataName("LiteBus.Events.Abstractions.IEvent") is not null;
+        return LiteBusCompilationCache.Get(compilation).Symbols.HasAnyDurableMarker;
     }
 
     /// <summary>

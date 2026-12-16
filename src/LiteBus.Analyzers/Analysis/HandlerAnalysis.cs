@@ -9,7 +9,10 @@ namespace LiteBus.Analyzers.Analysis;
 /// </summary>
 internal static class HandlerAnalysis
 {
-    private static readonly (string MetadataName, string Pipeline)[] HandlerInterfaceMap =
+    /// <summary>
+    ///     Maps LiteBus handler interface metadata names to their pipeline stage names.
+    /// </summary>
+    internal static readonly (string MetadataName, string Pipeline)[] HandlerInterfaceMap =
     [
         ("LiteBus.Commands.Abstractions.ICommandHandler`1", "command"),
         ("LiteBus.Commands.Abstractions.ICommandHandler`2", "command"),
@@ -64,15 +67,8 @@ internal static class HandlerAnalysis
     /// <returns><see langword="true" /> when at least one handler interface resolves; otherwise, <see langword="false" />.</returns>
     internal static bool AnyHandlerInterfaceResolves(LiteBusTypeCache typeCache)
     {
-        foreach (var entry in HandlerInterfaceMap)
-        {
-            if (typeCache.GetType(entry.MetadataName) is not null)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        typeCache.MarkHandlerMapUsed();
+        return typeCache.Symbols.HasAnyHandlerInterface;
     }
 
     /// <summary>
@@ -83,20 +79,8 @@ internal static class HandlerAnalysis
     /// <returns><see langword="true" /> when at least one stage interface resolves; otherwise, <see langword="false" />.</returns>
     internal static bool AnyPipelineInterfaceResolves(LiteBusTypeCache typeCache, string pipeline)
     {
-        foreach (var entry in HandlerInterfaceMap)
-        {
-            if (!string.Equals(entry.Pipeline, pipeline, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (typeCache.GetType(entry.MetadataName) is not null)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        typeCache.MarkHandlerMapUsed();
+        return typeCache.Symbols.HasPipelineInterface(pipeline);
     }
 
     /// <summary>
@@ -128,20 +112,8 @@ internal static class HandlerAnalysis
     /// <returns>The pipeline stage name, if matched.</returns>
     internal static string? GetPipeline(LiteBusTypeCache typeCache, INamedTypeSymbol handlerInterface)
     {
-        var original = handlerInterface.OriginalDefinition;
-
-        foreach (var entry in HandlerInterfaceMap)
-        {
-            var interfaceType = typeCache.GetType(entry.MetadataName);
-
-            if (interfaceType is not null &&
-                SymbolEqualityComparer.Default.Equals(original, interfaceType))
-            {
-                return entry.Pipeline;
-            }
-        }
-
-        return null;
+        typeCache.MarkHandlerMapUsed();
+        return typeCache.Symbols.TryGetHandlerPipeline(handlerInterface);
     }
 
     /// <summary>
@@ -152,7 +124,7 @@ internal static class HandlerAnalysis
     /// <returns><see langword="true" /> when the type implements a handler interface.</returns>
     internal static bool IsHandlerType(INamedTypeSymbol handlerType, Compilation compilation)
     {
-        return IsHandlerType(handlerType, new LiteBusTypeCache(compilation));
+        return IsHandlerType(handlerType, LiteBusCompilationCache.Get(compilation).Symbols);
     }
 
     /// <summary>
@@ -163,9 +135,26 @@ internal static class HandlerAnalysis
     /// <returns><see langword="true" /> when the type implements a handler interface.</returns>
     internal static bool IsHandlerType(INamedTypeSymbol handlerType, LiteBusTypeCache typeCache)
     {
+        typeCache.MarkHandlerMapUsed();
+        return IsHandlerType(handlerType, typeCache.Symbols);
+    }
+
+    /// <summary>
+    ///     Determines whether the type implements any LiteBus handler interface using the shared symbol table.
+    /// </summary>
+    /// <param name="handlerType">The candidate handler type symbol.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the type implements a handler interface.</returns>
+    internal static bool IsHandlerType(INamedTypeSymbol handlerType, LiteBusKnownSymbols symbols)
+    {
+        if (!symbols.HasAnyHandlerInterface)
+        {
+            return false;
+        }
+
         foreach (var handlerInterface in handlerType.AllInterfaces)
         {
-            if (GetPipeline(typeCache, handlerInterface) is not null)
+            if (symbols.TryGetHandlerPipeline(handlerInterface) is not null)
             {
                 return true;
             }
@@ -201,9 +190,9 @@ internal static class HandlerAnalysis
             ? handlerType
             : handlerType.OriginalDefinition;
 
-        var typeCache = compilation is null ? null : new LiteBusTypeCache(compilation);
+        var symbols = compilation is null ? null : LiteBusCompilationCache.Get(compilation).Symbols;
 
-        if (!UsesBareMessageTypeParameter(openDefinition, typeCache))
+        if (!UsesBareMessageTypeParameter(openDefinition, symbols))
         {
             return false;
         }
@@ -215,7 +204,7 @@ internal static class HandlerAnalysis
             // Two parameters are closable only when the handler implements a contract taking both, in which case the
             // second binds to the result type the message declares. A second parameter the handler invented, a
             // TContext or a TStore, has nothing to bind to.
-            2 => !BindsBothParametersToATypedContract(openDefinition, typeCache),
+            2 => !BindsBothParametersToATypedContract(openDefinition, symbols),
             _ => true
         };
     }
@@ -233,6 +222,17 @@ internal static class HandlerAnalysis
     /// </remarks>
     internal static bool BindsBothParametersToATypedContract(INamedTypeSymbol openDefinition, LiteBusTypeCache? typeCache = null)
     {
+        return BindsBothParametersToATypedContract(openDefinition, typeCache?.Symbols);
+    }
+
+    /// <summary>
+    ///     Determines whether an arity-2 handler implements a contract taking both of its type parameters, in order.
+    /// </summary>
+    /// <param name="openDefinition">The open generic handler type definition.</param>
+    /// <param name="symbols">Optional pre-resolved compilation symbol table restricting matches to LiteBus handler interfaces.</param>
+    /// <returns><see langword="true" /> when the second parameter binds to a result type rather than to nothing.</returns>
+    internal static bool BindsBothParametersToATypedContract(INamedTypeSymbol openDefinition, LiteBusKnownSymbols? symbols)
+    {
         var parameters = openDefinition.TypeParameters;
 
         foreach (var handlerInterface in openDefinition.AllInterfaces)
@@ -242,7 +242,7 @@ internal static class HandlerAnalysis
                 continue;
             }
 
-            if (typeCache is not null && GetPipeline(typeCache, handlerInterface) is null)
+            if (symbols is not null && symbols.TryGetHandlerPipeline(handlerInterface) is null)
             {
                 continue;
             }
@@ -265,6 +265,17 @@ internal static class HandlerAnalysis
     /// <returns><see langword="true" /> when a handler interface message argument is a type parameter.</returns>
     internal static bool UsesBareMessageTypeParameter(INamedTypeSymbol openDefinition, LiteBusTypeCache? typeCache = null)
     {
+        return UsesBareMessageTypeParameter(openDefinition, typeCache?.Symbols);
+    }
+
+    /// <summary>
+    ///     Determines whether an open generic handler uses a bare message type parameter.
+    /// </summary>
+    /// <param name="openDefinition">The open generic handler type definition.</param>
+    /// <param name="symbols">Optional pre-resolved compilation symbol table restricting matches to LiteBus handler interfaces.</param>
+    /// <returns><see langword="true" /> when a handler interface message argument is a type parameter.</returns>
+    internal static bool UsesBareMessageTypeParameter(INamedTypeSymbol openDefinition, LiteBusKnownSymbols? symbols)
+    {
         foreach (var handlerInterface in openDefinition.AllInterfaces)
         {
             if (handlerInterface.TypeArguments.Length == 0)
@@ -272,7 +283,7 @@ internal static class HandlerAnalysis
                 continue;
             }
 
-            if (typeCache is not null && GetPipeline(typeCache, handlerInterface) is null)
+            if (symbols is not null && symbols.TryGetHandlerPipeline(handlerInterface) is null)
             {
                 continue;
             }

@@ -370,4 +370,17 @@ public static class DiagnosticDescriptors
         true,
         description: "The runtime counterpart is OutboxModuleBuilder.RequireDomainEventDecision, which throws before the commit for a drained event with no decision. A handler or a projection implementation counts as a subscription, the same evidence the subscribed staging rule relies on.",
         customTags: WellKnownDiagnosticTags.CompilationEnd);
+
+    /// <summary>
+    ///     Reports a keyed idempotency declaration for a result-producing command that does not set <c>ReplayResult = true</c>.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor MissingIdempotencyReplayResult = new(
+        DiagnosticIds.MissingIdempotencyReplayResult,
+        "Keyed idempotency declaration for result command omits ReplayResult",
+        "Idempotency declaration for result command '{0}' does not set ReplayResult = true. Repeats will throw PipelineContractException unless ReplayResult is set to true or a custom IMessageShortcut<{0}, {1}> handles repeats.",
+        "LiteBus.Handlers",
+        DiagnosticSeverity.Warning,
+        true,
+        description: "KeyedIdempotencyDeclaration.ReplayResult defaults to false, so a result-producing command stores no payload on its first run and throws PipelineContractException when a duplicate arrives. Set ReplayResult = true on the declaration, or register a custom typed shortcut for the command.",
+        customTags: WellKnownDiagnosticTags.CompilationEnd);
 }

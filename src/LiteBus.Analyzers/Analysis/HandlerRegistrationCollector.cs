@@ -15,17 +15,17 @@ namespace LiteBus.Analyzers.Analysis;
 ///     One instance serves one compilation. Symbol actions feed source types through <see cref="Add" /> while
 ///     <see cref="ToSourceRegistrations" /> and <see cref="ToRegistrations" /> run at compilation end, where they
 ///     sort the gathered source facts, with <see cref="ToRegistrations" /> additionally appending registrations
-///     from referenced assemblies.
+///     from the shared <see cref="ReferencedAssemblyIndex" />.
 /// </remarks>
 internal sealed class HandlerRegistrationCollector
 {
     /// <summary>
-    ///     The handler types already added, shared by the source and referenced assembly passes.
+    ///     The handler types already added from source symbols.
     /// </summary>
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processed = new(SymbolEqualityComparer.Default);
 
     /// <summary>
-    ///     The registration groups gathered from source types, one group per type in interface order.
+    ///     The registration groups gathered from source types, one group per matching type in interface order.
     /// </summary>
     private readonly ConcurrentBag<List<HandlerRegistration>> _sourceGroups = new();
 
@@ -49,7 +49,8 @@ internal sealed class HandlerRegistrationCollector
     /// <param name="symbol">The candidate handler type symbol.</param>
     /// <remarks>
     ///     Symbol actions already deliver nested types, so this method never recurses. Matches keep
-    ///     <see cref="INamedTypeSymbol.AllInterfaces" /> order inside the group.
+    ///     <see cref="INamedTypeSymbol.AllInterfaces" /> order inside the group and defer list and location
+    ///     allocation until a handler interface actually matches.
     /// </remarks>
     internal void Add(INamedTypeSymbol symbol)
     {
@@ -60,7 +61,7 @@ internal sealed class HandlerRegistrationCollector
 
         var group = CreateRegistrations(symbol);
 
-        if (group.Count > 0)
+        if (group is not null)
         {
             _sourceGroups.Add(group);
         }
@@ -76,8 +77,7 @@ internal sealed class HandlerRegistrationCollector
     /// </remarks>
     internal ImmutableArray<HandlerRegistration> ToSourceRegistrations()
     {
-        var compilation = _typeCache.Compilation;
-        var order = CompilationEndOrdering.GetSyntaxTreeOrder(compilation);
+        var order = _typeCache.CompilationCache.GetSyntaxTreeOrder();
 
         return [.. _sourceGroups
             .SelectMany(group => group)
@@ -89,30 +89,31 @@ internal sealed class HandlerRegistrationCollector
     }
 
     /// <summary>
-    ///     Gets all handler registrations: gathered source facts in discovery order, then referenced assemblies.
+    ///     Gets all handler registrations: gathered source facts in discovery order, then referenced assemblies from
+    ///     the shared compilation-end index.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>All discovered handler registrations.</returns>
     internal ImmutableArray<HandlerRegistration> ToRegistrations(CancellationToken cancellationToken = default)
     {
-        var compilation = _typeCache.Compilation;
-        var builder = ImmutableArray.CreateBuilder<HandlerRegistration>();
+        var sourceRegistrations = ToSourceRegistrations();
+        var referencedHandlers = _typeCache.CompilationCache
+            .GetReferencedAssemblyIndex(cancellationToken)
+            .Handlers;
 
-        builder.AddRange(ToSourceRegistrations());
-
-        foreach (var reference in compilation.References)
+        if (referencedHandlers.IsEmpty)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            return sourceRegistrations;
+        }
 
-            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assemblySymbol ||
-                !HandlerAnalysis.ShouldScanReferencedAssembly(assemblySymbol, compilation.Assembly))
-            {
-                continue;
-            }
+        var builder = ImmutableArray.CreateBuilder<HandlerRegistration>(sourceRegistrations.Length + referencedHandlers.Length);
+        builder.AddRange(sourceRegistrations);
 
-            foreach (var module in assemblySymbol.Modules)
+        foreach (var registration in referencedHandlers)
+        {
+            if (!_processed.ContainsKey(registration.HandlerType))
             {
-                CollectFromNamespace(module.GlobalNamespace, builder);
+                builder.Add(registration);
             }
         }
 
@@ -123,16 +124,23 @@ internal sealed class HandlerRegistrationCollector
     ///     Creates the handler registrations declared on one type symbol in interface order.
     /// </summary>
     /// <param name="symbol">The candidate handler type symbol.</param>
-    /// <returns>The registrations declared on the symbol, empty when it implements no handler interface.</returns>
-    private List<HandlerRegistration> CreateRegistrations(INamedTypeSymbol symbol)
+    /// <returns>
+    ///     The registrations declared on the symbol, or <see langword="null" /> when it implements no handler
+    ///     interface.
+    /// </returns>
+    private List<HandlerRegistration>? CreateRegistrations(INamedTypeSymbol symbol)
     {
-        var location = LiteBusSymbols.GetDiagnosticLocation(
-            _typeCache.Compilation,
-            symbol.Locations.FirstOrDefault(locationCandidate => locationCandidate.IsInSource) ?? symbol.Locations.FirstOrDefault() ?? Location.None);
+        var interfaces = symbol.AllInterfaces;
 
-        var group = new List<HandlerRegistration>();
+        if (interfaces.IsEmpty)
+        {
+            return null;
+        }
 
-        foreach (var handlerInterface in symbol.AllInterfaces)
+        List<HandlerRegistration>? group = null;
+        Location? location = null;
+
+        foreach (var handlerInterface in interfaces)
         {
             var pipeline = HandlerAnalysis.GetPipeline(_typeCache, handlerInterface);
 
@@ -141,50 +149,20 @@ internal sealed class HandlerRegistrationCollector
                 continue;
             }
 
+            if (group is null)
+            {
+                location = LiteBusSymbols.GetDiagnosticLocation(
+                    _typeCache.Compilation,
+                    symbol.Locations.FirstOrDefault(locationCandidate => locationCandidate.IsInSource) ??
+                    symbol.Locations.FirstOrDefault() ??
+                    Location.None);
+                group = new List<HandlerRegistration>(1);
+            }
+
             var messageType = handlerInterface.TypeArguments[0];
-            group.Add(new HandlerRegistration(symbol, messageType, pipeline, location));
+            group.Add(new HandlerRegistration(symbol, messageType, pipeline, location!));
         }
 
         return group;
-    }
-
-    /// <summary>
-    ///     Walks a referenced assembly namespace and registers handler types declared beneath it.
-    /// </summary>
-    /// <param name="namespaceSymbol">The namespace to walk.</param>
-    /// <param name="builder">The registration builder.</param>
-    private void CollectFromNamespace(INamespaceSymbol namespaceSymbol, ImmutableArray<HandlerRegistration>.Builder builder)
-    {
-        foreach (var member in namespaceSymbol.GetMembers())
-        {
-            if (member is INamespaceSymbol nestedNamespace)
-            {
-                CollectFromNamespace(nestedNamespace, builder);
-            }
-            else if (member is INamedTypeSymbol namedType)
-            {
-                AddReferencedType(namedType, builder);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Adds handler registrations for one referenced assembly type and its nested types.
-    /// </summary>
-    /// <param name="symbol">The candidate handler type symbol.</param>
-    /// <param name="builder">The registration builder.</param>
-    private void AddReferencedType(INamedTypeSymbol symbol, ImmutableArray<HandlerRegistration>.Builder builder)
-    {
-        if (symbol.TypeKind == TypeKind.Interface || !_processed.TryAdd(symbol, 0))
-        {
-            return;
-        }
-
-        builder.AddRange(CreateRegistrations(symbol));
-
-        foreach (var nestedType in symbol.GetTypeMembers())
-        {
-            AddReferencedType(nestedType, builder);
-        }
     }
 }

@@ -32,6 +32,7 @@ internal static class HandlerCoverageAnalysis
         CancellationToken cancellationToken)
     {
         var markers = MessageAnalysis.GetMarkerMetadataNames(kind);
+        var handlerIndex = new HandlerLookupIndex(mainHandlers);
         List<INamedTypeSymbol> unhandled = [];
 
         foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols
@@ -57,7 +58,7 @@ internal static class HandlerCoverageAnalysis
                     continue;
                 }
 
-                if (MessageAnalysis.HasMainHandler(type, mainHandlers, openGenericHandlers, compilation))
+                if (MessageAnalysis.HasMainHandler(type, handlerIndex, openGenericHandlers, compilation))
                 {
                     continue;
                 }

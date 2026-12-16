@@ -150,4 +150,9 @@ internal static class DiagnosticIds
     ///     A domain event type states no outbox decision while required decisions are on.
     /// </summary>
     internal const string UndecidedDomainEvent = "LB1031";
+
+    /// <summary>
+    ///     A keyed idempotency declaration for a result-producing command does not set <c>ReplayResult = true</c>.
+    /// </summary>
+    internal const string MissingIdempotencyReplayResult = "LB1032";
 }

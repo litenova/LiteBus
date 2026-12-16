@@ -31,3 +31,4 @@
 | LB1029  | LiteBus.Contracts     | Warning  | Durable message type has no contract attribute |
 | LB1030  | LiteBus.Contracts     | Warning  | Contract registration disagrees with [MessageContract]
 | LB1031  | LiteBus.Outbox        | Warning  | Domain event states no outbox decision
+| LB1032  | LiteBus.Handlers      | Warning  | Keyed idempotency declaration for result command omits ReplayResult

@@ -21,16 +21,7 @@ internal static class CompilationEndOrdering
     /// <returns>The zero-based position of each tree in compilation order.</returns>
     internal static Dictionary<SyntaxTree, int> GetSyntaxTreeOrder(Compilation compilation)
     {
-        var order = new Dictionary<SyntaxTree, int>();
-        var index = 0;
-
-        foreach (var tree in compilation.SyntaxTrees)
-        {
-            order[tree] = index;
-            index++;
-        }
-
-        return order;
+        return LiteBusCompilationCache.Get(compilation).GetSyntaxTreeOrder();
     }
 
     /// <summary>
