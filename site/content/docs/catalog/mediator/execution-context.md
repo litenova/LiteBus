@@ -20,10 +20,13 @@
 - `Cause`, the committed fact that caused a root mediation, or `null` for a nested mediation or an application-started root
 - `MessageResult`
 - `SuppressPostHandlers()`
+- `ReleaseIdempotencyClaim()` (extension method on `IExecutionContext`, not a member)
 
 `IExecutionContext` is registered as a scoped dependency, so a handler declares it as a constructor parameter and the dependency appears in the type signature. `AmbientExecutionContext` stores the current context in an `AsyncLocal<IExecutionContext?>` and is the way to reach it from code that runs outside dependency injection. `CreateScope` sets and restores the ambient context for nested mediations and async flows.
 
 Scoped here means per mediation. The mediator opens the ambient scope before it creates the dispatch scope, and there is one dispatch scope per mediation, so resolving the scoped service returns the context of the mediation in flight.
+
+Beside `SuppressPostHandlers()`, a handler can call `ReleaseIdempotencyClaim()` on the injected context. The method is the extension method `IdempotencyExecutionContextExtensions.ReleaseIdempotencyClaim` in `LiteBus.Messaging.Abstractions`, not a member of `IExecutionContext`. It requests that the active idempotency claim for this mediation be released rather than marked applied, even when the mediation ends `Succeeded`, so the unit of work still commits and a retry with the same key runs the handler again. For a store implementing `ISeparatelyCommittedIdempotencyStore` with a unit of work, the release is deferred until after the commit completes, with the same post-commit retry rule as a completion. Calling it when no claim was granted is a safe no-op, and a `null` context throws `ArgumentNullException`. See [Command Idempotency](command-idempotency.md) and [Releasing a Claim on a Transient Success](../../concepts/idempotency.md#releasing-a-claim-on-a-transient-success).
 
 A handler that sends or publishes another message starts a nested mediation whose parent is the handler's own context. Before a nested mediation starts, the mediator evaluates every registered `IMediationNestingRule` against a `MediationNestingContext` carrying the enclosing context and the inner message type; the first denial throws `NestedMediationException` naming both message types. A root mediation, which has no enclosing context, skips rule resolution entirely.
 
@@ -62,6 +65,7 @@ public sealed class ContextAwarePreHandler : ICommandPreHandler<CreateOrderComma
 | `MessageModuleBuilder.UseTimeProvider(TimeProvider)` | Pins the clock `HandledAt` is read from, for tests |
 | `IExecutionContext.MessageResult` | Result override written by a post-handler |
 | `IExecutionContext.SuppressPostHandlers()` | Skips the post-handlers that have not run yet |
+| `IdempotencyExecutionContextExtensions.ReleaseIdempotencyClaim(context)` | Requests release of the current mediation idempotency claim on `Succeeded`, preserving the outcome and the unit-of-work commit; safe no-op without a granted claim |
 | `Verdict` | Refuses a message from a guard, with a reason and an optional code |
 | `Shortcut` / `Shortcut<TResult>` | Answers a message from a shortcut, so the main handler never runs |
 | `AmbientExecutionContext.Current` | The current ambient context |
@@ -94,6 +98,8 @@ public sealed class ContextAwarePreHandler : ICommandPreHandler<CreateOrderComma
 - `Items` and the audit scope state are safe for concurrent use by parallel event handlers. Two handlers racing to set one key leave whichever value landed last, and parallel audit writes share one scope state.
 - A shortcut that stops a result-returning command or query supplies the result through its answer, not through the context. A refusal supplies no result, and the value a refused caller receives comes from a registered refusal mapper.
 - A `MessageResult` write in the void command flow is ignored by the strategy return path.
+- `ReleaseIdempotencyClaim()` changes only idempotency settlement. It preserves `MediationOutcome.Succeeded`, so the unit of work commits normally, and it settles nothing when the mediation granted no claim. With a separately committed store and a unit of work, the release runs after the commit with retries, and a failed commit still releases the deferred claim before the commit exception propagates.
+- The companion declaration predicate, `KeyedIdempotencyDeclaration.ReleaseClaimWhen<TResult>`, decides the same release from the mediation result at settlement time; see [Command Idempotency](command-idempotency.md).
 
 ## Non-Goals
 
@@ -123,6 +129,11 @@ Operational alternatives:
 | `HandledAt_is_read_once_when_the_mediation_starts` | `LiteBus.Mediator.UnitTests` |
 | `Nested_mediation_reads_its_own_instant` | `LiteBus.Mediator.UnitTests` |
 | `Each_mediation_reads_a_fresh_instant` | `LiteBus.Mediator.UnitTests` |
+| `ReleaseIdempotencyClaim_commits_unit_of_work_and_releases_claim_so_retry_runs_again` | `LiteBus.Mediator.UnitTests` |
+| `ReleaseIdempotencyClaim_without_active_claim_is_a_safe_noop` | `LiteBus.Mediator.UnitTests` |
+| `SeparatelyCommittedStore_with_unit_of_work_commits_before_releasing_and_retries_transient_release_failure` | `LiteBus.Mediator.UnitTests` |
+| `SeparatelyCommittedStore_releases_deferred_release_claim_when_commit_throws` | `LiteBus.Mediator.UnitTests` |
+| `CommandBatch_with_separately_committed_store_commits_then_retries_post_commit_release` | `LiteBus.Mediator.UnitTests` |
 
 ### Untested
 

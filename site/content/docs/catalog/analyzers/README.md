@@ -1,6 +1,6 @@
 # Analyzers
 
-`LiteBus.Analyzers` provides compile-time rules for handler coverage, handler uniqueness, durable contract registration, inbox acceptance shape, transactional configuration wiring, required declarations, shortcut and handler-priority shape, command handler discipline, subscriber naming, definition concerns, and domain event decisions. The package has no runtime dependency, so application projects and test projects can both reference it.
+`LiteBus.Analyzers` provides compile-time rules for handler coverage, handler uniqueness, durable contract registration, inbox acceptance shape, transactional configuration wiring, required declarations, shortcut and handler-priority shape, command handler discipline, subscriber naming, definition concerns, idempotency replay results, and domain event decisions. The package has no runtime dependency, so application projects and test projects can both reference it.
 
 This page is the contributor contract reference for the rule inventory. Readers using LiteBus start with [the documentation overview](../../index.md).
 
@@ -29,6 +29,7 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | [analyzers.transactional-outbox-dbcontext](transactional-outbox-wiring.md) | Transactional outbox store injected without DbContext | GA |
 | [analyzers.missing-audit-declaration](audit-declaration.md) | Command or query states no audit position | GA |
 | [analyzers.untyped-shortcut-on-result-message](shortcut-contracts.md) | Untyped shortcut on a message that produces a result | GA |
+| [analyzers.missing-idempotency-replay-result](idempotency-replay-result.md) | Keyed idempotency declaration for a result command omits ReplayResult | GA |
 | [analyzers.missing-declaration](required-declarations.md) | Command or query states no position on a required declaration | GA |
 | [analyzers.reserved-handler-priority](reserved-handler-priority.md) | Handler priority inside the reserved range | GA |
 | [analyzers.nested-mediation-in-command-handler](nested-mediation-in-command-handler.md) | Command handler mediates another message inside its handle method | GA |
@@ -41,7 +42,7 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | [analyzers.contract-registration-mismatch](contract-registration.md) | Contract registration disagrees with [MessageContract] | GA |
 | [analyzers.domain-event-decision](domain-event-decisions.md) | Domain event states no outbox decision | GA |
 
-## Diagnostic Inventory (LB1001-LB1031)
+## Diagnostic Inventory (LB1001-LB1032)
 
 | ID | Severity | Category | Rule | Capability page |
 | --- | --- | --- | --- | --- |
@@ -76,6 +77,7 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | `LB1029` | Warning | `LiteBus.Contracts` | Durable type without `[MessageContract]` in an assembly that names a registering assembly | [contract-registration.md](contract-registration.md) |
 | `LB1030` | Warning | `LiteBus.Contracts` | Explicit registration name or version disagrees with `[MessageContract]` | [contract-registration.md](contract-registration.md) |
 | `LB1031` | Warning | `LiteBus.Outbox` | Domain event type states no outbox decision while required decisions are on | [domain-event-decisions.md](domain-event-decisions.md) |
+| `LB1032` | Warning | `LiteBus.Handlers` | Keyed idempotency declaration for a result command omits `ReplayResult = true` | [idempotency-replay-result.md](idempotency-replay-result.md) |
 
 ## Suppression Policy
 

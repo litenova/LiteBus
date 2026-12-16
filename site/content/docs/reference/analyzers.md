@@ -12,7 +12,7 @@
 
 Analyzers have no runtime dependency on LiteBus libraries.
 
-## Rule Inventory (LB1001-LB1031)
+## Rule Inventory (LB1001-LB1032)
 
 | ID | Severity | Category | Summary |
 | --- | --- | --- | --- |
@@ -47,10 +47,11 @@ Analyzers have no runtime dependency on LiteBus libraries.
 | LB1029 | Warning | Contracts | Durable command or event in an assembly carrying `[assembly: MessageContractsRegisteredIn]` has no `[MessageContract]` |
 | LB1030 | Warning | Contracts | Explicit `Register<TMessage>(name, version)` name or version differs from the message type's `[MessageContract]` |
 | LB1031 | Warning | Outbox | Domain event states no outbox decision while required decisions are on |
+| LB1032 | Warning | Handlers | Keyed idempotency declaration for a result-producing command omits `ReplayResult = true` |
 
 ## Build-Only Rules
 
-LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, LB1021, LB1026, LB1027, LB1029, and LB1031 need facts from the whole compilation. A handler in one file satisfies a command declared in another, and a `Register` call in a module satisfies a contract declared elsewhere. These rules gather facts as each file is analyzed and report once at compilation end. Their descriptors carry the `CompilationEnd` tag.
+LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, LB1021, LB1026, LB1027, LB1029, LB1031, and LB1032 need facts from the whole compilation. A handler in one file satisfies a command declared in another, and a `Register` call in a module satisfies a contract declared elsewhere. These rules gather facts as each file is analyzed and report once at compilation end. Their descriptors carry the `CompilationEnd` tag.
 
 `dotnet build` and CI report them as usual. Visual Studio and other hosts that analyze one open file at a time do not show them inline while you edit. They appear in the error list after a build, or with full solution analysis enabled. The remaining rules inspect one type or one invocation and report live while you type.
 
@@ -58,7 +59,7 @@ LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, 
 
 Compilation-end rules analyze one project at a time. They see the syntax of the compilation under analysis plus the types declared in eligible referenced assemblies. Registrations, tag filters, and handlers that live in another project are invisible, so the rule still reports a message handled or registered in an upper layer when it analyzes the lower layer.
 
-Message candidates for LB1007, LB1008, LB1009, LB1011, and LB1017 are scoped to the analyzed assembly, because a message from a referenced assembly cannot be annotated from the compilation being built. A contracts assembly that carries `[assembly: MessageContractsRegisteredIn("Module.Assembly")]` hands LB1007, LB1008, LB1009, and LB1017 to the named assembly: its own compilation and consuming modules stop reporting those contracts, the named assembly reports any contract it does not register, and it reports any of the attributed assembly's message types without a main handler at the first location of its own compilation. See [Contract Registration](../catalog/analyzers/contract-registration.md) and [Handler Coverage](../catalog/analyzers/handler-coverage.md). In the attributed compilation itself, LB1029 reports every durable command or event without `[MessageContract]`, so an unattributed type cannot go silent everywhere. Handlers from eligible referenced assemblies still satisfy LB1008 and LB1009 coverage. Keep the handler or the registration call in the same compilation as the message type, or suppress the diagnostic at the declaration with a comment naming the project that owns it. LB1012 is the exception. It compares handler simple names across assemblies by design.
+Message candidates for LB1007, LB1008, LB1009, LB1011, and LB1017 are scoped to the analyzed assembly, because a message from a referenced assembly cannot be annotated from the compilation being built. A contracts assembly that carries `[assembly: MessageContractsRegisteredIn("Module.Assembly")]` hands LB1007, LB1008, LB1009, and LB1017 to the named assembly: its own compilation and consuming modules stop reporting those contracts, the named assembly reports any contract it does not register, and it reports any of the attributed assembly's message types without a main handler at the first location of its own compilation. See [Contract Registration](../catalog/analyzers/contract-registration.md) and [Handler Coverage](../catalog/analyzers/handler-coverage.md). In the attributed compilation itself, LB1029 reports every durable command or event without `[MessageContract]`, so an unattributed type cannot go silent everywhere. Handlers from eligible referenced assemblies still satisfy LB1008 and LB1009 coverage. Keep the handler or the registration call in the same compilation as the message type, or suppress the diagnostic at the declaration with a comment naming the project that owns it. LB1012 is the exception. It compares handler simple names across assemblies by design, but only for handler types visible in the analyzed compilation and in the global namespace of referenced assemblies that reference LiteBus. `internal` handlers in a referenced assembly are omitted from that walk unless `InternalsVisibleTo` grants the analyzed assembly access, and reference assemblies that strip non-public types omit them as well. Sibling module assemblies that do not reference each other likewise cannot see one another during their own compilation, so neither compilation reports a simple name the other module also declares. Runtime composition covers both blind spots: the message registry holds `internal` handlers registered through `RegisterFromAssembly`, `LiteBusCompositionSummary.CrossAssemblyHandlerNameCollisions` records every cross-assembly simple-name collision for one message without an explicit `[SubscriberName(...)]`, `OutboxModule` fails per-handler delivery composition on the collision when `EnablePerHandlerDelivery()` is active, and `EventModuleBuilder.RequireDistinctHandlerSimpleNames()` opts event handlers into the same startup failure. See [Cross-Assembly Handlers](../catalog/analyzers/cross-assembly-handlers.md).
 
 ## Reserved Handler Priority (LB1022)
 
@@ -172,6 +173,22 @@ public sealed class SkipCreatedProduct : ICommandShortcut<CreateProductCommand, 
 ```
 
 Open generic shortcuts are not reported. The message type is a type parameter, so the result type is unknown until dispatch. See [The Handler Pipeline](../concepts/handler-pipeline.md).
+
+## Missing Idempotency Replay Result (LB1032)
+
+LB1032 reports a keyed idempotency declaration for an `ICommand<TResult>` that omits `ReplayResult = true`. The declaration defaults to no replay, so the first attempt stores no payload and a duplicate delivery raises `PipelineContractException` instead of replaying an answer. The rule inspects `IIdempotencyDefinition<TCommand>`, `IMessageDefinition<TCommand, IdempotencyDeclaration>`, `IMessageDefinition<TCommand>.Describe`, and `IMultiMessageDefinition` catalog lambdas, and reports only a direct creation through `KeyedBy`, `KeyedByContext`, or `new KeyedIdempotencyDeclaration`, including chains through `WithFingerprint` and `ReleaseClaimWhen`. It stays silent for void commands, for `Exempt(...)`, for a declaration returned by a helper call, for a non-constant `ReplayResult` expression, and for a command covered by a custom typed `IMessageShortcut<TCommand, TResult>` in the compilation or a referenced assembly. The built-in idempotency shortcut and an untyped shortcut do not suppress it.
+
+```csharp
+// LB1032: SubmitRefundCommand produces Guid
+public sealed class SubmitRefundCommandIdempotency : IIdempotencyDefinition<SubmitRefundCommand>
+{
+    public IdempotencyDeclaration Idempotency =>
+        IdempotencyDeclaration.KeyedBy<SubmitRefundCommand>(command => command.RefundId.ToString())
+            with { ReplayResult = true };
+}
+```
+
+Startup validation is the runtime counterpart. When `EnableIdempotency()` is active, `CommandModule` fails composition with `LiteBusConfigurationException` for every registered concrete result command whose resolved keyed declaration omits replay, however the declaration was produced. A custom typed shortcut suppresses startup validation only when it runs ahead of `IdempotentCommandShortcut<TCommand, TCommandResult>` in the effective shortcut order. See [Missing Idempotency Replay Result](../catalog/analyzers/idempotency-replay-result.md) and [Commands That Produce a Result](../concepts/idempotency.md#commands-that-produce-a-result).
 
 ## Contract Registration Split (LB1007 vs LB1017)
 

@@ -40,7 +40,9 @@ internal static class LiteBusSourceGenerator
 
         AppendHeader(builder);
         AppendMessages(builder, id);
+        AppendDefinitions(builder, id);
         AppendHandlerExtensions(builder, id);
+        AppendTypeReferences(builder, id);
         AppendServices(builder, id);
         AppendRegistration(builder, id);
 
@@ -60,6 +62,7 @@ internal static class LiteBusSourceGenerator
     {
         builder.AppendLine("using System;");
         builder.AppendLine("using System.Collections.Generic;");
+        builder.AppendLine("using System.Net.Http;");
         builder.AppendLine("using System.Threading;");
         builder.AppendLine("using System.Threading.Tasks;");
         builder.AppendLine("using LiteBus.Commands.Abstractions;");
@@ -87,10 +90,20 @@ internal static class LiteBusSourceGenerator
         builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"[HandlerTag(\"cost-tag-{id}\")]");
         builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostCommandHandler{id} : ICommandHandler<CostCommand{id}>");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"{{");
+        builder.AppendLine("{");
+        builder.AppendLine("    private readonly ICommandMediator _mediator;");
+        builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"    public CostCommandHandler{id}(ICommandMediator mediator, HttpClient client)");
+        builder.AppendLine("    {");
+        builder.AppendLine("        _mediator = mediator;");
+        builder.AppendLine("    }");
+        builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"    public Task HandleAsync(CostCommand{id} command, CancellationToken cancellationToken = default)");
-        builder.AppendLine("        => Task.CompletedTask;");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"}}");
+        builder.AppendLine("    {");
+        builder.AppendLine("        _ = _mediator.SendAsync(command, cancellationToken: cancellationToken);");
+        builder.AppendLine("        return Task.CompletedTask;");
+        builder.AppendLine("    }");
+        builder.AppendLine("}");
         builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed record CostResultCommand{id}(string Name) : ICommand<int>;");
         builder.AppendLine();
@@ -102,8 +115,19 @@ internal static class LiteBusSourceGenerator
         builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed record CostQuery{id}(int ItemId) : IQuery<string>;");
         builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostQueryDependency{id}");
+        builder.AppendLine("{");
+        builder.AppendLine("}");
+        builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostQueryHandler{id} : IQueryHandler<CostQuery{id}, string>");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"{{");
+        builder.AppendLine("{");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"    private readonly CostQueryDependency{id} _dependency;");
+        builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"    public CostQueryHandler{id}(CostQueryDependency{id} dependency)");
+        builder.AppendLine("    {");
+        builder.AppendLine("        _dependency = dependency;");
+        builder.AppendLine("    }");
+        builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"    public Task<string> HandleAsync(CostQuery{id} query, CancellationToken cancellationToken = default)");
         builder.AppendLine("        => Task.FromResult(\"ok\");");
         builder.AppendLine(CultureInfo.InvariantCulture, $"}}");
@@ -131,6 +155,41 @@ internal static class LiteBusSourceGenerator
     }
 
     /// <summary>
+    ///     Appends idempotency definitions and message definition classes for the file's commands.
+    /// </summary>
+    /// <param name="builder">The source under construction.</param>
+    /// <param name="id">The zero-padded file index kept unique across files.</param>
+    private static void AppendDefinitions(StringBuilder builder, string id)
+    {
+        builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostCommandIdempotency{id} : IIdempotencyDefinition<CostCommand{id}>");
+        builder.AppendLine("{");
+        builder.AppendLine("    public IdempotencyDeclaration Idempotency =>");
+        builder.AppendLine("        IdempotencyDeclaration.KeyedByContext();");
+        builder.AppendLine("}");
+        builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostResultCommandIdempotency{id} : IIdempotencyDefinition<CostResultCommand{id}>");
+        builder.AppendLine("{");
+        builder.AppendLine("    public IdempotencyDeclaration Idempotency =>");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        IdempotencyDeclaration.KeyedBy<CostResultCommand{id}>(command => command.Name) with {{ ReplayResult = true }};");
+        builder.AppendLine("}");
+        builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostCommandKeyedDefinition{id} : IMessageDefinition<CostCommand{id}, IdempotencyDeclaration>");
+        builder.AppendLine("{");
+        builder.AppendLine("    public IdempotencyDeclaration Value =>");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        IdempotencyDeclaration.KeyedBy<CostCommand{id}>(command => \"cost.command.{id}\");");
+        builder.AppendLine("}");
+        builder.AppendLine();
+        builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostCommandDefinition{id} : IMessageDefinition<CostCommand{id}>");
+        builder.AppendLine("{");
+        builder.AppendLine("    public void Describe(IMessageDeclarations declarations)");
+        builder.AppendLine("    {");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        declarations.Authorized(\"cost.command.{id}\");");
+        builder.AppendLine("    }");
+        builder.AppendLine("}");
+        builder.AppendLine();
+    }
+
+    /// <summary>
     ///     Appends a typed shortcut and a supported open generic pre-handler.
     /// </summary>
     /// <param name="builder">The source under construction.</param>
@@ -149,6 +208,37 @@ internal static class LiteBusSourceGenerator
         builder.AppendLine("    public Task PreHandleAsync(TCommand command, CancellationToken cancellationToken = default)");
         builder.AppendLine("        => Task.CompletedTask;");
         builder.AppendLine(CultureInfo.InvariantCulture, $"}}");
+        builder.AppendLine();
+    }
+
+    /// <summary>
+    ///     Appends <c>typeof</c> expressions over the file's message and handler types.
+    /// </summary>
+    /// <param name="builder">The source under construction.</param>
+    /// <param name="id">The zero-padded file index kept unique across files.</param>
+    private static void AppendTypeReferences(StringBuilder builder, string id)
+    {
+        builder.AppendLine(CultureInfo.InvariantCulture, $"public static class CostTypeReferences{id}");
+        builder.AppendLine("{");
+        builder.AppendLine("    public static readonly Type[] MessageTypes =");
+        builder.AppendLine("    [");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostCommand{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostResultCommand{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostQuery{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostStreamQuery{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostEvent{id})");
+        builder.AppendLine("    ];");
+        builder.AppendLine();
+        builder.AppendLine("    public static readonly Type[] HandlerTypes =");
+        builder.AppendLine("    [");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostCommandHandler{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostResultCommandHandler{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostQueryHandler{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostStreamQueryHandler{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostEventHandler{id}),");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        typeof(CostLogger{id}<>)");
+        builder.AppendLine("    ];");
+        builder.AppendLine("}");
         builder.AppendLine();
     }
 
@@ -215,25 +305,15 @@ internal static class LiteBusSourceGenerator
     /// <param name="id">The zero-padded file index kept unique across files.</param>
     private static void AppendRegistration(StringBuilder builder, string id)
     {
-        builder.AppendLine(CultureInfo.InvariantCulture, $"public sealed class CostContractsRegistry{id}");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"{{");
-        builder.AppendLine("    public void Register<T>(string name, int version)");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    {{");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    }}");
-        builder.AppendLine();
-        builder.AppendLine("    public void RegisterFromAssembly(System.Reflection.Assembly assembly)");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    {{");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    }}");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"}}");
-        builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"public static class CostContractConfiguration{id}");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"{{");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    public static void Configure(CostContractsRegistry{id} contracts)");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    {{");
+        builder.AppendLine("{");
+        builder.AppendLine("    public static void Configure(IContractWriter contracts)");
+        builder.AppendLine("    {");
         builder.AppendLine(CultureInfo.InvariantCulture, $"        contracts.Register<CostCommand{id}>(\"cost.command.{id}\", 1);");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"        contracts.Register(typeof(CostResultCommand{id}), \"cost.result-command.{id}\", 1);");
         builder.AppendLine(CultureInfo.InvariantCulture, $"        contracts.RegisterFromAssembly(typeof(CostCommand{id}).Assembly);");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"    }}");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"}}");
+        builder.AppendLine("    }");
+        builder.AppendLine("}");
         builder.AppendLine();
         builder.AppendLine(CultureInfo.InvariantCulture, $"public static class CostModuleConfiguration{id}");
         builder.AppendLine(CultureInfo.InvariantCulture, $"{{");

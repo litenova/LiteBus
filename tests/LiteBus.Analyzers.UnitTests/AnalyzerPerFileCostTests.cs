@@ -27,7 +27,7 @@ public sealed class AnalyzerPerFileCostTests
     /// <summary>
     ///     The maximum acceptable per-file execution time for one analyzer over the large compilation.
     /// </summary>
-    private static readonly TimeSpan MaxPerFileExecutionTime = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan MaxPerFileExecutionTime = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     ///     The allowance added to the scaled baseline when comparing large and small compilations.
@@ -64,8 +64,8 @@ public sealed class AnalyzerPerFileCostTests
         AssertFlatCosts(analyzers, smallCosts, largeCosts);
 
         Assert.True(
-            analyzers.Length >= 19,
-            FormattableString.Invariant($"Expected at least 19 LiteBus analyzers but discovered {analyzers.Length}."));
+            analyzers.Length >= 29,
+            FormattableString.Invariant($"Expected at least 29 LiteBus analyzers but discovered {analyzers.Length}."));
     }
 
     /// <summary>
