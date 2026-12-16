@@ -7,6 +7,10 @@
 
 Tenant metadata partitions durable idempotency, store queries, processor leasing, saga correlation, and optional transport routing. LiteBus carries the tenant identifier, and the application remains responsible for authentication and authorization.
 
+## What It Does
+
+Tenant metadata partitions durable idempotency, store queries, processor leasing, saga correlation, and optional transport routing. LiteBus carries the tenant identifier on accept metadata, enqueue metadata, and envelopes. The application remains responsible for authentication and authorization, and for deciding which tenant a message belongs to.
+
 ## Tenant Model
 
 `TenantScope` makes the command boundary explicit:
@@ -30,6 +34,8 @@ await inbox.AcceptAsync(item, cancellationToken).ConfigureAwait(false);
 ```
 
 `InboxAcceptItem<TMessage>.WithTenant(message, tenantId)` provides the same composition for the common inbox case.
+
+Both durable builders can also propagate the tenant automatically. `InboxModuleBuilder.UseAmbientTenant()` and `OutboxModuleBuilder.UseAmbientTenant()` stamp the tenant of the ambient execution identity onto envelopes whose item tenant is `TenantScope.Unscoped`. An explicit `TenantScope.Isolated` item tenant always wins, and outside a mediation the envelope stays unscoped. Staged domain events stamp the ambient tenant the same way when `UseAmbientTenant()` is enabled on the outbox builder.
 
 ## Durable Partition Semantics
 
@@ -61,6 +67,8 @@ inbox.UseProcessorOptions(new InboxProcessorOptions
 A processor with this configuration leaves `tenant-b` rows pending. A separate processor configured for `tenant-b` can lease those rows from the same store. Lease requests use the same null semantics on every store. `null` leases across all tenants, and a blank value leases unscoped rows only, matching the manager filter rule below.
 
 Processor leasing belongs to the inbox and outbox domains. It does not depend on transport routing abstractions.
+
+`OutboxProcessorOptions.MaxLeasedPerTenant` is an outbox-only cap with no inbox equivalent. It limits how many envelopes of one tenant a single lease returns, passed to the store as `OutboxLeaseRequest.MaxPerTenant`. `null` (the default) means no cap. Unscoped envelopes count as one tenant.
 
 ## Ingress Trust Boundary
 
@@ -103,6 +111,11 @@ For example, `GET /litebus/inbox/messages?tenantId=tenant-a&status=Pending` retu
 | `LiteBus.Transport.Abstractions` | `ITenantRoutingStrategy` and `TransportHeaders.TenantId` |
 | Built-in storage adapters | Tenant persistence, idempotency, query, purge, and lease predicates |
 
+## Requires
+
+- Register one inbox or outbox storage adapter. Built-in stores persist the tenant identifier and apply it in idempotency, query, purge, and lease predicates.
+- Set the tenant on accept or enqueue metadata, or enable `UseAmbientTenant()` on the builder for ambient propagation.
+
 ## Invariants
 
 - The same idempotency key can identify one row per tenant partition.
@@ -127,6 +140,8 @@ Inbox and outbox meters do not attach tenant identifiers. Use manager filters fo
 
 ## Test Coverage
 
+### Covered
+
 The tenant contract is covered at each boundary:
 
 - `InboxStoreContractTests` and `OutboxStoreContractTests` verify tenant-filtered leasing and querying. The inbox contract also verifies deduplication within a tenant and independence across tenants.
@@ -137,6 +152,8 @@ The tenant contract is covered at each boundary:
 - `OutboxTenantRoutingRegistrationTests.Dispatcher_WhenTenantRoutingRegistered_ShouldConsultStrategy` verifies that the resolved dispatcher consults a strategy set on `TransportOutboxDispatcherOptions.TenantRoutingStrategy`.
 - Broker dispatch integration tests verify `tenant-id` propagation for AMQP, Kafka, Azure Service Bus, AWS SQS, and the in-memory transport.
 - `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_WithTenantScopedAccepts_ShouldPersistSeparateSagaRows` verifies two tenants with the same saga correlation create separate PostgreSQL rows.
+
+### Untested
 
 One low-priority stress case remains: fairness across a large number of tenant-specific processor instances. Correct partition filtering is covered. Throughput depends on the store, batch size, worker count, and broker topology selected by the application.
 

@@ -17,7 +17,7 @@ They stop being the right shape when the declaration needs real types, shared co
 
 A definition is ordinary C# declared beside the message it describes, so a feature folder holds the command, its handler, its validator, and one definition class per concern together:
 
-```
+```text
 Organizations/CreateOrganization/
     CreateOrganizationCommand.cs
     CreateOrganizationCommandHandler.cs
@@ -550,7 +550,7 @@ The document carries a `schemaVersion` field, the messages with their per-messag
 }
 ```
 
-Keys sort ordinally at every level, so the output is byte-identical across runs and process restarts for the same composition. Types are full names, which stay stable across assembly versions and precise across namespaces. Values render as invariant strings rather than structure, because a value is an application object of arbitrary shape, sometimes holding a function no serializer accepts. Retain the export per release as the compliance artifact built from source records, and diff it between builds in CI: exemptions carry the rationales auditors read, deliberate overrides are searchable `Replace` call sites rather than silent overwrites, and `LiteBusCompositionSummary.ToString()` keeps logging the same startup line it always has.
+Keys sort ordinally at every level, so the output is byte-identical across runs and process restarts for the same composition. Types are full names, which stay stable across assembly versions and precise across namespaces. Values render as invariant strings rather than structure, because a value is an application object of arbitrary shape, sometimes holding a function no serializer accepts. Retain the export per release as the compliance artifact built from source records, and diff it between builds in CI: exemptions carry the rationales auditors read, deliberate overrides are searchable `Replace` call sites rather than silent overwrites.
 
 Ports name the resolved implementation of every port and whether it is still the framework default. The model resolved from the container reports the effective implementations, including replacements the application registered directly with its own container after LiteBus composed; the model handed to `ValidateComposition` checks reports ports as LiteBus composed them. Features outside messaging join the export without a table change: each contributes one named section through an `ICompositionSectionSource` instance, so refusal mappings, recurring registrations, and other feature-owned composition arrive under their own section names.
 

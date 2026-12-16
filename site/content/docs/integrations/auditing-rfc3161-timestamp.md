@@ -11,7 +11,7 @@ Reference `LiteBus.Auditing` and `LiteBus.Auditing.Anchors.Timestamping`.
 ## Register
 
 ```csharp
-services.AddLiteBus(registry => registry.AddAuditing(auditing => auditing
+services.AddLiteBus(builder => builder.AddAuditing(auditing => auditing
     .UseMartenStore()
     .UseHashChain(chain => chain
         .TimestampCheckpoints(new Uri("https://tsa.example.com/tsa")))));

@@ -34,6 +34,11 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 ///         batch.
 ///     </para>
 ///     <para>
+///         Access to the pending list of one context is synchronized on that list, so concurrent
+///         <see cref="Enqueue(DbContext, InboxEnvelope)" />, <see cref="TryFindPending" />, and flush operations on
+///         the same context cannot corrupt the list.
+///     </para>
+///     <para>
 ///         Register the interceptor on the application <see cref="DbContext" /> through
 ///         <see
 ///             cref="InboxDbContextExtensions.AddLiteBusInboxInterceptor(DbContextOptionsBuilder, LiteBusInboxSaveChangesInterceptor)" />
@@ -60,7 +65,11 @@ public sealed class LiteBusInboxSaveChangesInterceptor : SaveChangesInterceptor
         ArgumentNullException.ThrowIfNull(envelope);
 
         var pending = _pendingEnvelopesByContext.GetValue(context, static _ => []);
-        pending.Add(envelope);
+
+        lock (pending)
+        {
+            pending.Add(envelope);
+        }
     }
 
     /// <summary>
@@ -77,31 +86,39 @@ public sealed class LiteBusInboxSaveChangesInterceptor : SaveChangesInterceptor
         ArgumentNullException.ThrowIfNull(envelope);
         existing = default!;
 
-        if (!_pendingEnvelopesByContext.TryGetValue(context, out var pending) || pending.Count == 0)
+        if (!_pendingEnvelopesByContext.TryGetValue(context, out var pending))
         {
             return false;
         }
 
-        var normalizedTenantId = EfCoreIdempotencyResolution.NormalizeTenantId(envelope.TenantId);
-
-        foreach (var candidate in pending)
+        lock (pending)
         {
-            if (candidate.Id == envelope.Id)
+            if (pending.Count == 0)
             {
-                existing = candidate;
-                return true;
+                return false;
             }
 
-            if (!string.IsNullOrWhiteSpace(envelope.IdempotencyKey) &&
-                string.Equals(candidate.IdempotencyKey, envelope.IdempotencyKey, StringComparison.Ordinal) &&
-                EfCoreIdempotencyResolution.NormalizeTenantId(candidate.TenantId) == normalizedTenantId)
+            var normalizedTenantId = EfCoreIdempotencyResolution.NormalizeTenantId(envelope.TenantId);
+
+            foreach (var candidate in pending)
             {
-                existing = candidate;
-                return true;
+                if (candidate.Id == envelope.Id)
+                {
+                    existing = candidate;
+                    return true;
+                }
+
+                if (!string.IsNullOrWhiteSpace(envelope.IdempotencyKey) &&
+                    string.Equals(candidate.IdempotencyKey, envelope.IdempotencyKey, StringComparison.Ordinal) &&
+                    EfCoreIdempotencyResolution.NormalizeTenantId(candidate.TenantId) == normalizedTenantId)
+                {
+                    existing = candidate;
+                    return true;
+                }
             }
+
+            return false;
         }
-
-        return false;
     }
 
     /// <inheritdoc />
@@ -135,14 +152,24 @@ public sealed class LiteBusInboxSaveChangesInterceptor : SaveChangesInterceptor
             return;
         }
 
-        if (!_pendingEnvelopesByContext.TryGetValue(context, out var pending) || pending.Count == 0)
+        if (!_pendingEnvelopesByContext.TryGetValue(context, out var pending))
         {
             return;
         }
 
-        var envelopes = PrepareEnvelopesForFlush(pending);
+        List<InboxEnvelope> envelopes;
 
-        _pendingEnvelopesByContext.Remove(context);
+        lock (pending)
+        {
+            if (pending.Count == 0)
+            {
+                return;
+            }
+
+            envelopes = PrepareEnvelopesForFlush(pending);
+
+            _pendingEnvelopesByContext.Remove(context);
+        }
 
         if (context is not IInboxDbContext inboxDbContext)
         {
@@ -154,15 +181,46 @@ public sealed class LiteBusInboxSaveChangesInterceptor : SaveChangesInterceptor
             .Select(message => message.Id)
             .ToHashSet();
 
+        var simulatedTrackedIds = new HashSet<Guid>(trackedIds);
+
         foreach (var envelope in envelopes)
         {
-            if (ShouldSkipFlush(inboxDbContext, envelope, trackedIds))
+            if (ShouldSkipFlush(inboxDbContext, envelope, simulatedTrackedIds))
             {
                 continue;
             }
 
-            inboxDbContext.InboxMessages.Add(ToEntity(envelope));
-            trackedIds.Add(envelope.Id);
+            simulatedTrackedIds.Add(envelope.Id);
+        }
+
+        var addedEntities = new List<InboxMessageEntity>(envelopes.Count);
+
+        try
+        {
+            foreach (var envelope in envelopes)
+            {
+                if (ShouldSkipFlush(inboxDbContext, envelope, trackedIds))
+                {
+                    continue;
+                }
+
+                var entity = ToEntity(envelope);
+                inboxDbContext.InboxMessages.Add(entity);
+                addedEntities.Add(entity);
+                trackedIds.Add(envelope.Id);
+            }
+        }
+        catch
+        {
+            if (context is DbContext dbContext)
+            {
+                foreach (var addedEntity in addedEntities)
+                {
+                    dbContext.Entry(addedEntity).State = EntityState.Detached;
+                }
+            }
+
+            throw;
         }
     }
 

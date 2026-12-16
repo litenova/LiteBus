@@ -128,22 +128,46 @@ The commit itself does not belong there. A post-handler never runs when the main
 
 A post-handler can replace the value the caller receives by setting `MessageResult` on the execution context. When a post-handler writes a non-null `MessageResult`, the caller receives that value instead of the handler's own result:
 
-<!-- snippet-source: samples/LiteBus.Samples.Documentation/Pipeline/WrapInEnvelope.cs#pipeline-query-post-handler -->
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Pipeline/TrimProductNamePostHandler.cs#pipeline-query-post-handler -->
 ```csharp
-using LiteBus.Messaging.Abstractions;
-using LiteBus.Queries.Abstractions;
-
 namespace LiteBus.Samples.Documentation.Pipeline;
 
 /// <summary>
-///     Wraps a product query result in an envelope after the handler returns.
+///     Replaces the product query result with a copy whose name is trimmed, after the handler returns.
 /// </summary>
-public sealed class WrapInEnvelope : IQueryPostHandler<GetProductByIdQuery, ProductDto>
+/// <remarks>
+///     A post-handler may replace the result only with a value of the declared result type. The mediation casts
+///     the replacement to <see cref="ProductDto" /> before returning it to the caller, so storing any other type
+///     throws when the caller receives the result.
+/// </remarks>
+public sealed class TrimProductNamePostHandler : IQueryPostHandler<GetProductByIdQuery, ProductDto>
 {
+    /// <summary>
+    ///     The execution context whose result this post-handler replaces.
+    /// </summary>
+    private readonly IExecutionContext _executionContext;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="TrimProductNamePostHandler" /> class.
+    /// </summary>
+    /// <param name="executionContext">The execution context whose result this post-handler replaces.</param>
+    public TrimProductNamePostHandler(IExecutionContext executionContext)
+    {
+        ArgumentNullException.ThrowIfNull(executionContext);
+
+        _executionContext = executionContext;
+    }
+
     /// <inheritdoc />
     public Task PostHandleAsync(GetProductByIdQuery message, ProductDto? messageResult, CancellationToken cancellationToken = default)
     {
-        AmbientExecutionContext.Current.MessageResult = new Envelope<ProductDto>(messageResult);
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (messageResult is not null)
+        {
+            _executionContext.MessageResult = messageResult with { Name = messageResult.Name.Trim() };
+        }
+
         return Task.CompletedTask;
     }
 }
@@ -223,6 +247,8 @@ registry.AddMessaging(messaging =>
 });
 ```
 
+LiteBus also ships `EfCoreConcurrencyRefusalClassifier` in `LiteBus.Storage.EntityFrameworkCore`, which recognizes `DbUpdateConcurrencyException` and database conflicts, `MartenConcurrencyRefusalClassifier` in `LiteBus.Commands.Storage.Marten`, which recognizes `ConcurrencyException` and `ConcurrentUpdateException`, and `SqliteConstraintRefusalClassifier` in `LiteBus.Storage.Sqlite`, which recognizes SQLite unique and primary-key violations (2067 and 1555). Each classifier registers through `UseFaultRefusalClassifier` or `UseFaultRefusalClassifierInstance` like the PostgreSQL classifier above.
+
 The rules:
 
 - Classifiers are consulted in registration order and the first match wins, so register the most specific classifier first.
@@ -287,9 +313,6 @@ One contract covers every message, because a refusal never returns the value the
 
 <!-- snippet-source: samples/LiteBus.Samples.Documentation/Pipeline/RejectSelfApproval.cs#pipeline-command-guard -->
 ```csharp
-using LiteBus.Commands.Abstractions;
-using LiteBus.Messaging.Abstractions;
-
 namespace LiteBus.Samples.Documentation.Pipeline;
 
 /// <summary>
@@ -670,8 +693,6 @@ A completion handler observes how the mediation ended, and the audit record writ
 
 <!-- snippet-source: samples/LiteBus.Samples.Documentation/Auditing/CancelOrderCommandAuditDefinition.cs#audit-definition-with-target -->
 ```csharp
-using LiteBus.Auditing.Abstractions;
-
 namespace LiteBus.Samples.Documentation.Auditing;
 
 /// <summary>

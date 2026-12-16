@@ -1,7 +1,5 @@
 # Inbox AWS SQS Dispatch
 
-## Header
-
 - **ID**: `dispatch.inbox.aws-sqs`
 - **Name**: Inbox AWS SQS dispatch
 - **Maturity**: GA
@@ -73,6 +71,7 @@ services.AddLiteBus(litebus =>
 | `Region` | `null` | AWS region |
 | `ServiceUrl` | `null` | LocalStack or custom endpoint |
 | `AccessKey` / `SecretKey` | `null` / `null` | Explicit credentials |
+| `ConnectivityCheckQueueUrl` | `null` | Queue URL read by the connectivity diagnostic check |
 | `LongPollWaitTimeSeconds` | `20` | Consumer long poll wait |
 | `VisibilityTimeoutSeconds` | `30` | Consumer visibility timeout |
 | `RequeueVisibilityTimeoutSeconds` | `30` | Base requeue timeout |

@@ -1,13 +1,15 @@
 # Nested Mediation in Command Handler
 
-A command handler runs inside a unit of work that ends at the commit. LB1023 reports command handlers, pre-handlers, and post-handlers that send or publish another message through a mediator inside the handle method, which nests a second unit of work inside the first.
-
 ## Header
 
 - **ID**: `analyzers.nested-mediation-in-command-handler`
 - **Diagnostic**: `LB1023` (Warning, reports only when `litebus_forbid_nested_commands` is `true`)
 - **Maturity**: GA
 - **Summary**: Reports command handlers, pre-handlers, and post-handlers that send, publish, or mediate another message inside `HandleAsync`, `Handle`, `PreHandleAsync`, or `PostHandleAsync`.
+
+## Purpose
+
+A command handler runs inside a unit of work that ends at the commit. LB1023 reports command handlers, pre-handlers, and post-handlers that send or publish another message through a mediator inside the handle method, which nests a second unit of work inside the first.
 
 ## Trigger Conditions
 

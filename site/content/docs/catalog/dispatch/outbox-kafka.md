@@ -1,7 +1,5 @@
 # Outbox Kafka Dispatch
 
-## Header
-
 - **ID**: `dispatch.outbox.kafka`
 - **Name**: Outbox Kafka dispatch
 - **Maturity**: GA
@@ -64,6 +62,14 @@ services.AddLiteBus(litebus =>
 | `OutboxModuleBuilder.UseKafkaDispatch(Action<TransportOutboxDispatcherOptions>)` | Registers the outbox transport dispatcher, which requires the root Kafka transport |
 | `TransportOutboxDispatchModule<TTransportModule>.DefaultHookFailurePolicy` | The policy defaults to `CompleteDespiteHookFailure` |
 | `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Publishes the outbox payload and headers to Kafka |
+
+`KafkaTransportOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `BootstrapServers` | required | Kafka bootstrap server list |
+| `ClientId` | `null` | Producer and consumer client id |
+| `ConnectivityCheckTimeout` | `00:00:05` | Connectivity check timeout |
 
 Route resolution tries the tenant strategy first, then the resolver, then the envelope `Topic`, then the contract name.
 

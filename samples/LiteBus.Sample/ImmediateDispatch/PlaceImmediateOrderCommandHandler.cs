@@ -50,7 +50,6 @@ public sealed class PlaceImmediateOrderCommandHandler : ICommandHandler<PlaceImm
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message.Amount);
 
         _unitOfWork.StageWrite(
             $"immediate order {message.OrderId} ({message.Amount})",

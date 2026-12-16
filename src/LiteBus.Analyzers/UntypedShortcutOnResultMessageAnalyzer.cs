@@ -159,9 +159,12 @@ public sealed class UntypedShortcutOnResultMessageAnalyzer : DiagnosticAnalyzer
     ///     the message produces no result and the untyped contract is the right one.
     /// </returns>
     /// <remarks>
-    ///     A stream query is matched first. <c>IStreamQuery&lt;TResult&gt;</c> derives from the non-generic
-    ///     <c>IQuery</c> rather than from <c>IQuery&lt;TResult&gt;</c>, so the two are disjoint today, but the order
-    ///     keeps the more specific axis in front of the more general one if that ever changes.
+    ///     Interfaces are examined in the order <see cref="INamedTypeSymbol.AllInterfaces" /> enumerates them, and
+    ///     the first matching result contract decides. When a message implements several result markers, that
+    ///     enumeration order decides which typed contract is suggested. The check order inside one iteration cannot
+    ///     prioritize one marker over another, because each candidate interface has exactly one original definition.
+    ///     <c>IStreamQuery&lt;TResult&gt;</c> derives from the non-generic <c>IQuery</c> rather than from
+    ///     <c>IQuery&lt;TResult&gt;</c>, so a stream query and a result query are disjoint today.
     /// </remarks>
     private static (string ContractName, ITypeSymbol ResultType)? ResolveTypedContract(
         INamedTypeSymbol messageType,

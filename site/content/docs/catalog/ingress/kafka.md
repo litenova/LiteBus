@@ -37,7 +37,8 @@ inbox.UseKafkaIngress(ingress =>
 | --- | --- |
 | `InboxModuleBuilder.UseKafkaIngress(Action<KafkaInboxIngressModuleBuilder>)` | Registration extension |
 | `KafkaInboxIngressModuleBuilder.UseOptions(KafkaInboxIngressOptions)` | Topic, failure behavior, and shared safety settings |
-| `KafkaInboxIngressModuleBuilder.ConfigureHost(Action<TransportInboxIngressHostOptions>)` | Retry and enablement |
+| `KafkaInboxIngressModuleBuilder.HostOptions` | Host tuning (`TransportInboxIngressHostOptions`) |
+| `KafkaInboxIngressModuleBuilder.ConfigureHost(Action<TransportInboxIngressHostOptions>)` | Retry and enablement convenience over `HostOptions` |
 | `KafkaInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without consumer loop |
 | `KafkaInboxIngressModule` | Child module |
 
@@ -96,7 +97,7 @@ The meter is `LiteBus.Inbox`, registered through `AddLiteBusInboxMetrics()`.
 
 ### Structured Logs
 
-Structured logs come from the shared ingress consumer (`TransportInboxIngressLogMessages`) as EventId 3002, 3003, and 3004.
+Structured logs come from the shared ingress consumer (`TransportInboxIngressLogMessages`) as EventId 3002, 3003, 3004, 3005, and 3006 where batch accept is enabled.
 
 ## Identity, Idempotency, and Headers
 

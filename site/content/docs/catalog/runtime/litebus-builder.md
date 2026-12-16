@@ -7,7 +7,7 @@
 
 ## What It Does
 
-`ILiteBusBuilder` is the root surface for composition callbacks, defined in `LiteBus.Runtime.Abstractions`. Its only member is `Modules`. Installed feature packages add `AddMessaging`, `AddCommands`, `AddQueries`, `AddEvents`, `AddInbox`, `AddOutbox`, and root transport extensions. Advanced callers can use `Modules` directly.
+`ILiteBusBuilder` is the root surface for composition callbacks, defined in `LiteBus.Runtime.Abstractions`. Its only member is `Modules`. The Runtime package itself adds `AddApplicationModule<TModule>()`, `AddApplicationModule(IApplicationModule)`, and `AddApplicationModulesFromAssembly(Assembly)` for application modules. Feature packages add `AddMessaging`, `AddCommands`, `AddQueries`, `AddEvents`, `AddInbox`, `AddOutbox`, `AddProjections`, and `AddAuditing`. Transport packages add `AddAmqpTransport`, `AddKafkaTransport`, `AddAwsSqsTransport`, `AddAzureServiceBusTransport`, and `AddInMemoryTransport` from their own packages. Advanced callers can use `Modules` directly.
 
 ## Public Surface
 

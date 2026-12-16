@@ -89,6 +89,7 @@ The call configures `TContext` as the outbox context, enables the save-changes i
 | `contract_name`, `contract_version` | Stable message contract |
 | `payload` | JSON serialized event (store type depends on provider; see below) |
 | `topic` | Optional routing hint for external dispatchers |
+| `handler` | Full name of the single addressed handler for per-handler delivery, or `null` for broadcast |
 | `created_at`, `visible_after`, `attempt_count`, `status` | Scheduling and lifecycle |
 | `lease_owner`, `lease_expires_at` | Processor leasing |
 | `lease_generation` | Fencing counter incremented on each lease |
@@ -153,7 +154,7 @@ The `LiteBusOutboxSaveChangesInterceptor` path does not deduplicate at enqueue t
 
 ## Alignment with PostgreSQL `CurrentSchemaVersion`
 
-`PostgreSqlOutboxSchema.CurrentSchemaVersion` is **1**. The EF model includes `lease_generation` for fencing, opaque payload text, and nullable `trace_context`. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` so the fluent model maps `trace_context` as optional `jsonb`. Generate an application-owned migration from the complete current model.
+`PostgreSqlOutboxSchema.CurrentSchemaVersion` is **2**. Version 2 adds the nullable `handler` column for per-handler delivery to the version 1 shape, and the EF model maps the same column. The EF model includes `lease_generation` for fencing, opaque payload text, and nullable `trace_context`. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` so the fluent model maps `trace_context` as optional `jsonb`. Generate an application-owned migration from the complete current model.
 
 Generate the complete current model into a new table when an existing table has an incompatible shape. Follow the row-mapping checks in the [Migration Guide](../migration/v6.md) when historical data must be retained.
 
@@ -163,3 +164,4 @@ Generate the complete current model into a new table when an existing table has 
 - [Hosted Services](../architecture/hosted-services.md)
 - [PostgreSQL Schema Management](postgresql-schema-management.md)
 - [Inbox Entity Framework Core Storage](inbox-ef-core-storage.md)
+- [SQLite Outbox Storage](sqlite-outbox-storage.md)

@@ -27,18 +27,20 @@ The host exposes the runner's collaborators so a test can assert outcomes rather
 
 ## Example
 
+The snippet assumes `using FluentAssertions;` and an `orchestrator` test double in scope:
+
 ```csharp
 var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 var host = new SagaOrchestratorTestHost<ErasureState, ErasureTrigger>(orchestrator, clock);
 
-await host.StartAsync(new ErasureTrigger { WorkspaceId = "ws-7day" });
+await host.StartAsync(new ErasureTrigger { WorkspaceId = "ws-7day" }).ConfigureAwait(false);
 
-var held = await host.LoadAsync("ws-7day");
+var held = await host.LoadAsync("ws-7day").ConfigureAwait(false);
 held!.Status.Should().Be(SagaStatus.Held);
 
-await host.AdvanceAsync(TimeSpan.FromDays(7));
+await host.AdvanceAsync(TimeSpan.FromDays(7)).ConfigureAwait(false);
 
-var completed = await host.LoadAsync("ws-7day");
+var completed = await host.LoadAsync("ws-7day").ConfigureAwait(false);
 completed!.Status.Should().Be(SagaStatus.Completed);
 ```
 

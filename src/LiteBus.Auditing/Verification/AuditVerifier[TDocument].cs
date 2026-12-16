@@ -34,7 +34,10 @@ namespace LiteBus.Auditing.Verification;
 ///     <para>
 ///         A verification request may trust a sequence: only the records after it are checked and no gap is reported
 ///         for the trusted prefix. The trusted position must hold a document; otherwise the verification reports
-///         <see cref="AuditChainBreakKind.CheckpointMissing" /> and checks nothing else.
+///         <see cref="AuditChainBreakKind.CheckpointMissing" /> and checks nothing else. When the caller names a
+///         trusted checkpoint, the hash of the document at that sequence is compared against the checkpoint hash
+///         and the named checkpoint signatures are verified, so tampering at or before the trusted sequence is
+///         reported instead of trusted.
 ///     </para>
 /// </remarks>
 internal sealed class AuditVerifier<TDocument> : IAuditVerifier
@@ -106,8 +109,47 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
     }
 
     /// <inheritdoc />
-    public async ValueTask<AuditChainVerification> VerifyAsync(
+    public ValueTask<AuditChainVerification> VerifyAsync(
         AuditChainVerificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        return VerifyCoreAsync(request, null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<AuditChainVerification> VerifyFromAsync(
+        string segment,
+        AuditCheckpoint trustedCheckpoint,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(segment);
+        ArgumentNullException.ThrowIfNull(trustedCheckpoint);
+
+        if (!string.Equals(trustedCheckpoint.Segment, segment, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"The trusted checkpoint covers segment '{trustedCheckpoint.Segment}', not segment '{segment}'.",
+                nameof(trustedCheckpoint));
+        }
+
+        return VerifyCoreAsync(
+            new AuditChainVerificationRequest(segment, trustedCheckpoint.Sequence),
+            trustedCheckpoint,
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     Verifies one segment, comparing the document at a named trusted sequence against its checkpoint.
+    /// </summary>
+    /// <param name="request">The segment and the thresholds to verify it with.</param>
+    /// <param name="trustedCheckpoint">
+    ///     The named trusted checkpoint, or <see langword="null" /> when the request trusts a sequence alone.
+    /// </param>
+    /// <param name="cancellationToken">The token used to cancel the verification.</param>
+    /// <returns>Every break found, the head, and one comparison per source.</returns>
+    private async ValueTask<AuditChainVerification> VerifyCoreAsync(
+        AuditChainVerificationRequest request,
+        AuditCheckpoint? trustedCheckpoint,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -126,21 +168,64 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         var loaded = await LoadSourceCheckpointsAsync(segment, cancellationToken).ConfigureAwait(false);
         var signers = ResolveSigners();
 
-        string? trustedHash = null;
+        string? trustedDocumentHash = null;
 
         if (fromSequence.HasValue)
         {
-            trustedHash = await ReadTrustedHashAsync(segment, fromSequence.Value, cancellationToken)
+            trustedDocumentHash = await ReadTrustedHashAsync(segment, fromSequence.Value, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (trustedHash is null)
+            if (trustedDocumentHash is null)
             {
                 return BuildMissingTrustedVerification(segment, fromSequence.Value, loaded);
             }
         }
 
-        var chain = await VerifyChainAsync(segment, fromSequence, trustedHash, loaded, signers, cancellationToken)
+        // The suffix links against the named checkpoint hash when one was given, so a rewritten prefix is
+        // reported by the comparison below instead of also breaking the first suffix link.
+        var trustedHash = trustedCheckpoint?.Hash ?? trustedDocumentHash;
+
+        var chain = await VerifyChainAsync(
+                segment,
+                fromSequence,
+                trustedHash,
+                trustedDocumentHash,
+                trustedCheckpoint,
+                loaded,
+                signers,
+                cancellationToken)
             .ConfigureAwait(false);
+
+        bool? trustedSignatureValid = null;
+
+        if (trustedCheckpoint is not null)
+        {
+            if (!string.Equals(trustedDocumentHash, trustedCheckpoint.Hash, StringComparison.Ordinal))
+            {
+                chain.Breaks.Add(new AuditChainBreak(
+                    trustedCheckpoint.Sequence,
+                    AuditChainBreakKind.CheckpointHashMismatch,
+                    $"The hash at sequence {trustedCheckpoint.Sequence} of segment '{segment}' does not match the trusted checkpoint hash. The segment was rewritten at or before the trusted checkpoint was cut."));
+            }
+
+            var namedAlreadyVerified = false;
+
+            foreach (var entry in loaded)
+            {
+                if (!entry.Unreachable && entry.Checkpoint?.Id == trustedCheckpoint.Id)
+                {
+                    namedAlreadyVerified = true;
+                    break;
+                }
+            }
+
+            if (!namedAlreadyVerified)
+            {
+                trustedSignatureValid = await VerifyCheckpointSignaturesAsync(
+                        trustedCheckpoint, signers, chain.Breaks, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
 
         await ReportUnlinkedAsync(segment, unlinkedAfter, chain.Breaks, cancellationToken).ConfigureAwait(false);
         await ReportUnpublishedAsync(segment, chain.Breaks, cancellationToken).ConfigureAwait(false);
@@ -161,7 +246,7 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             Breaks = [.. chain.Breaks],
             LatestCheckpoint = chain.StoredCheckpoint,
             MatchesLatestCheckpoint = chain.MatchesStoredCheckpoint,
-            CheckpointSignatureValid = chain.StoredSignatureValid,
+            CheckpointSignatureValid = chain.StoredSignatureValid ?? trustedSignatureValid,
             Comparisons = [.. chain.Comparisons],
         };
     }
@@ -265,7 +350,15 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
     /// </summary>
     /// <param name="segment">The segment under verification.</param>
     /// <param name="fromSequence">The trusted sequence, or <see langword="null" /> to verify the whole segment.</param>
-    /// <param name="trustedHash">The hash at the trusted sequence, or <see langword="null" /> for a whole pass.</param>
+    /// <param name="trustedHash">
+    ///     The hash the first suffix record links against: the named trusted checkpoint hash, or the stored
+    ///     document hash at the trusted sequence, or <see langword="null" /> for a whole pass.
+    /// </param>
+    /// <param name="trustedDocumentHash">
+    ///     The stored document hash at the trusted sequence, compared against a checkpoint at that sequence, or
+    ///     <see langword="null" /> for a whole pass.
+    /// </param>
+    /// <param name="trustedCheckpoint">The named trusted checkpoint, or <see langword="null" /> for a whole pass.</param>
     /// <param name="loaded">The checkpoint each source holds.</param>
     /// <param name="signers">The signers checkpoint signatures are verified with.</param>
     /// <param name="cancellationToken">The token used to cancel the verification.</param>
@@ -274,6 +367,8 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         string segment,
         long? fromSequence,
         string? trustedHash,
+        string? trustedDocumentHash,
+        AuditCheckpoint? trustedCheckpoint,
         IReadOnlyList<LoadedCheckpoint> loaded,
         IReadOnlyList<ICheckpointSigner> signers,
         CancellationToken cancellationToken)
@@ -388,12 +483,20 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
                 var trustedSignatureValid = await VerifyCheckpointSignaturesAsync(checkpoint, signers, breaks, cancellationToken)
                     .ConfigureAwait(false);
 
+                bool? trustedHashMatches = null;
+
+                if (trustedCheckpoint is not null && checkpoint.Sequence == trustedCheckpoint.Sequence)
+                {
+                    trustedHashMatches = string.Equals(trustedDocumentHash, checkpoint.Hash, StringComparison.Ordinal);
+                }
+
                 comparisons.Add(new AuditCheckpointComparison(
-                    entry.SourceName, checkpoint, null, null, trustedSignatureValid));
+                    entry.SourceName, checkpoint, trustedHashMatches, null, trustedSignatureValid));
 
                 if (index == 0)
                 {
                     storedCheckpoint = checkpoint;
+                    storedHashMatches = trustedHashMatches;
                     storedSignatureValid = trustedSignatureValid;
                 }
 
@@ -805,6 +908,39 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
     }
 
     /// <summary>
+    ///     Adds one gap break for a contiguous range of missing sequences.
+    /// </summary>
+    /// <param name="segment">The segment under verification, named in the break.</param>
+    /// <param name="firstMissing">The first missing sequence of the range.</param>
+    /// <param name="lastMissing">The last missing sequence of the range.</param>
+    /// <param name="breaks">The breaks collected so far.</param>
+    /// <remarks>
+    ///     One break covers the whole range, so a corrupted document with a large sequence reports one gap instead
+    ///     of allocating one break per missing sequence. A single missing sequence keeps the original detail text.
+    /// </remarks>
+    private static void AddMissingRangeBreak(
+        string segment,
+        long firstMissing,
+        long lastMissing,
+        List<AuditChainBreak> breaks)
+    {
+        if (firstMissing == lastMissing)
+        {
+            breaks.Add(new AuditChainBreak(
+                firstMissing,
+                AuditChainBreakKind.Gap,
+                $"Sequence {firstMissing} is missing from segment '{segment}'."));
+
+            return;
+        }
+
+        breaks.Add(new AuditChainBreak(
+            firstMissing,
+            AuditChainBreakKind.Gap,
+            $"Sequences {firstMissing} to {lastMissing} are missing from segment '{segment}'. {lastMissing - firstMissing + 1} records are missing."));
+    }
+
+    /// <summary>
     ///     Reports the structural break of one streamed document against the running head.
     /// </summary>
     /// <param name="segment">The segment under verification, named in each break.</param>
@@ -837,12 +973,9 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             return;
         }
 
-        for (var missing = highestSoFar + 1; missing < document.Sequence; missing++)
+        if (document.Sequence > highestSoFar + 1)
         {
-            breaks.Add(new AuditChainBreak(
-                missing,
-                AuditChainBreakKind.Gap,
-                $"Sequence {missing} is missing from segment '{segment}'."));
+            AddMissingRangeBreak(segment, highestSoFar + 1, document.Sequence - 1, breaks);
         }
 
         highestSoFar = document.Sequence;
@@ -883,12 +1016,9 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             return;
         }
 
-        for (var missing = highestSoFar + 1; missing < document.Sequence; missing++)
+        if (document.Sequence > highestSoFar + 1)
         {
-            breaks.Add(new AuditChainBreak(
-                missing,
-                AuditChainBreakKind.Gap,
-                $"Sequence {missing} is missing from segment '{segment}'."));
+            AddMissingRangeBreak(segment, highestSoFar + 1, document.Sequence - 1, breaks);
         }
 
         highestSoFar = document.Sequence;

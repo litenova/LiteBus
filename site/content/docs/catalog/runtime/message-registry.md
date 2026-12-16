@@ -15,6 +15,10 @@
 | --- | --- |
 | `IMessageWriter.Register(Type)` | Registers message or handler type |
 | `IMessageWriter.RegisterFromScan(Type)` | Registers a scan-discovered type and records that no registration line named it |
+| `IMessageWriter.Register(Type, string)` | Registers a type under an explicit subscriber name. The name follows the attribute rules: non-empty, at most 200 characters, letters, digits, `.`, `-`, and `_` only |
+| `IMessageWriter.AddDeclaration(MessageDeclarationItem)` | Declares one metadata value for a message type without a definition class. A conflicting repeat fails composition naming both sources |
+| `IMessageWriter.TryAddDeclaration(MessageDeclarationItem)` | Declares one metadata value only when none is recorded for the same message and value type. Returns `false` and leaves the recorded value untouched when one is already present |
+| `IMessageWriter.ReplaceDeclaration(MessageDeclarationItem)` | Declares one metadata value, overwriting any declaration already recorded for the same message and value type. The deliberate override for the declaration conflict rule |
 | `IMessageReader.OpenGenericClosures` | Each open generic handler and the concrete messages it closed over |
 | `IMessageReader.ScannedOpenGenericHandlers` | Open generic handlers that arrived through a scan rather than a registration line |
 | `IMessageReader.Find(Type)` | Exact-type descriptor lookup |

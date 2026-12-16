@@ -1,9 +1,11 @@
 # Processor Envelope Hooks
 
-- **ID**: `durable-core.processor-hooks`
-- **Name**: Processor Envelope Hooks
-- **Maturity**: GA, with saga integration at Extension tier
-- **Summary**: Processor envelope hooks let a feature run its own logic around one leased inbox or outbox envelope, without adding feature references to either durable axis.
+**ID:** `durable-core.processor-hooks`
+**Maturity:** GA, with saga integration at Extension tier
+
+## Summary
+
+Processor envelope hooks let a feature run its own logic around one leased inbox or outbox envelope, without adding feature references to either durable axis.
 
 ## What It Does
 
@@ -60,11 +62,12 @@ registry.AddInbox(inbox =>
     inbox.EnableSaga(saga =>
     {
         saga.MapState<OrderSagaState>("orders.saga.advance");
+        saga.UseInMemoryStorage();
     });
 });
 ```
 
-`EnableSaga` registers `SagaProcessorHook` as a singleton hook. `SagaExecutionContext` keys active entries by `IProcessorEnvelope.MessageId`, while persisted state remains keyed by `SagaCorrelation`.
+`EnableSaga` registers `SagaProcessorHook` as a singleton hook. Saga storage is required by composition validation: the callback must also select one saga store, with `saga.UseInMemoryStorage()` for tests or a production storage adapter method such as `UsePostgreSqlStorage` inside `EnableSaga(...)`. Without one, composition fails with the saga-storage error. `SagaExecutionContext` keys active entries by `IProcessorEnvelope.MessageId`, while persisted state remains keyed by `SagaCorrelation`.
 
 ## Packages
 
@@ -77,7 +80,7 @@ registry.AddInbox(inbox =>
 
 ## Requires
 
-- Register the module through `runtime.module-configuration`.
+- Register hook implementations through `IModuleConfiguration.DependencyRegistry` on the inbox or outbox module, as stated in Registration above.
 - Use an inbox or outbox processor with hook invocation.
 
 ## Invariants
@@ -110,6 +113,8 @@ Hooks use processor logs, counters, and activities. There is no hook-specific me
 
 ## Test Coverage
 
+### Covered
+
 | Test | Behavior |
 | --- | --- |
 | `InboxProcessorCorrectnessTests` | Before and after failures, dead-letter policy, complete-despite policy, no handler redispatch |
@@ -117,6 +122,12 @@ Hooks use processor logs, counters, and activities. There is no hook-specific me
 | `SagaProcessorHookTests.ProcessPendingAsync_PersistsSagaStateAfterSuccessfulDispatch` | Synchronous scope preparation reaches the dispatcher and state persists afterward |
 | `SagaProcessorHookTests.ParallelDispatches_WithSameCorrelation_IsolateScopeByMessageId` | Concurrent messages for one correlation retain separate active scopes |
 | EF Core and PostgreSQL after-dispatch integration tests | Hook failure transitions use real storage concurrency checks |
+
+### Untested
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Hook ordering beyond dependency-injection registration order | Yes | Ordering is application-owned registration order | Integration | Low |
 
 ## References
 

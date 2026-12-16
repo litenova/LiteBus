@@ -76,3 +76,8 @@ Zero matching parsers means the handler would fail on its first read. Two matchi
 Payload types compare exactly when closed: a handler requesting `Parsed<string>` matches only a parser producing `Parsed<string>`, never one producing `Parsed<int>`. An open generic request such as `IParsedMessage<Parsed<T>>` compares by generic type definition and matches an open generic parser producing the same shape, because the two close over the same runtime message. A parser registered for a base message type counts for derived messages, since linkage already proves it applies to them; only the payload has to match.
 
 One case composition cannot settle is a parser excluded at runtime by mediation tags. The slot is then empty, and reading `Value` fails the same way a guard that never ran leaves an empty slot. Keep tag-filtered parsers and the handlers that read them under the same mediation tags.
+
+## Next
+
+- [Validation](validation.md) for how validators report failures as values
+- [The Handler Pipeline](handler-pipeline.md) for the stage parsing runs in

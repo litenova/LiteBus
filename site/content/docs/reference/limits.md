@@ -68,7 +68,7 @@ Under `RequireLease`, every pass races for the named lease and the winner varies
 
 ## In-Memory Stores Are Per-Process Doubles
 
-`InMemoryIdempotencyStore` and the in-memory inbox and outbox stores forget everything on restart and share nothing across processes, so two replicas behind a load balancer both apply the same message. Use the PostgreSQL or Marten adapters when an idempotency claim must hold across processes, and the PostgreSQL or Entity Framework Core adapters when durable envelopes must survive a restart. See [In-Process Idempotency](../concepts/idempotency.md).
+`InMemoryIdempotencyStore` and the in-memory inbox and outbox stores forget everything on restart and share nothing across processes, so two replicas behind a load balancer both apply the same message. Use the PostgreSQL, Marten, SQLite, or Entity Framework Core (`LiteBus.Commands.Storage.EntityFrameworkCore`) adapters when an idempotency claim must hold across processes on one host, and the PostgreSQL, Entity Framework Core, SQLite, or Marten (`LiteBus.Outbox.Storage.Marten`) adapters when durable envelopes must survive a restart. SQLite is a file based store scoped to one host. See [In-Process Idempotency](../concepts/idempotency.md).
 
 ## No Trimming or NativeAOT Guarantee
 

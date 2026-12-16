@@ -79,130 +79,24 @@
 
 Management HTTP exposes human-readable schema info. Purge returns affected counts without a dedicated meter.
 
-## References
+## Related Docs
 
 - [Operations management](../durable-core/operations-management.md)
 - [Custom stores and dispatchers](../../extending/custom-stores-and-dispatchers.md)
 
 ## Test Coverage
 
-### Covered
+### `LiteBus.Storage.Testing`
 
-#### `InboxStoreContractTests.RequeueDeadLetterAsync_ShouldReturnEnvelopeToPending`
+- `InboxStoreContractTests.RequeueDeadLetterAsync_ShouldReturnEnvelopeToPending` proves the dead-letter slice: `RequeueAsync` returns a dead-lettered row to pending.
+- `InboxRetentionStoreContractTests.DeleteCompletedOlderThanAsync_ShouldRemoveEligibleRows` proves the retention slice: eligible terminal rows are removed.
+- `InboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus` proves the diagnostics slice: per-status counts are returned.
+- `InboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt` proves the query slice: filtered, paged reads return a continuation token.
+- `InboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows` proves the purge slice: only matching rows are deleted and the count is returned.
+- `OutboxStoreContractTests.RequeueDeadLetterAsync_ShouldReturnMessageToPending`, `OutboxRetentionStoreContractTests.DeletePublishedOlderThanAsync_ShouldRemoveEligibleRows`, `OutboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus`, `OutboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt`, and `OutboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows` prove the matching outbox slices.
 
-- **Use case**: Inbox operations requeue dead-letter via contract suite
-- **Test kind**: Contract
-- **Description**: Dead-letter store role on operations composite
-- **Behavior**: `RequeueAsync` on dead-lettered row
-- **Expected outcome**: Row returns to pending
-- **Remarks**: Dead-letter slice of operations composite
+### `LiteBus.Storage.UnitTests`
 
-#### `InboxRetentionStoreContractTests.DeleteCompletedOlderThanAsync_ShouldRemoveEligibleRows`
+- `InboxRetentionStoreContractTests` and `OutboxRetentionStoreContractTests` run the retention slices against the InMemory stores.
 
-- **Use case**: Inbox operations retention via contract suite
-- **Test kind**: Contract
-- **Description**: Retention store role on operations composite
-- **Behavior**: `DeleteCompletedOlderThanAsync`
-- **Expected outcome**: Eligible terminal rows removed
-- **Remarks**: Retention slice
-
-#### `InboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus`
-
-- **Use case**: Inbox operations diagnostics counts via contract suite
-- **Test kind**: Contract
-- **Description**: Diagnostics store role on operations composite
-- **Behavior**: `GetStatusCountsAsync`
-- **Expected outcome**: Per-status counts returned
-- **Remarks**: Diagnostics slice
-
-#### `InboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt`
-
-- **Use case**: Inbox operations query via contract suite
-- **Test kind**: Contract
-- **Description**: Query role on operations composite
-- **Behavior**: `QueryAsync` with filters
-- **Expected outcome**: Paged matching envelopes
-- **Remarks**: Query slice
-
-#### `InboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows`
-
-- **Use case**: Inbox operations purge via contract suite
-- **Test kind**: Contract
-- **Description**: Purge role on operations composite
-- **Behavior**: `PurgeAsync` with predicate
-- **Expected outcome**: Matching rows deleted
-- **Remarks**: Purge slice
-
-#### `OutboxStoreContractTests.RequeueDeadLetterAsync_ShouldReturnMessageToPending`
-
-- **Use case**: Outbox operations requeue dead-letter via contract suite
-- **Test kind**: Contract
-- **Description**: Outbox dead-letter role
-- **Behavior**: `RequeueAsync`
-- **Expected outcome**: Row pending again
-- **Remarks**: Outbox operations composite
-
-#### `OutboxRetentionStoreContractTests.DeletePublishedOlderThanAsync_ShouldRemoveEligibleRows`
-
-- **Use case**: Outbox operations retention via contract suite
-- **Test kind**: Contract
-- **Description**: Outbox retention role
-- **Behavior**: `DeletePublishedOlderThanAsync`
-- **Expected outcome**: Eligible rows removed
-- **Remarks**: Retention slice
-
-#### `OutboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus`
-
-- **Use case**: Outbox operations diagnostics counts via contract suite
-- **Test kind**: Contract
-- **Description**: Outbox diagnostics role
-- **Behavior**: `GetStatusCountsAsync`
-- **Expected outcome**: Per-status counts
-- **Remarks**: Diagnostics slice
-
-#### `OutboxStoreContractTests.QueryAsync_ShouldFilterAndPageByCreatedAt`
-
-- **Use case**: Outbox operations query via contract suite
-- **Test kind**: Contract
-- **Description**: Outbox query role
-- **Behavior**: `QueryAsync`
-- **Expected outcome**: Paged results
-- **Remarks**: Query slice
-
-#### `OutboxStoreContractTests.PurgeAsync_ShouldDeleteMatchingRows`
-
-- **Use case**: Outbox operations purge via contract suite
-- **Test kind**: Contract
-- **Description**: Outbox purge role
-- **Behavior**: `PurgeAsync`
-- **Expected outcome**: Matching rows deleted
-- **Remarks**: Purge slice
-
-#### `InboxRetentionStoreContractTests` in `LiteBus.Storage.UnitTests`
-
-- **Use case**: InMemory inbox retention contract on operations store
-- **Test kind**: Contract
-- **Description**: Full retention contract on InMemory inbox store
-- **Behavior**: Inherited retention tests
-- **Expected outcome**: Same outcomes as abstract contract
-- **Remarks**: InMemory operations composite
-
-#### `OutboxRetentionStoreContractTests` in `LiteBus.Storage.UnitTests`
-
-- **Use case**: InMemory outbox retention contract on operations store
-- **Test kind**: Contract
-- **Description**: Full retention contract on InMemory outbox store
-- **Behavior**: Inherited retention tests
-- **Expected outcome**: Same outcomes as abstract contract
-- **Remarks**: InMemory operations composite
-
-### Untested
-
-- `InboxManager` / `OutboxManager` facade unit tests isolated from store roles. Manager tests live in the inbox/outbox core packages.
-- Processor start/stop control via manager APIs.
-
-### Out-of-Scope
-
-- Leasing rows for dispatch (processing composite).
-- Broker connectivity validation.
-- Splitting operations roles across different store instances.
+Full suite lists live on the adapter pages in this catalog; this page lists only the operations slices.

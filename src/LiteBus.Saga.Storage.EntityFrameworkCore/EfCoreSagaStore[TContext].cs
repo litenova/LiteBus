@@ -188,7 +188,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
 
                 if (item.ExpectedVersion == 0)
                 {
-                    dbContext.Set<SagaStateEntity>().Add(new SagaStateEntity
+                    var entity = new SagaStateEntity
                     {
                         CorrelationId = item.Correlation.CorrelationId,
                         SagaType = item.Correlation.SagaDefinitionId,
@@ -200,7 +200,8 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                         LastAppliedMessageId = item.AppliedMessageId,
                         CreatedAt = now,
                         UpdatedAt = now
-                    });
+                    };
+                    dbContext.Set<SagaStateEntity>().Add(entity);
 
                     try
                     {
@@ -209,6 +210,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                     }
                     catch (DbUpdateException exception) when (EfCoreUniqueViolation.IsUniqueViolation(exception))
                     {
+                        dbContext.Entry(entity).State = EntityState.Detached;
                         throw new SagaConcurrencyException(item.Correlation);
                     }
                 }
@@ -269,7 +271,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
 
                 if (item.ExpectedVersion == 0)
                 {
-                    dbContext.Set<SagaStateEntity>().Add(new SagaStateEntity
+                    var entity = new SagaStateEntity
                     {
                         CorrelationId = item.Correlation.CorrelationId,
                         SagaType = item.Correlation.SagaDefinitionId,
@@ -281,7 +283,8 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                         LastAppliedMessageId = item.AppliedMessageId,
                         CreatedAt = now,
                         UpdatedAt = now
-                    });
+                    };
+                    dbContext.Set<SagaStateEntity>().Add(entity);
 
                     try
                     {
@@ -290,6 +293,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
                     }
                     catch (DbUpdateException exception) when (EfCoreUniqueViolation.IsUniqueViolation(exception))
                     {
+                        dbContext.Entry(entity).State = EntityState.Detached;
                         throw new SagaConcurrencyException(item.Correlation);
                     }
                 }

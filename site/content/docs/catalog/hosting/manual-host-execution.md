@@ -24,6 +24,19 @@ Manual mode bypasses orchestrator ordering guarantees unless callers enforce sta
 
 - `GetHostedServiceForBackgroundService<TBackgroundService>(this IServiceProvider serviceProvider)` needs the Microsoft hosting bridge. It produces a host adapter wrapper for one background service in Microsoft DI test flows and has no Autofac equivalent.
 
+### Testing Helpers
+
+`LiteBus.Testing.Hosting` provides:
+
+- `Task StartLiteBusHostedServicesAsync(IServiceProvider provider, CancellationToken cancellationToken)`: starts every `IHostedService` resolved from the provider.
+- `Task StopLiteBusHostedServicesAsync(IServiceProvider provider, CancellationToken cancellationToken)`: stops every `IHostedService` in reverse registration order.
+- `IServiceCollection DisableLiteBusBackgroundServices(this IServiceCollection services)`: removes every LiteBus hosted service registration so manifest startup tasks and background services never start.
+- `IHostedService GetInboxProcessorHostedService(IServiceProvider provider)`: resolves the generic-host adapter for the inbox processor loop.
+- `IHostedService GetOutboxProcessorHostedService(IServiceProvider provider)`: resolves the generic-host adapter for the outbox processor loop.
+- `LiteBusHostManifest AssertBackgroundServices(IServiceProvider provider, params Type[] expectedBackgroundServices)`: verifies the manifest background service types match the expected types.
+- `Task WaitForOutboxIdleAsync(IServiceProvider provider, TimeSpan timeout, bool ignoreFutureVisible = true, CancellationToken cancellationToken = default)`: waits until no background immediate dispatch is in flight and no pending, publishing, or failed outbox message remains to be processed.
+- `LiteBusHostValidation.Validate(IServiceCollection services)` and `LiteBusHostValidation.Validate(IServiceCollection services, LiteBusHostValidationOptions? options)`: builds a throwaway provider with scope and build validation, then resolves every LiteBus host registration. The `ValidateWithResult` entry points answer the validation result without throwing. Inside a running host, `ValidateLiteBusHost` on the built provider is the equivalent. See [LiteBus host validation](host-validation.md).
+
 ## Packages
 
 - `LiteBus.Runtime.Abstractions`
@@ -54,7 +67,7 @@ Manual execution emits the same axis-level metrics as hosted execution once loop
 
 #### `ManagementEndpointPostgreSqlIntegrationTests.Health_IncludesRegisteredDiagnosticProbe`
 
-- **Use case**: manually composed host exposes diagnostics without extra orchestrator APIs
+- **Use case**: management-endpoint coverage. A manually composed host exposes diagnostics without extra orchestrator APIs
 - **Test kind**: Integration
 - **Description**: starts the test host with PostgreSQL storage and management endpoints
 - **Behavior**: calls `/litebus/health` after composition
@@ -63,7 +76,7 @@ Manual execution emits the same axis-level metrics as hosted execution once loop
 
 #### `ManagementEndpointPostgreSqlIntegrationTests.QueryInboxMessages_ReturnsPersistedRows`
 
-- **Use case**: composed host supports management reads without custom orchestrator interaction
+- **Use case**: management-endpoint coverage. A composed host supports management reads without custom orchestrator interaction
 - **Test kind**: Integration
 - **Description**: accepts a command into the inbox and queries the management route
 - **Behavior**: calls `/litebus/inbox/messages`

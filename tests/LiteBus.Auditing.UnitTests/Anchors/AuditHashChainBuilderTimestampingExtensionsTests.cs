@@ -49,7 +49,7 @@ public sealed class AuditHashChainBuilderTimestampingExtensionsTests
     {
         var builder = new AuditingModuleBuilder();
 
-        var act = () => builder.UseHashChain(chain => chain.TimestampCheckpoints(null!));
+        var act = () => builder.UseHashChain(chain => chain.TimestampCheckpoints((Uri) null!));
 
         act.Should().Throw<ArgumentNullException>();
     }

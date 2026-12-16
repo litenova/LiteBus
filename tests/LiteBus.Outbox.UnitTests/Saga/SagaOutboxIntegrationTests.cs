@@ -252,6 +252,57 @@ public sealed class SagaOutboxIntegrationTests : LiteBusTestBase
     }
 
     /// <summary>
+    ///     Verifies that rescheduling or cancelling a key the scheduler already tracked does not scan stored outbox rows.
+    /// </summary>
+    [Fact]
+    public async Task ScheduleAndCancel_WhenKeyAlreadyTracked_ShouldNotScanStoredRows()
+    {
+        var composition = BuildComposition(wakeupDelay: TimeSpan.FromHours(1));
+        var countingQuery = new CountingMessageQuery(composition.Provider.GetRequiredService<IOutboxMessageQuery>());
+        var scheduler = new SagaScheduler(
+            composition.Outbox,
+            countingQuery,
+            composition.Provider.GetRequiredService<IOutboxPurgeStore>());
+
+        await scheduler.ScheduleAfterAsync(
+                new SagaWakeupEvent("wakeup-1"),
+                TimeSpan.FromHours(1),
+                "fast-key",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        countingQuery.QueryCount.Should().BeGreaterThan(0);
+        var queriesAfterFirstSchedule = countingQuery.QueryCount;
+
+        await scheduler.ScheduleAfterAsync(
+                new SagaWakeupEvent("wakeup-2"),
+                TimeSpan.FromHours(2),
+                "fast-key",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        countingQuery.QueryCount.Should().Be(queriesAfterFirstSchedule);
+
+        await scheduler.ScheduleAfterAsync(
+                new SagaWakeupEvent("cancelled-wakeup"),
+                TimeSpan.FromHours(1),
+                "cancel-key",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var queriesAfterCancelSchedule = countingQuery.QueryCount;
+
+        await scheduler.CancelScheduledAsync("cancel-key", CancellationToken.None).ConfigureAwait(false);
+
+        countingQuery.QueryCount.Should().Be(queriesAfterCancelSchedule);
+
+        composition.Clock.Advance(TimeSpan.FromHours(3));
+        await composition.Processor.ProcessPendingAsync(CancellationToken.None).ConfigureAwait(false);
+
+        composition.Delivered.Wakeups.Should().ContainSingle(label => label == "wakeup-2");
+    }
+
+    /// <summary>
     ///     Verifies that a non-negative delay of zero delivers on the next processor pass.
     /// </summary>
     [Fact]
@@ -587,6 +638,41 @@ public sealed class SagaOutboxIntegrationTests : LiteBusTestBase
                 _plan.Delay,
                 _plan.Key,
                 cancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Outbox message query decorator that counts stored-row scans for scheduler tests.
+    /// </summary>
+    private sealed class CountingMessageQuery : IOutboxMessageQuery
+    {
+        /// <summary>
+        ///     The wrapped message query.
+        /// </summary>
+        private readonly IOutboxMessageQuery _inner;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="CountingMessageQuery" /> class.
+        /// </summary>
+        /// <param name="inner">The wrapped message query.</param>
+        public CountingMessageQuery(IOutboxMessageQuery inner)
+        {
+            _inner = inner;
+        }
+
+        /// <summary>
+        ///     Gets the number of pages read through the wrapped query.
+        /// </summary>
+        public int QueryCount { get; private set; }
+
+        /// <inheritdoc />
+        public Task<OutboxMessagePage> QueryAsync(
+            OutboxMessageFilter filter,
+            OutboxMessagePageRequest pageRequest,
+            CancellationToken cancellationToken = default)
+        {
+            QueryCount++;
+            return _inner.QueryAsync(filter, pageRequest, cancellationToken);
         }
     }
 

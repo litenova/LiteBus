@@ -131,7 +131,7 @@ Register inbox and outbox meters through `AddLiteBusInboxMetrics()` and `AddLite
 - [Inbox.md](../../reliable-messaging/inbox.md)
 - [Outbox.md](../../reliable-messaging/outbox.md)
 - [Dependency-Graph.md](../../architecture/dependency-graph.md)
-- [Migration Guide](../../migration/v6.md)
+- [Migration Guide](../../migration/v8.md)
 
 ## Test Coverage
 
@@ -146,9 +146,9 @@ Register inbox and outbox meters through `AddLiteBusInboxMetrics()` and `AddLite
 | `AddOutboxInProcessDispatcher_ShouldRegisterInProcessOutboxDispatcher` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
 | `AddOutboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
 | `AddOutboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
-| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) | AMQP module wiring |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`; InMemory, AMQP, Azure, AWS SQS, Kafka Theory data) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`; InMemory, AMQP, Azure, AWS SQS, Kafka Theory data) |
+| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`; AMQP module wiring) |
 | `ProcessorBackgroundService_WhenDispatcherMissing_ShouldThrowOnBuild` | `LiteBus.Inbox.UnitTests` |
 
 ### Untested

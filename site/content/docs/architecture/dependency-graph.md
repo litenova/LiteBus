@@ -16,12 +16,12 @@ Each role describes dependency direction and package purpose. Roles are not nume
 | --- | --- | --- | --- |
 | Platform contracts | `Runtime.Abstractions`, `Transport.Abstractions` | Platform contracts | BCL only |
 | Mediation contracts | `Messaging.Abstractions`, command/query/event abstractions | Platform and mediation contracts | BCL only |
-| Durable contracts | `DurableMessaging.Abstractions`, inbox/outbox/saga abstractions | Platform, mediation, and durable contracts | BCL only |
-| Core implementation | `Runtime`, `Messaging`, semantic mediators, `Inbox`, `Outbox`, `Saga`, `Transport` | Contract roles and core implementations | Logging abstractions only where operational logging is required |
-| Technology adapter | `Storage.PostgreSql`, `Storage.EntityFrameworkCore`, `Transport.Amqp`, `Transport.Kafka`, `Transport.AwsSqs`, `Transport.AzureServiceBus` | Contract roles, core implementations, and technology adapters | One relevant persistence or broker SDK, plus logging abstractions |
-| Feature bridge | `Inbox.Storage.*`, `Inbox.Dispatch.*`, `Inbox.Ingress.*`, `Outbox.Storage.*`, `Outbox.Dispatch.*`, `Saga.InboxIntegration`, `Saga.Storage.*` | Contract roles, core implementations, technology adapters, and feature bridges | The relevant adapter SDK, plus logging abstractions |
+| Durable contracts | `DurableMessaging.Abstractions`, `Inbox.Abstractions`, `Outbox.Abstractions`, `Saga.Abstractions`, `Projections.Abstractions` | Platform, mediation, and durable contracts | BCL only |
+| Core implementation | `Runtime`, `Messaging`, semantic mediators, `Inbox`, `Outbox`, `Saga`, `Transport`, `Auditing`, `Projections` | Contract roles and core implementations | Logging abstractions only where operational logging is required |
+| Technology adapter | `Storage.PostgreSql`, `Storage.EntityFrameworkCore`, `Storage.Sqlite`, `Auditing.Anchors.*`, `Transport.Amqp`, `Transport.Kafka`, `Transport.AwsSqs`, `Transport.AzureServiceBus` | Contract roles, core implementations, and technology adapters | One relevant persistence or broker SDK, plus logging abstractions |
+| Feature bridge | `Inbox.Storage.*`, `Inbox.Dispatch.*`, `Inbox.Ingress.*`, `Outbox.Storage.*`, `Outbox.Dispatch.*`, `Saga.InboxIntegration`, `Saga.OutboxIntegration`, `Saga.Storage.*`, `Auditing.Storage.*`, `Projections.Storage.*` | Contract roles, core implementations, technology adapters, and feature bridges | The relevant adapter SDK, plus logging abstractions |
 | Host adapter | DI, hosting, OpenTelemetry, health checks, ASP.NET Core | Any applicable lower role and other host adapters | The relevant host framework |
-| Consumer tooling | `LiteBus.Analyzers`, `LiteBus.Testing.*` | Any role needed by that narrowly scoped tool | Analyzer or test-support packages |
+| Consumer tooling | `LiteBus.Analyzers`, `LiteBus.Testing.*`, `LiteBus.Storage.Testing` | Any role needed by that narrowly scoped tool | Analyzer or test-support packages |
 | Aggregate | `LiteBus` | Contract and core implementation roles | BCL only |
 
 `ArchitectureDependencyPolicyTests` parses every project under `src/` and fails on a missing role, a forbidden reference direction, a storage, dispatch, or ingress adapter that crosses concerns, or an unapproved package reference. Technology-family checks traverse the complete project-reference closure, so a broker SDK cannot enter an adapter through a shared project. When you introduce a new architectural role or SDK family, update the matrix and the test together.
@@ -87,13 +87,16 @@ Platform contracts
   Transport.Abstractions -> Transport
 
 Technology adapters
-  Storage.PostgreSql / Storage.EntityFrameworkCore
+  Storage.PostgreSql / Storage.EntityFrameworkCore / Storage.Sqlite
+  Auditing.Anchors.S3 / Auditing.Anchors.AzureBlob / Auditing.Anchors.Timestamping
   Transport.Amqp / Transport.Kafka / Transport.AwsSqs / Transport.AzureServiceBus / Transport.InMemory
 
 Feature bridges
   Inbox.Storage.* / Inbox.Dispatch.* / Inbox.Ingress.*
   Outbox.Storage.* / Outbox.Dispatch.*
-  Saga.InboxIntegration / Saga.Storage.*
+  Saga.InboxIntegration / Saga.OutboxIntegration / Saga.Storage.*
+  Auditing.Storage.* / Projections.Storage.*
+  Commands.Storage.* / Commands.Recurring.Storage.*
 
 Host adapters
   Runtime.Extensions.* / *.Extensions.Microsoft.DependencyInjection / *.Extensions.Autofac
@@ -229,9 +232,9 @@ The Direct project references and Direct package references columns repeat [Gene
 | `LiteBus.Testing.Mediation` | Consumer tooling | `LiteBus.Commands.Abstractions`, `LiteBus.Events.Abstractions`, `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions`, `LiteBus.Queries.Abstractions`, `LiteBus.Runtime` | none |
 | `LiteBus.Testing.Transport` | Consumer tooling | `LiteBus.Transport.Abstractions` | none |
 | `LiteBus.Testing.DurableMessaging` | Consumer tooling | `LiteBus.Commands.Abstractions`, `LiteBus.Extensions.Microsoft.DependencyInjection`, `LiteBus.Inbox`, `LiteBus.Inbox.Abstractions`, `LiteBus.Inbox.Storage.InMemory`, `LiteBus.Messaging`, `LiteBus.Outbox`, `LiteBus.Outbox.Abstractions`, `LiteBus.Outbox.Storage.InMemory`, `LiteBus.Runtime.Abstractions`, `LiteBus.Saga`, `LiteBus.Saga.Abstractions`, `LiteBus.Testing` | `Microsoft.Extensions.DependencyInjection` |
-| `LiteBus.Testing.Hosting` | Consumer tooling | `LiteBus.Inbox`, `LiteBus.Runtime.Abstractions`, `LiteBus.Runtime.Extensions.Microsoft.Hosting` | `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Hosting.Abstractions` |
+| `LiteBus.Testing.Hosting` | Consumer tooling | `LiteBus.Inbox`, `LiteBus.Outbox`, `LiteBus.Outbox.Abstractions`, `LiteBus.Runtime.Abstractions`, `LiteBus.Runtime.Extensions.Microsoft.Hosting` | `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Hosting.Abstractions` |
 | `LiteBus.Testing.Projections` | Consumer tooling | `LiteBus.Events.Abstractions`, `LiteBus.Messaging.Abstractions`, `LiteBus.Projections`, `LiteBus.Projections.Abstractions` | none |
-| `LiteBus.Storage.Testing` | Consumer tooling | `LiteBus.Auditing`, `LiteBus.Auditing.Abstractions`, `LiteBus.Commands.Recurring`, `LiteBus.Inbox.Abstractions`, `LiteBus.Messaging.Abstractions`, `LiteBus.Outbox.Abstractions`, `LiteBus.Projections.Abstractions`, `LiteBus.Saga.Abstractions` | `AwesomeAssertions`, `StyleCop.Analyzers (private)`, `xunit`, `Xunit.SkippableFact` |
+| `LiteBus.Storage.Testing` | Consumer tooling | `LiteBus.Auditing`, `LiteBus.Auditing.Abstractions`, `LiteBus.Commands.Recurring`, `LiteBus.Inbox.Abstractions`, `LiteBus.Messaging.Abstractions`, `LiteBus.Outbox.Abstractions`, `LiteBus.Projections.Abstractions`, `LiteBus.Saga.Abstractions`, `LiteBus.Testing` | `AwesomeAssertions`, `StyleCop.Analyzers (private)`, `xunit`, `Xunit.SkippableFact` |
 | `LiteBus.Transport.Testing` | Consumer tooling | `LiteBus.Transport.Abstractions` | `StyleCop.Analyzers (private)`, `xunit`, `Xunit.SkippableFact` |
 
 Per-module `*.Extensions.Microsoft.DependencyInjection` and `*.Extensions.Autofac` shells are shipping packages and have inventory rows in the table above and in [Generated Package Inventory](generated-package-inventory.md). Each one depends on its module package and the matching runtime adapter.
@@ -242,7 +245,8 @@ Per-module `*.Extensions.Microsoft.DependencyInjection` and `*.Extensions.Autofa
 | --- | --- | --- |
 | Contract roles | Other allowed contract roles | Core implementations, SDKs, and host frameworks |
 | `Transport.Abstractions` | none | Any LiteBus project reference |
-| `Inbox` / `Outbox` core | Abstractions, Messaging, Runtime.Abstractions | Commands, Events, Npgsql, EF, RabbitMQ, any Dispatch/Ingress |
+| `Inbox` core | Abstractions, Messaging, Runtime.Abstractions | Commands, Events, and Queries abstractions and core implementations, Npgsql, EF, RabbitMQ, any Dispatch/Ingress |
+| `Outbox` core | Abstractions, Messaging, Runtime.Abstractions, `Commands.Abstractions`, `Events.Abstractions`, `Queries.Abstractions` | Commands, Events, and Queries core implementations, Npgsql, EF, RabbitMQ, any Dispatch/Ingress |
 | `*.Storage.*` | Parent axis core, abstractions, store SDK, shared storage technology | Dispatch, ingress, semantic mediators, and unrelated adapter concerns |
 | `*.Dispatch.*` | Abstractions, axis core (`Inbox` / `Outbox` for `IRequires` ordering), `Messaging` when payload protection or trace helpers are required, `Transport.Abstractions` for transport dispatch | Storage, Ingress, broker SDKs, and unrelated adapter concerns |
 | `*.Ingress.*` | Inbox core and abstractions, shared ingress, and the matching root transport package | Storage, dispatch, unrelated broker SDKs, and unrelated adapter concerns |
@@ -257,7 +261,7 @@ Additional rules:
 
 - Query packages do not depend on inbox or outbox packages.
 - Core inbox and outbox modules register writers and processors only. They do not register dispatchers.
-- Processor background services validate that exactly one dispatcher is registered.
+- Module `Build` throws `DurableStorageConfigurationException` during `AddLiteBus` when the processor is enabled without exactly one dispatcher, before any host startup task runs.
 - Stable contracts use names and versions, not assembly-qualified CLR names.
 - When each closed type is registered, closed generic messages are supported. Open generic contracts are rejected.
 
@@ -284,6 +288,7 @@ Additional rules:
 | `UseInMemoryStorage()` (inbox) | `LiteBus.Inbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` (inbox) | `LiteBus.Inbox.Storage.PostgreSql` |
 | `UseEntityFrameworkCoreStorage(...)` (inbox) | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
+| `UseSqliteStorage(...)` (inbox) | `LiteBus.Inbox.Storage.Sqlite` |
 | `UseInProcessDispatch()` (inbox) | `LiteBus.Inbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.AzureServiceBus` |
@@ -299,11 +304,24 @@ Additional rules:
 | `UsePostgreSqlRecurringLease(...)` (commands) | `LiteBus.Commands.Recurring.Storage.PostgreSql` |
 | `UsePostgreSqlIdempotencyStore(...)` (commands) | `LiteBus.Commands.Storage.PostgreSql` |
 | `UseMartenUnitOfWork()`, `UseMartenIdempotencyStore(...)` (commands) | `LiteBus.Commands.Storage.Marten` |
+| `UseEntityFrameworkCoreUnitOfWork<TContext>()`, `UseEntityFrameworkCoreIdempotencyStore<TContext>()` (commands) | `LiteBus.Commands.Storage.EntityFrameworkCore` |
+| `UseSqliteUnitOfWork(...)`, `UseSqliteIdempotencyStore(...)` (commands) | `LiteBus.Commands.Storage.Sqlite` |
+| `UseEntityFrameworkCoreRecurringLease<TContext>()` (commands) | `LiteBus.Commands.Recurring.Storage.EntityFrameworkCore` |
+| `UseSqliteRecurringLease(...)` (commands) | `LiteBus.Commands.Recurring.Storage.Sqlite` |
 | `WithIdempotencyKey(...)` (ASP.NET Core endpoints) | `LiteBus.Extensions.AspNetCore` |
-| `EnableSaga(...)` | `LiteBus.Saga.InboxIntegration` |
+| `EnableSaga(...)` (inbox) | `LiteBus.Saga.InboxIntegration` |
+| `EnableSaga(...)` (outbox) | `LiteBus.Saga.OutboxIntegration` |
+| `UseInMemoryStorage()` (saga) | `LiteBus.Saga` |
+| `UsePostgreSqlStorage(...)` (saga) | `LiteBus.Saga.Storage.PostgreSql` |
+| `UseEntityFrameworkCoreStorage<TContext>(...)` (saga) | `LiteBus.Saga.Storage.EntityFrameworkCore` |
+| `UseMarten(...)` (saga) | `LiteBus.Saga.Storage.Marten` |
+| `UseSqliteStorage(...)` (saga) | `LiteBus.Saga.Storage.Sqlite` |
 | `UseInMemoryStorage()` (outbox) | `LiteBus.Outbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` (outbox) | `LiteBus.Outbox.Storage.PostgreSql` |
 | `UseEntityFrameworkCoreStorage(...)` (outbox) | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| `UseSqliteStorage(...)` (outbox) | `LiteBus.Outbox.Storage.Sqlite` |
+| `UseMartenTransactionalOutbox()` (outbox PostgreSQL builder) | `LiteBus.Outbox.Storage.Marten` |
+| `HarvestEfCoreDomainEvents<TContext>()` (outbox) | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
 | `UseInProcessDispatch()` (outbox) | `LiteBus.Outbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.AzureServiceBus` |
@@ -312,6 +330,16 @@ Additional rules:
 | `UseInMemoryDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.InMemory` |
 | `UseSqliteDefaults(...)` | `LiteBus.Storage.Sqlite` |
 | `UsePostgreSqlDefaults(...)` | `LiteBus.Storage.PostgreSql` |
+| `AddAuditing(...)` | `LiteBus.Auditing` |
+| `UseInMemoryStore<TDocument>()` (auditing) | `LiteBus.Auditing` |
+| `UsePostgreSqlStore(...)` (auditing) | `LiteBus.Auditing.Storage.PostgreSql` |
+| `UseEntityFrameworkCoreStore<TContext>()` (auditing) | `LiteBus.Auditing.Storage.EntityFrameworkCore` |
+| `UseSqliteStore(...)` (auditing) | `LiteBus.Auditing.Storage.Sqlite` |
+| `UseMartenStore(...)` (auditing) | `LiteBus.Auditing.Storage.Marten` |
+| `AddProjections(...)` | `LiteBus.Projections` |
+| `UseInMemoryStorage()` (projections) | `LiteBus.Projections` |
+| `UseEntityFrameworkCoreStorage<TContext>(...)` (projections) | `LiteBus.Projections.Storage.EntityFrameworkCore` |
+| `UseMartenProjections(...)` (projections) | `LiteBus.Projections.Storage.Marten` |
 
 ### Core Mediators (`ILiteBusBuilder`)
 

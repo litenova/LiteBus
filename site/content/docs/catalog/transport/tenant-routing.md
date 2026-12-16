@@ -1,9 +1,11 @@
 # Tenant Routing
 
-**ID:** `transport.tenant-routing`
-**Maturity:** GA
+- **ID**: `transport.tenant-routing`
+- **Name**: Tenant routing
+- **Maturity**: GA
+- **Summary**: Optional `ITenantRoutingStrategy` that computes a publish route from durable tenant metadata for inbox and outbox transport dispatch.
 
-## Summary
+## What It Does
 
 `ITenantRoutingStrategy` lets inbox and outbox transport dispatchers compute a publish route from durable tenant metadata without coupling transport packages to inbox or outbox abstractions.
 
@@ -68,6 +70,10 @@ public sealed class TenantRouteStrategy : ITenantRoutingStrategy
 | `LiteBus.Inbox.Dispatch` | Applies the strategy to inbox transport routes |
 | `LiteBus.Outbox.Dispatch` | Applies the strategy to outbox transport routes |
 
+## Requires
+
+- `transport.publish-consume-contracts`
+
 ## Invariants
 
 - Tenant routing is optional.
@@ -84,15 +90,25 @@ public sealed class TenantRouteStrategy : ITenantRoutingStrategy
 
 ## Observability
 
-Tenant identifiers are not metric tags because tenant counts can create unbounded cardinality. Inspect the selected transport route in adapter activities and logs. Use manager tenant filters for durable queue inspection.
+Tenant identifiers are not metric tags because tenant counts can create unbounded cardinality. Inspect the selected transport route in adapter activities and logs. Use the tenant filters on `IInboxMessageQuery` and `IOutboxMessageQuery` for durable queue inspection.
 
 ## Test Coverage
+
+### Covered
 
 - `TransportInboxDispatcherTests.DispatchAsync_WithTenantRoutingStrategy_ShouldUseResolvedRoute` verifies the inbox dispatcher passes tenant and contract metadata to the strategy and publishes the returned route.
 - `TransportOutboxDispatcherTests.DispatchAsync_WithTenantRoutingStrategy_ShouldUseResolvedRoute` verifies the outbox dispatcher passes tenant, contract, and topic metadata and publishes the returned route.
 - Broker dispatch integration tests verify canonical `tenant-id` header propagation independently of custom routing.
 
-## Related Documentation
+### Untested
+
+- No untested cases are recorded for this page.
+
+### Out-of-Scope
+
+- Tenant discovery, authorization, and processor lease filtering (see Non-Goals).
+
+## References
 
 - [Tenant Scoping](../durable-core/tenant-scoping.md)
 - [Canonical Headers](canonical-headers.md)

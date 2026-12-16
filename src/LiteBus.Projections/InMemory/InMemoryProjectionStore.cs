@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LiteBus.Projections.Abstractions;
 
 namespace LiteBus.Projections;
 
@@ -162,6 +163,13 @@ public class InMemoryProjectionStore
     /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
     /// <param name="key">The key of the row to store.</param>
     /// <param name="value">The read-model value to store.</param>
+    /// <remarks>
+    ///     When <paramref name="value" /> implements <see cref="IVersionedReadModel" />, its source version stamps
+    ///     the guard for the row, replacing any version an earlier write recorded. The next
+    ///     <see cref="TryUpsertIfNewer{TReadModel, TKey}" /> write therefore compares against this version, so an
+    ///     unconditional write carrying a stale version still resets the guard. The durable adapters apply the
+    ///     same rule.
+    /// </remarks>
     public virtual void Upsert<TReadModel, TKey>(TKey key, TReadModel value)
         where TReadModel : class
         where TKey : notnull
@@ -171,7 +179,13 @@ public class InMemoryProjectionStore
 
         lock (_sync)
         {
-            _rows[new RowKey(typeof(TReadModel), key)] = value;
+            var rowKey = new RowKey(typeof(TReadModel), key);
+            _rows[rowKey] = value;
+
+            if (value is IVersionedReadModel versioned)
+            {
+                _versions[rowKey] = versioned.SourceVersion;
+            }
         }
     }
 
@@ -183,6 +197,12 @@ public class InMemoryProjectionStore
     /// <param name="key">The key of the row to insert.</param>
     /// <param name="value">The read-model value to store when the key is free.</param>
     /// <returns><see langword="true" /> when the row was inserted; <see langword="false" /> when a row already exists.</returns>
+    /// <remarks>
+    ///     A successful insert of a value that implements <see cref="IVersionedReadModel" /> stamps the guard for
+    ///     the row with the value source version, so a later <see cref="TryUpsertIfNewer{TReadModel, TKey}" />
+    ///     write compares against it. A refused insert leaves the existing row and its version untouched. The
+    ///     durable adapters apply the same rule.
+    /// </remarks>
     public virtual bool TryInsertIfAbsent<TReadModel, TKey>(TKey key, TReadModel value)
         where TReadModel : class
         where TKey : notnull
@@ -200,6 +220,12 @@ public class InMemoryProjectionStore
             }
 
             _rows[rowKey] = value;
+
+            if (value is IVersionedReadModel versioned)
+            {
+                _versions[rowKey] = versioned.SourceVersion;
+            }
+
             return true;
         }
     }

@@ -46,6 +46,8 @@ public static class SqliteAmbientTransaction
     /// </summary>
     public static void EnsureFlowSlot()
     {
+        AmbientDbTransaction.EnsureFlowSlot();
+
         if (FlowSlot.Value is null || FlowSlot.Value.Current is not { IsActive: true })
         {
             FlowSlot.Value = new ScopeSlot();
@@ -82,6 +84,12 @@ public static class SqliteAmbientTransaction
         SqliteAmbientTransactionScope? previousContextScope = null;
         var hasPreviousContextScope = executionContext?.Data.TryGet(out previousContextScope) == true;
 
+        var dbScope = AmbientDbTransaction.Push(
+            connection,
+            transaction,
+            providerName: "Microsoft.EntityFrameworkCore.Sqlite",
+            databaseKey: databaseKey);
+
         SqliteAmbientTransactionScope? scope = null;
         scope = new SqliteAmbientTransactionScope(
             connection,
@@ -90,6 +98,8 @@ public static class SqliteAmbientTransaction
             databaseKey,
             () =>
             {
+                dbScope.Deactivate();
+
                 if (ReferenceEquals(slot.Current, scope))
                 {
                     slot.Current = previousSlotScope;

@@ -21,6 +21,7 @@ await Smoke.RunAsync("Recurring command on a cron schedule", RecurringCronSmoke.
 await Smoke.RunAsync("OpenAPI problem schema", OpenApiProblemSchemaSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("Composition model handler list", CompositionHandlersSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("SQLite outbox store", SqliteOutboxSmoke.RunAsync).ConfigureAwait(false);
+await Smoke.RunAsync("SQLite outbox store with an explicit TimeProvider", SqliteOutboxTimeProviderSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("SQLite inbox store", SqliteInboxSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("SQLite saga store", SqliteSagaSmoke.RunAsync).ConfigureAwait(false);
 await Smoke.RunAsync("SQLite idempotency store", SqliteCommandsSmoke.RunAsync).ConfigureAwait(false);

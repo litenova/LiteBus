@@ -53,7 +53,7 @@ public interface ISagaContext
     /// <remarks>
     ///     The scope starts with the status loaded from storage. A status change combined with a state change is
     ///     persisted by the same store write; a status change combined with <see cref="Complete" /> completes the
-    ///     saga with the supplied reason.
+    ///     saga and clears the stored reason, so a reason set during the completing dispatch is not persisted.
     /// </remarks>
     void SetStatus(SagaStatus status, string? reason = null);
 }

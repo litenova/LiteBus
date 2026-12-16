@@ -52,6 +52,10 @@
 - End-to-end inbox and outbox processor tests cover success, retry, and dead-letter terminal writes.
 - The EF integration suites in the same project verify parity for failure and dead-letter state transitions.
 
+### `LiteBus.Storage.IntegrationTests` (`Sqlite/`)
+
+- The native SQLite contract suites verify terminal persist behavior and lost-lease reporting against `SqliteInboxStore` and `SqliteOutboxStore`.
+
 ## Concrete Example
 
 A handler fails with a retry delay of 30 seconds. The state writer marks the row failed and sets `visible_after` to now plus 30 seconds, so the lease role will skip it until the delay passes.

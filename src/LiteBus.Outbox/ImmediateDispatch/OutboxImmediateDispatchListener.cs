@@ -88,6 +88,11 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
     private readonly IOutboxStateWriter _stateWriter;
 
     /// <summary>
+    ///     Gets the monitor tracking every background dispatch this listener starts.
+    /// </summary>
+    private readonly OutboxImmediateDispatchMonitor _monitor;
+
+    /// <summary>
     ///     Gets the tracker holding the identifiers staged in this mediation scope.
     /// </summary>
     private readonly StagedImmediateEnvelopes _tracker;
@@ -105,6 +110,10 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
     /// <param name="dispatchScopeFactory">The scope factory used to create the background dispatch scope.</param>
     /// <param name="hooks">The processor envelope hooks invoked around dispatch, or <see langword="null" /> for none.</param>
     /// <param name="logger">The logger used for immediate dispatch diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <param name="monitor">
+    ///     The monitor tracking every background dispatch, or <see langword="null" /> for a private monitor that no
+    ///     other service can observe.
+    /// </param>
     public OutboxImmediateDispatchListener(
         StagedImmediateEnvelopes tracker,
         OutboxImmediateDispatchOptions options,
@@ -115,7 +124,8 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
         TimeProvider clock,
         IMessageDispatchScopeFactory dispatchScopeFactory,
         IEnumerable<IProcessorEnvelopeHook>? hooks = null,
-        ILogger<OutboxImmediateDispatchListener>? logger = null)
+        ILogger<OutboxImmediateDispatchListener>? logger = null,
+        OutboxImmediateDispatchMonitor? monitor = null)
     {
         ArgumentNullException.ThrowIfNull(tracker);
         ArgumentNullException.ThrowIfNull(options);
@@ -136,6 +146,7 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
         _dispatchScopeFactory = dispatchScopeFactory;
         _hooks = hooks?.ToArray() ?? [];
         _logger = logger ?? NullLogger<OutboxImmediateDispatchListener>.Instance;
+        _monitor = monitor ?? new OutboxImmediateDispatchMonitor();
     }
 
     /// <inheritdoc />
@@ -150,12 +161,16 @@ internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListene
 
         if (_options.Mode == OutboxImmediateDispatchMode.Background)
         {
+            Task dispatchTask;
+
             using (System.Threading.ExecutionContext.SuppressFlow())
             {
-                _ = Task.Run(
+                dispatchTask = Task.Run(
                     () => RootMediationScope.RunAsync(() => DispatchInBackgroundAsync(staged), CancellationToken.None),
                     CancellationToken.None);
             }
+
+            _monitor.Track(dispatchTask);
 
             return Task.CompletedTask;
         }

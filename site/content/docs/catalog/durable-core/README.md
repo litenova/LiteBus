@@ -12,7 +12,7 @@ Each capability file has the following sections:
 | **Observability** | For each instrument, the name, kind, when it is emitted, tags, enablement, and operational notes |
 | **Test coverage** | One block per automated test method, with its use case, kind, description, behavior, outcome, and remarks. Untested and out-of-scope gaps appear as tables |
 
-The test coverage sections draw on tests under `tests/LiteBus.Inbox.UnitTests`, `tests/LiteBus.Outbox.UnitTests`, `tests/LiteBus.Durable.IntegrationTests` (`Ingress/`, `Dispatch/`, `Registration/`), `tests/LiteBus.Enterprise*`, and `tests/LiteBus.Storage*`.
+`tenant-scoping.md`, `payload-encryption.md`, `operations-management.md`, `domain-events-unit-of-work.md`, and `processor-hooks.md` intentionally use the shorter form for test coverage: a covered test table or bullet list instead of one block per test method. Every other capability file uses one block per automated test method. The test coverage sections draw on tests under `tests/LiteBus.Inbox.UnitTests`, `tests/LiteBus.Outbox.UnitTests`, `tests/LiteBus.Durable.IntegrationTests` (`Ingress/`, `Dispatch/`, `Registration/`), `tests/LiteBus.Enterprise*`, and `tests/LiteBus.Storage*`.
 
 The maturity column uses these tiers:
 
@@ -29,6 +29,7 @@ The maturity column uses these tiers:
 | --- | --- | --- |
 | [durable-core.inbox-acceptance](inbox-acceptance.md) | Inbox acceptance | GA |
 | [durable-core.outbox-enqueue](outbox-enqueue.md) | Outbox enqueue | GA |
+| [durable-core.outbox-immediate-dispatch](outbox-immediate-dispatch.md) | Outbox immediate dispatch | GA |
 | [durable-core.reliable-messaging-semantics](reliable-messaging-semantics.md) | Reliable messaging semantics | GA |
 | [durable-core.transactional-writes](transactional-writes.md) | Transactional inbox/outbox writes | GA |
 | [durable-core.domain-events-unit-of-work](domain-events-unit-of-work.md) | Domain events and unit of work | GA |
@@ -57,5 +58,6 @@ The maturity column uses these tiers:
 | Delivery guarantees | [Reliable messaging semantics](../../reliable-messaging/semantics.md) |
 | Atomic domain + store | [Transactional messaging writes](../../reliable-messaging/transactional-writes.md) |
 | Domain events pattern | [Domain events and unit of work](../../reliable-messaging/domain-events-and-unit-of-work.md) |
+| Immediate dispatch | [Immediate dispatch](../../reliable-messaging/immediate-dispatch.md) |
 | Architecture | [Architecture](../../architecture/README.md) (durable sections) |
 | Roadmap | [Roadmap](../../roadmap/README.md) |

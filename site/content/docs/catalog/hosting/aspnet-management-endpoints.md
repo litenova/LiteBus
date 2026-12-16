@@ -1,5 +1,7 @@
 # ASP.NET Core Management Endpoints
 
+## Header
+
 - **ID**: `hosting.aspnet-management-endpoints`
 - **Name**: ASP.NET Core Management Endpoints
 - **Maturity**: GA

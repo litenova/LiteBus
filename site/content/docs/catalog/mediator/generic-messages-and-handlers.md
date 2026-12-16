@@ -10,7 +10,7 @@
 
 LiteBus supports generic message contracts such as `CreateEntityCommand<TEntity, TKey>` and matching closed handlers. The registry stores exact descriptors for closed message types, so handlers for `GetByIdQuery<Order>` and `GetByIdQuery<Customer>` remain independent. When no exact closed descriptor exists, open constructed handler shapes use a generic-definition descriptor as a fallback.
 
-Generic messages share behavior and reduce duplication for repeated CRUD or projection patterns while keeping typed handler contracts.
+A closed generic message type resolves through its exact closed descriptor. When no exact closed descriptor exists, an open constructed handler shape falls back to a generic-definition descriptor.
 
 ## Public Surface
 

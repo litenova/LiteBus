@@ -1,4 +1,6 @@
+using LiteBus.Auditing.Abstractions;
 using LiteBus.Commands.Abstractions;
+using LiteBus.Messaging.Abstractions;
 
 namespace LiteBus.Sample.ImmediateDispatch;
 
@@ -7,4 +9,6 @@ namespace LiteBus.Sample.ImmediateDispatch;
 /// </summary>
 /// <param name="OrderId">The order identifier.</param>
 /// <param name="Amount">The order amount.</param>
+[Audited("orders.place-immediate-order", Category = "money", TargetKind = "order")]
+[MessageContract("orders.place-immediate-order", 1)]
 public sealed record PlaceImmediateOrderCommand(Guid OrderId, decimal Amount) : ICommand;

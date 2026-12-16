@@ -66,6 +66,12 @@ internal sealed class AuditSegmentManager<TDocument> : IAuditSegmentManager
     private static readonly Type NoticePublisherSequenceType = typeof(IEnumerable<IErasureNoticePublisher>);
 
     /// <summary>
+    ///     The most times expiry cuts and publishes a final checkpoint when records keep arriving during
+    ///     publication, before expiry fails without deleting any record.
+    /// </summary>
+    private const int MaxFinalCheckpointAttempts = 3;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="AuditSegmentManager{TDocument}" /> class.
     /// </summary>
     /// <param name="store">The store the segment reads, expiry, and erasure run against.</param>
@@ -118,8 +124,11 @@ internal sealed class AuditSegmentManager<TDocument> : IAuditSegmentManager
     /// <remarks>
     ///     The final checkpoint is cut and stored before anything is published or deleted, so a failed expiry keeps
     ///     every record. Expiry is safe to retry: a second call on an expired segment returns the stored final
-    ///     checkpoint, and a call after a failed attempt reuses the final checkpoint that attempt stored. Publishing flushes every pending checkpoint rather than only the final one, because pending
-    ///     checkpoints are published as one pass.
+    ///     checkpoint, and a call after a failed attempt reuses that final checkpoint only when its sequence and
+    ///     hash still match the head. Publishing flushes every pending checkpoint rather than only the final one,
+    ///     because pending checkpoints are published as one pass. The head is re-read after publication, and a
+    ///     replacement final checkpoint is cut and published when records arrived during publication, so expiry
+    ///     never deletes a record past the final checkpoint.
     /// </remarks>
     public async ValueTask<AuditCheckpoint> ExpireAsync(string segment, CancellationToken cancellationToken)
     {
@@ -145,14 +154,76 @@ internal sealed class AuditSegmentManager<TDocument> : IAuditSegmentManager
                 + "returned. The segment was expired before final checkpoints had a derived identifier.");
         }
 
-        var checkpoint = stored ?? await _checkpoints
-            .CutAsync(segment, null, AuditCheckpointKind.Final, cancellationToken)
-            .ConfigureAwait(false);
+        // A stored final checkpoint from a failed attempt covers only the head it was cut at. Records appended
+        // since then need a fresh final checkpoint, or expiry would delete them past the anchor.
+        var checkpoint = stored is not null && MatchesHead(stored, head)
+            ? stored
+            : await _checkpoints
+                .CutAsync(segment, null, AuditCheckpointKind.Final, cancellationToken)
+                .ConfigureAwait(false);
 
-        await _checkpoints.PublishPendingAsync(cancellationToken).ConfigureAwait(false);
+        for (var attempt = 0; attempt < MaxFinalCheckpointAttempts; attempt++)
+        {
+            await _checkpoints.PublishPendingAsync(cancellationToken).ConfigureAwait(false);
+
+            var currentHead = await _store.ReadHeadAsync(segment, cancellationToken).ConfigureAwait(false);
+
+            if (currentHead is null || currentHead.LastSequence == 0)
+            {
+                throw new InvalidOperationException(
+                    $"The audit segment '{segment}' holds no records, so it cannot expire.");
+            }
+
+            if (currentHead.Expired)
+            {
+                var storedFinal = await _store.ReadCheckpointAsync(FinalCheckpointId.For(segment), cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (storedFinal is not null && MatchesHead(storedFinal, currentHead))
+                {
+                    return storedFinal;
+                }
+
+                throw new InvalidOperationException(
+                    $"The audit segment '{segment}' expired while its final checkpoint was being published, and "
+                    + "no stored final checkpoint covers its head. Retry expiry to return the stored final checkpoint.");
+            }
+
+            if (MatchesHead(checkpoint, currentHead))
+            {
+                break;
+            }
+
+            if (attempt == MaxFinalCheckpointAttempts - 1)
+            {
+                throw new InvalidOperationException(
+                    $"The audit segment '{segment}' moved to sequence {currentHead.LastSequence} while the final "
+                    + $"checkpoint at sequence {checkpoint.Sequence} was being published, so the segment was not "
+                    + "expired and no record was deleted. Retry expiry.");
+            }
+
+            checkpoint = await _checkpoints
+                .CutAsync(segment, null, AuditCheckpointKind.Final, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         await _store.ExpireAsync(segment, cancellationToken).ConfigureAwait(false);
 
         return checkpoint;
+    }
+
+    /// <summary>
+    ///     Tells whether a checkpoint covers the current head position.
+    /// </summary>
+    /// <param name="checkpoint">The checkpoint to compare.</param>
+    /// <param name="head">The head to compare against.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the checkpoint sequence and hash equal the head last sequence and hash.
+    /// </returns>
+    private static bool MatchesHead(AuditCheckpoint checkpoint, AuditSegmentHead head)
+    {
+        return checkpoint.Sequence == head.LastSequence
+            && string.Equals(checkpoint.Hash, head.LastHash, StringComparison.Ordinal);
     }
 
     /// <inheritdoc />

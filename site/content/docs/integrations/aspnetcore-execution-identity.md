@@ -91,35 +91,7 @@ A custom provider is needed only when the choice of tenant follows logic an orde
 
 ## Refusal Mapping
 
-`ToHttpResult` maps the `TrySendAsync` outcome to a response in one call. A mediation that ran or was answered from the store runs the `onSuccess` callback. A refusal resolves its code through an `IRefusalProblemCatalog` to a status code and title, and is written as an RFC 9457 problem carrying the reason the pipeline reported and a stable `urn:litebus:` type derived from the code, so one client handler reads every refusal the same way. Problem responses use the same shape as the management endpoints. They carry a stable `urn:litebus:` type, the request path as instance, and the request trace identifier as `traceId`.
-
-The default catalog carries the refusal codes LiteBus reports:
-
-| Code | Status | Title |
-| --- | --- | --- |
-| `declaration.missing` | 403 | Request denied |
-| `authorization.not-signed-in` | 401 | Not signed in |
-| `authorization.*` | 403 | Request denied |
-| `tenancy.required` | 403 | Request denied |
-| `validation.*` | 422 | Request validation failed |
-| `concurrency.conflict` | 409 | Concurrency conflict |
-| `idempotency.in-flight` | 409 | Idempotent request in flight |
-| `idempotency.fingerprint-mismatch` | 422 | Idempotency key already used |
-| anything else | 400 | Invalid request |
-
-A code ending in `.*` is a prefix pattern covering every code under that prefix, so `authorization.*` covers `authorization.forbidden`. An exact mapping wins over a prefix pattern, and the longest prefix wins when several patterns cover one code. Codes without a mapping answer `400 Bad Request`. `tenancy.invalid`, reported when the mediation tenant is malformed under the registered validator, answers through that fallback as an invalid request, because the tenant value itself cannot be used.
-
-An application contributes its own codes with `Map` and registers the catalog in request services, so `ToHttpResult` answers product-specific refusals with the status the product chooses:
-
-```csharp
-var catalog = RefusalProblemCatalog.CreateDefault();
-catalog.Map("billing.insufficient-funds", StatusCodes.Status422UnprocessableEntity, "Insufficient funds");
-services.AddSingleton<IRefusalProblemCatalog>(catalog);
-```
-
-`RefusalProblemCatalog.Default` is shared by the process. Map on a catalog built by `CreateDefault` and register that instance instead, so one host cannot change the answers of another. `ToHttpResult` resolves the catalog in order: the catalog the caller passes, the catalog registered in request services, and `Default` as the fallback. A caller-supplied catalog may also be passed per call for an endpoint whose refusals map differently from the rest of the host.
-
-The problem type is `urn:litebus:` followed by the code with dots replaced by colons, such as `urn:litebus:tenancy:required`. A refusal that supplied no code uses `urn:litebus:mediation:invalid` for invalid input and `urn:litebus:mediation:denied` for a denial. An idempotency refusal keeps its own detail: a key another delivery is still applying answers `409 Conflict` so the client retries, and a key already used for a different request answers `422 Unprocessable Content` because retrying the same request cannot help. See [ASP.NET Core Idempotency Key](aspnetcore-idempotency-key.md).
+`ToHttpResult` maps a refusal through the `IRefusalProblemCatalog` registered for the request. The refusal this page produces is `tenancy.required`, which the default catalog answers with `403 Forbidden` and the title `Request denied` when a message declares a required tenant and the identity carries none. For the full catalog defaults, the outcome defaults, the unmapped-code fallback, and how to contribute product codes, see [ASP.NET Core Problem Details](aspnetcore-problem-details.md).
 
 ## Limitations
 

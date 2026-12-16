@@ -43,8 +43,11 @@ internal static class SqsRequeueBackoff
         }
 
         var multiplier = Math.Pow(options.PollBackoffMultiplier, consecutiveBatchFailures - 1);
-        var delay = TimeSpan.FromMilliseconds(options.PollBackoffInitial.TotalMilliseconds * multiplier);
-        return delay <= options.PollBackoffMax ? delay : options.PollBackoffMax;
+        var uncappedMilliseconds = options.PollBackoffInitial.TotalMilliseconds * multiplier;
+        var cappedMilliseconds = double.IsFinite(uncappedMilliseconds)
+            ? Math.Min(uncappedMilliseconds, options.PollBackoffMax.TotalMilliseconds)
+            : options.PollBackoffMax.TotalMilliseconds;
+        return TimeSpan.FromMilliseconds(cappedMilliseconds);
     }
 
     /// <summary>

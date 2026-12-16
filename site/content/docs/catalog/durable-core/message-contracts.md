@@ -20,12 +20,12 @@ Each closed generic shape needs its own registration entry. Analyzers check that
 - **`IMessageContractRegistry`**: The runtime singleton for contract resolution and compose-time registration. It implements `IContractWriter` for module builders and `IContractReader` for dispatchers and envelope factories.
 - **`IContractWriter` / `IContractReader`**: These interfaces expose separate views of the registry, one for configuration-time registration and one for runtime lookup.
 - **`[MessageContract("name", version)]`**: An attribute that declares the stable contract identity of a message type for assembly scans and on-demand runtime resolution.
-- **`MessageContract`**: This is the resolved name, version, and CLR type that `GetContract(Type)` returns.
+- **`MessageContract`**: The resolved name, version, and CLR type that `GetContract(Type)` returns.
 - **`MessageContractNotRegisteredException`**: When accept, enqueue, or factory paths cannot resolve a registered contract for the message type, they throw this exception.
 
 ### Invocation
 
-- **`GetContract(Type messageType)`**: This is the runtime lookup that envelope factories and dispatchers use. It resolves explicit registrations only, and it throws `MessageContractNotRegisteredException` for unregistered types.
+- **`GetContract(Type messageType)`**: The runtime lookup that envelope factories and dispatchers use. It resolves explicit registrations only, and it throws `MessageContractNotRegisteredException` for unregistered types.
 - **`TryGetContract(Type messageType)`**: This lookup does not throw. When no explicit registration exists, it falls back to `[MessageContract]` on the type.
 - **`Register<TMessage>(string name, int version = 1)`**: Call this at compose time through the `Contracts` surface of the inbox or outbox module builder to register a message type.
 - **`RegisterFromAssembly(Assembly assembly)`**: Call this to register every attributed message type in an assembly in one call.

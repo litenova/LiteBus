@@ -178,7 +178,8 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
     {
         return new EfCoreInboxStore(
             serviceProvider.GetRequiredService<IEfCoreInboxDbContextFactory>(),
-            moduleBuilder.Options);
+            moduleBuilder.Options,
+            serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
     /// <summary>

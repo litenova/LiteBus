@@ -1,4 +1,4 @@
-# Roadmap: Deep Storage Deduplication
+# Roadmap: Storage Implementation Consolidation
 
 **Priority:** High (maintainability)
 **Production tier:** Not shipped: internal refactor only; no consumer-facing API change when done correctly
@@ -8,7 +8,7 @@
 
 The current storage packages contain **folder-level** shared helpers under `src/LiteBus.Storage.EntityFrameworkCore/Stores/` and `src/LiteBus.Storage.PostgreSql/Stores/`. Inbox and outbox adapters still carry large, parallel implementations (`PostgreSqlInboxStore`, `PostgreSqlOutboxStore`, `EfCoreInboxStore`, `EfCoreOutboxStore`).
 
-This roadmap item tracks a **deep dedup**. The shared lease, persist, batch idempotency, and query paths collapse into generic relational store cores, while axis-specific packages remain thin typed facades and public store interfaces stay unchanged.
+This roadmap item tracks the consolidation of the duplicated store implementations. The shared lease, persist, batch idempotency, and query paths collapse into generic relational store cores, while axis-specific packages remain thin typed facades and public store interfaces stay unchanged.
 
 ## Problem
 
@@ -19,7 +19,7 @@ This roadmap item tracks a **deep dedup**. The shared lease, persist, batch idem
 | Duplicate orchestration remains above the line-reduction target | Reviewers cannot apply one storage correctness fix to both axes |
 | Contract tests pass per adapter | Correctness is proven, but implementation drift risk grows with each broker or provider addition |
 
-The processor implementation in `LiteBus.Messaging/Processing/` uses the target structure, **one engine, two thin shells**.
+The processor implementation in `LiteBus.Messaging/Processing/` uses the target structure: one shared processor engine behind axis-specific shells.
 
 ## Goal
 

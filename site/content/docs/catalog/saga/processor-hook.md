@@ -28,7 +28,7 @@ When the store supports the optional field, each save and completion records the
 | `SagaProcessorHook.BeforeDispatchAsync(...)` | `LiteBus.Saga` | Resolve mapping, build correlation, load state, begin scope |
 | `SagaProcessorHook.PrepareDispatchScope(...)` | `LiteBus.Saga` | Attach the message-keyed scope before dispatcher execution |
 | `SagaProcessorHook.ShouldDispatch(...)` | `LiteBus.Saga` | Skip the dispatcher only when the message id matches `LastAppliedMessageId`. New messages on completed sagas dispatch with an inactive scope |
-| `SagaProcessorHook.AbandonDispatchScope(...)` | `LiteBus.Saga` | Remove state after canceled or failed dispatch |
+| `SagaProcessorHook.AbandonDispatchScope(...)` | `LiteBus.Saga` | Remove state after cancelled or failed dispatch |
 | `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Save dirty state, complete, or atomically save and complete, with bounded completion retry |
 | Registration through `EnableSaga()` | `LiteBus.Saga.InboxIntegration` or `LiteBus.Saga.OutboxIntegration` | Adds the hook as an `IProcessorEnvelopeHook` singleton |
 
@@ -48,10 +48,11 @@ When the store supports the optional field, each save and completion records the
 
 ## Invariants
 
-- When the envelope has no correlation id, the hook does nothing and creates no saga scope.
+- When the envelope has no correlation id and no business-key registration exists, the hook does nothing and creates no saga scope.
+- When the business-key selector returns a blank key or a continuer has no instance, the hook suppresses dispatch so the handler does not run.
 - When the contract name is unmapped, the hook does nothing and creates no saga scope.
 - When the handler throws, the `AfterDispatchAsync` save path is not reached for that failed dispatch attempt.
-- Failed and canceled dispatches release the message-keyed scope before the processor returns an outcome.
+- Failed and cancelled dispatches release the message-keyed scope before the processor returns an outcome.
 - Parallel messages with the same saga correlation retain separate ambient snapshots.
 - Each hook instance serializes messages with the same saga correlation before state load.
 - Dirty-state conflicts propagate without automatic state merge.

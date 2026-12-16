@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using LiteBus.Events.Abstractions;
 using LiteBus.Messaging.Abstractions;
+using Microsoft.Extensions.Logging;
 
 namespace LiteBus.Outbox.DomainEvents;
 
@@ -49,9 +50,7 @@ internal sealed class DomainEventInProcessPublishListener : IUnitOfWorkCommitLis
     /// <inheritdoc />
     public async Task OnCommittedAsync(CancellationToken cancellationToken = default)
     {
-        var staged = _staged.Drain();
-
-        if (staged.Count == 0)
+        if (_staged.IsEmpty)
         {
             return;
         }
@@ -65,6 +64,9 @@ internal sealed class DomainEventInProcessPublishListener : IUnitOfWorkCommitLis
                 "Call AddEvents before collecting domain events that publish in process.");
         }
 
-        await DomainEventInProcessPublisher.PublishAsync(mediator, staged, cancellationToken).ConfigureAwait(false);
+        var staged = _staged.Drain();
+        var logger = _serviceProvider.GetService(typeof(ILogger<DomainEventInProcessPublishListener>)) as ILogger;
+
+        await DomainEventInProcessPublisher.PublishAsync(mediator, staged, cancellationToken, logger).ConfigureAwait(false);
     }
 }

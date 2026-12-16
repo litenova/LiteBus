@@ -3,7 +3,8 @@ using LiteBus.Commands.Abstractions;
 namespace LiteBus.Sample.CommandBatches;
 
 /// <summary>
-///     Stages one batch payment in the sample unit of work so the batch commits it atomically.
+///     Stages one batch payment in the sample unit of work so the batch commits it together with the other
+///     staged payments in one pass. The in-memory unit of work does not provide an atomic database transaction.
 /// </summary>
 public sealed class ApplyBatchPaymentCommandHandler : ICommandHandler<ApplyBatchPaymentCommand>
 {
@@ -57,7 +58,6 @@ public sealed class ApplyBatchPaymentCommandHandler : ICommandHandler<ApplyBatch
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message.Amount);
 
         _unitOfWork.StageWrite(
             $"batch payment {message.PaymentId} ({message.Amount})",

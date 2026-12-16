@@ -11,9 +11,9 @@ Reference `LiteBus.Auditing` and `LiteBus.Auditing.Anchors.S3`.
 ## Register
 
 ```csharp
-services.AddLiteBus(registry =>
+services.AddLiteBus(builder =>
 {
-    registry.AddAuditing(auditing => auditing
+    builder.AddAuditing(auditing => auditing
         .UseMartenStore()
         .UseHashChain(chain => chain
             .PublishCheckpointsToS3(anchor =>

@@ -1,13 +1,15 @@
 # Transactional Outbox Wiring
 
-A command handler runs inside a unit of work that ends at the commit. Three rules keep outbox writes inside that unit of work: `LB1013` requires a `DbContext` next to transactional outbox storage, `LB1025` requires command handlers to inject the transactional outbox instead of the committing one, and `LB1026` requires every injected transactional outbox context to be configured by a `UseDbContext<TContext>()` call.
-
 ## Header
 
 - **ID**: `analyzers.transactional-outbox-dbcontext`
 - **Diagnostics**: `LB1013` (Warning), `LB1025` (Warning), `LB1026` (Warning)
 - **Maturity**: GA
 - **Summary**: Reports outbox wiring that separates the outbox write from the domain write.
+
+## Purpose
+
+A command handler runs inside a unit of work that ends at the commit. Three rules keep outbox writes inside that unit of work: `LB1013` requires a `DbContext` next to transactional outbox storage, `LB1025` requires command handlers to inject the transactional outbox instead of the committing one, and `LB1026` requires every injected transactional outbox context to be configured by a `UseDbContext<TContext>()` call.
 
 ## Trigger Conditions
 

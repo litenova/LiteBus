@@ -30,7 +30,7 @@ namespace LiteBus.Commands.Recurring;
 ///         from the schedule before the first pass and between passes instead of waiting
 ///         <see cref="RecurringCommandHostOptions.Interval" />. A pass that fails still waits
 ///         <see cref="RecurringCommandHostOptions.ErrorBackoff" />, and a schedule with no further occurrence ends the
-///         loop. Each occurrence the loop runs is recorded through <see cref="IRecurringOccurrenceStore" />, and
+///         loop. Each occurrence the loop completes is recorded through <see cref="IRecurringOccurrenceStore" />, and
 ///         occurrences that passed without running are logged with their count; see
 ///         <see cref="RecurringCommandHostOptions.MissedOccurrencePolicy" /> for what runs next.
 ///     </para>
@@ -306,14 +306,44 @@ internal sealed class RecurringCommandLoop
                     return;
                 }
 
-                var basis = _timeProvider.GetUtcNow();
-                var plan = await RecurringOccurrencePlanner.PlanAsync(
-                        (after, _) => new ValueTask<DateTimeOffset?>(activeSchedule.GetNextOccurrence(after)),
-                        last,
-                        basis,
-                        missedPolicy,
-                        stoppingToken)
-                    .ConfigureAwait(false);
+                RecurringOccurrencePlan plan;
+
+                while (true)
+                {
+                    try
+                    {
+                        var basis = _timeProvider.GetUtcNow();
+                        plan = await RecurringOccurrencePlanner.PlanAsync(
+                                (after, _) => new ValueTask<DateTimeOffset?>(activeSchedule.GetNextOccurrence(after)),
+                                last,
+                                basis,
+                                missedPolicy,
+                                stoppingToken)
+                            .ConfigureAwait(false);
+                        break;
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+#pragma warning disable CA1031 // Do not catch general exception types
+                    catch (Exception exception)
+                    {
+                        // A schedule that cannot be evaluated yet must not end the loop before its first pass:
+                        // the failure is logged and the same evaluation is retried after the error backoff.
+                        RecurringCommandLogMessages.PassFailed(_logger, _displayName, exception);
+
+                        try
+                        {
+                            await Task.Delay(errorBackoff, _timeProvider, stoppingToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            return;
+                        }
+                    }
+#pragma warning restore CA1031
+                }
 
                 LogMissedPlan(plan);
 
@@ -377,6 +407,7 @@ internal sealed class RecurringCommandLoop
             {
                 var useBackoff = false;
                 var passRan = false;
+                var passCompleted = false;
 
                 try
                 {
@@ -448,15 +479,22 @@ internal sealed class RecurringCommandLoop
                             RecurringCommandLogMessages.LeaseLost(_logger, _displayName, leaseName);
                             useBackoff = true;
                         }
-                        else if (hasMoreWork)
+                        else
                         {
-                            // The pass did as much as it was allowed to, so the next one starts without waiting. This is what
-                            // turns a large backlog into one busy period instead of one batch per interval. The lease stays
-                            // held across the busy period and is released before the next wait. A send that completes
-                            // synchronously would otherwise spin the loop on the caller's thread and never hand
-                            // ExecuteAsync back to the host that started it.
-                            await Task.Yield();
-                            continue;
+                            // Only a pass that returned without throwing and without losing its lease counts
+                            // as completed, so only it records the scheduled occurrence below.
+                            passCompleted = true;
+
+                            if (hasMoreWork)
+                            {
+                                // The pass did as much as it was allowed to, so the next one starts without waiting. This is what
+                                // turns a large backlog into one busy period instead of one batch per interval. The lease stays
+                                // held across the busy period and is released before the next wait. A send that completes
+                                // synchronously would otherwise spin the loop on the caller's thread and never hand
+                                // ExecuteAsync back to the host that started it.
+                                await Task.Yield();
+                                continue;
+                            }
                         }
                     }
                 }
@@ -474,7 +512,7 @@ internal sealed class RecurringCommandLoop
                 catch (RecurringPassBackoffException)
                 {
                     // The pass already logged why it ended; it asks for the error backoff without being a fault.
-                    passRan = true;
+                    // The pass did not complete, so its scheduled occurrence is not recorded below.
                     useBackoff = true;
                 }
                 catch (Exception exception) when (isConcurrencyConflict?.Invoke(exception) == true)
@@ -488,8 +526,8 @@ internal sealed class RecurringCommandLoop
                 catch (Exception exception)
                 {
                     // A recurring loop must outlive the failures of what it calls; ending here would silently stop the
-                    // work for the life of the process, which is the failure this catch exists to prevent.
-                    passRan = true;
+                    // work for the life of the process, which is the failure this catch exists to prevent. The pass
+                    // did not complete, so its scheduled occurrence is not recorded below.
                     RecurringCommandLogMessages.PassFailed(_logger, _displayName, exception);
                     useBackoff = true;
                 }
@@ -504,7 +542,7 @@ internal sealed class RecurringCommandLoop
                         lease = null;
                     }
 
-                    if (occurrenceStore is not null && passRan && currentTarget is not null)
+                    if (occurrenceStore is not null && passCompleted && currentTarget is not null)
                     {
                         var key = occurrenceKey.CreateKey(loopName, null, currentTarget.Value);
                         await occurrenceStore.TryRecordAsync(
@@ -528,7 +566,7 @@ internal sealed class RecurringCommandLoop
                 }
 #pragma warning restore CA1031
 
-                TimeSpan wait;
+                var wait = errorBackoff;
 
                 if (useBackoff)
                 {
@@ -577,47 +615,69 @@ internal sealed class RecurringCommandLoop
                 else if (schedule is not null && occurrenceStore is not null)
                 {
                     ISchedule activeSchedule = schedule;
+                    RecurringOccurrencePlan? plan = null;
 
-                    var basis = _timeProvider.GetUtcNow();
-                    var plan = await RecurringOccurrencePlanner.PlanAsync(
-                            (after, _) => new ValueTask<DateTimeOffset?>(activeSchedule.GetNextOccurrence(after)),
-                            currentTarget,
-                            basis,
-                            missedPolicy,
-                            stoppingToken)
-                        .ConfigureAwait(false);
-
-                    LogMissedPlan(plan);
-
-                    if (plan.CatchUp is not null)
+                    try
                     {
-                        RecurringCommandLogMessages.CatchUpPassFired(_logger, _displayName, plan.CatchUp.Value);
-                        currentTarget = plan.CatchUp;
-                        _scheduleState.NextRunAt = plan.CatchUp;
-                        _scheduleState.Initialized = true;
-                        observedNextRunAt = plan.CatchUp;
-
-                        if (gateHeld)
-                        {
-                            _scheduleState.Gate.Release();
-                            gateHeld = false;
-                        }
-
-                        continue;
+                        var basis = _timeProvider.GetUtcNow();
+                        plan = await RecurringOccurrencePlanner.PlanAsync(
+                                (after, _) => new ValueTask<DateTimeOffset?>(activeSchedule.GetNextOccurrence(after)),
+                                currentTarget,
+                                basis,
+                                missedPolicy,
+                                stoppingToken)
+                            .ConfigureAwait(false);
                     }
-
-                    if (plan.Next is null)
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
-                        _scheduleState.NextRunAt = null;
-                        _scheduleState.Initialized = true;
                         return;
                     }
+#pragma warning disable CA1031 // Do not catch general exception types
+                    catch (Exception exception)
+                    {
+                        // A schedule that cannot be evaluated must not end the loop: the failure is logged,
+                        // the current target stays unchanged, and the evaluation is retried after the error backoff.
+                        RecurringCommandLogMessages.PassFailed(_logger, _displayName, exception);
+                        wait = errorBackoff;
+                    }
+#pragma warning restore CA1031
 
-                    currentTarget = plan.Next;
-                    _scheduleState.NextRunAt = plan.Next;
-                    _scheduleState.Initialized = true;
-                    observedNextRunAt = plan.Next;
-                    wait = plan.Next.Value - _timeProvider.GetUtcNow();
+                    if (plan.HasValue)
+                    {
+                        var evaluatedPlan = plan.Value;
+
+                        LogMissedPlan(evaluatedPlan);
+
+                        if (evaluatedPlan.CatchUp is not null)
+                        {
+                            RecurringCommandLogMessages.CatchUpPassFired(_logger, _displayName, evaluatedPlan.CatchUp.Value);
+                            currentTarget = evaluatedPlan.CatchUp;
+                            _scheduleState.NextRunAt = evaluatedPlan.CatchUp;
+                            _scheduleState.Initialized = true;
+                            observedNextRunAt = evaluatedPlan.CatchUp;
+
+                            if (gateHeld)
+                            {
+                                _scheduleState.Gate.Release();
+                                gateHeld = false;
+                            }
+
+                            continue;
+                        }
+
+                        if (evaluatedPlan.Next is null)
+                        {
+                            _scheduleState.NextRunAt = null;
+                            _scheduleState.Initialized = true;
+                            return;
+                        }
+
+                        currentTarget = evaluatedPlan.Next;
+                        _scheduleState.NextRunAt = evaluatedPlan.Next;
+                        _scheduleState.Initialized = true;
+                        observedNextRunAt = evaluatedPlan.Next;
+                        wait = evaluatedPlan.Next.Value - _timeProvider.GetUtcNow();
+                    }
                 }
                 else
                 {

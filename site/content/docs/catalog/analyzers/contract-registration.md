@@ -2,8 +2,8 @@
 
 ## Header
 
-- **ID**: `analyzers.missing-contract-on-handled-type`, `analyzers.explicit-contract-registration`
-- **Diagnostics**: `LB1007` (Warning), `LB1017` (Warning), `LB1029` (Warning)
+- **ID**: `analyzers.missing-contract-on-handled-type`, `analyzers.explicit-contract-registration`, `analyzers.contract-registration-mismatch`
+- **Diagnostics**: `LB1007` (Warning), `LB1017` (Warning), `LB1029` (Warning), `LB1030` (Warning)
 - **Maturity**: GA
 - **Summary**: Reports handled durable commands and events with no contract attribute or registration, attributed durable types with no explicit registration, and unattributed durable types in assemblies that name a registering assembly.
 
@@ -35,13 +35,22 @@ The rule reports a durable message type without `[MessageContract]` when every c
 
 Queries are not durable, so they never report. Open generic type definitions never report. The diagnostic names the registering assemblies declared on the analyzed assembly. A partial type with two declarations reports once, at its first location.
 
+### LB1030
+
+The rule reports one explicit `Register<T>` call on a contract writer surface when every condition below holds:
+
+- The call registers a named type that declares `[MessageContract]`.
+- The call name or version is a constant that differs from the attribute name or version. The name compares ordinally. An omitted version counts as `1` on either side.
+
+Only `Register<T>` calls on a contract writer surface are checked. `RegisterFromAssembly` and `AddFromAssembly` calls are not checked by this rule. A type without `[MessageContract]`, a non-generic call, a call whose type argument is not a named type, and a call with a non-constant name or version argument are skipped. The runtime rejects a disagreement between the registration and the attribute with `MessageContractMismatchException` while the host composes, so this rule reports the call at build time instead.
+
 Only contract surfaces satisfy either registration rule.
 
 `Register` on the message, command, event, or query axis builders records message and handler types, so it does not count. `RegisterFromAssembly` counts everywhere except on the command, event, and query axis builders. A `Register` extension method whose receiver is a contract writer surface counts as well.
 
 An assembly scan counts when its argument is `typeof(T)`, `typeof(T).Assembly`, a local initialized to either form, or `Assembly.GetExecutingAssembly()` / `Assembly.GetCallingAssembly()`. Any other shape does not count.
 
-All three rules analyze one compilation. Only handlers and message types declared in the analyzed assembly are candidates, and only registrations invoked in the analyzed compilation satisfy LB1007 and LB1017. A registration that lives in a dependent project stays invisible, so co-locate it with the handler or attributed type, name the registering assembly as described below, or suppress the diagnostic. A partial type with two declarations reports once, at its first location. See [Analyzers](../../reference/analyzers.md).
+LB1007, LB1017, and LB1029 analyze one compilation. Only handlers and message types declared in the analyzed assembly are candidates, unless a referenced assembly carries `[assembly: MessageContractsRegisteredIn(...)]` naming this compilation, as described below. Only registrations invoked in the analyzed compilation satisfy LB1007 and LB1017. A registration that lives in a dependent project stays invisible, so co-locate it with the handler or attributed type, name the registering assembly as described below, or suppress the diagnostic. LB1030 is a per-call check and needs no whole-compilation facts. See [Analyzers](../../reference/analyzers.md).
 
 ## Cross-Assembly Registration
 
@@ -122,17 +131,60 @@ This avoids all three warnings:
 - `LB1017` is satisfied by the explicit registration.
 - `LB1029` is satisfied by the attribute wherever the type is declared.
 
+## Contract Registration Mismatch Example
+
+Bad example, where the registration name disagrees with the attribute:
+
+```csharp
+using LiteBus.Commands.Abstractions;
+using LiteBus.Messaging.Abstractions;
+
+[MessageContract("payments.process-payment", 1)]
+public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+public static class ModuleConfiguration
+{
+    public static void Configure(IContractWriter contracts)
+    {
+        contracts.Register<ProcessPaymentCommand>("other", 1);
+    }
+}
+```
+
+Expected diagnostic:
+
+- `LB1030` because the registration name `other` differs from the `[MessageContract]` name `payments.process-payment`. A version disagreement reports the same diagnostic. An omitted version on either side counts as `1`.
+
+Good example, where the registration and the attribute agree:
+
+```csharp
+using LiteBus.Commands.Abstractions;
+using LiteBus.Messaging.Abstractions;
+
+[MessageContract("payments.process-payment", 1)]
+public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
+
+public static class ModuleConfiguration
+{
+    public static void Configure(IContractWriter contracts)
+    {
+        contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+    }
+}
+```
+
 ## Suppression Guidance
 
 - Prefer explicit registration over suppression because predictable contract discovery matters in durable paths.
 - If contracts live in a referenced assembly, prefer `[assembly: MessageContractsRegisteredIn("...")]` over suppression, so the registering compilation still reports missing registrations.
 - If the attributed assembly reports `LB1029`, prefer adding `[MessageContract]` to the unattributed durable type, so the registering compilation is checked against it.
 - If registration happens in generated code or external composition, suppress at the narrowest scope and document where registration occurs.
+- If `LB1030` reports, make the registration name and version agree with `[MessageContract]` instead of suppressing, so the runtime does not reject the registration at composition.
 - Do not suppress broadly in `.editorconfig` unless a whole project intentionally relies on runtime-only contract discovery.
 
 ## Test Coverage
 
-Source: `tests/LiteBus.Analyzers.UnitTests/MissingMessageContractRegistrationAnalyzerTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ExplicitMessageContractRegistrationAnalyzerTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ExplicitMessageContractRegistrationAnalyzerRegressionTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ContractRegistrationCompilationEndTests.cs`, `tests/LiteBus.Analyzers.UnitTests/CrossAssemblyContractRegistrationTests.cs`, `tests/LiteBus.Analyzers.UnitTests/UnattributedContractAnalyzerTests.cs`
+Source: `tests/LiteBus.Analyzers.UnitTests/MissingMessageContractRegistrationAnalyzerTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ExplicitMessageContractRegistrationAnalyzerTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ExplicitMessageContractRegistrationAnalyzerRegressionTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ContractRegistrationCompilationEndTests.cs`, `tests/LiteBus.Analyzers.UnitTests/CrossAssemblyContractRegistrationTests.cs`, `tests/LiteBus.Analyzers.UnitTests/UnattributedContractAnalyzerTests.cs`, `tests/LiteBus.Analyzers.UnitTests/ContractRegistrationMismatchAnalyzerTests.cs`
 
 | Test method | Verifies |
 | --- | --- |
@@ -179,3 +231,9 @@ Source: `tests/LiteBus.Analyzers.UnitTests/MissingMessageContractRegistrationAna
 | `OpenGenericCommandInRegisteredAssembly_ProducesNoDiagnostic` | Open generic type definitions never report `LB1029` |
 | `AbstractCommandInRegisteredAssembly_ProducesDiagnostic` | Abstract commands report `LB1029` |
 | `PartialUnattributedCommandAcrossTwoFiles_ReportsOnceAtFirstDeclaration` | Partial unattributed type reports once at its first declaration |
+| `VersionMismatch_ProducesDiagnostic` | Registration version differing from `[MessageContract]` reports `LB1030` |
+| `NameMismatch_ProducesDiagnostic` | Registration name differing from `[MessageContract]` reports `LB1030` |
+| `OmittedVersion_ComparesWithDefaultVersion` | Omitted version counts as `1` on either side when compared with `[MessageContract]` |
+| `MatchingRegistration_ProducesNoDiagnostic` | Registration matching `[MessageContract]` produces no `LB1030` |
+| `TypeWithoutAttribute_ProducesNoDiagnostic` | Type without `[MessageContract]` is not checked by `LB1030` |
+| `NonConstantVersion_ProducesNoDiagnostic` | Non-constant name or version argument is not checked by `LB1030` |

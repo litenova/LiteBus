@@ -459,6 +459,39 @@ public sealed class AuditChainVerifier<TDocument>
     }
 
     /// <summary>
+    ///     Adds one gap break for a contiguous range of missing sequences.
+    /// </summary>
+    /// <param name="segment">The segment under verification, named in the break.</param>
+    /// <param name="firstMissing">The first missing sequence of the range.</param>
+    /// <param name="lastMissing">The last missing sequence of the range.</param>
+    /// <param name="breaks">The breaks collected so far.</param>
+    /// <remarks>
+    ///     One break covers the whole range, so a corrupted document with a large sequence reports one gap instead
+    ///     of allocating one break per missing sequence. A single missing sequence keeps the original detail text.
+    /// </remarks>
+    private static void AddMissingRangeBreak(
+        string segment,
+        long firstMissing,
+        long lastMissing,
+        List<AuditChainBreak> breaks)
+    {
+        if (firstMissing == lastMissing)
+        {
+            breaks.Add(new AuditChainBreak(
+                firstMissing,
+                AuditChainBreakKind.Gap,
+                $"Sequence {firstMissing} is missing from segment '{segment}'."));
+
+            return;
+        }
+
+        breaks.Add(new AuditChainBreak(
+            firstMissing,
+            AuditChainBreakKind.Gap,
+            $"Sequences {firstMissing} to {lastMissing} are missing from segment '{segment}'. {lastMissing - firstMissing + 1} records are missing."));
+    }
+
+    /// <summary>
     ///     Reports the breaks that need no hashing: missing, repeated, and misplaced sequences.
     /// </summary>
     /// <param name="segment">The segment under verification, named in each break.</param>
@@ -475,28 +508,35 @@ public sealed class AuditChainVerifier<TDocument>
         List<AuditChainBreak> breaks)
     {
         Dictionary<long, int> counts = [];
-        var maxSequence = 0L;
 
         foreach (var document in documents)
         {
             counts.TryGetValue(document.Sequence, out var seen);
             counts[document.Sequence] = seen + 1;
+        }
 
-            if (document.Sequence > maxSequence)
+        List<long> present = [];
+
+        foreach (var pair in counts)
+        {
+            if (pair.Key >= 1)
             {
-                maxSequence = document.Sequence;
+                present.Add(pair.Key);
             }
         }
 
-        for (var missing = 1L; missing <= maxSequence; missing++)
+        present.Sort();
+
+        var previous = 0L;
+
+        foreach (var sequence in present)
         {
-            if (!counts.ContainsKey(missing))
+            if (sequence > previous + 1)
             {
-                breaks.Add(new AuditChainBreak(
-                    missing,
-                    AuditChainBreakKind.Gap,
-                    $"Sequence {missing} is missing from segment '{segment}'."));
+                AddMissingRangeBreak(segment, previous + 1, sequence - 1, breaks);
             }
+
+            previous = sequence;
         }
 
         foreach (var pair in counts)
@@ -560,7 +600,6 @@ public sealed class AuditChainVerifier<TDocument>
         List<AuditChainBreak> breaks)
     {
         Dictionary<long, int> counts = [];
-        var maxSequence = trustedSequence;
 
         foreach (var document in documents)
         {
@@ -576,22 +615,21 @@ public sealed class AuditChainVerifier<TDocument>
 
             counts.TryGetValue(document.Sequence, out var seen);
             counts[document.Sequence] = seen + 1;
-
-            if (document.Sequence > maxSequence)
-            {
-                maxSequence = document.Sequence;
-            }
         }
 
-        for (var missing = trustedSequence + 1; missing <= maxSequence; missing++)
+        List<long> present = [.. counts.Keys];
+        present.Sort();
+
+        var previous = trustedSequence;
+
+        foreach (var sequence in present)
         {
-            if (!counts.ContainsKey(missing))
+            if (sequence > previous + 1)
             {
-                breaks.Add(new AuditChainBreak(
-                    missing,
-                    AuditChainBreakKind.Gap,
-                    $"Sequence {missing} is missing from segment '{segment}'."));
+                AddMissingRangeBreak(segment, previous + 1, sequence - 1, breaks);
             }
+
+            previous = sequence;
         }
 
         foreach (var pair in counts)
@@ -666,12 +704,9 @@ public sealed class AuditChainVerifier<TDocument>
             return;
         }
 
-        for (var missing = highestSoFar + 1; missing < document.Sequence; missing++)
+        if (document.Sequence > highestSoFar + 1)
         {
-            breaks.Add(new AuditChainBreak(
-                missing,
-                AuditChainBreakKind.Gap,
-                $"Sequence {missing} is missing from segment '{segment}'."));
+            AddMissingRangeBreak(segment, highestSoFar + 1, document.Sequence - 1, breaks);
         }
 
         highestSoFar = document.Sequence;
@@ -712,12 +747,9 @@ public sealed class AuditChainVerifier<TDocument>
             return;
         }
 
-        for (var missing = highestSoFar + 1; missing < document.Sequence; missing++)
+        if (document.Sequence > highestSoFar + 1)
         {
-            breaks.Add(new AuditChainBreak(
-                missing,
-                AuditChainBreakKind.Gap,
-                $"Sequence {missing} is missing from segment '{segment}'."));
+            AddMissingRangeBreak(segment, highestSoFar + 1, document.Sequence - 1, breaks);
         }
 
         highestSoFar = document.Sequence;

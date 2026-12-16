@@ -48,7 +48,7 @@ Each registration runs the module's `Configure` against the builder immediately,
 
 ## Configuring One LiteBus Module From Several Contributions
 
-Several application modules configure the same LiteBus modules: two assemblies both call `AddCommands`, and both register handlers into one command module. Every `Add*` registration extension of a module with a builder, `AddMessaging`, `AddCommands`, `AddQueries`, `AddEvents`, `AddInbox`, `AddOutbox`, `AddSagas`, and their `Add*Module` forms, checks whether its module is already registered first. When it is, the call runs its configuration action on the module's existing builder instead of registering a second module. Calling `AddCommands` twice therefore configures one module instead of throwing.
+Several application modules configure the same LiteBus modules: two assemblies both call `AddCommands`, and both register handlers into one command module. Every `Add*` registration extension of a module with a builder, `AddMessaging`, `AddCommands`, `AddQueries`, `AddEvents`, `AddInbox`, `AddOutbox`, `AddAuditing`, `AddProjections`, and their `Add*Module` forms, checks whether its module is already registered first. When it is, the call runs its configuration action on the module's existing builder instead of registering a second module. Calling `AddCommands` twice therefore configures one module instead of throwing. Saga has no top-level `Add*` extension. It composes through `EnableSaga` inside `AddInbox` or `AddOutbox`.
 
 ```csharp
 services.AddLiteBus(liteBus =>

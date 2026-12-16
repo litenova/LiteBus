@@ -11,7 +11,7 @@ For the contributor reference (executor inventory, folder layout, fixtures, envi
 ```csharp
 var result = await MediationHarness.For<CloseOrganizationCommand>()
     .With(new AuthorizationGuard<CloseOrganizationCommand>(metadata, authorizer))
-    .RunAsync(command);
+    .RunAsync(command).ConfigureAwait(false);
 
 result.Outcome.Should().Be(MediationOutcome.Denied);
 result.StagesRun.Should().Equal(PreStage.Guard);
@@ -41,13 +41,31 @@ What it deliberately leaves out is composition. It registers instances directly,
 
 The InMemory storage packages implement all store roles in one thread-safe class and use `TimeProvider` for lease expiry simulation. Full setup recipes (inbox and outbox registration, lease and retry simulation through a manual clock, and binding every store role to one shared instance) live in [Testing Durable Messaging](application-testing.md#testing-durable-messaging).
 
+## Deterministic Durable Messaging Tests
+
+`ProcessorPassHelpers` runs one processor pass or drains until no visible work remains. `OutboxTestHarness`, from `LiteBus.Testing.DurableMessaging`, adds typed staged-envelope reads and one-hop delivery over a composed host, and `OutboxTestEnvelope<TEvent>` from the same package pairs each deserialized payload with its stored envelope row. `SagaTestHelpers`, also from `LiteBus.Testing.DurableMessaging`, wakes due sagas without a background processor. `LiteBus.Testing.Hosting` disables LiteBus background services for deterministic hosts and waits for a running outbox to settle without polling sleeps. Full recipes with code examples live in [Application Testing](application-testing.md#deterministic-outbox-and-saga-delivery).
+
+| Helper | Use |
+| --- | --- |
+| `OutboxTestHarness.ReadStagedAsync<TEvent>(status, tenantId, handler)` | Read staged envelopes with payloads deserialized as `TEvent` through the host serializer |
+| `OutboxTestHarness.ReadDeadLettersAsync<TEvent>()` | Read dead-lettered envelopes with `AttemptCount`, `LastError`, and `ContractName` for failure assertions |
+| `OutboxTestEnvelope<TEvent>` | Pair a deserialized `Message` payload with its stored `Envelope` row, carrying status, attempt count, last error, and contract fields, as returned by `ReadStagedAsync<TEvent>` and `ReadDeadLettersAsync<TEvent>` |
+| `OutboxTestHarness.DeliverOneHopAsync(ignoreVisibilityDelay, maxVisibilityAhead)` | Deliver only the pending and failed envelopes captured when the call starts, leaving follow-on envelopes staged by reactions pending |
+| `OutboxTestHarness.DrainAllAsync(ignoreVisibilityDelay, maxPasses)` | Deliver captured envelopes pass by pass until no captured work remains visible |
+| `OutboxTestHarness.RedeliverAsync(messageId)` | Replay one `Published` envelope through the real dispatcher with its stored bytes, without mutating the stored row |
+| `SagaTestHelpers.RunDueSagaWakeupsAsync(provider)` | Deliver due saga orchestrator wakeup envelopes at the provider clock time |
+| `SagaTestHelpers.ResumeSagaAsync(provider, sagaDefinitionId, correlationKey, tenantId)` | Enqueue and deliver one saga wakeup so the owning runner resumes the saga |
+| `services.DisableLiteBusBackgroundServices()` | Remove LiteBus hosted service registrations after `AddLiteBus` and before the host builds, then drive passes explicitly |
+| `LiteBusHostedServiceExtensions.WaitForOutboxIdleAsync(provider, timeout)` | Wait until no immediate dispatch is in flight and no pending, publishing, or failed envelope blocks the outbox |
+| `IAuditLinker.SweepAsync(TimeSpan.Zero)` | Link pending audit records in a deterministic test host without reflection or the sweep background service |
+
 ## Shared Store Contract Tests
 
 `LiteBus.Storage.Testing` is a packable test-support package. It defines abstract `InboxStoreContractTests` and `OutboxStoreContractTests` suites that custom adapter authors can inherit in their own xUnit projects. The source project remains under `tests/LiteBus.Storage.Testing/` so the same suites run against LiteBus providers in this repository.
 
 ## Shared Transport Contract Tests
 
-`LiteBus.Transport.Testing` is a packable xUnit test-support package for transport adapter authors. Derive from `TransportContractTests` and return an isolated `TransportContractContext` for each scenario. The inherited suite verifies payload and metadata round trips, explicit redelivery, and pre-publication cancellation. LiteBus runs it against the in-memory adapter and RabbitMQ. Third-party adapters should run it against their real broker in CI.
+`LiteBus.Transport.Testing` is a packable xUnit test-support package for transport adapter authors. Derive from `TransportContractTests` and return an isolated `TransportContractContext` for each scenario. The inherited suite verifies payload and metadata round trips, explicit redelivery, and pre-publication cancellation. LiteBus runs it against `LiteBus.Transport.InMemory` in unit tests and against RabbitMQ, Kafka, SQS on LocalStack, and Azure Service Bus on the emulator in `LiteBus.Transport.IntegrationTests`. Third-party adapters should run it against their real broker in CI.
 
 ## PostgreSQL Integration Tests
 
@@ -88,10 +106,12 @@ Scenario matrices, the project map, fixtures, and environment variables live in 
 
 - `MessageContractNotRegisteredException`
 - `InboxDispatchException` (missing or invalid transport headers)
-- `InboxStorageException` (store capacity and persistence rejections)
+- `InboxIngressException`
+- `MessageSerializationException`
 - `InvalidOperationException`, `ArgumentException`, `FormatException`, `JsonException`
+- `OperationCanceledException` (only when the delivery token is cancelled for host shutdown)
 
-All other failures honor `RequeueOnFailure` (default `true`). Unit coverage lives in `LiteBus.Inbox.UnitTests/Ingress/TransportInboxIngressConsumerTests.cs`.
+`IngressAckPolicy` unwraps `TargetInvocationException` and single-item `AggregateException` wrappers, then inspects the whole inner exception chain, so a serializer that wraps a malformed payload in `MessageSerializationException` still discards the delivery. An `OperationCanceledException` discards only when the delivery token is cancelled for host shutdown; a cancellation from an internal acceptance timeout requeues. Storage failures such as `InboxStorageException` requeue as transient outages. All other failures honor `RequeueOnFailure` (default `true`). Unit coverage lives in `LiteBus.Inbox.UnitTests/Ingress/TransportInboxIngressConsumerTests.cs`.
 
 ### CI Filters
 

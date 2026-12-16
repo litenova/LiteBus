@@ -20,6 +20,11 @@ public sealed class SqliteOutboxStoreRegistration
     private readonly SqliteOutboxWorkSignal? _workSignal;
 
     /// <summary>
+    ///     The optional clock carried into transactional stores created from this registration.
+    /// </summary>
+    private readonly TimeProvider? _timeProvider;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="SqliteOutboxStoreRegistration" /> class.
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
@@ -39,6 +44,25 @@ public sealed class SqliteOutboxStoreRegistration
         SqliteConnectionFactory connectionFactory,
         SqliteOutboxStoreOptions options,
         SqliteOutboxWorkSignal? workSignal)
+        : this(connectionFactory, options, workSignal, null)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="SqliteOutboxStoreRegistration" /> class.
+    /// </summary>
+    /// <param name="connectionFactory">The SQLite connection factory.</param>
+    /// <param name="options">The outbox store options.</param>
+    /// <param name="workSignal">The optional in-process work signal associated with the store.</param>
+    /// <param name="timeProvider">
+    ///     The optional clock carried into transactional stores created from this registration. When
+    ///     <see langword="null" /> or <see cref="TimeProvider.System" />, those stores read the system clock.
+    /// </param>
+    public SqliteOutboxStoreRegistration(
+        SqliteConnectionFactory connectionFactory,
+        SqliteOutboxStoreOptions options,
+        SqliteOutboxWorkSignal? workSignal,
+        TimeProvider? timeProvider)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
         ArgumentNullException.ThrowIfNull(options);
@@ -46,6 +70,7 @@ public sealed class SqliteOutboxStoreRegistration
         ConnectionFactory = connectionFactory;
         Options = options;
         _workSignal = workSignal;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -66,7 +91,7 @@ public sealed class SqliteOutboxStoreRegistration
     /// <returns>A transactional outbox store participating in the supplied transaction.</returns>
     public ITransactionalOutboxStore CreateTransactionalStore(SqliteConnection connection, SqliteTransaction transaction)
     {
-        var store = new SqliteOutboxStore(ConnectionFactory, Options, _workSignal);
+        var store = new SqliteOutboxStore(ConnectionFactory, Options, _workSignal, _timeProvider);
         return store.UseExistingConnection(connection, transaction);
     }
 }

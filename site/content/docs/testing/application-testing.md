@@ -28,7 +28,7 @@ public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductC
         }
 
         var product = new Product(command.Name);
-        await _repository.SaveAsync(product, cancellationToken);
+        await _repository.SaveAsync(product, cancellationToken).ConfigureAwait(false);
         return product.Id;
     }
 }
@@ -46,7 +46,7 @@ public async Task CreateProductCommandHandler_WithValidName_ShouldAddProductToRe
     var command = new CreateProductCommand { Name = "Laptop" };
 
     // Act
-    var productId = await handler.HandleAsync(command, CancellationToken.None);
+    var productId = await handler.HandleAsync(command, CancellationToken.None).ConfigureAwait(false);
 
     // Assert
     Assert.NotEqual(Guid.Empty, productId);
@@ -62,7 +62,7 @@ public async Task CreateProductCommandHandler_WithEmptyName_ShouldThrowValidatio
     var command = new CreateProductCommand { Name = "" };
 
     // Act & Assert
-    await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command, CancellationToken.None));
+    await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command, CancellationToken.None)).ConfigureAwait(false);
 }
 ```
 
@@ -113,7 +113,7 @@ public class CommandIntegrationTests
         var command = new CreateProductCommand { Name = "Test Product" };
 
         // Act
-        var productId = await commandMediator.SendAsync(command);
+        var productId = await commandMediator.SendAsync(command).ConfigureAwait(false);
 
         // Assert
         // 1. Check the result from the main handler
@@ -121,7 +121,7 @@ public class CommandIntegrationTests
 
         // 2. Verify the repository was called (by the main handler)
         var repository = _serviceProvider.GetRequiredService<IProductRepository>();
-        var product = await repository.GetByIdAsync(productId);
+        var product = await repository.GetByIdAsync(productId).ConfigureAwait(false);
         Assert.NotNull(product);
 
         // 3. Verify the notifier was called (by the post-handler)
@@ -152,7 +152,7 @@ public async Task ProductsController_Create_ShouldReturnCreatedResult()
     var controller = new ProductsController(mockMediator.Object);
 
     // Act
-    var result = await controller.Create(command);
+    var result = await controller.Create(command).ConfigureAwait(false);
 
     // Assert
     var createdResult = Assert.IsType<CreatedAtActionResult>(result.Result);
@@ -176,7 +176,7 @@ Each double has a `Clear` method that empties its recordings. All doubles are th
 var commands = new TestCommandMediator();
 var service = new OrderService(commands);
 
-await service.PlaceOrderAsync(orderId, CancellationToken.None);
+await service.PlaceOrderAsync(orderId, CancellationToken.None).ConfigureAwait(false);
 
 Assert.Single(commands.Commands, c => c is PlaceOrderCommand);
 ```
@@ -215,8 +215,8 @@ public class OpenGenericHandlerIntegrationTests
         var mediator = provider.GetRequiredService<ICommandMediator>();
 
         // Act
-        await mediator.SendAsync(new CreateProductCommand { Name = "Test" });
-        await mediator.SendAsync(new UpdateStockLevelCommand { ProductId = Guid.NewGuid(), NewQuantity = 5 });
+        await mediator.SendAsync(new CreateProductCommand { Name = "Test" }).ConfigureAwait(false);
+        await mediator.SendAsync(new UpdateStockLevelCommand { ProductId = Guid.NewGuid(), NewQuantity = 5 }).ConfigureAwait(false);
 
         // Assert: open generic ran for both commands
         executionLog.Should().Contain("PreHandle:CreateProductCommand");
@@ -369,10 +369,10 @@ services.AddLiteBus(builder =>
 });
 
 var inbox = provider.GetRequiredService<IInbox>();
-await inbox.AcceptAsync(new ProcessPaymentCommand(orderId));
+await inbox.AcceptAsync(new ProcessPaymentCommand(orderId)).ConfigureAwait(false);
 
 var processor = provider.GetRequiredService<IInboxProcessor>();
-await processor.ProcessPendingAsync(CancellationToken.None);
+await processor.ProcessPendingAsync(CancellationToken.None).ConfigureAwait(false);
 ```
 
 ### Outbox Processor Test
@@ -389,6 +389,12 @@ services.AddLiteBus(builder =>
         outbox.UseInProcessDispatch();
     });
 });
+
+var outbox = provider.GetRequiredService<IOutbox>();
+await outbox.EnqueueAsync(OutboxEnqueueItem<OrderSubmitted>.From(new OrderSubmitted(orderId)), CancellationToken.None).ConfigureAwait(false);
+
+var processor = provider.GetRequiredService<IOutboxProcessor>();
+await processor.ProcessPendingAsync(CancellationToken.None).ConfigureAwait(false);
 ```
 
 When using `UseInProcessDispatch`, the real event pipeline runs. Mock `IEventMediator` only when testing code outside the dispatch package.
@@ -402,8 +408,8 @@ Testing support is split so a mediator test does not pull in durable storage or 
 | `LiteBus.Testing` | `ManualTimeProvider`, `LiteBusTestBase` |
 | `LiteBus.Testing.Mediation` | `TestCommandMediator`, `TestQueryMediator`, `TestEventMediator` |
 | `LiteBus.Testing.Transport` | `TestMessageTransport` |
-| `LiteBus.Testing.DurableMessaging` | `TestInboxStore`, `TestOutboxStore`, `InboxOutboxTestHost`, store-role and processor-pass helpers, test transactional inbox and outbox, `ScriptedOutboxDispatcher`, `StoreSchemaContract` |
-| `LiteBus.Testing.Hosting` | Generic Host start, stop, manifest, and background-service helpers |
+| `LiteBus.Testing.DurableMessaging` | `TestInboxStore`, `TestOutboxStore`, `InboxOutboxTestHost`, store-role and processor-pass helpers, `OutboxTestHarness`, `SagaTestHelpers`, test transactional inbox and outbox, `ScriptedOutboxDispatcher`, `StoreSchemaContract` |
+| `LiteBus.Testing.Hosting` | Generic Host start, stop, manifest, background-service helpers, `DisableLiteBusBackgroundServices`, `WaitForOutboxIdleAsync` |
 
 The durable-messaging package can bind every inbox or outbox store role to one shared instance:
 
@@ -431,9 +437,9 @@ await using var host = InboxOutboxTestHost.Create(
 host.Services.GetRequiredService<IMessageContractRegistry>().Register<ProcessPaymentCommand>("payments.process-payment", 1);
 
 var inbox = host.GetInbox();
-var receipt = await inbox.AcceptAsync(new ProcessPaymentCommand(orderId));
+var receipt = await inbox.AcceptAsync(new ProcessPaymentCommand(orderId)).ConfigureAwait(false);
 
-await ProcessorPassHelpers.RunInboxPassAsync(host.Services, CancellationToken.None);
+await ProcessorPassHelpers.RunInboxPassAsync(host.Services, CancellationToken.None).ConfigureAwait(false);
 ```
 
 `GetInbox` and `GetOutbox` resolve the writers. `ProcessorPassHelpers.RunInboxPassAsync` and `RunOutboxPassAsync` resolve the processor from the provider and run one pass, returning the leased, succeeded, failed, and dead-lettered counts.
@@ -485,10 +491,10 @@ var outbox = scope.ServiceProvider.GetRequiredService<ITransactionalOutbox>();
 
 scripted.FailAlways("orders.placed", new InvalidOperationException("broker unreachable"));
 
-var orderReceipt = await outbox.EnqueueAsync(new OrderPlaced(orderId));
-var paymentReceipt = await outbox.EnqueueAsync(new PaymentTaken(orderId));
+var orderReceipt = await outbox.EnqueueAsync(new OrderPlaced(orderId)).ConfigureAwait(false);
+var paymentReceipt = await outbox.EnqueueAsync(new PaymentTaken(orderId)).ConfigureAwait(false);
 
-var drain = await ProcessorPassHelpers.DrainOutboxAsync(provider);
+var drain = await ProcessorPassHelpers.DrainOutboxAsync(provider).ConfigureAwait(false);
 
 Assert.Equal(OutboxStatus.DeadLettered, store.Get(orderReceipt.Id).Status);
 Assert.Equal(3, scripted.GetAttemptCount("orders.placed"));
@@ -520,11 +526,64 @@ internal sealed class FixedOutboxDispatchModule : IOutboxDispatcherModule
 
 ```csharp
 StoreSchemaContract.AssertCompatible(
-    await store.GetSchemaInfoAsync(),
+    await store.GetSchemaInfoAsync().ConfigureAwait(false),
     new StoreSchemaExpectation { Component = "outbox", ExpectedVersion = 1, RecordedVersion = 1 });
 ```
 
 Three limits apply. The in-memory transactional outbox writes immediately because there is no transaction to enlist in, so it proves enqueue and processor behavior, not rollback. A drain stops when a pass leases nothing, so rows hidden behind a retry backoff need a manual clock advance plus another drain. A drain that still leases after `maxPasses` throws `InvalidOperationException`. The schema assertion checks component, version, and pinned schema and table names only, because `StoreSchemaInfo` exposes no column list. The inbox has matching helpers: `DrainInboxAsync`, the `IInboxDiagnosticsStore` overload of `AssertCompatibleAsync`, and `AddTestTransactionalInbox`, which binds one shared `TestInboxStore` to every inbox role plus an in-memory `ITransactionalInbox`.
+
+### Deterministic Outbox and Saga Delivery
+
+`OutboxTestHarness`, from `LiteBus.Testing.DurableMessaging`, reads and delivers the outbox of one composed test host. Construct it with `OutboxTestHarness.Create(provider)` or `new OutboxTestHarness(provider)`. Typed reads deserialize payloads with the host `IMessageSerializer`, so a single-hop test asserts the exact staged event without raw store queries. `ReadStagedAsync<TEvent>` defaults to `OutboxStatus.Pending` and accepts a tenant and a per-handler delivery name. `ReadDeadLettersAsync<TEvent>` returns dead-lettered rows whose `Envelope` carries `AttemptCount`, `LastError`, and `ContractName` for exact failure assertions. `ReadEnvelopesAsync` returns stored `OutboxEnvelope` rows for an `OutboxMessageFilter`:
+
+```csharp
+var harness = OutboxTestHarness.Create(provider);
+
+var staged = await harness.ReadStagedAsync<OrderSubmitted>().ConfigureAwait(false);
+Assert.Single(staged);
+
+var deadLetters = await harness.ReadDeadLettersAsync<OrderSubmitted>().ConfigureAwait(false);
+Assert.All(deadLetters, letter => Assert.Equal(3, letter.Envelope.AttemptCount));
+```
+
+`DeliverOneHopAsync` captures the pending and failed envelope identifiers that exist when the call starts and delivers only those rows, so follow-on envelopes staged by reactions during delivery stay pending for the next call and one-hop reaction assertions stay deterministic. `DrainAllAsync` recaptures visible envelopes on every pass until no captured work remains, and fails when the pass budget runs out. Both calls accept `ignoreVisibilityDelay` and `maxVisibilityAhead` to flush envelopes persisted with an immediate-dispatch fallback delay at once, bounded by the visibility-ahead limit, without polling sleeps. Every delivery call first waits for tracked background immediate dispatches when the host registered an `IOutboxImmediateDispatchMonitor`:
+
+```csharp
+var hop = await harness.DeliverOneHopAsync().ConfigureAwait(false);
+Assert.Equal(1, hop.SucceededCount);
+
+var drain = await harness.DrainAllAsync(maxPasses: 10).ConfigureAwait(false);
+```
+
+`RedeliverAsync(messageId)` replays one already-`Published` envelope through the registered `IOutboxDispatcher` with its exact stored bytes, contract name, and contract version, and persists nothing. Use it to prove at-least-once delivery idempotency through the real dispatcher and subscribers instead of re-sending the downstream command by hand. It throws `InvalidOperationException` when no envelope exists for the identifier or the envelope is not in the `Published` state:
+
+```csharp
+var published = await harness.ReadEnvelopesAsync(new OutboxMessageFilter { Statuses = [OutboxStatus.Published] }).ConfigureAwait(false);
+await harness.RedeliverAsync(published[0].Id).ConfigureAwait(false);
+```
+
+`SagaTestHelpers`, also from `LiteBus.Testing.DurableMessaging`, wakes sagas in a full host with background processors disabled. `RunDueSagaWakeupsAsync` delivers the saga orchestrator wakeup envelopes that are due at the provider clock time and leaves future wakeups pending. `ResumeSagaAsync` enqueues one wakeup for a saga definition and correlation key, with an optional tenant, and delivers it unless immediate dispatch already published it:
+
+```csharp
+var wakeups = await SagaTestHelpers.RunDueSagaWakeupsAsync(provider).ConfigureAwait(false);
+
+await SagaTestHelpers.ResumeSagaAsync(provider, "order-fulfillment", orderId.ToString()).ConfigureAwait(false);
+```
+
+For a `WebApplicationFactory` host, call `DisableLiteBusBackgroundServices()` on the service collection after `AddLiteBus` and before the provider or host builds, from the factory service configuration callback, and then drive outbox passes explicitly with the helpers above. Hosted services the application registered itself stay registered; only LiteBus registrations are removed. When background processors stay enabled, `WaitForOutboxIdleAsync` from `LiteBus.Testing.Hosting` waits until no background immediate dispatch is in flight and no pending, publishing, or failed envelope blocks idleness, so an HTTP contract test settles without `Task.Delay` polling. `GetOutboxProcessorHostedService(provider)` resolves the hosted adapter that runs the outbox processor loop:
+
+```csharp
+services.DisableLiteBusBackgroundServices();
+
+await LiteBusHostedServiceExtensions.WaitForOutboxIdleAsync(provider, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+```
+
+When the audit link sweep background service is disabled in a deterministic host, resolve the public `IAuditLinker` from `LiteBus.Auditing.Abstractions` and sweep explicitly instead of invoking the sweep through reflection. `SweepAsync(TimeSpan.Zero)` links every pending staged record at once, and `LinkPendingAsync(segment)` links one segment in commit order:
+
+```csharp
+var linker = provider.GetRequiredService<IAuditLinker>();
+var linked = await linker.SweepAsync(TimeSpan.Zero).ConfigureAwait(false);
+```
 
 ### Transport Publisher Double
 
@@ -543,7 +602,7 @@ var request = new TransportPublishRequest
 };
 
 var exception = await Assert.ThrowsAsync<TimeoutException>(
-    () => transport.PublishAsync(request, CancellationToken.None));
+    () => transport.PublishAsync(request, CancellationToken.None)).ConfigureAwait(false);
 Assert.Empty(transport.Published);
 ```
 
@@ -554,7 +613,7 @@ It has no consume loop and no acknowledgement semantics. Tests for ingress behav
 `LiteBusHostedServiceExtensions`, from `LiteBus.Testing.Hosting`, drives the generic host adapters in tests without building a host. `StartLiteBusHostedServicesAsync` starts every registered `IHostedService`, not only LiteBus ones. `StopLiteBusHostedServicesAsync` stops them in reverse registration order. `GetInboxProcessorHostedService` resolves the adapter that runs the inbox processor loop, and `AssertBackgroundServices` compares the manifest background services against expected implementation types and throws `InvalidOperationException` with an expected-versus-actual diff on mismatch:
 
 ```csharp
-await LiteBusHostedServiceExtensions.StartLiteBusHostedServicesAsync(provider, CancellationToken.None);
+await LiteBusHostedServiceExtensions.StartLiteBusHostedServicesAsync(provider, CancellationToken.None).ConfigureAwait(false);
 
 try
 {
@@ -565,7 +624,7 @@ try
 }
 finally
 {
-    await LiteBusHostedServiceExtensions.StopLiteBusHostedServicesAsync(provider, CancellationToken.None);
+    await LiteBusHostedServiceExtensions.StopLiteBusHostedServicesAsync(provider, CancellationToken.None).ConfigureAwait(false);
 }
 ```
 
@@ -605,11 +664,7 @@ If Docker is not available, the affected tests are reported as **skipped** with 
 
 Start Docker Desktop on Windows or macOS, or confirm the Docker daemon is running on Linux, then rerun the tests. CI runs `docker info` before testing so the job fails before starting integration tests when Docker is misconfigured.
 
-To run unit tests only:
-
-```bash
-dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
-```
+To run unit tests only, run one unit test project with `dotnet test tests/<Project>.UnitTests --no-build`, or use the solution-wide unit filter `dotnet test LiteBus.slnx --filter "FullyQualifiedName!~IntegrationTests"`. Excluding one integration technology by name still runs the other Docker-backed suites.
 
 ## Test Levels
 

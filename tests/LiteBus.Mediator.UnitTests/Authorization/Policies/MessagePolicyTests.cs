@@ -686,16 +686,30 @@ public sealed class MessagePolicyTests : LiteBusTestBase
     }
 
     /// <summary>
-    ///     Verifies that a run without a principal passes the system policy.
+    ///     Verifies that a system identity passes the system policy.
     /// </summary>
     [Fact]
-    public async Task System_allows_a_run_without_a_principal()
+    public async Task System_allows_a_system_identity()
+    {
+        var result = await MessagePolicy.System()
+            .EvaluateAsync(ContextFor(new PolicySubjectMessage("subject-1"), ExecutionIdentity.System), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        result.Should().Be(PolicyResult.Allow);
+    }
+
+    /// <summary>
+    ///     Verifies that an anonymous identity fails the system policy.
+    /// </summary>
+    [Fact]
+    public async Task System_denies_an_anonymous_identity()
     {
         var result = await MessagePolicy.System()
             .EvaluateAsync(ContextFor(new PolicySubjectMessage("subject-1"), ExecutionIdentity.Anonymous), CancellationToken.None)
             .ConfigureAwait(false);
 
-        result.Should().Be(PolicyResult.Allow);
+        var deny = result.Should().BeOfType<PolicyDeny>().Subject;
+        deny.Code.Should().Be(AuthorizationPolicyRefusalCodes.Forbidden);
     }
 
     /// <summary>
@@ -943,10 +957,10 @@ public sealed class MessagePolicyTests : LiteBusTestBase
     }
 
     /// <summary>
-    ///     Verifies that a disjunction returns the first denial when branches deny and fault.
+    ///     Verifies that a disjunction returns the first fault ahead of a denial when branches deny and fault.
     /// </summary>
     [Fact]
-    public async Task Any_returns_the_first_denial_when_branches_deny_and_fault()
+    public async Task Any_returns_the_first_fault_when_branches_deny_and_fault()
     {
         var result = await MessagePolicy.Any(
                 MessagePolicy.Permission("vaults.open"),
@@ -955,8 +969,8 @@ public sealed class MessagePolicyTests : LiteBusTestBase
             .EvaluateAsync(ContextFor(new PolicySubjectMessage("subject-1"), SignedInIdentity()), CancellationToken.None)
             .ConfigureAwait(false);
 
-        var deny = result.Should().BeOfType<PolicyDeny>().Subject;
-        deny.Reason.Should().Be("the first refusal");
+        var fault = result.Should().BeOfType<PolicyFault>().Subject;
+        fault.Code.Should().Be(AuthorizationPolicyRefusalCodes.PermissionLookupMissing);
     }
 
     /// <summary>

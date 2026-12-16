@@ -26,6 +26,8 @@ ingress.UseOptions(new AwsSqsInboxIngressOptions
 
 ## Option Model
 
+The defaults in this table are the bridge-record defaults on `TransportInboxIngressOptions`. Broker adapter records override them when their modules map options into the bridge record. For AMQP, `AmqpInboxIngressOptions` defaults are `PrefetchCount` 10, `DeclareQueue` true, and `DurableQueue` true.
+
 | Type / member | Default | Role |
 | --- | --- | --- |
 | `TransportInboxIngressOptions.Destination` | required | Queue, topic, or channel name |
@@ -41,7 +43,7 @@ ingress.UseOptions(new AwsSqsInboxIngressOptions
 | `Safety.RequireStableIdentity` | true | Fail when broker delivery id is missing |
 | `Safety.TrustApplicationHeaders` | false | Honor application idempotency, tenant, message id, and visibility headers |
 | `Safety.AuthorizeDeliveryAsync` | null | Host callback before deserialization and accept |
-| `Safety.MaxInFlightMessages` | 32 | Requested cap on concurrent LiteBus delivery handlers. The enforced bound is 1, except on Azure Service Bus, where the lower of this value and `MaxConcurrentCalls` applies |
+| `Safety.MaxInFlightMessages` | 32 | Requested cap on concurrent LiteBus delivery handlers. AMQP applies the configured bound. Kafka, AWS SQS, and in-memory ingress run one handler at a time, so their effective bound is 1. On Azure Service Bus, the lower of this value and `MaxConcurrentCalls` applies |
 | `Safety.EnableBatchAccept` | false | Enable buffered inbox batch accepts |
 | `Safety.BatchSize` | 10 | Deliveries stored in one inbox batch |
 | `Safety.BatchMaxWait` | 200 ms | Partial batch flush delay |
@@ -80,7 +82,7 @@ Each ingress module calls `Safety.Validate()` during composition. Negative messa
 - `Safety.TrustApplicationHeaders` stays false unless the broker binding authenticates upstream publishers.
 - With `Safety.RequireStableIdentity=true`, broker message ids absorb duplicates deterministically across retries.
 - `Safety.MaxInFlightMessages` is independent of broker prefetch, receive batch size, and native callback concurrency.
-- Raising `Safety.MaxInFlightMessages` above 1 does not parallelize AMQP, Kafka, AWS SQS, or in-memory ingress. Those adapters run one handler at a time.
+- Raising `Safety.MaxInFlightMessages` above 1 parallelizes AMQP ingress up to the configured bound. Kafka, AWS SQS, and in-memory ingress still run one handler at a time, and Azure Service Bus applies the lower of this value and `MaxConcurrentCalls`.
 
 ## Non-Goals
 

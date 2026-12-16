@@ -25,7 +25,7 @@ Manifest entry contracts:
 
 Startup tasks run first. Background loops start only after startup tasks complete. If any startup task fails, host startup fails.
 
-## Capabilities (17)
+## Capabilities (22)
 
 | ID | Name | Maturity | Package(s) |
 | --- | --- | --- | --- |
@@ -38,10 +38,15 @@ Startup tasks run first. Background loops start only after startup tasks complet
 | [hosting.diagnostic-probes](diagnostic-probes.md) | Framework-neutral diagnostic probes | GA | `LiteBus.Runtime.Abstractions` |
 | [hosting.generic-host-orchestrator](generic-host-orchestrator.md) | Generic host orchestrator | GA | `LiteBus.Runtime.Extensions.Hosting` |
 | [hosting.microsoft-hosting-bridge](microsoft-hosting-bridge.md) | Microsoft hosting bridge | GA | `LiteBus.Runtime.Extensions.Microsoft.Hosting` |
+| [hosting.host-validation](host-validation.md) | LiteBus host validation | GA | `LiteBus.Runtime.Extensions.Microsoft.Hosting` |
 | [hosting.autofac-hosting-bridge](autofac-hosting-bridge.md) | Autofac hosting bridge | GA | `LiteBus.Runtime.Extensions.Autofac.Hosting` |
 | [hosting.manual-host-execution](manual-host-execution.md) | Manual startup and loop execution | GA | `LiteBus.Runtime.Extensions.Hosting` |
 | [hosting.aspnet-health-checks](aspnet-health-checks.md) | ASP.NET Core health check bridge | GA | `LiteBus.Extensions.Diagnostics.HealthChecks` |
 | [hosting.aspnet-management-endpoints](aspnet-management-endpoints.md) | ASP.NET Core management endpoints | GA | `LiteBus.Extensions.AspNetCore` |
+| [hosting.aspnet-problem-details](aspnet-problem-details.md) | ASP.NET Core problem details | GA | `LiteBus.Extensions.AspNetCore` |
+| [hosting.aspnetcore-trace-enrichment](aspnetcore-trace-enrichment.md) | ASP.NET Core trace enrichment | GA | `LiteBus.Extensions.AspNetCore` |
+| [hosting.aspnetcore-execution-identity](aspnetcore-execution-identity.md) | ASP.NET Core execution identity | GA | `LiteBus.Extensions.AspNetCore` |
+| [hosting.aspnetcore-openapi-problem-schema](aspnetcore-openapi-problem-schema.md) | OpenAPI problem schema | GA | `LiteBus.Extensions.AspNetCore.OpenApi` |
 | [hosting.opentelemetry-inbox](opentelemetry-inbox.md) | Inbox OpenTelemetry registration | GA | `LiteBus.Inbox.Extensions.OpenTelemetry` |
 | [hosting.opentelemetry-mediation](opentelemetry-mediation.md) | Mediation OpenTelemetry registration | GA | `LiteBus.Messaging.Extensions.OpenTelemetry` |
 | [hosting.opentelemetry-outbox](opentelemetry-outbox.md) | Outbox OpenTelemetry registration | GA | `LiteBus.Outbox.Extensions.OpenTelemetry` |

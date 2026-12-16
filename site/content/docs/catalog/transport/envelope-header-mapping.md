@@ -43,7 +43,7 @@ Ingress adapters perform reverse mapping with `TransportHeaderValues` and ingres
 
 ## Invariants
 
-- Required headers (`message-id`, `contract-name`, `contract-version`) are always written.
+- Required headers (`litebus-message-id`, `litebus-contract-name`, `litebus-contract-version`) are always written.
 - Optional headers are omitted instead of being written with null values.
 - `VisibleAfter` uses ISO-8601 round-trip format (`"O"`).
 

@@ -88,6 +88,115 @@ public sealed class TransactionalOutboxEnqueueTests
     }
 
     /// <summary>
+    ///     Confirms a persisted message identifier reused for another tenant throws instead of returning the
+    ///     first tenant's row under return-existing conflict mode.
+    /// </summary>
+    [Fact]
+    public async Task EnqueueAsync_with_persisted_message_id_of_another_tenant_should_throw()
+    {
+        var interceptor = new LiteBusOutboxSaveChangesInterceptor();
+        var options = new DbContextOptionsBuilder<TransactionalOutboxDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
+            .AddLiteBusOutboxInterceptor(interceptor)
+            .Options;
+
+        var context = new TransactionalOutboxDbContext(options);
+        await using (context.ConfigureAwait(false))
+        {
+            await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
+            var transactionalOutbox = CreateTransactionalOutbox(interceptor, context);
+            var messageId = Guid.NewGuid();
+
+            await EnqueueForTenantAsync(transactionalOutbox, messageId, "tenant-1").ConfigureAwait(false);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+
+            var act = () => EnqueueForTenantAsync(transactionalOutbox, messageId, "tenant-2");
+
+            await act.Should().ThrowAsync<IdempotencyConflictException>().ConfigureAwait(false);
+
+            (await context.OutboxMessages.AsNoTracking().CountAsync().ConfigureAwait(false)).Should().Be(1);
+        }
+    }
+
+    /// <summary>
+    ///     Confirms a pending message identifier reused for another tenant throws before the first save, so the
+    ///     second tenant's message is never dropped behind the pending row.
+    /// </summary>
+    [Fact]
+    public async Task EnqueueAsync_with_pending_message_id_of_another_tenant_should_throw()
+    {
+        var interceptor = new LiteBusOutboxSaveChangesInterceptor();
+        var options = new DbContextOptionsBuilder<TransactionalOutboxDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
+            .AddLiteBusOutboxInterceptor(interceptor)
+            .Options;
+
+        var context = new TransactionalOutboxDbContext(options);
+        await using (context.ConfigureAwait(false))
+        {
+            await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
+            var transactionalOutbox = CreateTransactionalOutbox(interceptor, context);
+            var messageId = Guid.NewGuid();
+
+            await EnqueueForTenantAsync(transactionalOutbox, messageId, "tenant-1").ConfigureAwait(false);
+
+            var act = () => EnqueueForTenantAsync(transactionalOutbox, messageId, "tenant-2");
+
+            await act.Should().ThrowAsync<IdempotencyConflictException>().ConfigureAwait(false);
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+
+            var stored = await context.OutboxMessages.AsNoTracking().SingleAsync().ConfigureAwait(false);
+            stored.TenantId.Should().Be("tenant-1");
+        }
+    }
+
+    /// <summary>
+    ///     Creates a transactional outbox with the order-submitted contract registered.
+    /// </summary>
+    /// <param name="interceptor">The save-changes interceptor attached to the context options.</param>
+    /// <param name="context">The context that owns the ambient transaction.</param>
+    /// <returns>The transactional outbox.</returns>
+    private static TransactionalOutbox<TransactionalOutboxDbContext> CreateTransactionalOutbox(
+        LiteBusOutboxSaveChangesInterceptor interceptor,
+        TransactionalOutboxDbContext context)
+    {
+        var registry = new MessageContractRegistry();
+        registry.Register<OrderSubmittedEvent>("orders.events.submitted", 2);
+
+        return new TransactionalOutbox<TransactionalOutboxDbContext>(
+            interceptor,
+            context,
+            new OutboxEnvelopeFactory(registry, new SynchronousMessageSerializer(), TimeProvider.System));
+    }
+
+    /// <summary>
+    ///     Enqueues one order-submitted event for a tenant under a caller-supplied message identifier.
+    /// </summary>
+    /// <param name="transactionalOutbox">The transactional outbox under test.</param>
+    /// <param name="messageId">The supplied message identifier.</param>
+    /// <param name="tenantId">The tenant scope for the enqueue.</param>
+    /// <returns>The enqueue receipt.</returns>
+    private static Task<OutboxReceipt<OrderSubmittedEvent>> EnqueueForTenantAsync(
+        TransactionalOutbox<TransactionalOutboxDbContext> transactionalOutbox,
+        Guid messageId,
+        string tenantId)
+    {
+        return transactionalOutbox.EnqueueAsync(
+            OutboxEnqueueItem<OrderSubmittedEvent>.From(
+                new OrderSubmittedEvent { OrderId = Guid.NewGuid() },
+                new OutboxEnqueueMetadata
+                {
+                    Identity = new MessageIdentity.Supplied(messageId),
+                    Idempotency = new Idempotency.Keyed($"idem-{tenantId}"),
+                    Visibility = MessageVisibility.Immediate.Instance,
+                    Trace = MessageTrace.None.Instance,
+                    Tenant = new TenantScope.Isolated(tenantId),
+                    Target = new PublicationTarget.Topic("orders")
+                }));
+    }
+
+    /// <summary>
     ///     Confirms transactional enqueue encrypts payloads the same way as <see cref="IOutbox" />.
     /// </summary>
     [Fact]

@@ -21,7 +21,7 @@ namespace LiteBus.Extensions.AspNetCore;
 ///     <para>
 ///         Registrations follow one conflict rule: mapping a pattern that already carries the same status code and
 ///         title is a no-op, mapping it to a different status code or title throws, and a deliberate override calls
-///         <see cref="Replace" />.
+///         <see cref="Replace" />, <see cref="ReplaceInvalid" />, or <see cref="ReplaceDenied" />.
 ///     </para>
 /// </remarks>
 public interface IRefusalProblemCatalog
@@ -55,12 +55,50 @@ public interface IRefusalProblemCatalog
     IRefusalProblemCatalog MapInvalid(int statusCode, string title);
 
     /// <summary>
+    ///     Sets the mapping answered for an invalid refusal with no code mapping, replacing any mapping the
+    ///     invalid outcome default already carries.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="title">The stable problem title.</param>
+    /// <returns>The catalog for chaining.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         The default implementation delegates to <see cref="MapInvalid" />, so a catalog that maps by outcome
+    ///         only keeps compiling without an override. A catalog that enforces the conflict rule overrides this
+    ///         method so a deliberate override replaces the mapping instead of throwing.
+    ///     </para>
+    /// </remarks>
+    IRefusalProblemCatalog ReplaceInvalid(int statusCode, string title)
+    {
+        return MapInvalid(statusCode, title);
+    }
+
+    /// <summary>
     ///     Sets the mapping answered for a denied refusal with no code mapping.
     /// </summary>
     /// <param name="statusCode">The HTTP status code.</param>
     /// <param name="title">The stable problem title.</param>
     /// <returns>The catalog for chaining.</returns>
     IRefusalProblemCatalog MapDenied(int statusCode, string title);
+
+    /// <summary>
+    ///     Sets the mapping answered for a denied refusal with no code mapping, replacing any mapping the denied
+    ///     outcome default already carries.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="title">The stable problem title.</param>
+    /// <returns>The catalog for chaining.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         The default implementation delegates to <see cref="MapDenied" />, so a catalog that maps by outcome
+    ///         only keeps compiling without an override. A catalog that enforces the conflict rule overrides this
+    ///         method so a deliberate override replaces the mapping instead of throwing.
+    ///     </para>
+    /// </remarks>
+    IRefusalProblemCatalog ReplaceDenied(int statusCode, string title)
+    {
+        return MapDenied(statusCode, title);
+    }
 
     /// <summary>
     ///     Resolves the mapping for a refusal code.

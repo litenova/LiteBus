@@ -128,34 +128,34 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
             configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(NpgsqlDataSource), dataSource));
         }
 
-        var store = new PostgreSqlOutboxStore(dataSource, moduleBuilder.Options);
-        var registration = new PostgreSqlOutboxStoreRegistration(dataSource, moduleBuilder.Options);
+        var storeHolder = new OutboxStoreHolder(dataSource, moduleBuilder.Options);
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(PostgreSqlOutboxStoreRegistration),
-            registration));
+            services => storeHolder.GetRegistration(services),
+            InstanceLifetime.Singleton));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxLeaseStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxLeaseStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxTargetedLeaseStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxTargetedLeaseStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxStateWriter), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxStateWriter), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxDeadLetterStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxDeadLetterStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxRetentionStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxRetentionStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxDiagnosticsStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxDiagnosticsStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxMessageQuery), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxMessageQuery), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxPurgeStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxPurgeStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxProcessingStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxProcessingStore), storeHolder));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IOutboxOperationsStore), store));
+        configuration.DependencyRegistry.Register(CreateOwnedStoreRegistration(typeof(IOutboxOperationsStore), storeHolder));
 
         var workSignal = moduleBuilder.Options.UseListenNotify
             ? (IOutboxWorkSignal) new PostgreSqlOutboxWorkSignal(dataSource)
@@ -188,7 +188,7 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
 
         if (moduleBuilder.EnableAmbientTransactionProviderRegistration)
         {
-            RegisterAmbientTransactionalOutbox(configuration, moduleBuilder, store, ambientTransactionMode);
+            RegisterAmbientTransactionalOutbox(configuration, moduleBuilder, ambientTransactionMode);
         }
 
         if (moduleBuilder.TransactionalOutboxFactory is { } transactionalOutboxFactory)
@@ -213,12 +213,10 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
     /// </summary>
     /// <param name="configuration">The module configuration receiving service registrations.</param>
     /// <param name="moduleBuilder">The configured PostgreSQL outbox module builder.</param>
-    /// <param name="store">The singleton outbox store registered for processors and auto-commit enqueue.</param>
     /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalOutbox(
         IModuleConfiguration configuration,
         PostgreSqlOutboxModuleBuilder moduleBuilder,
-        PostgreSqlOutboxStore store,
         TransactionalWriteMode ambientTransactionMode)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -265,5 +263,137 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
                 return instance;
             },
             InstanceLifetime.Singleton);
+    }
+
+    /// <summary>
+    ///     Creates a singleton store registration that resolves the module data source owner before returning the
+    ///     shared store, so every store role interface returns the same instance.
+    /// </summary>
+    /// <param name="dependencyType">The store role service type to register.</param>
+    /// <param name="storeHolder">The holder that creates the shared store on first use.</param>
+    /// <returns>A singleton factory registration.</returns>
+    /// <remarks>
+    ///     The store is created on first resolution instead of at module build, because the composition-time
+    ///     <see cref="IModuleConfiguration" /> has no service provider to read a registered
+    ///     <see cref="TimeProvider" /> from.
+    /// </remarks>
+    private static DependencyDescriptor CreateOwnedStoreRegistration(Type dependencyType, OutboxStoreHolder storeHolder)
+    {
+        return new DependencyDescriptor(
+            dependencyType,
+            services =>
+            {
+                _ = services.GetService(typeof(PostgreSqlDataSourceOwner<PostgreSqlOutboxModule>));
+                return storeHolder.GetStore(services);
+            },
+            InstanceLifetime.Singleton);
+    }
+
+    /// <summary>
+    ///     Lazily creates the singleton outbox store and its registration with the <see cref="TimeProvider" />
+    ///     resolved from the application service provider.
+    /// </summary>
+    /// <remarks>
+    ///     The clock is resolved once, on first use, and shared by the store and the registration, so bound
+    ///     transactional stores read the same clock as the singleton store.
+    /// </remarks>
+    private sealed class OutboxStoreHolder
+    {
+        /// <summary>
+        ///     The PostgreSQL data source used by the shared store and registration.
+        /// </summary>
+        private readonly NpgsqlDataSource _dataSource;
+
+        /// <summary>
+        ///     The store options used by the shared store and registration.
+        /// </summary>
+        private readonly PostgreSqlOutboxStoreOptions _options;
+
+        /// <summary>
+        ///     Serializes first creation so concurrent resolutions share one store and one clock.
+        /// </summary>
+        private readonly object _gate = new();
+
+        /// <summary>
+        ///     The clock resolved from the service provider, or <see langword="null" /> when none is registered.
+        /// </summary>
+        private TimeProvider? _timeProvider;
+
+        /// <summary>
+        ///     Whether the service provider has been consulted for a <see cref="TimeProvider" /> yet.
+        /// </summary>
+        private bool _clockResolved;
+
+        /// <summary>
+        ///     The shared store, created on first resolution.
+        /// </summary>
+        private PostgreSqlOutboxStore? _store;
+
+        /// <summary>
+        ///     The shared registration, created on first resolution.
+        /// </summary>
+        private PostgreSqlOutboxStoreRegistration? _registration;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="OutboxStoreHolder" /> class.
+        /// </summary>
+        /// <param name="dataSource">The PostgreSQL data source used by the shared store and registration.</param>
+        /// <param name="options">The store options used by the shared store and registration.</param>
+        public OutboxStoreHolder(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(dataSource);
+            ArgumentNullException.ThrowIfNull(options);
+
+            _dataSource = dataSource;
+            _options = options;
+        }
+
+        /// <summary>
+        ///     Gets the shared outbox store, creating it with the provider clock on first call.
+        /// </summary>
+        /// <param name="services">The service provider consulted for a <see cref="TimeProvider" />.</param>
+        /// <returns>The singleton store.</returns>
+        public PostgreSqlOutboxStore GetStore(IServiceProvider services)
+        {
+            ArgumentNullException.ThrowIfNull(services);
+
+            lock (_gate)
+            {
+                _store ??= new PostgreSqlOutboxStore(_dataSource, _options, ResolveClock(services));
+                return _store;
+            }
+        }
+
+        /// <summary>
+        ///     Gets the shared outbox store registration, creating it with the provider clock on first call.
+        /// </summary>
+        /// <param name="services">The service provider consulted for a <see cref="TimeProvider" />.</param>
+        /// <returns>The singleton registration.</returns>
+        public PostgreSqlOutboxStoreRegistration GetRegistration(IServiceProvider services)
+        {
+            ArgumentNullException.ThrowIfNull(services);
+
+            lock (_gate)
+            {
+                _registration ??= new PostgreSqlOutboxStoreRegistration(_dataSource, _options, ResolveClock(services));
+                return _registration;
+            }
+        }
+
+        /// <summary>
+        ///     Resolves the registered <see cref="TimeProvider" /> once and remembers the result.
+        /// </summary>
+        /// <param name="services">The service provider consulted for a <see cref="TimeProvider" />.</param>
+        /// <returns>The registered clock, or <see langword="null" /> when the application registered none.</returns>
+        private TimeProvider? ResolveClock(IServiceProvider services)
+        {
+            if (!_clockResolved)
+            {
+                _timeProvider = services.GetService(typeof(TimeProvider)) as TimeProvider;
+                _clockResolved = true;
+            }
+
+            return _timeProvider;
+        }
     }
 }

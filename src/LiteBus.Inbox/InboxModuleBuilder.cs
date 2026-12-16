@@ -63,6 +63,11 @@ public sealed class InboxModuleBuilder
     private IPayloadEncryptor? _payloadEncryptor;
 
     /// <summary>
+    ///     The contract resolver registered through <see cref="UseContractResolver" />, if any.
+    /// </summary>
+    private IMessageContractResolver? _contractResolver;
+
+    /// <summary>
     ///     Whether <see cref="UseAmbientTrace" /> was called.
     /// </summary>
     private bool _useAmbientTrace;
@@ -261,6 +266,27 @@ public sealed class InboxModuleBuilder
         ArgumentNullException.ThrowIfNull(encryptor);
         _payloadEncryptor = encryptor;
         return this;
+    }
+
+    /// <summary>
+    ///     Registers the contract resolver used to select the CLR type for contract lookup during acceptance.
+    /// </summary>
+    /// <param name="resolver">The resolver that overrides contract lookup type selection.</param>
+    /// <returns>The current builder.</returns>
+    public InboxModuleBuilder UseContractResolver(IMessageContractResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        _contractResolver = resolver;
+        return this;
+    }
+
+    /// <summary>
+    ///     Collects the contract resolver registered on this builder, if any.
+    /// </summary>
+    /// <returns>The registered resolver, or <see langword="null" /> when none was registered.</returns>
+    internal IMessageContractResolver? CollectContractResolver()
+    {
+        return _contractResolver;
     }
 
     /// <summary>

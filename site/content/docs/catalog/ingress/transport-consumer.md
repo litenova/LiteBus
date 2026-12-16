@@ -68,7 +68,7 @@ When `Safety.EnableBatchAccept` is true, the consumer:
 - When `TransportInboxIngressHostOptions.Enabled` is false, the consumer loop exits immediately.
 - When batch accept is enabled, partial batch buffers flush on stop, on the timer, or at `Safety.BatchSize`.
 - `Safety.MaxInFlightMessages` limits LiteBus callback work independently of AMQP or Azure prefetch, SQS receive size, and Azure processor concurrency.
-- The enforced `Safety.MaxInFlightMessages` bound is 1 on AMQP, Kafka, AWS SQS, and in-memory ingress. On Azure Service Bus, it is the lower of that value and `MaxConcurrentCalls`.
+- The enforced `Safety.MaxInFlightMessages` bound is the configured value on AMQP ingress. It is 1 on Kafka, AWS SQS, and in-memory ingress. On Azure Service Bus, it is the lower of that value and `MaxConcurrentCalls`.
 - The consumer restart loop treats transport faults as retryable host-loop failures and logs EventId 3002.
 
 ## Non-Goals
@@ -100,6 +100,8 @@ On ack failure after accept, the consumer also calls `ReturnToQueueAsync` so ide
 | 3002 | Warning | `TransportInboxIngressLogMessages.IngressRestarting` | Transport fault, with loop restart after `RetryPollInterval` |
 | 3003 | Error | `TransportInboxIngressLogMessages.BatchFlushFailed` | Timed batch flush throws (`ingress.batch-accept`) |
 | 3004 | Error | `TransportInboxIngressLogMessages.AckFailedAfterAccept` | Broker ack fails after store accept |
+| 3005 | Warning | `TransportInboxIngressLogMessages.DeliveryDiscardedAfterAcceptFailure` | Delivery discarded after a non-requeue acceptance failure |
+| 3006 | Warning | `TransportInboxIngressLogMessages.BatchAcceptFallback` | Batch accept fails, with fallback to per-message acceptance |
 
 ### Transport Recovery
 

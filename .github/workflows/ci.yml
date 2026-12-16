@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CI_PACKAGE_VERSION: 8.0.0-ci.${{ github.run_number }}
+  CI_PACKAGE_VERSION: 8.1.0-ci.${{ github.run_number }}
   # The integration filter the integration shards narrow.
   INTEGRATION_FILTER: FullyQualifiedName~IntegrationTests&Category!=TransportFast&Category!=TransportDocker&Category!=TransportAzure&Category!=TransportLiveAzure
 
@@ -512,25 +512,25 @@ jobs:
           cache: true
           cache-dependency-path: '**/packages.lock.json'
 
-      - name: Restore Dependencies
-        env:
-          TARGETS: ${{ matrix.targets }}
-        run: |
-          for target in ${TARGETS}; do
-            dotnet restore "${target}" --locked-mode
-          done
-
-      - name: Build
+      - name: Restore and Build
+        # One solution filter over this shard's projects: a single restore and a single build graph build each
+        # shared source project once, instead of one dotnet invocation per target re-evaluating (and then skipping
+        # incrementally) the same source projects up to five times in the unit shards.
         # Build and Package already runs all analyzers across the entire solution with TreatWarningsAsErrors.
         env:
           TARGETS: ${{ matrix.targets }}
         run: |
+          projects_json=""
           for target in ${TARGETS}; do
-            dotnet build "${target}" --configuration Release --no-restore \
-              /p:Version=${{ env.CI_PACKAGE_VERSION }} \
-              /p:ContinuousIntegrationBuild=true \
-              /p:RunAnalyzersDuringBuild=false
+            projects_json="${projects_json}\"${target}/$(basename "${target}").csproj\","
           done
+          projects_json="${projects_json%,}"
+          printf '{"solution":{"path":"LiteBus.slnx","projects":[%s]}}' "${projects_json}" > shard.slnf
+          dotnet restore shard.slnf --locked-mode
+          dotnet build shard.slnf --configuration Release --no-restore \
+            /p:Version=${{ env.CI_PACKAGE_VERSION }} \
+            /p:ContinuousIntegrationBuild=true \
+            /p:RunAnalyzersDuringBuild=false
 
       - name: Run Tests
         env:

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,9 +35,11 @@ namespace LiteBus.Messaging.Abstractions.Authorization;
 ///         place whatever the checks are.
 ///     </para>
 ///     <para>
-///         Policies are records, so two policies built the same way are equal. That equality is what lets the
-///         composition conflict rule treat an identical repeated registration as a no-op. No combinator copies a
-///         policy with <c>with</c>: each combinator wraps the policy it is given.
+///         Policies are records, so two policies built the same way are equal, and <see cref="All" /> and
+///         <see cref="Any" /> compare their inner policies as a sequence. That equality is what lets the composition
+///         conflict rule treat an identical repeated registration as a no-op. Policies built from a delegate, such
+///         as <see cref="Self{TMessage}" /> and <see cref="When" />, are equal only when they carry the same delegate
+///         instance. No combinator copies a policy with <c>with</c>: each combinator wraps the policy it is given.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -288,13 +291,13 @@ public abstract record MessagePolicy
     }
 
     /// <summary>
-    ///     Creates a policy that allows a system run and denies any call with a principal.
+    ///     Creates a policy that allows a system run and denies any other call.
     /// </summary>
     /// <returns>The system policy.</returns>
     /// <remarks>
-    ///     A system run is a mediation whose identity carries no principal, such as a background reaction or a
-    ///     recurring job. A call with a principal denies with
-    ///     <see cref="AuthorizationPolicyRefusalCodes.Forbidden" />.
+    ///     A system run is a mediation whose identity declares <see cref="ExecutionIdentity.IsSystem" />, such as a
+    ///     background reaction or a recurring job that the library starts itself. An anonymous call, and any call
+    ///     carrying a principal, denies with <see cref="AuthorizationPolicyRefusalCodes.Forbidden" />.
     /// </remarks>
     public static MessagePolicy System()
     {
@@ -431,9 +434,10 @@ public abstract record MessagePolicy
     /// <exception cref="ArgumentNullException"><paramref name="policies" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">One of <paramref name="policies" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     The first allow wins and evaluation stops there. When nothing allows, the first denial is returned, so the
-    ///     refusal names the earliest requirement the caller missed; when no branch was decidable, the first fault is
-    ///     returned instead. An empty disjunction denies with
+    ///     The first allow wins and evaluation stops there. When nothing allows, the first fault is returned ahead of
+    ///     any denial, because a fault is a configuration or dependency failure an operator must fix and a fault is
+    ///     never reported as a user refusal. When no branch faults, the first denial is returned, so the refusal
+    ///     names the earliest requirement the caller missed. An empty disjunction denies with
     ///     <see cref="AuthorizationPolicyRefusalCodes.Forbidden" />.
     /// </remarks>
     public static MessagePolicy Any(params MessagePolicy[] policies)
@@ -973,7 +977,7 @@ public abstract record MessagePolicy
         {
             ArgumentNullException.ThrowIfNull(context);
 
-            return new ValueTask<PolicyResult>(context.Identity.Principal is null
+            return new ValueTask<PolicyResult>(context.Identity.IsSystem && context.Identity.Principal is null
                 ? PolicyResult.Allow
                 : PolicyResult.Deny(
                     AuthorizationPolicyRefusalCodes.Forbidden,
@@ -1146,6 +1150,31 @@ public abstract record MessagePolicy
     /// <param name="Policies">The inner policies, evaluated in order.</param>
     private sealed record AllPolicy(MessagePolicy[] Policies) : MessagePolicy
     {
+        /// <summary>
+        ///     Determines whether this conjunction equals another conjunction.
+        /// </summary>
+        /// <param name="other">The conjunction to compare with this policy.</param>
+        /// <returns><see langword="true" /> when both carry the same inner policies in the same order.</returns>
+        public bool Equals(AllPolicy? other)
+        {
+            return other is not null && Policies.SequenceEqual(other.Policies);
+        }
+
+        /// <inheritdoc />
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+
+            hash.Add(typeof(AllPolicy));
+
+            foreach (var policy in Policies)
+            {
+                hash.Add(policy);
+            }
+
+            return hash.ToHashCode();
+        }
+
         /// <inheritdoc />
         public override async ValueTask<PolicyResult> EvaluateAsync(
             AuthorizationContext context,
@@ -1173,6 +1202,31 @@ public abstract record MessagePolicy
     /// <param name="Policies">The inner policies, evaluated in order.</param>
     private sealed record AnyPolicy(MessagePolicy[] Policies) : MessagePolicy
     {
+        /// <summary>
+        ///     Determines whether this disjunction equals another disjunction.
+        /// </summary>
+        /// <param name="other">The disjunction to compare with this policy.</param>
+        /// <returns><see langword="true" /> when both carry the same inner policies in the same order.</returns>
+        public bool Equals(AnyPolicy? other)
+        {
+            return other is not null && Policies.SequenceEqual(other.Policies);
+        }
+
+        /// <inheritdoc />
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+
+            hash.Add(typeof(AnyPolicy));
+
+            foreach (var policy in Policies)
+            {
+                hash.Add(policy);
+            }
+
+            return hash.ToHashCode();
+        }
+
         /// <inheritdoc />
         public override async ValueTask<PolicyResult> EvaluateAsync(
             AuthorizationContext context,
@@ -1202,14 +1256,14 @@ public abstract record MessagePolicy
                 }
             }
 
-            if (firstDenial is not null)
-            {
-                return firstDenial;
-            }
-
             if (firstFault is not null)
             {
                 return firstFault;
+            }
+
+            if (firstDenial is not null)
+            {
+                return firstDenial;
             }
 
             return PolicyResult.Deny(

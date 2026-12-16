@@ -13,7 +13,7 @@
 
 ## SQL Behavior
 
-- The PostgreSQL claim query uses `FOR UPDATE SKIP LOCKED` with due-time and lease-expiry predicates.
+- On PostgreSQL, the claim query uses `FOR UPDATE SKIP LOCKED` with due-time and lease-expiry predicates. The EF Core SQLite lease instead runs `BEGIN IMMEDIATE`, and native SQLite writes open `BEGIN IMMEDIATE` transactions.
 - The claim update sets `status`, `lease_owner`, `lease_expires_at`, and increments `attempt_count`.
 - Eligible statuses include pending and failed. Expired processing and publishing leases are reclaimable.
 - A null lease tenant means no tenant restriction. An empty string leases only unscoped rows. Stored and requested tenants are compared through normalized values on every adapter.

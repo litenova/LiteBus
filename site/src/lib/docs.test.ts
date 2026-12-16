@@ -158,7 +158,7 @@ describe("titles", () => {
 
   it("names the storage deduplication page within 60 characters", () => {
     const page = mustGetPage(["roadmap", "storage-deduplication"]);
-    assert.strictEqual(page.title, "Roadmap: Deep Storage Deduplication");
+    assert.strictEqual(page.title, "Roadmap: Storage Implementation Consolidation");
     assert.ok(pageTitle(page.title, page.section).length <= 60);
   });
 });

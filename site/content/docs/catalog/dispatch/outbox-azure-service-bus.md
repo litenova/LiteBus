@@ -1,7 +1,5 @@
 # Outbox Azure Service Bus Dispatch
 
-## Header
-
 - **ID**: `dispatch.outbox.azure-service-bus`
 - **Name**: Outbox Azure Service Bus dispatch
 - **Maturity**: GA
@@ -63,7 +61,7 @@ services.AddLiteBus(litebus =>
 | API | Role |
 | --- | --- |
 | `OutboxModuleBuilder.UseAzureServiceBusDispatch(Action<TransportOutboxDispatcherOptions>)` | Registers the outbox transport dispatcher, which requires the root Azure Service Bus transport |
-| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | The policy defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatchModule<TTransportModule>.DefaultHookFailurePolicy` | The policy defaults to `CompleteDespiteHookFailure` |
 | `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Publishes the outbox envelope with canonical headers |
 
 `AzureServiceBusTransportOptions`:
@@ -74,6 +72,7 @@ services.AddLiteBus(litebus =>
 | `ClientId` | `null` | SDK client identifier |
 | `ConsumerErrorRetryInterval` | `00:00:05` | Base restart delay |
 | `ConsumerErrorRetryMaxInterval` | `00:01:00` | Max restart delay |
+| `ConnectivityCheckTarget` | `null` | Queue or subscription peeked by the connectivity diagnostic check |
 
 ## Observability
 

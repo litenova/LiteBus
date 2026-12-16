@@ -28,6 +28,10 @@ namespace LiteBus.Extensions.AspNetCore;
 ///         outcome default or maps the code. An outcome-kind default still reports unmapped from
 ///         <see cref="TryResolve(string?, MediationOutcome, out RefusalProblemMap)" />, so the per-outcome
 ///         unmapped-code policy in <see cref="RefusalProblemOptions" /> applies to codes with no explicit mapping.
+///         The outcome defaults follow the same conflict rule as code mappings: the first
+///         <see cref="MapInvalid" /> or <see cref="MapDenied" /> call sets the default, an identical repeat is a
+///         no-op, a conflicting repeat throws naming both mappings, and a deliberate override calls
+///         <see cref="ReplaceInvalid" /> or <see cref="ReplaceDenied" />.
 ///     </para>
 ///     <para>
 ///         <see cref="Default" /> is shared by the process: map on a catalog built by <see cref="CreateDefault" /> and
@@ -62,6 +66,13 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     private readonly ConcurrentDictionary<string, RefusalProblemEntry> _mappings = new(StringComparer.Ordinal);
 
     /// <summary>
+    ///     Guards reads and writes of the outcome defaults and their set flags, so concurrent
+    ///     <see cref="MapInvalid" /> and <see cref="MapDenied" /> calls cannot race past the conflict check and
+    ///     silently overwrite one another.
+    /// </summary>
+    private readonly object _outcomeLock = new();
+
+    /// <summary>
     ///     The mapping answered for a denied refusal with no code mapping.
     /// </summary>
     private RefusalProblemMap _deniedDefault = new(FallbackStatusCode, FallbackTitle);
@@ -70,6 +81,20 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     ///     The mapping answered for an invalid refusal with no code mapping.
     /// </summary>
     private RefusalProblemMap _invalidDefault = new(FallbackStatusCode, FallbackTitle);
+
+    /// <summary>
+    ///     Whether <see cref="MapInvalid" /> or <see cref="ReplaceInvalid" /> explicitly set the invalid default.
+    ///     The fallback value held before the first explicit call does not count as set, so the first explicit
+    ///     call always succeeds and a later conflicting call throws.
+    /// </summary>
+    private bool _invalidDefaultSet;
+
+    /// <summary>
+    ///     Whether <see cref="MapDenied" /> or <see cref="ReplaceDenied" /> explicitly set the denied default.
+    ///     The fallback value held before the first explicit call does not count as set, so the first explicit
+    ///     call always succeeds and a later conflicting call throws.
+    /// </summary>
+    private bool _deniedDefaultSet;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="RefusalProblemCatalog" /> class.
@@ -211,25 +236,97 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// <inheritdoc />
     public IRefusalProblemCatalog MapInvalid(int statusCode, string title)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(statusCode, 100);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(statusCode, 599);
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ValidateOutcomeDefault(statusCode, title);
 
-        _invalidDefault = new RefusalProblemMap(statusCode, title);
+        lock (_outcomeLock)
+        {
+            if (_invalidDefaultSet)
+            {
+                if (_invalidDefault.StatusCode == statusCode
+                    && string.Equals(_invalidDefault.Title, title, StringComparison.Ordinal))
+                {
+                    return this;
+                }
 
-        return this;
+                throw new LiteBusConfigurationException(
+                    $"The invalid outcome default is already mapped to {_invalidDefault.StatusCode} '{_invalidDefault.Title}'"
+                    + $" and cannot be remapped to {statusCode} '{title}'"
+                    + ". Call ReplaceInvalid to override the mapping deliberately.");
+            }
+
+            _invalidDefault = new RefusalProblemMap(statusCode, title);
+            _invalidDefaultSet = true;
+
+            return this;
+        }
+    }
+
+    /// <summary>
+    ///     Sets the mapping answered for an invalid refusal with no code mapping, replacing any mapping the
+    ///     invalid outcome default already carries.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="title">The stable problem title.</param>
+    /// <returns>The catalog for chaining.</returns>
+    public IRefusalProblemCatalog ReplaceInvalid(int statusCode, string title)
+    {
+        ValidateOutcomeDefault(statusCode, title);
+
+        lock (_outcomeLock)
+        {
+            _invalidDefault = new RefusalProblemMap(statusCode, title);
+            _invalidDefaultSet = true;
+
+            return this;
+        }
     }
 
     /// <inheritdoc />
     public IRefusalProblemCatalog MapDenied(int statusCode, string title)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(statusCode, 100);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(statusCode, 599);
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ValidateOutcomeDefault(statusCode, title);
 
-        _deniedDefault = new RefusalProblemMap(statusCode, title);
+        lock (_outcomeLock)
+        {
+            if (_deniedDefaultSet)
+            {
+                if (_deniedDefault.StatusCode == statusCode
+                    && string.Equals(_deniedDefault.Title, title, StringComparison.Ordinal))
+                {
+                    return this;
+                }
 
-        return this;
+                throw new LiteBusConfigurationException(
+                    $"The denied outcome default is already mapped to {_deniedDefault.StatusCode} '{_deniedDefault.Title}'"
+                    + $" and cannot be remapped to {statusCode} '{title}'"
+                    + ". Call ReplaceDenied to override the mapping deliberately.");
+            }
+
+            _deniedDefault = new RefusalProblemMap(statusCode, title);
+            _deniedDefaultSet = true;
+
+            return this;
+        }
+    }
+
+    /// <summary>
+    ///     Sets the mapping answered for a denied refusal with no code mapping, replacing any mapping the
+    ///     denied outcome default already carries.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="title">The stable problem title.</param>
+    /// <returns>The catalog for chaining.</returns>
+    public IRefusalProblemCatalog ReplaceDenied(int statusCode, string title)
+    {
+        ValidateOutcomeDefault(statusCode, title);
+
+        lock (_outcomeLock)
+        {
+            _deniedDefault = new RefusalProblemMap(statusCode, title);
+            _deniedDefaultSet = true;
+
+            return this;
+        }
     }
 
     /// <inheritdoc />
@@ -297,12 +394,15 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
             }
         }
 
-        map = outcome switch
+        lock (_outcomeLock)
         {
-            MediationOutcome.Invalid => _invalidDefault,
-            MediationOutcome.Denied => _deniedDefault,
-            _ => new RefusalProblemMap(FallbackStatusCode, FallbackTitle),
-        };
+            map = outcome switch
+            {
+                MediationOutcome.Invalid => _invalidDefault,
+                MediationOutcome.Denied => _deniedDefault,
+                _ => new RefusalProblemMap(FallbackStatusCode, FallbackTitle),
+            };
+        }
 
         return false;
     }
@@ -313,7 +413,16 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// <returns>The catalog contents for OpenAPI and documentation tooling.</returns>
     public RefusalProblemCatalogExport Export()
     {
-        return new RefusalProblemCatalogExport(Entries, _invalidDefault, _deniedDefault);
+        RefusalProblemMap invalidDefault;
+        RefusalProblemMap deniedDefault;
+
+        lock (_outcomeLock)
+        {
+            invalidDefault = _invalidDefault;
+            deniedDefault = _deniedDefault;
+        }
+
+        return new RefusalProblemCatalogExport(Entries, invalidDefault, deniedDefault);
     }
 
     /// <summary>
@@ -369,6 +478,18 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
                 "A mapping pattern containing '*' must end with '.*' and name a non-empty prefix, such as 'authorization.*'.",
                 nameof(code));
         }
+    }
+
+    /// <summary>
+    ///     Validates an outcome-kind default mapping before it is registered.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="title">The stable problem title.</param>
+    private static void ValidateOutcomeDefault(int statusCode, string title)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(statusCode, 100);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(statusCode, 599);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
     }
 
     /// <summary>

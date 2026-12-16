@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 using LiteBus.Commands.Abstractions;
 using LiteBus.Commands.UnitOfWork;
 using LiteBus.Messaging.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LiteBus.Commands.Idempotency;
 
@@ -56,6 +58,13 @@ namespace LiteBus.Commands.Idempotency;
 ///         including <see cref="MediationOutcome.Answered" />. An answer after this mediation claimed means a later shortcut
 ///         answered, not a repeat, so the granted claim is released rather than leaked.
 ///     </para>
+///     <para>
+///         When serializing the result or completing the key throws, the granted claim is released with
+///         <see cref="CancellationToken.None" /> before the exception is rethrown, so an immediate retry is not denied
+///         as in flight. Inside a batch the same release runs when serialization throws, because no settlement reaches
+///         the batch participant for the rollback to release. A release that also throws is logged and never replaces
+///         the settlement exception.
+///     </para>
 /// </remarks>
 [HandlerPriority(HandlerPriorities.Persistence)]
 internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
@@ -70,6 +79,11 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
     ///     The command module's unit-of-work registration, or <see langword="null" /> when no unit of work is registered.
     /// </summary>
     private readonly CommandUnitOfWorkRegistration? _unitOfWork;
+
+    /// <summary>
+    ///     Records a claim release that failed after its settlement threw, without failing the mediation further.
+    /// </summary>
+    private readonly ILogger<IdempotencyCompletionHandler> _logger;
 
     /// <summary>
     ///     Serializes the result recorded for replay.
@@ -94,11 +108,13 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
     ///     Holds the batch's deferred settlements while a command batch runs, or <see langword="null" /> when the
     ///     mediation runs outside a batch scope.
     /// </param>
+    /// <param name="logger">Records a claim release that failed after its settlement threw, or <see langword="null" /> to discard it.</param>
     public IdempotencyCompletionHandler(
         IIdempotencyStore store,
         IMessageSerializer serializer,
         CommandUnitOfWorkRegistration? unitOfWork = null,
-        CommandBatchIdempotencyParticipant? batchParticipant = null)
+        CommandBatchIdempotencyParticipant? batchParticipant = null,
+        ILogger<IdempotencyCompletionHandler>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(serializer);
@@ -107,6 +123,7 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
         _serializer = serializer;
         _unitOfWork = unitOfWork;
         _batchParticipant = batchParticipant;
+        _logger = logger ?? NullLogger<IdempotencyCompletionHandler>.Instance;
     }
 
     /// <inheritdoc />
@@ -125,9 +142,21 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
 
         if (_batchParticipant is not null && _batchParticipant.IsActive)
         {
-            var batchPayload = context.Outcome == MediationOutcome.Succeeded && claimed.ReplayResult && context.MessageResult is not null
-                ? await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false)
-                : null;
+            string? batchPayload;
+
+#pragma warning disable CA1031 // The granted claim must be released whatever serialization threw, and the caller must still get that exception.
+            try
+            {
+                batchPayload = context.Outcome == MediationOutcome.Succeeded && claimed.ReplayResult && context.MessageResult is not null
+                    ? await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false)
+                    : null;
+            }
+            catch (Exception)
+            {
+                await TryReleaseClaimAsync(claimed).ConfigureAwait(false);
+                throw;
+            }
+#pragma warning restore CA1031
 
             _batchParticipant.Add(new PendingIdempotencySettlement(claimed, context.Outcome, batchPayload));
             return;
@@ -139,9 +168,21 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
             return;
         }
 
-        var payload = claimed.ReplayResult && context.MessageResult is not null
-            ? await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false)
-            : null;
+        string? payload;
+
+#pragma warning disable CA1031 // The granted claim must be released whatever serialization threw, and the caller must still get that exception.
+        try
+        {
+            payload = claimed.ReplayResult && context.MessageResult is not null
+                ? await _serializer.SerializeAsync(context.MessageResult, CancellationToken.None).ConfigureAwait(false)
+                : null;
+        }
+        catch (Exception)
+        {
+            await TryReleaseClaimAsync(claimed).ConfigureAwait(false);
+            throw;
+        }
+#pragma warning restore CA1031
 
         if (_store is ISeparatelyCommittedIdempotencyStore && _unitOfWork is not null)
         {
@@ -149,6 +190,39 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
             return;
         }
 
-        await _store.CompleteAsync(claimed.Value, claimed.ClaimToken, payload, CancellationToken.None).ConfigureAwait(false);
+#pragma warning disable CA1031 // The granted claim must be released whatever completion threw, and the caller must still get that exception.
+        try
+        {
+            await _store.CompleteAsync(claimed.Value, claimed.ClaimToken, payload, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            await TryReleaseClaimAsync(claimed).ConfigureAwait(false);
+            throw;
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    ///     Releases a granted claim after its settlement failed, logging a release failure.
+    /// </summary>
+    /// <param name="claimed">The granted claim whose settlement failed.</param>
+    /// <returns>A task representing the asynchronous release.</returns>
+    /// <remarks>
+    ///     A release that throws is logged and never replaces the settlement exception the caller must see. The key
+    ///     stays claimed until the store's claim timeout, after which a retry runs again.
+    /// </remarks>
+    private async Task TryReleaseClaimAsync(ClaimedIdempotencyKey claimed)
+    {
+#pragma warning disable CA1031 // A release failure must not replace the settlement exception, so it is logged and dropped.
+        try
+        {
+            await _store.ReleaseAsync(claimed.Value, claimed.ClaimToken, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            IdempotencySettlementLogMessages.SettlementReleaseFailed(_logger, claimed.Value, exception);
+        }
+#pragma warning restore CA1031
     }
 }

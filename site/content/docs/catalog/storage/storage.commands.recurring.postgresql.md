@@ -10,6 +10,7 @@
 | Interface | Methods used in adapter |
 | --- | --- |
 | `IRecurringCommandLease` | `TryAcquireAsync` returning `IRecurringCommandLeaseHandle` with `LeaseLost` |
+| `IRecurringOccurrenceStore` | Recorded occurrence reads for catch-up decisions |
 
 ## SQL Behavior
 
@@ -38,12 +39,15 @@ Schema v1 creates and validates:
 ## Observability
 
 - The schema probe `recurring.postgresql.schema` validates columns and indexes.
+- The same module registers a singleton `IRecurringOccurrenceStore` backed by `litebus_recurring_occurrences`, with its own schema initializer startup task. Catch-up decisions read recorded occurrences from this store.
+- The occurrence schema probe is `recurring.postgresql.occurrences`.
 - Renewal events are `2110` `LeaseRenewalStolen`, logged at Warning when the lease was taken by another holder, and `2111` `LeaseRenewalFailed`, logged at Warning when renewal failed and the lease expires on the database clock.
 
 ## Test Coverage
 
 ### `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
+- `PostgreSqlRecurringOccurrenceStoreTests` covers the occurrence store registered by the same module.
 - `PostgreSqlRecurringCommandLeaseTests` covers held names returning null until released, distinct names granting both, racing holders granting exactly one, takeover after expiry without renewal, same-holder re-acquire refused, renew-interval validation, owner disposal through the schema initializer, lease-loss signalling on steal and on renewal failure, renewal holding past original expiry, stolen and dropped-table renewals stopping without resurrecting the row, pooled and unpooled sources coordinating, idempotent schema creation, drift on a missing table, the schema probe healthy and unhealthy, and schema creation through the module initializer.
 
 ## Related Docs

@@ -27,7 +27,17 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 ///         unit of work rolls it back on those paths. When an active <see cref="ISqliteTransactionProvider" /> is also
 ///         an <see cref="IUnitOfWorkBoundary" />, it is rolled back before the out-of-band write opens an independent
 ///         SQLite connection, preventing SQLite single-writer lock contention while preserving the audit record
-///         across rollback.
+///         across rollback. When a nested unit of work joined an outer ambient transaction, rolling the nested
+///         unit of work back does not end the outer transaction, so a terminal record defers its out-of-band
+///         staging until the outer transaction completes instead.
+///     </para>
+///     <para>
+///         An intent record (<see cref="AuditOutcome.Intent" />) is written before the handler runs and never joins
+///         the business transaction, so it survives the rollback it may precede. When an ambient SQLite
+///         transaction is active, the intent record is mapped on the ambient connection inside the ambient
+///         scope's exclusive gate and staged on an independent connection after that transaction completes,
+///         committing or rolling back alike, instead of opening a second writer against the write lock the
+///         ambient transaction holds.
 ///     </para>
 ///     <para>
 ///         Registered through <c>AuditingModuleBuilder.UseSqliteStore</c>, which records this trail as the open
@@ -108,53 +118,87 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
         var succeeded = record.Outcome == AuditOutcome.Succeeded;
         var provider = _serviceProvider?.GetService(typeof(ISqliteTransactionProvider)) as ISqliteTransactionProvider;
         var hasOwnTx = provider is not null && provider.TryGetCurrent(out _, out _);
-        var outerAmbient = !hasOwnTx ? SqliteAmbientTransaction.Current : null;
+        var outerAmbient = !hasOwnTx && SqliteAmbientTransaction.Current is { } currentAmbient &&
+            _store.MatchesAmbientDatabase(currentAmbient)
+                ? currentAmbient
+                : null;
 
-        if (outerAmbient is not null)
+        if (outerAmbient is not null && succeeded)
         {
-            if (succeeded)
-            {
-                var (_, outerSegment) = await outerAmbient.RunExclusiveAsync(
-                    async (outerConnection, outerTransaction, ct) =>
-                    {
-                        var ambientProvider = new FixedTransactionProvider(outerConnection, outerTransaction);
-                        return await _store.MapAndStageAsync(
-                            ambientProvider,
-                            (connection, transaction) =>
+            var (_, outerSegment) = await outerAmbient.RunExclusiveAsync(
+                async (outerConnection, outerTransaction, ct) =>
+                {
+                    var ambientProvider = new FixedTransactionProvider(outerConnection, outerTransaction);
+                    return await _store.MapAndStageAsync(
+                        ambientProvider,
+                        (connection, transaction) =>
+                        {
+                            mapping.Features.Set(connection);
+
+                            if (transaction is not null)
                             {
-                                mapping.Features.Set(connection);
+                                mapping.Features.Set(transaction);
+                            }
 
-                                if (transaction is not null)
-                                {
-                                    mapping.Features.Set(transaction);
-                                }
+                            return _mapper.MapAsync(record, mapping, ct);
+                        },
+                        document => SegmentOf(record, document),
+                        ct).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
 
-                                return _mapper.MapAsync(record, mapping, ct);
-                            },
-                            document => SegmentOf(record, document),
-                            ct).ConfigureAwait(false);
-                    },
-                    cancellationToken).ConfigureAwait(false);
+            var outerStagedSegments = outerAmbient.ScopeServices?.GetService(typeof(AuditStagedSegments)) as AuditStagedSegments;
+            outerStagedSegments?.Add(outerSegment);
+            return;
+        }
 
-                var outerStagedSegments = outerAmbient.ScopeServices?.GetService(typeof(AuditStagedSegments)) as AuditStagedSegments;
-                outerStagedSegments?.Add(outerSegment);
-                return;
-            }
+        // Intent and terminal outcomes cannot ride the ambient business transaction. Map the record on the ambient
+        // connection inside the exclusive scope, then stage it on an independent connection after the ambient
+        // transaction completes, so the record survives its rollback without contending for the SQLite write lock.
+        // A nested scope defers on the outer ambient transaction; an intent record written after its own unit of
+        // work began defers on that unit of work's ambient scope when the scope is the provider's own connection.
+        // A terminal record written through a provider whose current transaction is the ambient one defers on
+        // that scope the same way: when the provider joined an outer transaction, rolling the joined unit of
+        // work back does not end the outer transaction, so the deferred staging runs when the outer
+        // transaction completes; when the provider owns the scope, rolling it back runs the deferred staging
+        // as part of that rollback. An intent record never rolls its unit of work back here.
+        var deferScope = outerAmbient;
+        var deferScopeIsProviderScope = false;
 
-            if (record.Outcome is not AuditOutcome.Intent)
+        if (deferScope is null &&
+            !succeeded &&
+            hasOwnTx &&
+            provider is not null &&
+            SqliteAmbientTransaction.Current is { } providerAmbient &&
+            _store.MatchesAmbientDatabase(providerAmbient) &&
+            provider.TryGetCurrent(out var providerConnection, out _) &&
+            ReferenceEquals(providerAmbient.Connection, providerConnection))
+        {
+            deferScope = providerAmbient;
+            deferScopeIsProviderScope = true;
+        }
+
+        if (deferScope is not null)
+        {
+            var document = await deferScope.RunExclusiveAsync(
+                (outerConnection, outerTransaction, ct) =>
+                {
+                    mapping.Features.Set(outerConnection);
+                    mapping.Features.Set(outerTransaction);
+                    return _mapper.MapAsync(record, mapping, ct).AsTask();
+                },
+                cancellationToken).ConfigureAwait(false);
+            var deferredSegment = SegmentOf(record, document);
+            deferScope.OnAfterCompletion(ct => _store.StageOutOfBandAsync(deferredSegment, document, ct).AsTask());
+
+            if (deferScopeIsProviderScope &&
+                record.Outcome is not AuditOutcome.Intent &&
+                provider is IUnitOfWorkBoundary providerBoundary)
             {
-                var document = await outerAmbient.RunExclusiveAsync(
-                    (outerConnection, outerTransaction, ct) =>
-                    {
-                        mapping.Features.Set(outerConnection);
-                        mapping.Features.Set(outerTransaction);
-                        return _mapper.MapAsync(record, mapping, ct).AsTask();
-                    },
-                    cancellationToken).ConfigureAwait(false);
-                var deferredSegment = SegmentOf(record, document);
-                outerAmbient.OnAfterCompletion(ct => _store.StageOutOfBandAsync(deferredSegment, document, ct).AsTask());
-                return;
+                await providerBoundary.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             }
+
+            return;
         }
 
         // Terminal non-success outcomes cannot ride the ambient business transaction. If an ambient unit-of-work
@@ -168,7 +212,10 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
             await boundary.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        var ambient = succeeded ? provider : null;
+        // An intent record reaches this path only when no ambient scope could defer it. Joining the provider's
+        // transaction then avoids a second writer against its write lock; without a provider transaction the
+        // store stages on its own connection either way.
+        var ambient = succeeded || record.Outcome is AuditOutcome.Intent ? provider : null;
         var (_, segment) = await _store.MapAndStageAsync(
             ambient,
             (connection, transaction) =>

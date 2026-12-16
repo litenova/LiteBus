@@ -32,6 +32,7 @@
         <ProjectReference Include="..\..\src\LiteBus.Saga.Extensions.OpenTelemetry\LiteBus.Saga.Extensions.OpenTelemetry.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Saga\LiteBus.Saga.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Testing\LiteBus.Testing.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Testing.Hosting\LiteBus.Testing.Hosting.csproj"/>
     </ItemGroup>
 
 </Project>

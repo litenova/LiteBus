@@ -25,7 +25,7 @@ public sealed class SendEmailOnProductCreated : IEventHandler<ProductCreatedEven
         => Task.CompletedTask;
 }
 
-await eventMediator.PublishAsync(new ProductCreatedEvent(Guid.NewGuid()), cancellationToken);
+await eventMediator.PublishAsync(new ProductCreatedEvent(Guid.NewGuid()), cancellationToken).ConfigureAwait(false);
 ```
 
 | API | Role |
@@ -46,6 +46,7 @@ await eventMediator.PublishAsync(new ProductCreatedEvent(Guid.NewGuid()), cancel
 - `LiteBus.Events`
 - `LiteBus.Events.Abstractions`
 - `LiteBus.Messaging` (transitive runtime dependency)
+- `LiteBus.Testing.Mediation` (`TestEventMediator` test double)
 
 ## Requires
 

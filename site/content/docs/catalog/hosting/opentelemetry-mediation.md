@@ -14,9 +14,9 @@
 - `AddLiteBusMediationInstrumentation()` for tracing
 - `AddLiteBusMediationMetrics()` for metrics
 
-These methods subscribe to public constants from `LiteBusMediationTelemetry`. The instruments record whether anything listens or not. These two calls are what send the recordings to an exporter.
+These methods subscribe to public constants from `LiteBusMediationTelemetry`. The instruments exist whether or not anything listens and record nothing until a provider subscribes. These two calls subscribe the `LiteBus.Mediation` source and meter to the provider. Exporter configuration stays application-owned.
 
-Each mediation starts one span by default. Per-stage child spans are opt-in through `MessageModuleBuilder.UseTelemetry(MediationTelemetryOptions)`, because mediation volume is orders of magnitude above durable processing volume. The pipeline records metrics by default, and per-stage durations are opt-in. `MediationTelemetryOptions.Disabled` records nothing.
+Each mediation starts one span by default. Per-stage child spans are opt-in through `MessageModuleBuilder.UseTelemetry(MediationTelemetryOptions)`. The pipeline records metrics by default, and per-stage durations are opt-in. `MediationTelemetryOptions.Disabled` records nothing.
 
 ## Public Surface
 
@@ -33,6 +33,10 @@ Each mediation starts one span by default. Per-stage child spans are opt-in thro
 - `LiteBusMediationTelemetry.CountInstrumentName` (`litebus.mediation.count`, counter per completed mediation)
 - `LiteBusMediationTelemetry.StageDurationInstrumentName` (`litebus.mediation.stage.duration`, histogram per pre stage, opt-in)
 - `LiteBusMediationTelemetry.DecisionsInstrumentName` (`litebus.mediation.decisions`, counter when a stage stops a mediation)
+- `LiteBusMediationTelemetry.BatchActivityName` (`litebus.mediation.batch`)
+- `LiteBusMediationTelemetry.BatchDurationInstrumentName` (`litebus.mediation.batch.duration`)
+- `LiteBusMediationTelemetry.BatchSizeInstrumentName` (`litebus.mediation.batch.size`)
+- `LiteBusMediationTelemetry.BatchOutcomeAttributeName` (`litebus.batch.outcome`)
 - Attribute keys: `litebus.message`, `litebus.outcome`, `litebus.code`, `litebus.stage`, `litebus.decided_by`
 
 ### Configuration

@@ -126,6 +126,103 @@ public sealed class EfCoreSagaAmbientJoinTests : IAsyncLifetime, IDisposable
         loaded.Status.Should().Be(SagaStatus.Running);
     }
 
+    /// <summary>
+    ///     Verifies a duplicate insert on the ambient context detaches the failed entity, so a later save on the
+    ///     same context does not retry the rejected row.
+    /// </summary>
+    [Fact]
+    public async Task SaveAsync_WhenInsertLosesUniqueRaceOnAmbientContext_ShouldDetachFailedEntity()
+    {
+        var store = CreateStore(() => Task.FromResult(CreateContext()));
+        var correlation = new SagaCorrelation
+        {
+            CorrelationId = "order-duplicate-save",
+            SagaDefinitionId = "orders"
+        };
+        await SeedRowAsync(correlation.CorrelationId).ConfigureAwait(false);
+
+        var transaction = await _ambientContext!.Database
+            .BeginTransactionAsync().ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
+        {
+            var save = () => store.SaveAsync(
+                SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0),
+                CancellationToken.None);
+            await save.Should().ThrowAsync<SagaConcurrencyException>().ConfigureAwait(false);
+
+            _ambientContext.ChangeTracker.Entries<SagaStateEntity>().Should().BeEmpty();
+
+            await _ambientContext.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+
+            var other = new SagaCorrelation
+            {
+                CorrelationId = "order-after-duplicate-save",
+                SagaDefinitionId = "orders"
+            };
+            await store.SaveAsync(
+                SagaSaveItem<TestSagaState>.From(other, new TestSagaState { Step = 2 }, 0),
+                CancellationToken.None).ConfigureAwait(false);
+
+            await transaction.RollbackAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies a duplicate save-and-complete insert on the ambient context detaches the failed entity, so a
+    ///     later save on the same context does not retry the rejected row.
+    /// </summary>
+    [Fact]
+    public async Task SaveAndCompleteAsync_WhenInsertLosesUniqueRaceOnAmbientContext_ShouldDetachFailedEntity()
+    {
+        var store = CreateStore(() => Task.FromResult(CreateContext()));
+        var correlation = new SagaCorrelation
+        {
+            CorrelationId = "order-duplicate-complete",
+            SagaDefinitionId = "orders"
+        };
+        await SeedRowAsync(correlation.CorrelationId).ConfigureAwait(false);
+
+        var transaction = await _ambientContext!.Database
+            .BeginTransactionAsync().ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
+        {
+            var save = () => store.SaveAndCompleteAsync(
+                SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0),
+                CancellationToken.None);
+            await save.Should().ThrowAsync<SagaConcurrencyException>().ConfigureAwait(false);
+
+            _ambientContext.ChangeTracker.Entries<SagaStateEntity>().Should().BeEmpty();
+
+            await _ambientContext.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+
+            await transaction.RollbackAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Seeds one saga row through a separate context so the ambient context tracker starts empty.
+    /// </summary>
+    /// <param name="correlationId">The correlation identifier of the seeded row.</param>
+    /// <returns>A task that completes when the row is stored.</returns>
+    private async Task SeedRowAsync(string correlationId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var seedContext = CreateContext();
+        await using var configuredSeedContext = seedContext.ConfigureAwait(false);
+        seedContext.SagaStates.Add(new SagaStateEntity
+        {
+            CorrelationId = correlationId,
+            SagaType = "orders",
+            TenantId = string.Empty,
+            StateJson = "{}",
+            OptimisticLockVersion = 1,
+            Status = SagaStatus.Running,
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+        await seedContext.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
     private EfCoreSagaStore<AmbientSagaDbContext> CreateStore(Func<Task<AmbientSagaDbContext>> factory)
     {
         return new EfCoreSagaStore<AmbientSagaDbContext>(

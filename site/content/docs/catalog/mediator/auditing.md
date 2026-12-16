@@ -53,7 +53,7 @@ services.AddLiteBus(registry =>
 | `MessageCompletionContext.Identity` | The identity the mediation ran for, copied from `IExecutionContext.Identity`; `ExecutionIdentity.Anonymous` until set on a hand-built context. Both generic views expose the same value |
 | `IAuditTrail` | Application-supplied sink |
 | `ModuleRegistryExtensions.AddAuditing` (`registry.Modules.AddAuditing`) | Registers or configures the auditing module |
-| `AuditingModuleBuilder` | `ForCommands`, `ForQueries`, `ForEvents`, `ForAllAxes`; `UseTrail`, `UseTrailInstance`; `UseActorResolver`, `UseActorResolverInstance`; `UseOutcomeMapper`; `UseRecordWriter`, `UseRecordWriterInstance`; `RequireUniqueActions`, `RequireActionFormat` (default pattern `AuditingModuleBuilder.DefaultActionPattern`); `Capture`, `UseHashChain`, `ConfigureCheckpointPublishing`, `ConfigureLinkSweep`; the store choice (`UseMartenStore`, `UsePostgreSqlStore`, `UseEntityFrameworkCoreStore<TContext>`, `UseInMemoryStore`) comes from the storage package |
+| `AuditingModuleBuilder` | `ForCommands`, `ForQueries`, `ForEvents`, `ForAllAxes`; `UseTrail`, `UseTrailInstance`; `UseActorResolver`, `UseActorResolverInstance`; `UseOutcomeMapper`; `UseRecordWriter`, `UseRecordWriterInstance`; `RequireUniqueActions`, `RequireActionFormat` (default pattern `AuditingModuleBuilder.DefaultActionPattern`); `Capture`, `UseHashChain`, `ConfigureCheckpointPublishing`, `ConfigureLinkSweep`; the store choice (`UseMartenStore`, `UsePostgreSqlStore`, `UseEntityFrameworkCoreStore<TContext>`, `UseSqliteStore`, `UseInMemoryStore`) comes from the storage package |
 | `MessageDeclarationsAuditExtensions` | `Audited` and `NotAudited` on `IMessageDeclarations` inside a `Describe` body |
 | `MessageCatalogAuditExtensions` | `Audited()` on `IMessageCatalog` and `GetAudit()` on `MessageCatalogEntry` for composition checks |
 | `IAuditOutcomeMapper` / `DefaultAuditOutcomeMapper` | Classifies a refusal that arrived as an exception as denied rather than failed |
@@ -102,6 +102,7 @@ services.AddLiteBus(registry =>
 - `LiteBus.Auditing.Storage.Marten`
 - `LiteBus.Auditing.Storage.PostgreSql`
 - `LiteBus.Auditing.Storage.EntityFrameworkCore`
+- `LiteBus.Auditing.Storage.Sqlite`
 - `LiteBus.Auditing.Anchors.S3`
 - `LiteBus.Auditing.Anchors.AzureBlob`
 - `LiteBus.Auditing.Anchors.Timestamping`
@@ -144,7 +145,7 @@ services.AddLiteBus(registry =>
 
 ## Non-Goals
 
-- Persistence, integrity chaining, retention, and the read side. These belong in the `IAuditTrail` implementation.
+- A custom `IAuditTrail` implementation. Its persistence format and retention policy for a hand-written trail belong to the application. Shipped stores, the hash chain, and retention enforcement belong to the storage packages documented above.
 - Modelling identity. `AuditActor` is a stable identifier, a kind, an optional display name, and an optional delegating actor. What those mean and how they resolve is the application's, supplied through `IAuditActorResolver`.
 - Publishing the trail through the outbox. The outbox provides at-least-once delivery to other systems, while evidence needs durability at the source.
 - Deriving audit records from domain events, which carry domain identity rather than use-case identity and do not exist for refused actions.
@@ -246,8 +247,7 @@ No audit-specific meter or activity source. The record itself carries `Duration`
 
 ### Out-of-Scope
 
-- Storage adapters for audit records.
-- Tamper-evidence and retention enforcement.
+- A custom `IAuditTrail` persistence format. Hand-written trails own their storage shape.
 
 ## References
 
@@ -263,3 +263,5 @@ No audit-specific meter or activity source. The record itself carries `Duration`
 - [storage.auditing.adapter.marten](../storage/storage.auditing.adapter.marten.md)
 - [storage.auditing.adapter.postgresql](../storage/storage.auditing.adapter.postgresql.md)
 - [storage.auditing.adapter.efcore](../storage/storage.auditing.adapter.efcore.md)
+- [SQLite Audit Storage](../../integrations/auditing-sqlite.md)
+- [storage.auditing.adapter.sqlite](../storage/storage.auditing.adapter.sqlite.md)

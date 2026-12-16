@@ -154,7 +154,9 @@ internal sealed class RecurringCommandDueRun
     ///     run: whichever path runs an occurrence advances the shared next due instant before releasing the gate,
     ///     and the other path observes the advanced instant on its next evaluation. A pass that reports more work
     ///     leaves the shared instant due: the occurrence is neither recorded nor advanced past, so the next call
-    ///     drains the backlog instead of waiting for a fresh occurrence.
+    ///     drains the backlog instead of waiting for a fresh occurrence. A pass that loses its lease, or that
+    ///     backs off through <see cref="RecurringPassBackoffException" /> after logging why it ended, ends as a
+    ///     skipped pass: the occurrence stays due, and the remaining registrations still run.
     /// </remarks>
     public async Task<bool> RunAsync(
         IServiceProvider serviceProvider,
@@ -212,6 +214,7 @@ internal sealed class RecurringCommandDueRun
         var leaseName = _options.LeaseName ?? _loopName;
         IRecurringCommandLeaseHandle? lease = null;
         var passCompleted = false;
+        var leaseLostPass = false;
         var hasMoreWork = false;
 
         try
@@ -239,25 +242,93 @@ internal sealed class RecurringCommandDueRun
             {
                 if (lease is null)
                 {
-                    hasMoreWork = await passAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        hasMoreWork = await passAsync(cancellationToken).ConfigureAwait(false);
+                        passCompleted = true;
+                    }
+                    catch (RecurringPassBackoffException)
+                    {
+                        // The pass already logged why it ended, such as a per-tenant lease lost mid-send or
+                        // failed tenants, and asks for a backoff without being a fault. This registration ends
+                        // as a skipped pass instead of aborting the remaining registrations of the whole
+                        // deterministic run, and its occurrence stays due for the next call.
+                        leaseLostPass = true;
+                    }
                 }
                 else
                 {
                     using var linkedLoss = CancellationTokenSource.CreateLinkedTokenSource(
                         cancellationToken,
                         lease.LeaseLost);
-                    hasMoreWork = await passAsync(linkedLoss.Token).ConfigureAwait(false);
-                }
 
-                passCompleted = true;
+                    try
+                    {
+                        hasMoreWork = await passAsync(linkedLoss.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested
+                        && lease is not null
+                        && lease.LeaseLost.IsCancellationRequested)
+                    {
+                        // The pass observed lease loss through the linked token: end this run as a skipped
+                        // pass instead of aborting the remaining registrations of the whole deterministic run.
+                        RecurringCommandLogMessages.LeaseLost(_logger, _displayName, leaseName);
+                        leaseLostPass = true;
+                    }
+                    catch (RecurringPassBackoffException)
+                    {
+                        // The pass already logged why it ended, such as a per-tenant lease lost mid-send or
+                        // failed tenants, and asks for a backoff without being a fault. This registration ends
+                        // as a skipped pass instead of aborting the remaining registrations of the whole
+                        // deterministic run, and its occurrence stays due for the next call.
+                        leaseLostPass = true;
+                    }
+
+                    if (!leaseLostPass && lease.LeaseLost.IsCancellationRequested)
+                    {
+                        // The pass completed after losing its lease, so another holder may run the same
+                        // occurrence: this run neither records nor advances it.
+                        RecurringCommandLogMessages.LeaseLost(_logger, _displayName, leaseName);
+                        leaseLostPass = true;
+                        hasMoreWork = false;
+                    }
+
+                    if (!leaseLostPass)
+                    {
+                        passCompleted = true;
+                    }
+                }
+            }
+            else if (leaseLost)
+            {
+                // The lease was already lost at acquisition: leave the occurrence due, matching the loop retry.
+                leaseLostPass = true;
             }
         }
         finally
         {
             if (lease is not null)
             {
-                await lease.DisposeAsync().ConfigureAwait(false);
+#pragma warning disable CA1031 // Do not catch general exception types
+                try
+                {
+                    await lease.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    // Releasing the lease must not mask the outcome the pass already produced: the failure
+                    // is logged and a completed pass still records and advances below.
+                    RecurringCommandLogMessages.PassFailed(_logger, _displayName, exception);
+                }
+#pragma warning restore CA1031
             }
+        }
+
+        if (leaseLostPass)
+        {
+            // Lease loss ends this registration without recording or advancing: the occurrence stays due
+            // for the next call, and the remaining registrations still run.
+            return false;
         }
 
         if (hasMoreWork)

@@ -139,30 +139,49 @@ public sealed class LiteBusOutboxSaveChangesInterceptor : SaveChangesInterceptor
             return;
         }
 
-        var envelopes = PrepareEnvelopesForFlush(pending);
-
-        _pendingEnvelopesByContext.Remove(context);
-
         if (context is not IOutboxDbContext outboxDbContext)
         {
             throw new InvalidOperationException(
                 $"Pending outbox envelopes were queued, but the active context does not implement {nameof(IOutboxDbContext)}.");
         }
 
+        var envelopes = PrepareEnvelopesForFlush(pending);
+
         var trackedIds = outboxDbContext.OutboxMessages.Local
             .Select(message => message.Id)
             .ToHashSet();
 
-        foreach (var envelope in envelopes)
+        var addedEntities = new List<OutboxMessageEntity>(envelopes.Count);
+
+        try
         {
-            if (ShouldSkipFlush(outboxDbContext, envelope, trackedIds))
+            foreach (var envelope in envelopes)
             {
-                continue;
+                if (ShouldSkipFlush(outboxDbContext, envelope, trackedIds))
+                {
+                    continue;
+                }
+
+                var entity = ToEntity(envelope);
+                outboxDbContext.OutboxMessages.Add(entity);
+                addedEntities.Add(entity);
+                trackedIds.Add(envelope.Id);
+            }
+        }
+        catch
+        {
+            // The pending entry stays queued so a failed flush cannot silently lose envelopes: detach the rows this
+            // flush already added, then rethrow so the caller sees the failure and a retry starts from the same
+            // pending batch instead of a partial one.
+            foreach (var addedEntity in addedEntities)
+            {
+                context.Entry(addedEntity).State = EntityState.Detached;
             }
 
-            outboxDbContext.OutboxMessages.Add(ToEntity(envelope));
-            trackedIds.Add(envelope.Id);
+            throw;
         }
+
+        _pendingEnvelopesByContext.Remove(context);
     }
 
     /// <summary>

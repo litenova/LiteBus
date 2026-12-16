@@ -15,13 +15,13 @@ Outbox immediate dispatch runs the outbox envelopes a mediation just staged in p
 
 ### Consumer Contracts
 
-- **`OutboxModuleBuilder.EnableImmediateDispatch(Action<OutboxImmediateDispatchOptions>?)`**: This is the opt-in on the outbox builder. Without it no envelope is marked for immediate dispatch.
-- **`OutboxImmediateDispatchOptions`**: This sealed module-configuration class carries `Timeout` (default 10 seconds), `FallbackDelay` (default 30 seconds, must be greater than `Timeout`), and `Mode`. `Validate()` throws `LiteBusConfigurationException` when the values cannot work together.
+- **`OutboxModuleBuilder.EnableImmediateDispatch(Action<OutboxImmediateDispatchOptions>?)`**: The opt-in on the outbox builder. Without it no envelope is marked for immediate dispatch.
+- **`OutboxImmediateDispatchOptions`**: Sealed module-configuration class carrying `Timeout` (default 10 seconds), `FallbackDelay` (default 30 seconds, must be greater than `Timeout`), and `Mode`. `Validate()` throws `LiteBusConfigurationException` when the values cannot work together.
 - **`OutboxImmediateDispatchMode`**: `Await` (default; the caller waits until the staged envelopes are dispatched or `Timeout` expires) or `Background` (dispatch runs on a background task with its own scope after the commit, and the caller does not wait).
-- **`DispatchImmediatelyAttribute`** (`LiteBus.Messaging.Abstractions`): This class-level, non-inherited attribute marks the handler (with per-handler delivery) or the event type (without it) whose envelopes dispatch immediately.
-- **`IUnitOfWorkCommitListener`** (`LiteBus.Messaging.Abstractions`): This is the commit notification contract with `OnCommittedAsync`. Command and query unit-of-work completion handlers call every registered listener in registration order after `CommitAsync` returns; a command batch calls them once after its single commit. A listener that throws is logged and does not fail the mediation.
-- **`IOutboxTargetedLeaseStore`**: This separate store interface (so third-party `IOutboxLeaseStore` implementations do not break) leases listed envelopes by identifier regardless of `VisibleAfter`.
-- **`OutboxTargetedLeaseRequest`**: This sealed record carries `MessageIds`, `LeaseOwner`, `LeaseDuration`, `Now`, and optional `TenantId`.
+- **`DispatchImmediatelyAttribute`** (`LiteBus.Messaging.Abstractions`): Class-level, non-inherited attribute marking the handler (with per-handler delivery) or the event type (without it) whose envelopes dispatch immediately.
+- **`IUnitOfWorkCommitListener`** (`LiteBus.Messaging.Abstractions`): The commit notification contract with `OnCommittedAsync`. Command and query unit-of-work completion handlers call every registered listener in registration order after `CommitAsync` returns; a command batch calls them once after its single commit. A listener that throws is logged and does not fail the mediation.
+- **`IOutboxTargetedLeaseStore`**: Separate store interface (so third-party `IOutboxLeaseStore` implementations do not break) leasing listed envelopes by identifier regardless of `VisibleAfter`.
+- **`OutboxTargetedLeaseRequest`**: Sealed record carrying `MessageIds`, `LeaseOwner`, `LeaseDuration`, `Now`, and optional `TenantId`.
 
 ### Invocation
 
@@ -37,7 +37,7 @@ Typical call sites are the commit path of a command mediation whose read-model p
 - Call **`EnableImmediateDispatch()`** inside the same outbox module builder that registers storage and dispatch.
 - Register a unit of work with **`UseUnitOfWork<TUnitOfWork>()`** on the command module, because dispatch runs after its commit.
 - Register exactly one **`IOutboxDispatcher`**: immediate dispatch works with in-process dispatch and with transport dispatchers, which publish to the broker right after the commit.
-- Use a store that implements **`IOutboxTargetedLeaseStore`**: the shipped PostgreSQL, Entity Framework Core, and in-memory stores do, as does the test store.
+- Use a store that implements **`IOutboxTargetedLeaseStore`**: the shipped PostgreSQL, SQLite, Entity Framework Core, and in-memory stores do, as does the test store.
 - Call **`EnablePerHandlerDelivery()`** when only some handlers of an event need immediate dispatch; the attribute then goes on the handler class. Without it the attribute goes on the event type.
 - Stage through **`ITransactionalOutbox`** (or the generic EF Core variant, or collected domain events drained through them) inside a mediation whose unit of work commits. The plain `IOutbox` writer marks immediate envelopes with fallback-delay visibility but never dispatches them, because it commits without a unit of work.
 - The module registers the listener as a scoped **`IUnitOfWorkCommitListener`** and validates the three requirements plus the options through `RegisterCompositionValidation`.
@@ -48,6 +48,7 @@ Typical call sites are the commit path of a command mediation whose read-model p
 - **`FallbackDelay`** (default 30 seconds, must be greater than `Timeout`): How long an immediate envelope stays invisible to the outbox processor after it is staged. If the process stops before dispatching, the processor delivers the envelope once the delay passes.
 - **`Mode`** (default `Await`): Whether the caller waits. In `Await` mode the caller cancellation token is not used once the commit has happened; `Timeout` bounds the wait. In `Background` mode the caller continues at once and the dispatch resolves its services from a fresh scope.
 - Processor retry, lease, dead-letter, and hook failure behavior come from **`OutboxProcessorOptions`**, because immediate dispatch reuses the processor's envelope handling. A failed envelope is persisted as failed with the processor's retry visibility.
+- **Reaction retry**: The in-process reaction retry policy (`UseReactionRetry`, `UseReactionRetryPolicy<TPolicy>`, `UseReactionRetryPolicyInstance` on the outbox builder) also applies on the immediate path, because the dispatcher consults `IOutboxReactionRetryPolicy` on both delivery paths: the background processor pass and immediate dispatch after the commit.
 
 ### Extension Points
 
@@ -74,7 +75,7 @@ var leased = await leaseStore.LeaseByIdAsync(
 
 Envelopes it cannot claim (already leased, published, dead-lettered, unknown, or outside the tenant filter) are skipped and not returned, so two callers never both receive one envelope. The listener dispatches the leased envelopes in staging order and counts each unclaimed identifier as `skipped`.
 
-The interface stays separate from `IOutboxLeaseStore` so stores written outside LiteBus keep compiling. `PostgreSqlOutboxStore`, `EfCoreOutboxStore` on every supported provider (caller identifier lists sent as one parameter set through `EfCoreCollectionParameters` on SQL Server, which allows 2,100 parameters per command), `InMemoryOutboxStore`, and `TestOutboxStore` implement it. `EnableImmediateDispatch` with a registered store that does not implement it fails at composition with `LiteBusConfigurationException`.
+The interface stays separate from `IOutboxLeaseStore` so stores written outside LiteBus keep compiling. `PostgreSqlOutboxStore`, `SqliteOutboxStore`, `EfCoreOutboxStore` on every supported provider (caller identifier lists sent as one parameter set through `EfCoreCollectionParameters` on SQL Server, which allows 2,100 parameters per command), `InMemoryOutboxStore`, and `TestOutboxStore` implement it. `EnableImmediateDispatch` with a registered store that does not implement it fails at composition with `LiteBusConfigurationException`.
 
 ## Packages
 
@@ -83,7 +84,7 @@ The interface stays separate from `IOutboxLeaseStore` so stores written outside 
 | `LiteBus.Messaging.Abstractions` | `DispatchImmediatelyAttribute`, `IUnitOfWorkCommitListener` |
 | `LiteBus.Outbox.Abstractions` | `IOutboxTargetedLeaseStore`, `OutboxTargetedLeaseRequest` |
 | `LiteBus.Outbox` | `EnableImmediateDispatch`, `OutboxImmediateDispatchOptions`, `OutboxImmediateDispatchMode`, listener, tracker, telemetry |
-| `LiteBus.Outbox.Storage.*` | Targeted lease implementation (PostgreSQL, Entity Framework Core, in-memory, test) |
+| `LiteBus.Outbox.Storage.*` | Targeted lease implementation (PostgreSQL, SQLite, Entity Framework Core, in-memory, test) |
 | `LiteBus.Outbox.Dispatch.*` | Required dispatcher (in-process or transport) |
 
 ## Requires

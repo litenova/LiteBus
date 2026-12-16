@@ -438,7 +438,10 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
 
             var outcome = await inner.RunAsync(state, commands, cancellationToken).ConfigureAwait(false);
 
-            _host.NoteStepCompleted(inner.Key);
+            if (outcome is StepOutcome.Completed)
+            {
+                _host.NoteStepCompleted(inner.Key);
+            }
 
             return outcome;
         }

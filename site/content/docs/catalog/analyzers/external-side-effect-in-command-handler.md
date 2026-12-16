@@ -1,13 +1,15 @@
 # External Side Effect in Command Handler
 
-A command handler runs inside a unit of work that ends at the commit, so a call to the outside world from the handler leaves effects the commit cannot roll back. LB1024 reports command handlers that inject an external side-effect type through their constructor.
-
 ## Header
 
 - **ID**: `analyzers.external-side-effect-in-command-handler`
 - **Diagnostic**: `LB1024` (Warning, off by default)
 - **Maturity**: GA
 - **Summary**: Reports command handlers that inject a forbidden outside-world client through their constructor.
+
+## Purpose
+
+A command handler runs inside a unit of work that ends at the commit, so a call to the outside world from the handler leaves effects the commit cannot roll back. LB1024 reports command handlers that inject an external side-effect type through their constructor.
 
 ## Trigger Conditions
 
@@ -22,7 +24,7 @@ It reports a public constructor parameter whose type is the forbidden type, deri
 - `System.Net.Http.HttpClient`
 - `System.Net.Http.IHttpClientFactory`
 
-To replace the defaults, set `litebus.LB1024.forbidden_types` in `.editorconfig` to a comma-separated list of metadata names. A configured value that names nothing reports nothing. Names that do not resolve are ignored. Only constructor parameters are reported.
+To replace the defaults, set `litebus.LB1024.forbidden_types` in `.editorconfig` to a comma-separated or semicolon-separated list of metadata names. A configured value that names nothing reports nothing. Names that do not resolve are ignored. Only constructor parameters are reported.
 
 Enable the rule with `dotnet_diagnostic.LB1024.severity = warning` in `.editorconfig`.
 

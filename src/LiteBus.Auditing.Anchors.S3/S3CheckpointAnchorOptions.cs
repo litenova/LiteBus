@@ -84,4 +84,25 @@ public sealed record S3CheckpointAnchorOptions
     ///     retention. The default is <see langword="null" />.
     /// </value>
     public TimeSpan? RetentionPeriod { get; set; }
+
+    /// <summary>
+    ///     Returns a string representation of these options with credential values redacted.
+    /// </summary>
+    /// <returns>
+    ///     A string naming the non-secret settings, with <see cref="AccessKey" /> and <see cref="SecretKey" />
+    ///     replaced by a redaction marker when set.
+    /// </returns>
+    public override string ToString()
+    {
+        var retentionMode = RetentionMode?.ToString() ?? "null";
+        var retentionPeriod = RetentionPeriod?.ToString() ?? "null";
+        var accessKey = AccessKey is null ? "null" : "***";
+        var secretKey = SecretKey is null ? "null" : "***";
+        var region = Region ?? "null";
+        var serviceUrl = ServiceUrl ?? "null";
+
+        return $"S3CheckpointAnchorOptions {{ BucketName = {BucketName}, KeyPrefix = {KeyPrefix}, Region = {region}, " +
+            $"ServiceUrl = {serviceUrl}, AccessKey = {accessKey}, SecretKey = {secretKey}, " +
+            $"ForcePathStyle = {ForcePathStyle}, RetentionMode = {retentionMode}, RetentionPeriod = {retentionPeriod} }}";
+    }
 }

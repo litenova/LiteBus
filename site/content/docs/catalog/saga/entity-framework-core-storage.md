@@ -11,7 +11,7 @@
 
 The store resolves `IDbContextFactory<TContext>` and creates one context per operation. When the store is constructed directly with an ambient `TContext` that has an open transaction, it runs the operation on that context without disposing it, so a saga write commits with the caller's unit of work.
 
-`AddLiteBusSagaModel` applies a composite key over `correlation_id`, `saga_type`, and `tenant_id`, a concurrency token on `optimistic_lock_version`, a status index over `(saga_type, status)`, and the lifecycle columns. The optional `EfCoreStorageProvider` argument selects provider-specific JSON payload types and SQLite UTC tick conversions. When it is omitted, the mapping stays provider-neutral across SQLite, PostgreSQL, SQL Server, and InMemory.
+`AddLiteBusSagaModel` applies a composite key over `correlation_id`, `saga_type`, and `tenant_id`, a concurrency token on `optimistic_lock_version`, a status index over `(saga_type, status)`, and the lifecycle columns. The optional `EfCoreStorageProvider` argument selects provider-specific JSON payload types and SQLite UTC tick conversions. When it is omitted, the mapping stays provider-neutral across SQLite, PostgreSQL, SQL Server, MySQL, and InMemory.
 
 The store persists the same fields as the relational adapters: `state_json`, `optimistic_lock_version`, `status`, `status_reason`, `last_applied_message_id`, `created_at`, and `updated_at`. `IsCompleted` is computed from `status`. LiteBus does not create or migrate the table; the application migration does.
 

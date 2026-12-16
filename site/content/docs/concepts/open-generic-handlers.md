@@ -91,7 +91,7 @@ builder.Services.AddLiteBus(builder =>
 });
 ```
 
-## How It Executes
+## Pipeline Order for a Closed Open Generic Handler
 
 When you send any command, the open generic handlers are part of the pipeline:
 

@@ -17,7 +17,7 @@ In command and query single-handler flows, priority affects pre and post handler
 
 `HandlerPriorities` reserves a priority window for handlers shipped by LiteBus, so ordering against them is a documented guarantee. Application handlers belong below `ReservedFloor` (`1_000_000`), where an unannotated handler already sits at `Default` (`0`), or at or above `ReservedCeiling` (`2_000_000`). `UnitOfWork` (`ReservedCeiling + 100`) is the commit position for completion handlers.
 
-The named LiteBus stages inside the window are `Persistence` (`ReservedFloor + 100`) and `Observability` (`ReservedFloor + 200`), and only those two may be reordered relative to each other between releases. Analyzer rule `LB1022` reports an application value inside the window.
+The named LiteBus stages inside the window are `Authorization` (`ReservedFloor + 10`), `Tenancy` (`ReservedFloor + 20`), `Persistence` (`ReservedFloor + 100`), `Observability` (`ReservedFloor + 200`), and `HoldAcquire` (`ReservedFloor + 300`). `HoldRelease` sits at `UnitOfWork + 100`, after the commit. Only `Persistence` and `Observability` may be reordered relative to each other between releases. The other reserved values are stable across releases. Analyzer rule `LB1022` reports an application value inside the window.
 
 ## Public Surface
 
@@ -34,7 +34,7 @@ public sealed class ValidateOrderPreHandler : ICommandPreHandler<PlaceOrderComma
 | --- | --- |
 | `[HandlerPriority(int)]` | Declares handler priority |
 | `IHandlerDescriptor.Priority` | Resolved priority metadata |
-| `HandlerPriorities.Default` / `ReservedFloor` / `Persistence` / `Observability` / `ReservedCeiling` / `UnitOfWork` | The reserved framework window and the two application bands around it |
+| `HandlerPriorities.Default` / `ReservedFloor` / `Authorization` / `Tenancy` / `Persistence` / `Observability` / `HoldAcquire` / `ReservedCeiling` / `UnitOfWork` / `HoldRelease` | The reserved framework window and the two application bands around it. `Authorization` is `ReservedFloor + 10`, `Tenancy` is `ReservedFloor + 20`, `Persistence` is `ReservedFloor + 100`, `Observability` is `ReservedFloor + 200`, `HoldAcquire` is `ReservedFloor + 300`, `UnitOfWork` is `ReservedCeiling + 100`, and `HoldRelease` is `UnitOfWork + 100` |
 | Analyzer `LB1022` | Compile-time warning for a priority inside the reserved window |
 | `EventExecutionSettings.PriorityGroupsConcurrencyMode` | Cross-group execution mode |
 | `EventExecutionSettings.HandlersWithinSamePriorityConcurrencyMode` | Intra-group execution mode |

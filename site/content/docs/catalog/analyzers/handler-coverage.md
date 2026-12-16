@@ -26,7 +26,7 @@ The analyzer reports when a concrete query type has no matching main query handl
 - Stream queries are checked against stream query handlers, not regular query handlers.
 - No supported open generic main handler closes for the type. An arity-2 handler binds the message's declared result type, so it covers only messages that declare one.
 
-Message candidates are scoped to the analyzed assembly. A message from a referenced assembly is never reported, but handlers from eligible referenced assemblies still satisfy coverage. A handler that lives in a dependent project stays invisible, so co-locate it with the message or suppress the diagnostic. See [Analyzers](../../reference/analyzers.md).
+Message candidates are scoped to the analyzed assembly. A message from a referenced assembly is never reported unless the referenced assembly carries `[assembly: MessageContractsRegisteredIn(...)]` naming this compilation, as described below, but handlers from eligible referenced assemblies still satisfy coverage. A handler that lives in a dependent project stays invisible, so co-locate it with the message or suppress the diagnostic. See [Analyzers](../../reference/analyzers.md).
 
 ## Cross-Assembly Handlers
 

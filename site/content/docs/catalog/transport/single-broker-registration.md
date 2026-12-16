@@ -37,7 +37,7 @@ This rule keeps publisher and consumer runtime behavior aligned with one broker 
 ## Invariants
 
 - Each process holds exactly one `ITransportPublisher` implementation.
-- A duplicate broker module fails composition through the standard duplicate-service validation.
+- A second transport module fails composition with `ModuleCompositionException` naming both modules, thrown by `TransportMetricsRegistration.RegisterIfNeeded` before the second module registers any service.
 - Metric registration stays single-tagged because only one adapter remains after composition.
 
 ## Non-Goals

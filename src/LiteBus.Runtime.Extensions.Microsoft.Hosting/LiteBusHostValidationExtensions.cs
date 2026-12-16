@@ -107,6 +107,11 @@ public static class LiteBusHostValidationExtensions
     ///         The overload to reach for when missing samples do not fail validation: the skipped round trips are
     ///         only visible on the answered result.
     ///     </para>
+    ///     <para>
+    ///         A check that throws, for example because resolving the composition model or reading it fails, is
+    ///         recorded as one failure naming the check instead of escaping the method, so every remaining check
+    ///         still runs. Only a <see langword="null" /> <paramref name="services" /> argument throws.
+    ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     ///     Thrown when <paramref name="services" /> is <see langword="null" />.
@@ -123,21 +128,55 @@ public static class LiteBusHostValidationExtensions
 
         if (options.ValidateRegistrations)
         {
-            ValidateRegistrations(services, failures);
+            RunCheck("host registrations", () => ValidateRegistrations(services, failures), failures);
         }
 
         if (options.ValidateContractRoundTrips)
         {
-            MessageContractRoundTripCheck.Validate(services, options, failures, skippedRoundTrips);
+            RunCheck(
+                "message contract round trip",
+                () => MessageContractRoundTripCheck.Validate(services, options, failures, skippedRoundTrips),
+                failures);
         }
 
         if (options.ValidateEventConsistency)
         {
-            DurableEventConsistencyCheck.Validate(services, options, failures);
+            RunCheck(
+                "event consistency",
+                () => DurableEventConsistencyCheck.Validate(services, options, failures),
+                failures);
         }
 
         return new LiteBusHostValidationResult(failures, skippedRoundTrips);
     }
+
+#pragma warning disable CA1031 // A validation check records failures of every type so one failure never hides the rest.
+    /// <summary>
+    ///     Runs one validation check and records a failure when the check itself throws.
+    /// </summary>
+    /// <param name="description">The description of the check being run.</param>
+    /// <param name="check">The check to run.</param>
+    /// <param name="failures">The failure messages collected so far.</param>
+    /// <remarks>
+    ///     A broken composition can throw from inside a check, for example while resolving the composition model
+    ///     or reading its sections, which is the state validation exists to diagnose. Recording the failure and
+    ///     continuing keeps one broken check from hiding every failure the remaining checks would report.
+    /// </remarks>
+    private static void RunCheck(string description, Action check, List<string> failures)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        ArgumentNullException.ThrowIfNull(failures);
+
+        try
+        {
+            check();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(FormatFailure(description, exception));
+        }
+    }
+#pragma warning restore CA1031
 
     /// <summary>
     ///     Resolves every LiteBus host registration from the host's root provider.

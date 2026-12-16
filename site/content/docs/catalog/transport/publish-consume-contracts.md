@@ -49,7 +49,7 @@ These abstractions isolate dispatch and ingress from broker SDK APIs.
 | --- | --- | --- |
 | `Destination` | `string` | Queue, topic, or destination name |
 | `SubscriptionName` | `string?` | Named subscription for topic-based brokers |
-| `MaxInFlightMessages` | `int` | Requested cap on concurrent LiteBus handler calls, default 32. Enforced as 1 except on Azure Service Bus, where the lower of this and `MaxConcurrentCalls` applies |
+| `MaxInFlightMessages` | `int` | Requested cap on concurrent LiteBus handler calls, default 32. AMQP applies the configured bound through a semaphore. Kafka, AWS SQS, and in-memory deliver sequentially, so their effective bound is 1. Azure Service Bus applies the lower of this value and `MaxConcurrentCalls` |
 | `PrefetchCount` | `int` | Native RabbitMQ or Azure Service Bus prefetch, default 0, which maps to the broker-native unlimited prefetch window on AMQP. Set an explicit bound for large backlogs |
 | `ReceiveBatchSize` | `int` | Messages requested per SQS receive call, default 1 and valid from 1 through 10 |
 | `MaxConcurrentCalls` | `int?` | Native Azure Service Bus callback concurrency |
@@ -59,7 +59,22 @@ These abstractions isolate dispatch and ingress from broker SDK APIs.
 | `ConsumerTag` | `string?` | Client-assigned consumer tag (default `null`, meaning the broker assigns one, honored by AMQP only) |
 | `DestinationArguments` | `IReadOnlyDictionary<string, object?>?` | Broker-specific destination args (honored by AMQP only) |
 
-`MaxInFlightMessages` requests a cap on concurrent LiteBus delivery handlers for one subscription. The AMQP, Kafka, AWS SQS, and in-memory adapters enforce a bound of 1 and run one handler at a time, so raising `MaxInFlightMessages` alone does not run handlers in parallel on those adapters. The Azure Service Bus adapter enforces the lower of `MaxInFlightMessages` and `MaxConcurrentCalls`, and `MaxConcurrentCalls` defaults to the SDK value of 1, so set both to run handlers concurrently.
+### Transport Message Model
+
+| Property | Type | Purpose |
+| --- | --- | --- |
+| `MessagingSystem` | `string?` | OpenTelemetry messaging system identifier |
+| `Body` | `ReadOnlyMemory<byte>` (required) | Delivery body |
+| `Headers` | `IReadOnlyDictionary<string, object?>` (required) | Application headers |
+| `Destination` | `string?` | Primary destination the message was published to |
+| `Route` | `string?` | Route within the destination |
+| `MessageId` | `string?` | Transport message identifier |
+| `CorrelationId` | `string?` | Correlation identifier |
+| `Redelivered` | `bool` | Whether the broker previously attempted delivery |
+| `AckAsync` | `Func<CancellationToken, Task>` (required) | Delegate that acknowledges successful processing |
+| `NackAsync` | `Func<bool, CancellationToken, Task>` (required) | Delegate that negative-acknowledges the delivery |
+
+`MaxInFlightMessages` requests a cap on concurrent LiteBus delivery handlers for one subscription. The Kafka, AWS SQS, and in-memory adapters await each handler inside one sequential loop, so raising `MaxInFlightMessages` alone does not run handlers in parallel on those adapters. The AMQP adapter bounds concurrent delivery callbacks with the configured value. The Azure Service Bus adapter enforces the lower of `MaxInFlightMessages` and `MaxConcurrentCalls`, and `MaxConcurrentCalls` defaults to the SDK value of 1, so set both to run handlers concurrently.
 
 Native broker controls stay separate because they regulate different resources. RabbitMQ prefetch limits unacknowledged deliveries. Azure prefetch fills a local cache while `MaxConcurrentCalls` controls processor callbacks. SQS `ReceiveBatchSize` sets `ReceiveMessageRequest.MaxNumberOfMessages`.
 
@@ -97,7 +112,7 @@ The limits match the current provider contracts:
 - Contracts stay broker-neutral and do not reference SDK types.
 - Handler acknowledgement stays explicit through `TransportMessage` methods. The handler must call `AcceptAsync`, `DiscardAsync`, or `ReturnToQueueAsync` before returning.
 - A process holds one broker module registration (`transport.single-broker-registration`).
-- Transport publishers are singletons and consumers are transient in all five adapters, so a dispatched envelope reuses its publisher while each subscription holds its own consumer.
+- Transport publishers registered as `ITransportPublisher` are singletons in all five adapters, so a dispatched envelope reuses its publisher while each subscription holds its own consumer. The typed `IAmqpPublisher` registration is transient, and consumers are transient.
 - `StartAsync` returns a task that completes when the consume loop has been initiated. Startup and subscription failures surface through `WaitUntilStoppedAsync`. Transports that subscribe synchronously complete after the subscription is active.
 - Calling `StartAsync` twice on one consumer instance throws `InvalidOperationException`.
 

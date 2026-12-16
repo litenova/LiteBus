@@ -40,9 +40,9 @@ In a typical deployment, the processor runs on the generic host, application cod
 
 - **`InboxProcessorOptions`**: `BatchSize` (default 20), `LeaseDuration` (default one minute), `LeaseHeartbeatInterval` (default 15 seconds, which must be `<= LeaseDuration / 2`), `Retry`, `DispatcherConcurrency` (default 1), `HookFailurePolicy` (`null` by default, which the inbox builder resolves to `DeadLetter`), and optional `TenantId` (when `null`, the processor leases across tenants).
 - **`InboxProcessorHostOptions.PollInterval`**: The delay between passes. Polling adapts when full batches return quickly.
+- Compose-time validation rejects an invalid batch size and invalid max attempts.
 
 Set `Retry.IsPermanentFailure` to dead-letter application failures that can never succeed on retry. See [Permanent Failures](lease-retry-dead-letter.md#permanent-failures).
-- Compose-time validation rejects an invalid batch size and invalid max attempts.
 
 ### Extension Points
 
@@ -291,7 +291,7 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: Real store plus hosted processor path
 - **Behavior**: Accept then processor pass
 - **Expected outcome**: Completed row in PostgreSQL
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `EfCoreInboxProcessorEndToEndTests.ProcessPendingAsync_ShouldExecuteScheduledCommandThroughEfCoreStore`
 
@@ -309,7 +309,16 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: Work signal integration
 - **Behavior**: Insert a row and observe the processor wake
 - **Expected outcome**: Processor runs before poll interval elapses
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
+
+#### `SqliteInboxOptionsAndEdgeTests.WorkSignal_SignalAndCommitted_ShouldWakeWaiter`
+
+- **Use case**: When the SQLite work signal fires on commit, a waiting inbox processor wakes before the poll interval
+- **Test kind**: Integration
+- **Description**: SQLite commit signal beside the PostgreSQL NOTIFY path
+- **Behavior**: Signal the SQLite work signal while the processor waits
+- **Expected outcome**: The waiter wakes before the poll timeout. `SqliteWorkSignalTests.Signal_wakes_a_waiter_before_the_poll_interval` covers the shared signal directly in `LiteBus.Storage.UnitTests` (`Sqlite/`)
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`Sqlite/Inbox/`)
 
 #### `PostgreSqlModuleRegistrationTests.EnableInboxProcessor_WithStorageAndDispatcher_ShouldRegisterProcessorBackgroundService`
 
@@ -318,7 +327,7 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: Module registration manifest
 - **Behavior**: `EnableInboxProcessor` module build
 - **Expected outcome**: Processor background service in host manifest
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `TenantScopedInboxProcessorTests.ProcessPendingAsync_WithTenantFilters_ShouldIsolateProcessorPasses`
 

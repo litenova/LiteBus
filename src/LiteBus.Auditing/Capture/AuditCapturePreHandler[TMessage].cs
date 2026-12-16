@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteBus.Auditing.Recording;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
 
@@ -24,6 +25,12 @@ namespace LiteBus.Auditing.Capture;
 ///         Under <see cref="AuditCapture.BeforeAndOutcome" />, an intent record is written in its own transaction
 ///         before the handler runs, and the outcome record follows when the mediation ends. The intent record carries
 ///         <see cref="AuditOutcome.Intent" />: a record written before commit never claims success.
+///     </para>
+///     <para>
+///         The intent write goes through <see cref="AuditRecordWriteGuard" /> when one is supplied, like every other
+///         record write: a failed intent write is logged and counted and the mediation proceeds, because an intent
+///         record never claims a success the composition could require. Without a guard, a failed intent write
+///         propagates to the caller.
 ///     </para>
 ///     <para>
 ///         The pre-handler stage runs after guards, validators, and shortcuts, so a denied, invalid, or answered
@@ -61,6 +68,12 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
+    ///     Applies the composition's policy when the intent record cannot be written, or <see langword="null" /> to
+    ///     let a failed intent write propagate.
+    /// </summary>
+    private readonly AuditRecordWriteGuard? _guard;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="AuditCapturePreHandler{TMessage}" /> class.
     /// </summary>
     /// <param name="options">The auditing configuration.</param>
@@ -68,12 +81,17 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
     /// <param name="trail">The audit trail that receives the intent record.</param>
     /// <param name="scope">The audit scope an earlier pre-handler pushed to.</param>
     /// <param name="timeProvider">The time source for the intent record timestamp.</param>
+    /// <param name="guard">
+    ///     Applies the composition's policy when the intent record cannot be written, or <see langword="null" /> to
+    ///     let a failed intent write propagate.
+    /// </param>
     public AuditCapturePreHandler(
         AuditingOptions options,
         IMessageReader reader,
         IAuditTrail trail,
         IAuditScope scope,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        AuditRecordWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(reader);
@@ -86,6 +104,7 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
         _trail = trail;
         _scope = scope;
         _timeProvider = timeProvider;
+        _guard = guard;
     }
 
     /// <inheritdoc />
@@ -124,7 +143,18 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
 
         var intent = BuildIntent(message, messageType, audited, executionContext);
 
-        await _trail.WriteAsync(intent, cancellationToken).ConfigureAwait(false);
+        if (_guard is null)
+        {
+            await _trail.WriteAsync(intent, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await _guard.WriteAsync(
+                intent,
+                messageType,
+                token => _trail.WriteAsync(intent, token),
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

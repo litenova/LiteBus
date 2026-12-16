@@ -3,6 +3,7 @@
     "pages":  [
                   "README",
                   "composite-modules",
+                  "composition-model",
                   "contract-registry",
                   "dependency-registry",
                   "dispatch-scopes",

@@ -12,12 +12,15 @@
 | PostgreSQL ambient provider | `IPostgreSqlTransactionProvider.TryGetCurrent(...)` |
 | PostgreSQL manual binding | `UseExistingConnection(...)` on the stores and `CreateTransactionalStore(...)` on the store registrations |
 | EF Core transactional path | `ITransactionalInbox<TContext>`, `ITransactionalOutbox<TContext>`, save-changes interceptors |
+| SQLite ambient transaction | `ISqliteTransactionProvider` with `SqliteAmbientTransaction` on the native SQLite stores |
+| SQLite manual binding | `UseExistingConnection(...)` on the SQLite store builders |
 | Marten queued writer | `MartenTransactionalOutbox` (`ITransactionalOutbox`) via `UseMartenTransactionalOutbox()` on the PostgreSQL outbox storage builder |
 
 ## SQL Behavior
 
 - PostgreSQL transactional stores execute append SQL on the caller-supplied connection and transaction.
 - The EF transactional path stages envelopes until `SaveChanges`, then writes inside the current `DbContext` transaction.
+- Native SQLite transactional stores execute append SQL on the ambient SQLite transaction when one matches the store database key, or on the caller-supplied connection and transaction through manual binding.
 - The Marten queued writer stages the schema-owned outbox insert on the scoped `IDocumentSession` with `QueueSqlCommand`, so documents and outbox rows commit in one `SaveChangesAsync`. The writer resolves duplicates with a committed-row lookup before queueing, because the queued insert ends with `ON CONFLICT DO NOTHING`.
 - Rollback drops both domain and messaging writes for the same transaction scope.
 - Strict transactional batches pre-check known duplicates and throw `IdempotencyConflictException` for conflicting content. The interceptor keeps strict duplicate identifiers so the tracker or the database rejects them, instead of collapsing them.

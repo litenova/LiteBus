@@ -11,6 +11,7 @@ using LiteBus.Queries.Abstractions;
 using LiteBus.Runtime.Extensions.Microsoft.DependencyInjection;
 using LiteBus.Storage.IntegrationTests.Sqlite.Commands;
 using LiteBus.Storage.Sqlite;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LiteBus.Storage.IntegrationTests.Sqlite.Auditing;
@@ -75,8 +76,18 @@ public sealed class SqliteNestedAuditDeadlockTests
                         outerSegments.IsEmpty.Should().BeFalse();
                     }
 
-                    // Before outer commit, no record is committed to independent readers yet.
-                    (await FindUnlinkedAsync(store, record).ConfigureAwait(false)).Should().BeNull();
+                    // Inside the active ambient transaction, the enlisted store sees the staged row.
+                    (await FindUnlinkedAsync(store, record).ConfigureAwait(false)).Should().NotBeNull();
+
+                    // Before outer commit, no record is committed to an independent reader connection yet.
+                    using (var readerConnection = new SqliteConnection(database.ConnectionString))
+                    {
+                        await readerConnection.OpenAsync().ConfigureAwait(false);
+                        using var countCommand = readerConnection.CreateCommand();
+                        countCommand.CommandText = $"SELECT COUNT(*) FROM {options.TableName};";
+                        Convert.ToInt64(await countCommand.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture)
+                            .Should().Be(0L);
+                    }
 
                     await outerUow.CommitAsync().ConfigureAwait(false);
 

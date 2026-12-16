@@ -24,7 +24,7 @@ services.AddLiteBus(builder =>
 });
 ```
 
-`RegisterFromAssembly` discovers every concrete `IProjection<TReadModel, TKey, TEvent>` and `IStatefulProjection<TReadModel, TKey, TEvent>` implementation in the assembly. Each projection is named from its `[SubscriberName]` attribute, falling back to the type name. Abstract types and open generic definitions are skipped because the container cannot instantiate them. Register one projection once: the same projection type under two names fails at runtime because its handler cannot choose between them.
+`RegisterFromAssembly` discovers every concrete `IProjection<TReadModel, TKey, TEvent>` and `IStatefulProjection<TReadModel, TKey, TEvent>` implementation in the assembly. Each projection is named from its `[SubscriberName]` attribute, falling back to the type name. Abstract types and open generic definitions are skipped because the container cannot instantiate them. Register one projection once: the same projection type under two names fails composition with `LiteBusConfigurationException` because its handler cannot choose between them.
 
 To name a registration explicitly, or to pass an event identifier selector, register it by hand instead:
 
@@ -67,7 +67,7 @@ public sealed class OrderHistoryProjection : IStatefulProjection<OrderHistory, G
 }
 ```
 
-`Apply` returns the updated row, or `null` to delete the row when it exists. Return an empty write list from a stateless projection when the event produces no writes; a `null` list fails the handler instead. The handler runs after the business write commits, so a projection failure never rolls back the command that produced the event.
+`Apply` returns the updated row, or `null` to delete the row when it exists. Return an empty write list from a stateless projection when the event produces no writes; a `null` list fails the handler instead. When the event arrives through the outbox or through immediate dispatch, the handler runs after the business write commits, so a projection failure does not roll back the producing command. Published directly in process before the commit, a projection failure propagates to the publisher.
 
 ## Writes and Redelivery
 
@@ -122,6 +122,14 @@ projections.UseEntityFrameworkCoreStorage<ShopContext>();
 
 The context implements `IProjectionDbContext`. The runner creates one context per attempt through the registered `IDbContextFactory<TContext>`. When the host instead registers contexts with `AddDbContext<TContext>`, the runner creates a fresh scope per retry attempt through `IServiceScopeFactory`, so each attempt still runs on its own context.
 
+The Marten store persists rows and processed-event tracking in the application document store:
+
+```csharp
+projections.UseMartenProjections();
+```
+
+The application registers Marten itself with `AddMarten` against its own store configuration, and LiteBus resolves the `IDocumentStore` from the container. `MartenProjectionStoreOptions` currently carries no settings.
+
 The Entity Framework Core runner loads stateful keys in one tracked query for every distinct key instead of one lookup per key. Composite keys resolve through member-name extraction: each primary-key property is read from the key member with the same name. When the key shape cannot be matched by name, such as a packed string, implement `IProjectionKeyAccessor<TKey>` and register it in `ProjectionKeyAccessorRegistry`:
 
 ```csharp
@@ -129,6 +137,8 @@ public sealed class OrderKeyAccessor : IProjectionKeyAccessor<PackedOrderKey>
 {
     public object?[] ToKeyValues(PackedOrderKey key) => [key.TenantCode, key.OrderNumber];
 }
+
+projections.UseEntityFrameworkCoreStorage<ShopContext>(options => options.KeyAccessors.Register(new OrderKeyAccessor()));
 ```
 
 ## Delivery Through the Outbox

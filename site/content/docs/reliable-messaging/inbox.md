@@ -66,6 +66,7 @@ When a caller needs the final state later, use a query or read model. Deferred e
 | `WithCorrelation(message, correlationId)` | `MessageTrace.Correlated`: workflow correlation id |
 | `WithTrace(message, trace)` | Caller-supplied `MessageTrace` variant |
 | `WithTenant(message, tenantId)` | `TenantScope.Isolated`: tenant partition |
+| `FromAmbient(message)` | Ambient trace: `MessageTrace.FromAmbient()` copied onto the item trace |
 
 ```csharp
 var item = InboxAcceptItem<ProcessPaymentCommand>.ScheduledAfter(
@@ -95,6 +96,21 @@ When enabled and an accepted item's `Metadata.Trace` is `MessageTrace.None`, the
 An explicit trace always wins. Outside a mediation, the factory result is `None`, as without the option.
 
 The factory propagates only trace metadata. Tenant, visibility, and identity keep the item's values.
+
+### Ambient Tenant Opt-In
+
+`UseAmbientTenant` stamps the ambient execution identity tenant onto every accepted envelope that carries `TenantScope.Unscoped`, without changing accept call sites. Register it on the inbox module builder:
+
+```csharp
+builder.AddInbox(inbox =>
+{
+    inbox.UseAmbientTenant();
+    inbox.UseInMemoryStorage();
+    inbox.UseInProcessDispatch();
+});
+```
+
+An explicit `TenantScope.Isolated` value always wins over the ambient tenant. Outside a mediation, or when the ambient identity carries no tenant, the envelope stays `TenantScope.Unscoped`.
 
 ### Batch Writers
 
@@ -226,6 +242,7 @@ When `Retention` is `null`, the loop exits without deleting rows, so calling `En
 | `UseInMemoryStorage()` | `LiteBus.Inbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Inbox.Storage.PostgreSql` |
 | `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
+| `UseSqliteStorage(...)` | `LiteBus.Inbox.Storage.Sqlite` |
 
 The writer persists through `IInboxStore`. `AddAsync` returns `InboxAppendResult`, which carries the stored envelope and the authoritative `InboxAcceptOutcome`. The processor leases through `IInboxLeaseStore` and records results through `IInboxStateWriter`. One store implementation registers all roles on a single singleton instance.
 
@@ -276,7 +293,7 @@ Safety options, prefetch tuning, and acknowledgement policy are broker-specific.
 
 ## Processing Flow
 
-1. When possible, application code accepts a message through `IInbox.AcceptAsync` in the same transaction as the state change.
+1. Acceptance joins the state change in one of two ways. At the edge and at broker ingress, application code accepts through `IInbox.AcceptAsync`, which commits immediately through the singleton store. Inside a command handler that must commit domain state and the inbox row together, application code accepts through `ITransactionalInbox` or `ITransactionalInbox<TContext>`, which writes inside the domain transaction.
 2. The writer resolves the contract name and version from `message.GetType()`.
 3. The writer serializes the message and stores an `InboxEnvelope`.
 4. `PipelinedInboxProcessor` leases due envelopes.

@@ -1,13 +1,15 @@
 # Subscriber Names
 
-Per-handler outbox delivery records a stable subscriber name for each event handler instead of the handler's full type name, so renaming a class does not orphan the envelopes already written. `LB1027` warns when one subscriber name is shared by handlers of different events, which makes outbox rows hard to read in operations tooling and makes handler renames error-prone.
-
 ## Header
 
 - **ID**: `analyzers.subscriber-name-reused`
 - **Diagnostic**: `LB1027` (Warning)
 - **Maturity**: GA
 - **Summary**: Reports one subscriber name shared by handlers of different message types.
+
+## Purpose
+
+Per-handler outbox delivery records a stable subscriber name for each event handler instead of the handler's full type name, so renaming a class does not orphan the envelopes already written. `LB1027` warns when one subscriber name is shared by handlers of different events, which makes outbox rows hard to read in operations tooling and makes handler renames error-prone.
 
 ## Trigger Conditions
 
@@ -33,11 +35,13 @@ The module segment keeps names unique across modules, the event segment ties the
 
 ## Retiring a Name
 
-Dispatch matches a recorded value against both the subscriber name and the handler's full type name, so a name can be retired without losing envelopes:
+Dispatch matches a recorded value against the handler's current subscriber name or its full type name. It does not match a previous subscriber name value, so changing an existing subscriber name value strands rows recorded under the old name. The supported sequence adopts a name where none existed:
 
-1. Add the new name to the handler and deploy.
-2. Let the envelopes recorded under the old name drain through the processor.
-3. Remove the old handler registration once no row carries the old name.
+1. Add a subscriber name to a handler that has none and deploy.
+2. Let the envelopes recorded under the handler's full type name drain through the processor.
+3. Rename the handler class only after those rows drain. Rows recorded under the adopted name keep matching the name.
+
+Do not keep a second registration for the same handler during a drain, because per-handler delivery writes one envelope per handler and the reaction would run twice.
 
 Never reuse a retired name for a different reaction: rows recorded under it would then address the new reaction.
 

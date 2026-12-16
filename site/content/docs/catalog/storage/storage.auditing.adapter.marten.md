@@ -10,14 +10,16 @@
 | Interface | Methods used in adapter |
 | --- | --- |
 | `IAuditTrail` | `WriteAsync` |
-| `IAuditChainStore<TDocument>` | `ReadHeadAsync`, `AppendAsync`, `StageAsync`, `ListUnlinkedAsync`, `ReadSegmentAsync`, `ListHeadsAsync`, `StoreCheckpointAsync`, `ReadCheckpointAsync`, `ListUnpublishedAsync`, `MarkPublishedAsync`, `EraseAsync` |
+| `IAuditChainStore<TDocument>` | `ReadHeadAsync`, `AppendAsync`, `ListUnlinkedAsync`, `ListUnlinkedSegmentsAsync`, `ReadSegmentAsync`, `ListHeadsAsync`, `StoreCheckpointAsync`, `ReadCheckpointAsync`, `ListUnpublishedAsync`, `MarkPublishedAsync`, `ExpireAsync`, `EraseAsync` |
 | `ICheckpointSource` | `GetLatestAsync` |
+
+Staging is not part of `IAuditChainStore<TDocument>`: successful records stage through the store audit trail, and contract tests stage through `IStagingAuditChainStore<TDocument>`.
 
 ## Marten Behavior
 
 - Register with `auditing.UseMartenStore()` inside `AddAuditing`. LiteBus does not register Marten. The application calls `AddMarten` against the database the audit documents live in, and the trail and the chain store resolve the scoped `IDocumentSession` and the `IDocumentStore` from the container.
 - A record for a successful mediation is staged on the scoped session and committed by the same `SaveChangesAsync` that commits the handler change. A record for a denial, failure, cancellation, or invalid message is staged out of band on a short session and saved immediately.
-- The default document is `MartenAuditRecord`, mapped by `MartenAuditRecordMapper` and segmented by `MartenAuditRecordSegmenter` into `{category}/{year}` with `uncategorized` for a record that carries no category. The segmenter describes each segment with the record tenant and the `category` and `year` attributes.
+- The default document is `MartenAuditRecord`, mapped by `MartenAuditRecordMapper` and segmented by `MartenAuditRecordSegmenter` into `{category}/{year}/{tenant}` when a tenant is present (`{category}/{year}` when absent), with `uncategorized` for a record that carries no category. The segmenter describes each segment with the record tenant and the `category` and `year` attributes.
 - A `MartenAuditSegmentHead` document per segment carries the last sequence number and hash, the document count, the last checkpoint, and the conditional-write version. Every linked append asserts the expected head version and throws `AuditHeadConflictException` on mismatch, and duplicate sequences are backed by a unique constraint that surfaces the same way.
 - Stored checkpoints are `MartenAuditCheckpoint` documents with their publish state. The chain store reads them back as the first verification source.
 - An explicit `StoreAs` or `SegmentBy` call on the chain builder always wins over the store defaults, regardless of call order.
@@ -35,7 +37,8 @@
 
 ### `LiteBus.Storage.IntegrationTests` (`Marten/`)
 
-- `MartenAuditChainStoreTests` inherits the shared `AuditChainStoreContractTests` suite and covers heads, conditional appends, staging, unlinked reads, segment reads, checkpoints, publish state, and erasure.
+- `MartenAuditChainStoreContractTests` inherits the shared `AuditChainStoreContractTests<MartenAuditRecord>` suite and covers heads, conditional appends, staging, unlinked reads, segment reads, checkpoints, publish state, erasure, and expiry.
+- `MartenAuditChainStoreTests` covers store behavior standalone against PostgreSQL.
 - `MartenAuditStoreTrailTests` covers staging successes on the scoped session and writing refusals and faults out of band.
 - `MartenHashChainAuditTrailTests` covers the chained trail end to end on Marten.
 - `MartenAuditChainTests` covers chain operations through the store.

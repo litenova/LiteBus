@@ -19,6 +19,9 @@ Canonical headers are part of the transport contract surface, so renaming one br
 | `TransportHeaderValues` | `GetString(headers, name)` | Typed string read |
 | `TransportHeaderValues` | `GetInt32(headers, name)` | Typed integer read |
 | `TransportHeaderValues` | `ConvertToString(value)` | Broker-safe value conversion |
+| `AmqpHeaderValues.GetString(headers, name)` | AMQP string read delegating to `TransportHeaderValues` |
+| `AmqpHeaderValues.GetInt32(headers, name)` | AMQP integer read delegating to `TransportHeaderValues` |
+| `AmqpHeaderValues.ConvertToString(value)` (internal) | Broker-safe value conversion for AMQP header values |
 | `TransportHeaderMappingException` | exception type | Missing required header guard |
 
 ### Full Canonical Header Table

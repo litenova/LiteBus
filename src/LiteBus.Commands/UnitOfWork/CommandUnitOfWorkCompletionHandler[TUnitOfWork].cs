@@ -33,8 +33,8 @@ namespace LiteBus.Commands.UnitOfWork;
 ///         before the commit, so the idempotency completion handler records a
 ///         <see cref="PendingIdempotencySettlement" /> instead of settling, and this handler completes the key here. A
 ///         completion that throws is retried three times and then logged without failing the mediation, because the
-///         data is already committed. When the commit itself throws, the deferred claim is released and the commit
-///         exception is rethrown unchanged.
+///         data is already committed. When the commit itself throws, a transaction the pre-handler opened is rolled
+///         back, the deferred claim is released, and the commit exception is rethrown unchanged.
 ///     </para>
 ///     <para>
 ///         A commit that throws fails the mediation with that exception. The completion stage suppresses a handler fault
@@ -161,6 +161,7 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
         }
         catch (Exception)
         {
+            await RollbackWhenBegunAfterCommitFailureAsync().ConfigureAwait(false);
             await ReleasePendingSettlementAsync().ConfigureAwait(false);
             throw;
         }
@@ -203,6 +204,40 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
         catch (Exception exception) when (context.Exception is null)
         {
             CommandUnitOfWorkLogMessages.RollbackFailed(_logger, exception);
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>
+    ///     Rolls back the transaction the pre-handler opened after the commit threw, logging a rollback failure.
+    /// </summary>
+    /// <returns>A task representing the asynchronous rollback.</returns>
+    /// <remarks>
+    ///     Mirrors the batch path: staged writes are discarded explicitly instead of waiting for scope disposal, and
+    ///     a rollback failure is logged without replacing the commit exception the caller must see.
+    /// </remarks>
+    private async Task RollbackWhenBegunAfterCommitFailureAsync()
+    {
+        if (_unitOfWork is not IUnitOfWorkBoundary boundary)
+        {
+            return;
+        }
+
+        var executionContext = AmbientExecutionContext.GetCurrentOrDefault();
+
+        if (executionContext is null || !executionContext.Data.Contains<CommandUnitOfWorkBegun>())
+        {
+            return;
+        }
+
+#pragma warning disable CA1031 // The commit exception must reach the caller, so a rollback fault is logged and dropped.
+        try
+        {
+            await boundary.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            CommandUnitOfWorkLogMessages.CommitRollbackFailed(_logger, exception);
         }
 #pragma warning restore CA1031
     }

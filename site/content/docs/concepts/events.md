@@ -89,7 +89,7 @@ public sealed class ShipOrderCommandHandler : ICommandHandler<ShipOrderCommand>
         var tracking = order.Ship();
         await _orders.SaveAsync(order, cancellationToken);
 
-        await _eventMediator.PublishAsync(new OrderShipped(order.Id, tracking, DateTime.UtcNow), cancellationToken);
+        await _eventMediator.PublishAsync(new OrderShipped(order.Id, tracking, DateTime.UtcNow), cancellationToken: cancellationToken);
     }
 }
 ```
@@ -159,9 +159,11 @@ await eventMediator.PublishAsync(orderConfirmed, settings, cancellationToken);
 | Sequential | Sequential | ContinueAndAggregate | Every handler in the group runs, and failures aggregate into one exception |
 | Sequential | Parallel | PropagateFirst | One fault is reported after started siblings in the group settle |
 | Sequential | Parallel | ContinueAndAggregate | All handlers in the group run, and failures aggregate into one exception |
+| Parallel | Sequential | PropagateFirst | Each group runs its handlers in order; the first group fault is reported after started groups settle |
+| Parallel | Sequential | ContinueAndAggregate | Every handler runs; group failures aggregate |
 | Parallel | Parallel | ContinueAndAggregate | All parallel tasks run, and failures aggregate |
 
-The mode governs handlers inside one priority group only. When groups run sequentially, a later group does not run after an earlier one failed, because the priority difference states that the later group runs after the earlier one.
+With sequential groups, a later group does not run after an earlier one failed, whatever the fault mode. With parallel groups, the fault mode decides how group faults are collected.
 
 Neither mode cancels sibling work. Cancellation stays cooperative through the token you pass to `PublishAsync`, and cancelling that token stops a sequential group. An `OperationCanceledException` a handler raises while that token is not cancelled, such as an `HttpClient` timeout, is that handler's failure: under `ContinueAndAggregate` the handlers after it still run. When every collected failure comes from cancellation, the publish reports `Canceled` by rethrowing `OperationCanceledException` instead of aggregating. Mixed cancellation and faults still aggregate into one exception.
 

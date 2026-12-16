@@ -38,11 +38,12 @@ In a typical deployment, the application enqueues domain events through `IOutbox
 
 ### Configuration
 
-- **`OutboxProcessorOptions`** has the same lease, retry, and concurrency shape as inbox. **`HookFailurePolicy`** is `null` by default, which means the dispatcher recommendation (`IOutboxDispatcherModule.DefaultHookFailurePolicy`). An explicit value always takes precedence.
+- **`OutboxProcessorOptions`** has the same lease, retry, and concurrency shape as inbox, with one outbox-only exception: **`MaxLeasedPerTenant`** caps how many envelopes of one tenant a single lease returns (`null` by default means no cap, and unscoped envelopes count as one tenant). **`HookFailurePolicy`** is `null` by default, which means the dispatcher recommendation (`IOutboxDispatcherModule.DefaultHookFailurePolicy`). An explicit value always takes precedence.
 - **Transport dispatchers** recommend `HookFailurePolicy = CompleteDespiteHookFailure`, because the broker send already succeeded.
 - **In-process dispatch** inherits the `DeadLetter` default.
 - **`ValidatePayloadBeforeDispatch`**: When enabled on transport options, the dispatcher deserializes before broker publish.
 - **`InProcessOutboxDispatchOptions.RequireHandler`** defaults to `true` and is turned off only by `UseInProcessDispatch(dispatch => dispatch.AllowEnvelopesWithoutHandler(reason))`. A dispatched message with no handler fails the attempt, retries, and moves to dead letter. When it is off, the message is marked published without any handler having run.
+- **`UseReactionRetry(...)`** configures in-dispatch reaction retry for storage conflicts (`Enabled = true`, `MaxAttempts = 3`, `InitialDelay = 100 ms`, `MaxDelay = 5 s`, jitter on by default). **`UseReactionRetryPolicy<TPolicy>(...)`** and **`UseReactionRetryPolicyInstance(...)`** register a replacement `IOutboxReactionRetryPolicy`. The `MaxAttempts` bound applies to every policy, and refusals and configuration faults never reach the policy.
 
 Set `Retry.IsPermanentFailure` to move application failures that can never succeed on retry to dead letter. See [Permanent Failures](lease-retry-dead-letter.md#permanent-failures).
 
@@ -240,7 +241,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: Real PostgreSQL store E2E
 - **Behavior**: Enqueue followed by a processor pass
 - **Expected outcome**: The row is published in the database
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `EfCoreOutboxProcessorEndToEndTests.ProcessPendingAsync_ShouldPublishEventThroughEfCoreStore`
 

@@ -48,6 +48,7 @@ Saga handlers are standard `ICommandHandler<TCommand>` or `IEventHandler<TEvent>
 
 - When no scope is active, `GetState`, `SetState`, `Complete`, and `SetStatus` throw.
 - `SetState` and `Complete` in the same dispatch save and complete in one optimistic write. Do not split the final state change and the completion across two messages.
+- Completion clears the stored reason, so a status reason set in the completing dispatch is not persisted on the completed row.
 - Handlers must be idempotent under at-least-once durable redelivery. Always read current state before mutating.
 - State types must be a `class` with a parameterless constructor (the `new()` constraint).
 

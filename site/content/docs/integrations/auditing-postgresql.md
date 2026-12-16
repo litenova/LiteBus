@@ -11,9 +11,9 @@ Reference `LiteBus.Auditing` and `LiteBus.Auditing.Storage.PostgreSql`. The pack
 ## Register
 
 ```csharp
-services.AddLiteBus(registry =>
+services.AddLiteBus(builder =>
 {
-    registry.AddAuditing(auditing => auditing
+    builder.AddAuditing(auditing => auditing
         .Capture(AuditCapture.WithChange())
         .UsePostgreSqlStore(postgres => postgres
             .UseConnectionString(configuration.GetConnectionString("OrdersDb")!))
@@ -61,3 +61,4 @@ Hash-chained appends serialize per segment through the segment head row. The cha
 - [PostgreSQL Schema Management](postgresql-schema-management.md)
 - [Marten Audit Storage](auditing-marten.md)
 - [Entity Framework Core Audit Storage](auditing-entity-framework-core.md)
+- [SQLite Audit Storage](auditing-sqlite.md)

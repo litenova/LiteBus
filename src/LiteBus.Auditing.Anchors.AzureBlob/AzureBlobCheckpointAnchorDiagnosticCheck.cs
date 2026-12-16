@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Azure;
 using Azure.Storage.Blobs;
 using LiteBus.Runtime.Abstractions.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace LiteBus.Auditing.Anchors.AzureBlob;
 
@@ -18,6 +19,15 @@ public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
     public const string ProbeName = "auditing.anchor.azure_blob.connectivity";
 
     /// <summary>
+    ///     The delegate that writes an unavailable checkpoint container failure, naming the container.
+    /// </summary>
+    private static readonly Action<ILogger, string, Exception?> ContainerUnavailableMessage =
+        LoggerMessage.Define<string>(
+            LogLevel.Warning,
+            new EventId(2801, "ContainerUnavailable"),
+            "The Azure Blob checkpoint container '{ContainerName}' is unavailable.");
+
+    /// <summary>
     ///     Gets the shared blob service client used to read the checkpoint container.
     /// </summary>
     private readonly BlobServiceClient _client;
@@ -28,18 +38,26 @@ public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
     private readonly AzureBlobCheckpointAnchorOptions _options;
 
     /// <summary>
+    ///     Gets the logger SDK failures are written to, or <see langword="null" /> for none.
+    /// </summary>
+    private readonly ILogger<AzureBlobCheckpointAnchorDiagnosticCheck>? _logger;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="AzureBlobCheckpointAnchorDiagnosticCheck" /> class.
     /// </summary>
     /// <param name="client">The shared blob service client used to read the checkpoint container.</param>
     /// <param name="options">The anchor settings naming the checkpoint container.</param>
+    /// <param name="logger">The logger SDK failures are written to, or <see langword="null" /> for none.</param>
     public AzureBlobCheckpointAnchorDiagnosticCheck(
         BlobServiceClient client,
-        AzureBlobCheckpointAnchorOptions options)
+        AzureBlobCheckpointAnchorOptions options,
+        ILogger<AzureBlobCheckpointAnchorDiagnosticCheck>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(options);
         _client = client;
         _options = options;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -70,19 +88,37 @@ public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
         {
             throw;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
+            LogUnavailable(exception);
+
             return CreateUnhealthyResult();
         }
-        catch (RequestFailedException)
+        catch (RequestFailedException exception)
         {
+            LogUnavailable(exception);
+
             return CreateUnhealthyResult();
         }
 #pragma warning disable CA1031 // Diagnostic probes must map unexpected failures to unhealthy results without throwing.
-        catch (Exception)
+        catch (Exception exception)
 #pragma warning restore CA1031
         {
+            LogUnavailable(exception);
+
             return CreateUnhealthyResult();
+        }
+    }
+
+    /// <summary>
+    ///     Writes an unavailable container failure to the logger, when one is configured.
+    /// </summary>
+    /// <param name="exception">The SDK exception the container read failed with.</param>
+    private void LogUnavailable(Exception exception)
+    {
+        if (_logger is not null)
+        {
+            ContainerUnavailableMessage(_logger, _options.ContainerName, exception);
         }
     }
 

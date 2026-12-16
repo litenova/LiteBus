@@ -23,7 +23,7 @@ public sealed class GetProductQueryHandler : IQueryHandler<GetProductQuery, Prod
         => Task.FromResult(new ProductDto(query.Id, "keyboard"));
 }
 
-var dto = await queryMediator.QueryAsync(new GetProductQuery(id), cancellationToken);
+var dto = await queryMediator.QueryAsync(new GetProductQuery(id), cancellationToken).ConfigureAwait(false);
 ```
 
 | API | Role |
@@ -52,6 +52,7 @@ var dto = await queryMediator.QueryAsync(new GetProductQuery(id), cancellationTo
 - `LiteBus.Queries`
 - `LiteBus.Queries.Abstractions`
 - `LiteBus.Messaging` (transitive runtime dependency)
+- `LiteBus.Testing.Mediation` (`TestQueryMediator` test double)
 
 ## Requires
 

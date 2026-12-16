@@ -1,7 +1,5 @@
 # Inbox Kafka Dispatch
 
-## Header
-
 - **ID**: `dispatch.inbox.kafka`
 - **Name**: Inbox Kafka dispatch
 - **Maturity**: GA
@@ -77,6 +75,7 @@ services.AddLiteBus(litebus =>
 | `MessageTimeoutMs` | `null` | Producer local message timeout override |
 | `SocketTimeoutMs` | `null` | Positive socket timeout override, or the librdkafka default when unset |
 | `MessageSendMaxRetries` | `null` | Positive producer send retry override, or the librdkafka default when unset |
+| `ConnectivityCheckTimeout` | `00:00:05` | Connectivity check timeout |
 | `SeekFailureBackoffInitial` | `00:00:00.250` | Initial seek retry delay |
 | `SeekFailureBackoffMax` | `00:00:30` | Max seek retry delay |
 | `SeekFailureBackoffMultiplier` | `2.0` | Seek retry multiplier |

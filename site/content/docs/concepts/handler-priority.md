@@ -42,15 +42,16 @@ A common use of priority is ordering checks before enrichment in a pre-handler c
 ```csharp
 // Priority 1: Validation runs first.
 [HandlerPriority(1)]
-public class ValidationPreHandler : ICommandPreHandler<CreateUserCommand>
+public class CreateUserValidator : ICommandValidator<CreateUserCommand>
 {
-    public Task PreHandleAsync(CreateUserCommand command, CancellationToken cancellationToken)
+    public Task<Validity> ValidateAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(command.Email))
         {
-            throw new ValidationException("Email is required.");
+            return Task.FromResult(Validity.Invalid("Email is required.", nameof(command.Email)));
         }
-        return Task.CompletedTask;
+
+        return Task.FromResult(Validity.Valid);
     }
 }
 
@@ -104,10 +105,14 @@ LiteBus ships pipeline handlers of its own, such as the audit record writers reg
 | --- | --- | --- |
 | `Default` | `0` | Any handler with no `[HandlerPriority]` |
 | `ReservedFloor` | `1_000_000` | The lowest value reserved for LiteBus |
+| `Authorization` | `ReservedFloor + 10` | The authorization guard LiteBus ships |
+| `Tenancy` | `ReservedFloor + 20` | The tenancy guard LiteBus ships |
 | `Persistence` | `ReservedFloor + 100` | LiteBus handlers that persist state |
 | `Observability` | `ReservedFloor + 200` | LiteBus handlers that observe and record |
+| `HoldAcquire` | `ReservedFloor + 300` | Hold acquisition pre-handler |
 | `ReservedCeiling` | `2_000_000` | The first value above the reserved window. A boundary marker; nothing sits on it |
 | `UnitOfWork` | `ReservedCeiling + 100` | An application's unit-of-work commit |
+| `HoldRelease` | `UnitOfWork + 100` | Hold release completion handler |
 
 Application handlers belong below `ReservedFloor` or at or above `ReservedCeiling`. Nothing inside the window is yours. `Persistence` and `Observability` may be reordered relative to each other between releases. The floor and the ceiling are stable, so both application bands are stable.
 

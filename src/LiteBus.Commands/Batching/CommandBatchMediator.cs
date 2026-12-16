@@ -418,6 +418,8 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
             MessageResolveStrategy = new ActualTypeOrFirstAssignableTypeMessageResolveStrategy(),
             Tags = commandMediationSettings.Routing.Tags,
             Items = CopyItems(commandMediationSettings.Items, capture, batchItems),
+            Identity = commandMediationSettings.Identity,
+            Cause = commandMediationSettings.Cause,
             HandlerPredicate = commandMediationSettings.Routing.HandlerPredicate,
             DispatchScope = scope
         };
@@ -470,6 +472,8 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
             MessageResolveStrategy = new ActualTypeOrFirstAssignableTypeMessageResolveStrategy(),
             Tags = commandMediationSettings.Routing.Tags,
             Items = CopyItems(commandMediationSettings.Items, capture, batchItems),
+            Identity = commandMediationSettings.Identity,
+            Cause = commandMediationSettings.Cause,
             HandlerPredicate = commandMediationSettings.Routing.HandlerPredicate,
             DispatchScope = scope
         };

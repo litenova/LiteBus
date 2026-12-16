@@ -34,13 +34,17 @@ public interface IPermissionDefinition<TMessage> : IMessageDefinition<TMessage, 
     RequiredPermission IMessageDefinition<TMessage, RequiredPermission>.Value => Required;
 }
 
-public sealed class PlaceOrderCommandDefinition :
-    IAuditDefinition<PlaceOrderCommand>,
-    IPermissionDefinition<PlaceOrderCommand>
+public sealed class PlaceOrderCommandAuditDefinition : IAuditDefinition<PlaceOrderCommand>
 {
     public AuditDeclaration Audit => AuditDeclaration.Audited("orders.place-order");
+}
+
+public sealed class PlaceOrderCommandPermissionDefinition : IPermissionDefinition<PlaceOrderCommand>
+{
     public RequiredPermission Required => new("orders.place");
 }
+
+Keep authorization, audit, tenancy, and idempotency in separate definition classes. Analyzer rule `LB1028` (`DefinitionMixesConcerns`) reports one class that implements several unrelated declaration concerns, even though the registry accepts it.
 ```
 
 | API | Role |

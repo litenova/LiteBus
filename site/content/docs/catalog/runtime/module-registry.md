@@ -17,6 +17,7 @@ Composite modules are expanded during registration through `ICompositeModule.Dec
 | --- | --- |
 | `IModuleRegistry.Register(IModule)` | Registers module and composite children |
 | `IModuleRegistry.IsModuleRegistered<T>()` | Exact type check |
+| `IModuleRegistry.Find<T>()` | Returns the registered module of the exact type, including a composite child, or `null` |
 | `IModuleRegistry.BuildOrder()` | Returns frozen dependency-ordered descriptors |
 
 ## Packages
@@ -32,6 +33,7 @@ Composite modules are expanded during registration through `ICompositeModule.Dec
 ## Invariants
 
 - Registering a duplicate module type throws.
+- Every feature `Add` extension first calls `Find<T>()` and reconfigures the already registered module when one exists, so several application modules can add to one composition instead of registering a second module of the same type.
 - Registering after `BuildOrder()` throws.
 - Composition fails on missing dependencies and dependency cycles.
 - Dependencies are built before dependents.

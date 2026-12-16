@@ -43,17 +43,15 @@ When requeue is enabled, the policy still treats these types as poison or config
 - `MessageContractNotRegisteredException`
 - `InboxDispatchException`
 - `InboxIngressException`
-- `InboxStorageException`
 - `MessageSerializationException`
 - `InvalidOperationException`
 - `ArgumentException`
 - `FormatException`
 - `JsonException`
-- `OperationCanceledException`
 
 The policy walks the inner-exception chain, so a malformed payload wrapped in `MessageSerializationException` discards instead of requeueing forever. Any other exception type requeues when `RequeueOnFailure` is `true`.
 
-Cancellation is never requeued. When the ingress token is cancelled, the consumer rethrows `OperationCanceledException` before settlement, so the delivery stays unacknowledged and the broker redelivers it. The offset is not committed without a store write.
+Storage failures such as `InboxStorageException` are transient outages and requeue when `RequeueOnFailure` is `true` instead of discarding. A cancellation observed while the ingress token is cancelled is host shutdown: the consumer rethrows `OperationCanceledException` before settlement, so the delivery stays unacknowledged and the broker redelivers it, and the offset is not committed without a store write. A cancellation observed while the ingress token is not cancelled is an internal acceptance timeout and requeues like other transient failures when `RequeueOnFailure` is `true`.
 
 ## Packages
 
@@ -69,7 +67,7 @@ Cancellation is never requeued. When the ingress token is cancelled, the consume
 - Successful accept always attempts ack. Ack failure is handled separately, with requeue for idempotent retry.
 - Authorization callback failures follow the same policy as store failures.
 - With `RequeueOnFailure = false`, poison messages drain instead of looping through infinite requeues.
-- A cancelled acceptance is never settled. The consumer rethrows before ack, requeue, or discard.
+- A shutdown cancellation is never settled. The consumer rethrows before ack, requeue, or discard, so the delivery stays unacknowledged.
 
 ## Broker Behavior Notes
 
@@ -120,8 +118,8 @@ Consumer logs and broker telemetry reflect discard versus requeue. `ingress.ack_
 | `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`) |
 | `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 | `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
-| `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
-| `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 | `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`, `Ingress/InMemory/`) |
 | `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`, `Ingress/InMemory/`) |
 | `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
@@ -129,7 +127,7 @@ Consumer logs and broker telemetry reflect discard versus requeue. `ingress.ack_
 ### Untested
 
 - Unwrapping of `TargetInvocationException` and single-inner `AggregateException` in integration scenarios.
-- Every non-requeue exception type in the policy (`InboxDispatchException`, `InboxStorageException`, and similar), exercised on a live broker.
+- Every non-requeue exception type in the policy (`InboxDispatchException` and similar), exercised on a live broker.
 - Explicit requeue-off drain behavior on Kafka.
 - Explicit requeue-off drain behavior on Azure Service Bus.
 - Explicit requeue-off poison drain behavior on AMQP (called out in the ingress matrix).

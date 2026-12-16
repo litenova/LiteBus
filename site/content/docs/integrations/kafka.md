@@ -18,34 +18,42 @@ Install inbox or outbox core and a storage package alongside the transport. Dura
 ## Registration
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
 var kafkaOptions = new KafkaTransportOptions
 {
     BootstrapServers = "localhost:9092",
     ConnectivityCheckTimeout = TimeSpan.FromSeconds(3)
 };
 
-builder.AddKafkaTransport(kafkaOptions);
-builder.AddMessaging(_ => { });
-builder.AddInbox(inbox =>
+services.AddLiteBus(builder =>
 {
-    inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-    inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
-    inbox.UseKafkaDispatch(kafka => kafka.DefaultDestination = "orders.commands");
-
-    inbox.UseKafkaIngress(ingress =>
+    builder.AddKafkaTransport(kafkaOptions);
+    builder.AddMessaging(_ => { });
+    builder.AddInbox(inbox =>
     {
-        ingress.UseOptions(new KafkaInboxIngressOptions
-        {
-            Destination = "orders.commands",
-            RequeueOnFailure = true
-        });
-    });
+        inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
+        inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
+        inbox.UseKafkaDispatch(transport => transport.DefaultDestination = "orders.commands");
 
-    inbox.EnableInboxProcessor();
+        inbox.UseKafkaIngress(ingress =>
+        {
+            ingress.UseOptions(new KafkaInboxIngressOptions
+            {
+                Destination = "orders.commands",
+                RequeueOnFailure = true
+            });
+        });
+
+        inbox.EnableInboxProcessor();
+    });
 });
 ```
 
 Register exactly one dispatcher per inbox or outbox: a second dispatcher registration throws `LiteBusConfigurationException`.
+
+## Dispatch Options
+
+Dispatch applies to both the inbox and outbox adapters for this transport and is configured in the `UseKafkaDispatch` lambda through `TransportInboxDispatcherOptions` (inbox) or `TransportOutboxDispatcherOptions` (outbox): `DefaultDestination` (unset by default), `ContentType` (default `application/json`), `Persistent` (default `true`), `Mandatory` (default `true`), `ResolveRoute` (default `null`), and `ValidatePayloadBeforeDispatch` (default `false`); the outbox options also carry `TenantRoutingStrategy`. The full dispatch options table, including the AMQP behavior of `Mandatory` and `Persistent`, is on the [AMQP Transport](amqp.md) page.
 
 ## Options Reference
 
@@ -63,7 +71,10 @@ Register exactly one dispatcher per inbox or outbox: a second dispatcher registr
 | | `SeekFailureBackoffMultiplier` | 2.0 | Per-offset failure multiplier |
 | `KafkaInboxIngressOptions` | `Destination` | `""` (required) | Topic the ingress consumer subscribes to |
 | | `RequeueOnFailure` | `true` | Seek back on transient accept failure |
-| | `Safety.MaxInFlightMessages` | `32` requested | The enforced bound is 1, because the Kafka adapter runs one handler at a time. |
+| | `Safety.MaxInFlightMessages` | `32` | Maximum concurrent deliveries admitted by the ingress consumer |
+| | `Safety.EnableBatchAccept` | `false` | Buffer deliveries and accept them in batches instead of one at a time |
+| | `Safety.BatchSize` | 10 | Buffered deliveries that trigger a batch flush. Must be at least 1 |
+| | `Safety.BatchMaxWait` | 200 ms | Longest wait before a partial batch flushes. Must be positive when `EnableBatchAccept` is `true` |
 
 The producer timeout and retry settings affect dispatch only. They do not change the ingress consume loop. For the defaults behind the `null` values, see the [Confluent.Kafka .NET client documentation](https://docs.confluent.io/kafka-clients/dotnet/current/overview.html).
 
@@ -85,8 +96,11 @@ After a transient poll error, the consumer backs off for one second and resumes 
 - `RequireStableIdentity` (default `true`) requires a stable broker delivery id.
 - `TrustApplicationHeaders` (default `false`) keeps application headers from overriding broker identity and tenant metadata.
 - `AuthorizeDeliveryAsync` optionally authorizes each delivery before accept.
+- `EnableBatchAccept` (default `false`) buffers deliveries and accepts them in batches instead of one at a time.
+- `BatchSize` (default 10) is the number of buffered deliveries that triggers a batch flush.
+- `BatchMaxWait` (default 200 milliseconds) is the longest wait before a partial batch flushes; it must be positive when batching is enabled.
 
-The enforced handler concurrency is 1, so raising `Safety.MaxInFlightMessages` alone does not parallelize the Kafka adapter.
+`Safety.MaxInFlightMessages` bounds concurrent handlers and defaults to 32.
 
 ## Guarantees and Non-Guarantees
 

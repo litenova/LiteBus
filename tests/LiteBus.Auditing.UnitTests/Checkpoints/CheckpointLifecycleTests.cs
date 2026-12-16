@@ -115,7 +115,7 @@ public sealed class CheckpointLifecycleTests
     }
 
     [Fact]
-    public async Task CutAsync_retries_a_head_conflict_and_keeps_both_anchors_pending()
+    public async Task CutAsync_retries_a_head_conflict_and_stores_no_orphan_checkpoint()
     {
         var store = new InMemoryAuditChainStore();
         store.SeedSegment(Segment, count: 4, hash: "eeff");
@@ -133,9 +133,31 @@ public sealed class CheckpointLifecycleTests
         store.AppendCalls.Should().Be(2);
         publisher.Published.Should().BeEmpty();
         var unpublished = await CollectAsync(store.ListUnpublishedAsync(CancellationToken.None)).ConfigureAwait(false);
-        unpublished.Should().HaveCount(2);
+        unpublished.Should().HaveCount(1);
+        unpublished[0].Id.Should().Be(checkpoint.Id);
         (await store.ReadHeadAsync(Segment, CancellationToken.None).ConfigureAwait(false))!
             .LastCheckpointSequence.Should().Be(checkpoint.Sequence);
+    }
+
+    [Fact]
+    public async Task CutAsync_throws_after_bounded_conflict_retries_and_stores_no_checkpoint()
+    {
+        var store = new InMemoryAuditChainStore();
+        store.SeedSegment(Segment, count: 4, hash: "eeff");
+        store.FailAllAppends();
+        var lifecycle = new CheckpointLifecycle<TestAuditDocument>(
+            store,
+            ChainOptions(CheckpointPolicies.Never()),
+            FixedServiceProvider.Empty);
+
+        var act = () => lifecycle
+            .CutAsync(Segment, null, AuditCheckpointKind.Regular, CancellationToken.None)
+            .AsTask();
+
+        await act.Should().ThrowAsync<AuditHeadConflictException>().ConfigureAwait(false);
+        store.AppendCalls.Should().Be(33);
+        var unpublished = await CollectAsync(store.ListUnpublishedAsync(CancellationToken.None)).ConfigureAwait(false);
+        unpublished.Should().BeEmpty();
     }
 
     [Fact]
@@ -480,6 +502,11 @@ public sealed class CheckpointLifecycleTests
         private bool _failNextAppend;
 
         /// <summary>
+        ///     Whether every head advance fails with a conflict.
+        /// </summary>
+        private bool _failAllAppends;
+
+        /// <summary>
         ///     Gets how many head advances ran.
         /// </summary>
         public int AppendCalls { get; private set; }
@@ -552,6 +579,17 @@ public sealed class CheckpointLifecycleTests
             }
         }
 
+        /// <summary>
+        ///     Fails every head advance with a conflict, so the cut retries are exhausted.
+        /// </summary>
+        public void FailAllAppends()
+        {
+            lock (_gate)
+            {
+                _failAllAppends = true;
+            }
+        }
+
         /// <inheritdoc />
         public ValueTask<AuditSegmentHead?> ReadHeadAsync(string segment, CancellationToken cancellationToken)
         {
@@ -573,7 +611,7 @@ public sealed class CheckpointLifecycleTests
             {
                 AppendCalls++;
 
-                if (_failNextAppend)
+                if (_failAllAppends || _failNextAppend)
                 {
                     _failNextAppend = false;
 

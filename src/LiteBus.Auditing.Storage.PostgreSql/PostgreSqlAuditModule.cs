@@ -16,18 +16,20 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 ///         Declared with a configuration action, following the recurring lease module: the action runs when the
 ///         module builds, so the data source and the table options are read then and not at registration time.
 ///         <c>AuditingModuleBuilder.UsePostgreSqlStore</c> registers this module as a child of the auditing
-///         module. The module registers the Npgsql data source, the table options, the default document
-///         canonicalizer, the schema bootstrap, and the schema probe. The chain store and the trail themselves
-///         are registered by <see cref="AuditingModule" />, which closes the open-generic types that
+///         module. The module registers the Npgsql data source, the table options, the schema bootstrap, and
+///         the schema probe. The chain store and the trail themselves are registered by
+///         <see cref="AuditingModule" />, which closes the open-generic types that
 ///         <c>AuditingModuleBuilder.UsePostgreSqlStore</c> recorded over the configured document type.
 ///     </para>
 ///     <para>
-///         The default canonicalizer for <see cref="PostgreSqlAuditRecord" /> is registered here because the
-///         chain engine resolves the canonicalizer per document type from the container. An application with
-///         its own document registers its own; the closed registration below never collides with it because
-///         each closed generic type is a distinct service. The default mapper and segmenter are not registered
-///         here: the auditing module registers them from the recorded defaults, and a second binding for the
-///         same service would fail composition.
+///         This module registers no document canonicalizer. <see cref="AuditingModule" /> registers the
+///         default canonicalizer that <c>AuditingModuleBuilder.UsePostgreSqlStore</c> recorded for
+///         <see cref="PostgreSqlAuditRecord" />, because the chain engine resolves the canonicalizer per
+///         document type from the container. An application with its own document registers its own; the
+///         closed registration in the auditing module never collides with it because each closed generic type
+///         is a distinct service. The default mapper and segmenter are likewise not registered here: the
+///         auditing module registers them from the recorded defaults, and a second binding for the same
+///         service would fail composition.
 ///     </para>
 /// </remarks>
 public sealed class PostgreSqlAuditModule : IModule

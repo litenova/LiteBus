@@ -8,7 +8,7 @@ Polymorphic dispatch uses C# contravariance (`in` keyword) in handler interfaces
 
 This feature applies to pipeline handlers, and to main handlers as a fallback. Commands and queries resolve a direct handler first and use an indirect (base-type) handler only when no direct handler survives filtering. Events run direct and indirect main handlers together.
 
-## How It Works
+## Base Type, Base Handler, and Mediation
 
 Consider a set of commands that all relate to auditable actions.
 
@@ -76,7 +76,7 @@ await _commandMediator.SendAsync(new DeleteUserCommand { ... });
 // ...will also trigger AuditingPreHandler.
 ```
 
-## Technical Explanation
+## Handler Resolution for Base Types
 
 The contravariant type parameter (`in TMessage`) on the handler interfaces enables this behavior:
 
@@ -107,8 +107,8 @@ The same rules apply whether or not the message was registered at startup, so as
 ## Use Cases
 
 - **Auditing**: A single post-handler for an `IAuditable` interface logs all state-changing operations.
-- **Authorization**: A single pre-handler for a `ISecuredOperation` interface checks user permissions for a family of related commands or queries.
-- **Validation**: A pre-handler for a base `IPaginatedQuery` checks that pagination parameters (`PageNumber`, `PageSize`) stay within their valid ranges for all queries that support pagination.
+- **Authorization**: A single guard for a `ISecuredOperation` interface checks user permissions for a family of related commands or queries.
+- **Validation**: A validator for a base `IPaginatedQuery` checks that pagination parameters (`PageNumber`, `PageSize`) stay within their valid ranges for all queries that support pagination.
 - **Tenant Isolation**: A pre-handler for an `ITenantSpecific` interface scopes the request to the correct tenant.
 
 ## Usage Conventions
@@ -241,7 +241,7 @@ public sealed class CreateProductCommand : IAuditableCommand, ICommand<Guid>
 ```
 
 When you send `CreateProductCommand`, the pipeline runs:
-```
+```text
 1. CommandLogger<CreateProductCommand>   (open generic, universal)
 2. CreateProductCommandHandler           (main handler)
 3. AuditTrailWriter                      (polymorphic dispatch; reads UserId/CorrelationId)

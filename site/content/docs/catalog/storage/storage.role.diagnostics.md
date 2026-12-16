@@ -65,6 +65,7 @@
 - Status counts reflect the store truth at query time. They are not cached indefinitely.
 - For PostgreSQL, schema information reports the recorded version from `litebus_schema_versions` against the expected `CurrentSchemaVersion` (inbox 1, outbox 2).
 - EF Core and InMemory stores report logical store version 1 with the configured object names.
+- Native SQLite stores read the recorded version from the SQLite metadata store against expected version 1.
 
 ## Non-Goals
 
@@ -86,85 +87,21 @@
 
 Instrument names are public constants on `LiteBusInboxTelemetry` and `LiteBusOutboxTelemetry`. Renames are breaking changes.
 
-## Further Reading
+## Related Docs
 
 - [Architecture: OpenTelemetry metric catalog](../../architecture/README.md#opentelemetry-metric-catalog)
 - [Hosted services: Diagnostic probes](../../architecture/hosted-services.md)
 
 ## Test Coverage
 
-### Covered
+### `LiteBus.Storage.Testing`
 
-#### `InboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus`
+- `InboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus` proves per-status counts match the stored rows.
+- `OutboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus` proves the same grouping for outbox rows. Inherited by PostgreSQL, EF Core, InMemory, and SQLite outbox suites.
+- `OutboxStoreContractTests.GetFailureSummaryAsync_WithFailedAndDeadLetteredContracts_ShouldGroupCountsByContract`, `GetFailureSummaryAsync_WithTwoFailuresForOneContract_ShouldReportMostRecentError`, and `GetFailureSummaryAsync_WhenNothingIsFailing_ShouldReturnEmpty` prove the per-contract failure summary.
 
-- **Use case**: Group inbox status counts by status
-- **Test kind**: Contract
-- **Description**: Stores rows in multiple statuses, then queries counts
-- **Behavior**: Runs `GetStatusCountsAsync`
-- **Expected outcome**: Counts match rows per status bucket
-- **Remarks**: `LiteBus.Storage.Testing`; inherited by all inbox backends
+### `LiteBus.Storage.UnitTests`
 
-#### `OutboxStoreContractTests.GetStatusCountsAsync_ShouldGroupByStatus`
+- `InMemoryInboxGetAllFilterTests.GetAll_WithStatusAndContractName_ShouldFilterResults` and `InMemoryOutboxGetAllFilterTests.GetAll_WithStatusAndContractName_ShouldFilterResults` cover filtered diagnostics reads against the InMemory stores.
 
-- **Use case**: Group outbox status counts by status
-- **Test kind**: Contract
-- **Description**: Stores rows in multiple statuses, then queries counts
-- **Behavior**: Runs `GetStatusCountsAsync`
-- **Expected outcome**: Counts match rows per status bucket
-- **Remarks**: Inherited by PostgreSQL, EF, and InMemory outbox suites
-
-#### `OutboxStoreContractTests.GetFailureSummaryAsync_WithFailedAndDeadLetteredContracts_ShouldGroupCountsByContract`
-
-- **Use case**: Group failing outbox messages by contract
-- **Test kind**: Contract
-- **Description**: Seeds failed and dead-lettered rows for two contracts, then queries the failure summary
-- **Behavior**: Runs `GetFailureSummaryAsync`
-- **Expected outcome**: Each failing contract gets one row with its `Failed` and `DeadLettered` counts
-- **Remarks**: Inherited by PostgreSQL, EF, and InMemory outbox suites
-
-#### `OutboxStoreContractTests.GetFailureSummaryAsync_WithTwoFailuresForOneContract_ShouldReportMostRecentError`
-
-- **Use case**: Report the latest error per failing contract
-- **Test kind**: Contract
-- **Description**: Fails one contract's messages twice with different errors, then queries the failure summary
-- **Behavior**: Runs `GetFailureSummaryAsync`
-- **Expected outcome**: `LastError` is the error of the most recently attempted failing message
-- **Remarks**: Inherited by PostgreSQL, EF, and InMemory outbox suites
-
-#### `OutboxStoreContractTests.GetFailureSummaryAsync_WhenNothingIsFailing_ShouldReturnEmpty`
-
-- **Use case**: Report nothing when no message is failing
-- **Test kind**: Contract
-- **Description**: Queries the failure summary on a store with no failed or dead-lettered rows
-- **Behavior**: Runs `GetFailureSummaryAsync`
-- **Expected outcome**: The summary is an empty list
-- **Remarks**: Inherited by PostgreSQL, EF, and InMemory outbox suites
-
-#### `InMemoryInboxGetAllFilterTests.GetAll_WithStatusAndContractName_ShouldFilterResults`
-
-- **Use case**: Filter InMemory inbox diagnostics via GetAll
-- **Test kind**: Unit
-- **Description**: InMemory test helper filters by status and contract
-- **Behavior**: Runs `GetAll` with status and contract name predicates
-- **Expected outcome**: The filtered subset is returned
-- **Remarks**: `LiteBus.Storage.UnitTests`; test-only surface
-
-#### `InMemoryOutboxGetAllFilterTests.GetAll_WithStatusAndContractName_ShouldFilterResults`
-
-- **Use case**: Filter InMemory outbox diagnostics via GetAll
-- **Test kind**: Unit
-- **Description**: InMemory test helper filters by status and contract
-- **Behavior**: Runs `GetAll` with predicates
-- **Expected outcome**: The filtered subset is returned
-- **Remarks**: `LiteBus.Storage.UnitTests`; test-only surface
-
-### Untested
-
-- Dedicated `GetSchemaInfoAsync` contract tests on each adapter. Schema information is exercised indirectly through management and PostgreSQL diagnostic checks.
-- OpenTelemetry queue depth gauge registration and scrape values in the hosting axis OpenTelemetry packages.
-
-### Out-of-Scope
-
-- Per-message failure history beyond the latest error per contract, which belongs to the query role and management APIs.
-- PostgreSQL `ValidateAsync` drift detection, which belongs to the schema-management capability.
-- Broker connectivity diagnostics.
+Full suite lists live on the adapter pages in this catalog; this page lists only the diagnostics slices.

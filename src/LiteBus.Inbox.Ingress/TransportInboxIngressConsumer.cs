@@ -420,8 +420,10 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
     /// <remarks>
     ///     Non-requeue acceptance failures use a broad <see cref="Exception" /> handler because store, contract, and
     ///     serialization faults cannot be enumerated safely at the ingress boundary. Those deliveries are logged and
-    ///     discarded so poison messages do not block the consume loop. Cancellation rethrows before settlement so a
-    ///     cancelled acceptance leaves the delivery unacknowledged and the broker redelivers it.
+    ///     discarded so poison messages do not block the consume loop. A shutdown cancellation, bare or wrapped in
+    ///     another exception type, rethrows before settlement so the delivery stays unacknowledged, while a
+    ///     cancellation that is not host shutdown reaches the acknowledgement policy and returns the delivery to
+    ///     the queue.
     /// </remarks>
     private async Task AcceptAndAcknowledgeAsync(TransportMessage message, CancellationToken cancellationToken)
     {
@@ -433,7 +435,13 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         {
             throw;
         }
-        catch (Exception exception) when (IngressAckPolicy.ShouldRequeue(exception, _options.RequeueOnFailure))
+#pragma warning disable CA1031 // Wrapped shutdown cancellation is detected by chain inspection and rethrown without settlement.
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested && IsShutdownCancellation(exception))
+        {
+            throw;
+        }
+#pragma warning restore CA1031
+        catch (Exception exception) when (IngressAckPolicy.ShouldRequeue(exception, _options.RequeueOnFailure, cancellationToken))
         {
             await message.ReturnToQueueAsync(cancellationToken).ConfigureAwait(false);
             return;
@@ -516,6 +524,17 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
 
             throw;
         }
+#pragma warning disable CA1031 // Wrapped shutdown cancellation is detected by chain inspection and rethrown without settlement.
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested && IsShutdownCancellation(exception))
+        {
+            for (var index = 0; index < messages.Count; index++)
+            {
+                ReleaseBatchAdmission();
+            }
+
+            throw;
+        }
+#pragma warning restore CA1031
 
 #pragma warning disable CA1031 // Batch accept failures fall back to per-message acceptance for isolated poison handling.
         catch (Exception exception)
@@ -533,6 +552,17 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
                 {
                     // Shutdown cancelled the fallback: release admission for the current and remaining deliveries
                     // so the gate is whole, then rethrow so they stay unacknowledged for broker redelivery.
+                    for (var releaseIndex = messageIndex; releaseIndex < messages.Count; releaseIndex++)
+                    {
+                        ReleaseBatchAdmission();
+                    }
+
+                    throw;
+                }
+                catch (Exception shutdownException) when (cancellationToken.IsCancellationRequested && IsShutdownCancellation(shutdownException))
+                {
+                    // Wrapped shutdown cancellation ends the fallback like the bare case above: release
+                    // admission for the current and remaining deliveries, then rethrow without settlement.
                     for (var releaseIndex = messageIndex; releaseIndex < messages.Count; releaseIndex++)
                     {
                         ReleaseBatchAdmission();
@@ -569,6 +599,44 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
                 ReleaseBatchAdmission();
             }
         }
+    }
+
+    /// <summary>
+    ///     Determines whether an exception chain contains a cancellation.
+    /// </summary>
+    /// <param name="exception">The exception thrown while accepting the delivery.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the unwrapped exception, its inner chain, or an aggregate branch contains
+    ///     an <see cref="OperationCanceledException" />; otherwise <see langword="false" />.
+    /// </returns>
+    private static bool IsShutdownCancellation(Exception exception)
+    {
+        var current = IngressAckPolicy.UnwrapException(exception);
+
+        while (current is not null)
+        {
+            if (current is OperationCanceledException)
+            {
+                return true;
+            }
+
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    if (inner is Exception innerException && IsShutdownCancellation(innerException))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            current = current.InnerException;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -28,9 +28,10 @@ public sealed class LiteBusExceptionHandlerOptions
     /// </summary>
     /// <value>
     ///     <see langword="true" /> answers a <see cref="Microsoft.AspNetCore.Http.BadHttpRequestException" /> or a
-    ///     <see cref="System.Text.Json.JsonException" /> as a <c>400 Bad Request</c> problem with
-    ///     <see cref="RequestBindingFailureCode" />; <see langword="false" /> leaves the failure for the next
-    ///     handler. The default is <see langword="false" />.
+    ///     <see cref="System.Text.Json.JsonException" /> as a <c>422 Unprocessable Content</c> problem with
+    ///     <see cref="RequestBindingFailureCode" /> under the default catalog, which maps the <c>validation.*</c>
+    ///     prefix to 422; <see langword="false" /> leaves the failure for the next handler. The default is
+    ///     <see langword="false" />.
     /// </value>
     public bool HandleRequestBindingFailures { get; set; }
 

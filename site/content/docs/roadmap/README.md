@@ -12,14 +12,14 @@ The [Reliability Roadmap](reliability.md) tracks provider conformance, lease rec
 
 ## Storage and Persistence
 
-- [Deep Storage Deduplication](storage-deduplication.md) for shared PostgreSQL and Entity Framework Core orchestration behind thin inbox and outbox adapters.
-- SQL Server inbox and outbox storage adapters using application-owned migrations and the same storage role boundaries as existing relational adapters.
+- [Storage Implementation Consolidation](storage-deduplication.md) for shared PostgreSQL and Entity Framework Core orchestration behind thin inbox and outbox adapters.
+- Dedicated `LiteBus.*.Storage.SqlServer` packages with LiteBus-owned schema tooling, if pursued. SQL Server inbox and outbox storage already runs through `UseEntityFrameworkCoreStorage` with application-owned migrations.
 - Contract payload upgrader hooks for in-flight envelopes.
 
 ## Dispatch and Ingress
 
 - Per-broker transport identity with keyed publishers, so one composition can host more than one transport module.
-- Concurrent delivery handlers for the AMQP, Kafka, SQS, and in-memory consumers, so `MaxInFlightMessages` above 1 takes effect there as it does on Azure Service Bus.
+- Concurrent delivery handling in the AMQP, Kafka, SQS, and in-memory inbox ingress adapters, where `TransportInboxIngressSafetyOptions.MaxInFlightMessages` is currently enforced as one. Transport consumers already run bounded concurrent handlers.
 - An Autofac equivalent of `GetHostedServiceForBackgroundService<T>()` for manual host execution.
 - Event replay through an inbox dispatcher that targets `IEventMediator`.
 - Webhook and gRPC outbox dispatch adapters.
@@ -41,7 +41,7 @@ The [Reliability Roadmap](reliability.md) tracks provider conformance, lease rec
 - Additional analyzers for configuration combinations not covered by the current rules.
 - [Integrator Feedback](integrator-feedback.md) for design notes on analyzer coverage and API gaps reported by an integrator.
 
-## Boundaries to Preserve
+## Boundaries
 
 - Inbox and outbox remain separate durable axes.
 - Storage, dispatch, ingress, broker, and host adapters remain independently installable.

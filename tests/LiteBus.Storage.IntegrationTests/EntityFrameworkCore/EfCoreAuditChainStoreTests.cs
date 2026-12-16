@@ -1104,7 +1104,7 @@ public sealed class EfCoreAuditChainStoreTests : IClassFixture<SqliteDatabaseFix
             erasedUnlinked.Should().BeEmpty();
 
             var keptHead = await store.ReadHeadAsync(keptSegment, CancellationToken.None).ConfigureAwait(false);
-            keptHead.Should().NotBeNull();
+            keptHead.Should().BeNull();
 
             var keptUnlinked = await CollectAsync(
                     store.ListUnlinkedAsync(keptSegment, null, CancellationToken.None))

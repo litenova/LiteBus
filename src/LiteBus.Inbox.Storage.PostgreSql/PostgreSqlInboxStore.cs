@@ -117,11 +117,35 @@ public sealed class PostgreSqlInboxStore :
     private readonly NpgsqlConnection? _transactionConnection;
 
     /// <summary>
+    ///     The clock used for lease visibility, lease expiration, and terminal timestamp fallbacks when an explicit
+    ///     <see cref="TimeProvider" /> was supplied.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    ///     Whether leasing reads an explicit <see cref="TimeProvider" /> instead of the PostgreSQL database clock.
+    /// </summary>
+    /// <remarks>
+    ///     <see langword="true" /> only when the caller supplied a <see cref="TimeProvider" /> other than
+    ///     <see cref="TimeProvider.System" />. Otherwise statements keep reading <c>CURRENT_TIMESTAMP</c> so the
+    ///     database clock stays authoritative.
+    /// </remarks>
+    private readonly bool _useExplicitClock;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PostgreSqlInboxStore" /> class.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source.</param>
     /// <param name="options">The store options.</param>
-    public PostgreSqlInboxStore(NpgsqlDataSource dataSource, PostgreSqlInboxStoreOptions? options = null)
+    /// <param name="timeProvider">
+    ///     Optional clock for lease visibility, lease expiration, and terminal timestamp fallbacks. When
+    ///     <see langword="null" /> or <see cref="TimeProvider.System" />, leasing reads the authoritative PostgreSQL
+    ///     database clock.
+    /// </param>
+    public PostgreSqlInboxStore(
+        NpgsqlDataSource dataSource,
+        PostgreSqlInboxStoreOptions? options = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
 
@@ -130,30 +154,45 @@ public sealed class PostgreSqlInboxStore :
         _dataSource = dataSource;
         _options = options;
         _tableName = PostgreSqlIdentifier.Qualify(options.SchemaName, options.TableName);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PostgreSqlInboxStore" /> class bound to an existing transaction.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="options">The store options of the originating store.</param>
     /// <param name="tableName">The fully qualified inbox table name.</param>
     /// <param name="transactionConnection">The existing open PostgreSQL connection.</param>
     /// <param name="transaction">The existing PostgreSQL transaction.</param>
+    /// <param name="timeProvider">The clock of the originating store.</param>
+    /// <param name="useExplicitClock">
+    ///     Whether the originating store reads an explicit <see cref="TimeProvider" /> instead of the database clock.
+    /// </param>
     private PostgreSqlInboxStore(
         NpgsqlDataSource dataSource,
+        PostgreSqlInboxStoreOptions options,
         string tableName,
-        NpgsqlConnection? transactionConnection,
-        NpgsqlTransaction? transaction)
+        NpgsqlConnection transactionConnection,
+        NpgsqlTransaction transaction,
+        TimeProvider timeProvider,
+        bool useExplicitClock)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        ArgumentNullException.ThrowIfNull(transactionConnection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(timeProvider);
 
         _dataSource = dataSource;
-        _options = new PostgreSqlInboxStoreOptions();
-        ArgumentNullException.ThrowIfNull(tableName);
-
+        _options = options;
         _tableName = tableName;
         _transactionConnection = transactionConnection;
         _transaction = transaction;
+        _timeProvider = timeProvider;
+        _useExplicitClock = useExplicitClock;
     }
 
     /// <inheritdoc />
@@ -365,15 +404,19 @@ public sealed class PostgreSqlInboxStore :
         ArgumentException.ThrowIfNullOrWhiteSpace(request.LeaseOwner);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(request.LeaseDuration, TimeSpan.Zero);
 
+        var nowExpression = _useExplicitClock ? "@now" : "CURRENT_TIMESTAMP";
+        var leaseExpiresExpression = _useExplicitClock ? "@lease_expires_at" : "CURRENT_TIMESTAMP + @lease_duration";
+        var staleCutoffExpression = _useExplicitClock ? "@stale_cutoff" : "CURRENT_TIMESTAMP - @lease_duration";
+
         var sql = $"""
                    WITH candidates AS (
                        SELECT message_id
                        FROM {_tableName}
                        WHERE
                            (@tenant_id IS NULL OR tenant_id = @tenant_id)
-                           AND ((status IN (@pending_status, @failed_status) AND (visible_after IS NULL OR visible_after <= CURRENT_TIMESTAMP))
-                            OR (status = @processing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= CURRENT_TIMESTAMP)
-                            OR (status = @processing_status AND lease_expires_at IS NULL AND created_at < CURRENT_TIMESTAMP - @lease_duration))
+                           AND ((status IN (@pending_status, @failed_status) AND (visible_after IS NULL OR visible_after <= {nowExpression}))
+                            OR (status = @processing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= {nowExpression})
+                            OR (status = @processing_status AND lease_expires_at IS NULL AND created_at < {staleCutoffExpression}))
                        ORDER BY created_at ASC
                        LIMIT @batch_size
                        FOR UPDATE SKIP LOCKED
@@ -382,10 +425,10 @@ public sealed class PostgreSqlInboxStore :
                    SET
                        status = @processing_status,
                        lease_owner = @lease_owner,
-                       lease_expires_at = CURRENT_TIMESTAMP + @lease_duration,
+                       lease_expires_at = {leaseExpiresExpression},
                        lease_generation = inbox.lease_generation + 1,
                        attempt_count = inbox.attempt_count + 1,
-                       last_attempted_at = CURRENT_TIMESTAMP,
+                       last_attempted_at = {nowExpression},
                        last_lease_owner = @lease_owner
                    FROM candidates
                    WHERE inbox.message_id = candidates.message_id
@@ -402,6 +445,14 @@ public sealed class PostgreSqlInboxStore :
         command.Parameters.AddWithValue("lease_duration", request.LeaseDuration);
         AddNullableTextParameter(command, "tenant_id", NormalizeTenantFilter(request.TenantId));
 
+        if (_useExplicitClock)
+        {
+            var now = _timeProvider.GetUtcNow();
+            command.Parameters.AddWithValue("now", now);
+            command.Parameters.AddWithValue("lease_expires_at", now.Add(request.LeaseDuration));
+            command.Parameters.AddWithValue("stale_cutoff", now.Subtract(request.LeaseDuration));
+        }
+
         return await ReadManyAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
@@ -414,9 +465,11 @@ public sealed class PostgreSqlInboxStore :
         ArgumentException.ThrowIfNullOrWhiteSpace(request.LeaseOwner);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(request.LeaseDuration, TimeSpan.Zero);
 
+        var leaseExpiresExpression = _useExplicitClock ? "@lease_expires_at" : "CURRENT_TIMESTAMP + @lease_duration";
+
         var sql = $"""
                    UPDATE {_tableName}
-                   SET lease_expires_at = CURRENT_TIMESTAMP + @lease_duration
+                   SET lease_expires_at = {leaseExpiresExpression}
                    WHERE message_id = @message_id
                        AND status = @processing_status
                        AND lease_owner = @lease_owner
@@ -429,6 +482,13 @@ public sealed class PostgreSqlInboxStore :
         command.Parameters.AddWithValue("processing_status", (int) InboxStatus.Processing);
         command.Parameters.AddWithValue("lease_owner", request.LeaseOwner);
         command.Parameters.AddWithValue("lease_generation", request.LeaseGeneration);
+
+        if (_useExplicitClock)
+        {
+            command.Parameters.AddWithValue(
+                "lease_expires_at",
+                _timeProvider.GetUtcNow().Add(request.LeaseDuration));
+        }
 
         var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return affected > 0;
@@ -652,6 +712,26 @@ public sealed class PostgreSqlInboxStore :
             return [];
         }
 
+        if (_transactionConnection is null || _transaction is null)
+        {
+            using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+            var scopedStore = new PostgreSqlInboxStore(
+                _dataSource,
+                _options,
+                _tableName,
+                connection,
+                transaction,
+                _timeProvider,
+                _useExplicitClock);
+
+            var result = await scopedStore.AddBatchAsync(envelopes, cancellationToken).ConfigureAwait(false);
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+
         if (envelopes.Any(envelope => envelope.IdempotencyConflictMode == Messaging.Abstractions.DurableMessaging.IdempotencyConflictMode.Strict))
         {
             var strictResults = new InboxAppendResult[envelopes.Count];
@@ -815,7 +895,14 @@ public sealed class PostgreSqlInboxStore :
             throw new InvalidOperationException("The supplied connection must already be open.");
         }
 
-        return new PostgreSqlInboxStore(_dataSource, _tableName, connection, transaction);
+        return new PostgreSqlInboxStore(
+            _dataSource,
+            _options,
+            _tableName,
+            connection,
+            transaction,
+            _timeProvider,
+            _useExplicitClock);
     }
 
     /// <summary>
@@ -839,7 +926,14 @@ public sealed class PostgreSqlInboxStore :
             using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-            var scopedStore = new PostgreSqlInboxStore(_dataSource, _tableName, connection, transaction);
+            var scopedStore = new PostgreSqlInboxStore(
+                _dataSource,
+                _options,
+                _tableName,
+                connection,
+                transaction,
+                _timeProvider,
+                _useExplicitClock);
 
             var result = await scopedStore.PersistTerminalGroupsAsync(
                     completed,
@@ -1161,9 +1255,9 @@ public sealed class PostgreSqlInboxStore :
     ///     The statement wraps this in <c>COALESCE</c> against the stored value, so a row that already recorded a
     ///     first failure keeps it and this value is only used for the first one.
     /// </remarks>
-    private static DateTimeOffset ResolveFirstFailedAt(InboxEnvelope envelope)
+    private DateTimeOffset ResolveFirstFailedAt(InboxEnvelope envelope)
     {
-        return envelope.FirstFailedAt ?? DateTimeOffset.UtcNow;
+        return envelope.FirstFailedAt ?? GetFallbackUtcNow();
     }
 
     /// <summary>
@@ -1171,9 +1265,9 @@ public sealed class PostgreSqlInboxStore :
     /// </summary>
     /// <param name="envelope">The envelope being persisted.</param>
     /// <returns>The UTC timestamp at which the envelope gave up.</returns>
-    private static DateTimeOffset ResolveDeadLetteredAt(InboxEnvelope envelope)
+    private DateTimeOffset ResolveDeadLetteredAt(InboxEnvelope envelope)
     {
-        return envelope.DeadLetteredAt ?? DateTimeOffset.UtcNow;
+        return envelope.DeadLetteredAt ?? GetFallbackUtcNow();
     }
 
     /// <summary>
@@ -1448,9 +1542,21 @@ public sealed class PostgreSqlInboxStore :
     ///     Processors stamp <see cref="InboxEnvelope.CompletedAt" /> from the processor clock before persisting; the
     ///     wall-clock fallback covers only envelopes completed without a stamp, such as direct store calls.
     /// </remarks>
-    private static DateTimeOffset ResolveCompletedAt(InboxEnvelope envelope)
+    private DateTimeOffset ResolveCompletedAt(InboxEnvelope envelope)
     {
-        return envelope.CompletedAt ?? DateTimeOffset.UtcNow;
+        return envelope.CompletedAt ?? GetFallbackUtcNow();
+    }
+
+    /// <summary>
+    ///     Resolves the current UTC instant for terminal timestamp fallbacks.
+    /// </summary>
+    /// <returns>
+    ///     The instant from the explicit <see cref="TimeProvider" /> when one was supplied; otherwise, the system
+    ///     UTC instant.
+    /// </returns>
+    private DateTimeOffset GetFallbackUtcNow()
+    {
+        return _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
     }
 
     /// <summary>

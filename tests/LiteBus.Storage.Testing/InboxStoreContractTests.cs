@@ -3,6 +3,7 @@ using LiteBus.Inbox.Abstractions;
 using LiteBus.Messaging.Abstractions.DurableMessaging;
 using LiteBus.Messaging.Abstractions.Processing;
 using LiteBus.Messaging.Abstractions;
+using LiteBus.Testing;
 
 namespace LiteBus.Storage.Testing;
 
@@ -1552,6 +1553,233 @@ public abstract class InboxStoreContractTests
         leased[0].Id.Should().Be(readyId);
         leased[0].LeaseExpiresAt.Should().NotBeNull();
         leased[0].LeaseExpiresAt.Should().BeBefore(skewedNow.AddYears(-1));
+    }
+
+    /// <summary>
+    ///     Verifies that an explicit <see cref="ManualTimeProvider" /> governs delayed row visibility: a skewed
+    ///     caller timestamp cannot lease a row whose visible-after is still ahead on the explicit clock, and
+    ///     advancing the clock past visible-after unlocks the row with lease stamps from the advanced instant.
+    /// </summary>
+    /// <param name="roles">The store roles under test, built with <paramref name="clock" /> as the time provider.</param>
+    /// <param name="clock">The explicit clock the store reads lease visibility and lease stamps from.</param>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    protected static async Task AssertExplicitClockUnlocksDelayedRowAsync(InboxStoreContractRoles roles, ManualTimeProvider clock)
+    {
+        var delayedId = Guid.NewGuid();
+        var readyId = Guid.NewGuid();
+        var now = clock.GetUtcNow();
+        var leaseDuration = TimeSpan.FromMinutes(5);
+
+        await roles.Writer.EnqueueAsync(CreatePendingEnvelope(delayedId, now) with
+        {
+            VisibleAfter = now.AddMinutes(10)
+        }).ConfigureAwait(false);
+        await roles.Writer.EnqueueAsync(CreatePendingEnvelope(readyId, now.AddSeconds(1))).ConfigureAwait(false);
+
+        var skewed = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 10,
+            LeaseOwner = "worker-1",
+            Now = now.AddYears(10),
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        skewed.Should().ContainSingle();
+        skewed[0].Id.Should().Be(readyId);
+        skewed[0].LastAttemptedAt.Should().Be(now);
+        skewed[0].LeaseExpiresAt.Should().Be(now.Add(leaseDuration));
+
+        await roles.StateWriter.PersistAsync([skewed[0].AsCompleted(now)]).ConfigureAwait(false);
+
+        var stillHidden = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 10,
+            LeaseOwner = "worker-1",
+            Now = now.AddYears(10),
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        stillHidden.Should().BeEmpty();
+
+        clock.Advance(TimeSpan.FromMinutes(11));
+
+        var unlocked = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 10,
+            LeaseOwner = "worker-1",
+            Now = now,
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        unlocked.Should().ContainSingle();
+        unlocked[0].Id.Should().Be(delayedId);
+        unlocked[0].LastAttemptedAt.Should().Be(now.AddMinutes(11));
+        unlocked[0].LeaseExpiresAt.Should().Be(now.AddMinutes(11).Add(leaseDuration));
+    }
+
+    /// <summary>
+    ///     Verifies that an explicit <see cref="ManualTimeProvider" /> governs retry visibility: a failed row stays
+    ///     unleased while its visible-after is ahead on the explicit clock even when the caller timestamp is skewed
+    ///     into the future, and advancing the clock past visible-after makes the row leasable again.
+    /// </summary>
+    /// <param name="roles">The store roles under test, built with <paramref name="clock" /> as the time provider.</param>
+    /// <param name="clock">The explicit clock the store reads lease visibility and lease stamps from.</param>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    protected static async Task AssertExplicitClockUnlocksRetryRowAsync(InboxStoreContractRoles roles, ManualTimeProvider clock)
+    {
+        var commandId = Guid.NewGuid();
+        var now = clock.GetUtcNow();
+        var leaseDuration = TimeSpan.FromMinutes(5);
+        var visibleAfter = now.AddMinutes(10);
+
+        await roles.Writer.EnqueueAsync(CreatePendingEnvelope(commandId, now)).ConfigureAwait(false);
+
+        var leased = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 1,
+            LeaseOwner = "worker-1",
+            Now = now,
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        leased.Should().ContainSingle();
+        leased[0].AttemptCount.Should().Be(1);
+
+        await roles.StateWriter.PersistAsync([leased[0].AsFailed(Failure("transient failure"), visibleAfter)]).ConfigureAwait(false);
+
+        var skewed = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 10,
+            LeaseOwner = "worker-2",
+            Now = now.AddYears(10),
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        skewed.Should().BeEmpty();
+
+        clock.Advance(TimeSpan.FromMinutes(11));
+
+        var retried = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 10,
+            LeaseOwner = "worker-2",
+            Now = now,
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        retried.Should().ContainSingle();
+        retried[0].Id.Should().Be(commandId);
+        retried[0].Status.Should().Be(InboxStatus.Processing);
+        retried[0].AttemptCount.Should().Be(2);
+        retried[0].LastAttemptedAt.Should().Be(now.AddMinutes(11));
+        retried[0].LeaseExpiresAt.Should().Be(now.AddMinutes(11).Add(leaseDuration));
+
+        await roles.StateWriter.PersistAsync([retried[0].AsCompleted(clock.GetUtcNow())]).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Verifies that an explicit <see cref="ManualTimeProvider" /> governs lease expiry without a real-time wait:
+    ///     the lease stays with its owner while the explicit clock is inside the lease duration, and advancing the
+    ///     clock past the stored expiry lets another worker reclaim the row with the next lease generation.
+    /// </summary>
+    /// <param name="roles">The store roles under test, built with <paramref name="clock" /> as the time provider.</param>
+    /// <param name="clock">The explicit clock the store reads lease expiry from.</param>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    protected static async Task AssertExplicitClockReclaimsExpiredLeaseAsync(InboxStoreContractRoles roles, ManualTimeProvider clock)
+    {
+        var commandId = Guid.NewGuid();
+        var now = clock.GetUtcNow();
+        var leaseDuration = TimeSpan.FromMinutes(1);
+
+        await roles.Writer.EnqueueAsync(CreatePendingEnvelope(commandId, now)).ConfigureAwait(false);
+
+        var staleLease = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 1,
+            LeaseOwner = "worker-a",
+            Now = now,
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        staleLease.Should().ContainSingle();
+        staleLease[0].LeaseExpiresAt.Should().Be(now.Add(leaseDuration));
+
+        var contested = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 1,
+            LeaseOwner = "worker-b",
+            Now = now,
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        contested.Should().BeEmpty();
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+
+        var reclaimed = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 1,
+            LeaseOwner = "worker-b",
+            Now = now,
+            LeaseDuration = leaseDuration
+        }).ConfigureAwait(false);
+
+        reclaimed.Should().ContainSingle();
+        reclaimed[0].Id.Should().Be(commandId);
+        reclaimed[0].LeaseOwner.Should().Be("worker-b");
+        reclaimed[0].AttemptCount.Should().Be(2);
+        reclaimed[0].LeaseGeneration.Should().Be(staleLease[0].LeaseGeneration + 1);
+        reclaimed[0].LeaseExpiresAt.Should().Be(now.AddMinutes(2).Add(leaseDuration));
+
+        var stalePersist = await roles.StateWriter.PersistAsync([staleLease[0].AsCompleted(clock.GetUtcNow())]).ConfigureAwait(false);
+        stalePersist.AppliedCount.Should().Be(0);
+
+        var currentPersist = await roles.StateWriter.PersistAsync([reclaimed[0].AsCompleted(clock.GetUtcNow())]).ConfigureAwait(false);
+        currentPersist.AppliedCount.Should().Be(1);
+    }
+
+    /// <summary>
+    ///     Verifies that lease renewal on an explicit <see cref="ManualTimeProvider" /> computes the new expiry from
+    ///     the explicit clock plus the renewal duration, ignoring the caller-supplied requested expiry.
+    /// </summary>
+    /// <param name="roles">The store roles under test, built with <paramref name="clock" /> as the time provider.</param>
+    /// <param name="clock">The explicit clock the store reads renewal expiry from.</param>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    protected static async Task AssertExplicitClockRenewalAsync(InboxStoreContractRoles roles, ManualTimeProvider clock)
+    {
+        var commandId = Guid.NewGuid();
+        var now = clock.GetUtcNow();
+
+        await roles.Writer.EnqueueAsync(CreatePendingEnvelope(commandId, now)).ConfigureAwait(false);
+
+        var leased = await roles.LeaseStore.LeasePendingAsync(new InboxLeaseRequest
+        {
+            BatchSize = 1,
+            LeaseOwner = "worker-1",
+            Now = now,
+            LeaseDuration = TimeSpan.FromMinutes(5)
+        }).ConfigureAwait(false);
+
+        leased.Should().ContainSingle();
+
+        clock.Advance(TimeSpan.FromMinutes(4));
+
+        var renewed = await roles.LeaseStore.RenewLeaseAsync(
+            new LeaseRenewalRequest(
+                commandId,
+                "worker-1",
+                leased[0].LeaseGeneration,
+                TimeSpan.FromMinutes(10),
+                now.AddYears(10))).ConfigureAwait(false);
+
+        renewed.Should().BeTrue();
+
+        var page = await roles.MessageQuery.QueryAsync(
+            new InboxMessageFilter { MessageId = commandId },
+            new InboxMessagePageRequest { PageSize = 1 }).ConfigureAwait(false);
+
+        page.Items.Should().ContainSingle();
+        page.Items[0].LeaseExpiresAt.Should().Be(now.AddMinutes(4).AddMinutes(10));
     }
 
     /// <summary>

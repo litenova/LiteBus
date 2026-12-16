@@ -11,7 +11,7 @@
 
 RabbitMQ message ids map to broker-scoped identity and idempotency by default. The idempotency key is scoped to the consuming queue (`ingress:{queue}:{id}`), so two queues bound to one exchange do not share a key.
 
-Queue declaration, native prefetch, and requeue behavior stay on `AmqpInboxIngressOptions`. Trust, authorization, maximum-in-flight work, and batch acceptance use its shared `Safety` record. `AmqpInboxIngressOptions` defaults are `PrefetchCount` 10, `DeclareQueue` true, `DurableQueue` true, and `RequeueOnFailure` true. The enforced `Safety.MaxInFlightMessages` bound is 1.
+Queue declaration, native prefetch, and requeue behavior stay on `AmqpInboxIngressOptions`. Trust, authorization, maximum-in-flight work, and batch acceptance use its shared `Safety` record. `AmqpInboxIngressOptions` defaults are `PrefetchCount` 10, `DeclareQueue` true, `DurableQueue` true, and `RequeueOnFailure` true. AMQP applies the configured `Safety.MaxInFlightMessages` bound to concurrent delivery handlers.
 
 ## Public Surface
 
@@ -102,7 +102,7 @@ AMQP circuit breaker metrics use the shared transport instruments with the `amqp
 
 ### Structured Logs
 
-The consumer logs EventId 3002 (loop restart), 3003 (batch flush failed), and 3004 (ack failed after accept) from `TransportInboxIngressLogMessages`.
+The consumer logs EventId 3002 (loop restart), 3003 (batch flush failed), 3004 (ack failed after accept), 3005 (delivery discarded after accept failure), and 3006 (batch accept fallback) where batch accept is enabled, from `TransportInboxIngressLogMessages`.
 
 ## Test Coverage
 

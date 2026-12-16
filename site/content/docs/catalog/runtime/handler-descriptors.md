@@ -3,7 +3,7 @@
 - **ID**: `runtime.handler-descriptors`
 - **Name**: Handler descriptor model
 - **Maturity**: GA
-- **Summary**: The descriptor contracts describe message handlers: their stages, priorities, tags, registration sequence, and the closed contract each handler was discovered from.
+- **Summary**: The descriptor contracts describe message handlers: their stages, priorities, tags, registration sequence, subscriber name, and the closed contract each handler was discovered from.
 
 ## What It Does
 
@@ -29,6 +29,7 @@ The pipeline invokes main handlers through the same recorded contract. `HandlerI
 | `IHandlerDescriptor.ContractType` | The closed contract the descriptor was discovered from |
 | `PipelineDispatch` | Bound dispatch holder for that contract, built at registration |
 | `IMessageDescriptor.Metadata` | Declarative metadata resolved for the message type |
+| `IHandlerDescriptor.SubscriberName` | Stable subscriber name from the attribute or the explicit registration name, or `null`. Per-handler delivery uses it to address envelopes to a named subscriber instead of the handler type name |
 
 ## Packages
 
@@ -44,7 +45,7 @@ The pipeline invokes main handlers through the same recorded contract. `HandlerI
 - `RegistrationSequence` is a stable registration-order tiebreaker.
 - The registry normalizes descriptor message types for generics.
 - `ContractType` is open only when the handler was registered for a generic message. The pipeline binds those on first dispatch.
-- On descriptors that carry `Dispatch` (pre, post, completion), it is null exactly when `ContractType` is open.
+- On descriptors that carry `Dispatch` (pre, post, completion, refusal mapper), it is null exactly when `ContractType` is open.
 
 ## Non-Goals
 

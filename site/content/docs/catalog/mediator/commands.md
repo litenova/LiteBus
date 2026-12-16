@@ -23,7 +23,7 @@ public sealed class CreateProductHandler : ICommandHandler<CreateProductCommand,
         => Task.FromResult(Guid.NewGuid());
 }
 
-var id = await commandMediator.SendAsync(new CreateProductCommand("keyboard"), cancellationToken);
+var id = await commandMediator.SendAsync(new CreateProductCommand("keyboard"), cancellationToken).ConfigureAwait(false);
 ```
 
 | API | Role |
@@ -48,6 +48,7 @@ var id = await commandMediator.SendAsync(new CreateProductCommand("keyboard"), c
 - `LiteBus.Commands`
 - `LiteBus.Commands.Abstractions`
 - `LiteBus.Messaging` (transitive runtime dependency)
+- `LiteBus.Testing.Mediation` (`TestCommandMediator` test double)
 
 ## Requires
 

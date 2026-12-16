@@ -11,7 +11,7 @@
 
 `IStartupTask` defines one method, `RunAsync(CancellationToken)`. Modules register startup task types during composition. The host orchestrator runs each task in order during `StartAsync`, then starts background loops only if all startup tasks succeed.
 
-Common uses include ensuring and validating the schema for PostgreSQL-backed inbox and outbox storage.
+Common uses include ensuring and validating the schema for inbox, outbox, saga, idempotency, recurring-lease, recurring-occurrence, and audit storage.
 
 ## Public Surface
 
@@ -24,7 +24,10 @@ Common uses include ensuring and validating the schema for PostgreSQL-backed inb
 ### Registration
 
 - Startup tasks are manifest registrations, not direct `IHostedService` registrations.
-- Shipped tasks: `PostgreSqlInboxSchemaInitializer`, `PostgreSqlOutboxSchemaInitializer`, `PostgreSqlSagaSchemaInitializer`, `PostgreSqlIdempotencySchemaInitializer`, `PostgreSqlRecurringLeaseSchemaInitializer`, `TransportObservableMetricsInitializer`, and the internal `InboxObservableMetricsInitializer` and `OutboxObservableMetricsInitializer`.
+- Shipped PostgreSQL tasks: `PostgreSqlInboxSchemaInitializer`, `PostgreSqlOutboxSchemaInitializer`, `PostgreSqlSagaSchemaInitializer`, `PostgreSqlIdempotencySchemaInitializer`, `PostgreSqlRecurringLeaseSchemaInitializer`, `PostgreSqlRecurringOccurrenceSchemaInitializer`, and `PostgreSqlAuditSchemaInitializer`.
+- Shipped SQLite tasks: `SqliteInboxSchemaInitializer`, `SqliteOutboxSchemaInitializer`, `SqliteSagaSchemaInitializer`, `SqliteIdempotencySchemaInitializer`, `SqliteRecurringLeaseSchemaInitializer`, `SqliteRecurringOccurrenceSchemaInitializer`, and `SqliteAuditSchemaInitializer`.
+- Shipped EF Core tasks: `EfCoreInboxDbContextStartupCheck<TContext>` and `EfCoreOutboxDbContextStartupCheck<TContext>`.
+- Other shipped tasks: `TransportObservableMetricsInitializer`, `InProcessOutboxMissingHandlerWarningStartupTask`, and the internal `InboxObservableMetricsInitializer`, `OutboxObservableMetricsInitializer`, and `AuditHashSchemeStartupCheck`.
 
 ## Packages
 
@@ -41,6 +44,7 @@ Common uses include ensuring and validating the schema for PostgreSQL-backed inb
 - Startup tasks execute sequentially in registration order.
 - Startup failure prevents background loops from starting.
 - Duplicate startup task types are removed, keeping the first registration.
+- A type implementing `IBackgroundService` cannot be registered as a startup task, and a type implementing `IStartupTask` cannot be registered as a background service. Both attempts throw `ArgumentException`.
 
 ## Non-Goals
 

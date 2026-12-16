@@ -47,6 +47,10 @@
 - Hosted cleanup integration tests verify periodic purge through the cleanup background service.
 - EF PostgreSQL and SQL Server retention contract suites verify cross-provider parity.
 
+### `LiteBus.Storage.IntegrationTests` (`Sqlite/`)
+
+- `SqliteInboxRetentionStoreContractTests` and the SQLite outbox retention suites verify retention delete eligibility against the native SQLite stores.
+
 ## Concrete Example
 
 If a row was created yesterday but completed five minutes ago, retention with a one-hour cutoff keeps it. The cutoff uses completion time, not creation time.

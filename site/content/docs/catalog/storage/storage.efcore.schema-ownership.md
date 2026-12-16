@@ -13,7 +13,7 @@ For inbox and outbox EF adapters:
 2. Align `EntityFrameworkCoreInboxStoreOptions` and `EntityFrameworkCoreOutboxStoreOptions` schema and table names with fluent configuration.
 3. Generate and apply EF migrations as part of normal application deployment.
 
-PostgreSQL schema initializers (`PostgreSql*SchemaInitializer`) are not registered for EF storage. Diagnostics `GetSchemaInfoAsync` reports the expected LiteBus schema version. The recorded version reflects application migration state.
+PostgreSQL schema initializers (`PostgreSql*SchemaInitializer`) are not registered for EF storage. Diagnostics `GetSchemaInfoAsync` reports the logical version 1 for both expected and recorded versions. EF stores read no migration state.
 
 Column layouts mirror the PostgreSQL scripts: snake_case columns, the filtered idempotency index, the lease index, and the outbox topic index. The inbox model mirrors version 1 and the outbox model mirrors version 2, including the nullable `handler` column that carries the per-handler delivery target.
 
@@ -49,7 +49,7 @@ Column layouts mirror the PostgreSQL scripts: snake_case columns, the filtered i
 | --- | --- |
 | `EntityFrameworkCoreInboxStoreOptions.SchemaName` / `TableName` | Must match fluent configuration |
 | `EntityFrameworkCoreOutboxStoreOptions.SchemaName` / `TableName` | Must match fluent configuration |
-| Provider hint on `GetModelBuilderConfiguration` | PostgreSQL `TEXT` for payload and nullable `jsonb` for trace context |
+| Provider hint on `GetModelBuilderConfiguration` | Payload column types: `TEXT` (PostgreSQL), `nvarchar(max)` (SQL Server), `longtext` (MySQL), `TEXT` (SQLite). Trace context column types: `jsonb` (PostgreSQL), `nvarchar(max)` (SQL Server), `json` (MySQL), `TEXT` (SQLite) |
 
 ### Extension Points
 
@@ -71,7 +71,7 @@ Column layouts mirror the PostgreSQL scripts: snake_case columns, the filtered i
 
 ## Invariants
 
-- A mismatch between options and fluent config causes runtime query failures or drift exceptions on diagnostics.
+- A mismatch between options and fluent config causes runtime query failures. EF stores register no schema probe, so diagnostics does not report the mismatch.
 - LiteBus never calls `Database.Migrate()` or `EnsureCreated()`.
 
 ## Non-Goals
@@ -90,7 +90,7 @@ Column layouts mirror the PostgreSQL scripts: snake_case columns, the filtered i
 
 No schema-specific OpenTelemetry instruments ship for EF ownership.
 
-## References
+## Related Docs
 
 - [Inbox Entity Framework Core storage](../../integrations/inbox-ef-core-storage.md)
 - [Outbox Entity Framework Core storage](../../integrations/outbox-ef-core-storage.md)
@@ -98,114 +98,14 @@ No schema-specific OpenTelemetry instruments ship for EF ownership.
 
 ## Test Coverage
 
-### Covered
+### `LiteBus.Storage.UnitTests`
 
-#### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapVersion1Columns`
+- `InboxEntityFrameworkCoreModelTests` covers version 1 column mapping, the tenant-scoped idempotency index, PostgreSQL canonical defaults, custom schema and table names, `jsonb` trace context with a provider hint, and provider-neutral trace context by default.
+- `OutboxEntityFrameworkCoreModelTests` covers version 1 column mapping, entity column mapping, and `jsonb` trace context with a provider hint.
 
-- **Use case**: Map inbox version 1 columns via model extension
-- **Test kind**: Unit
-- **Description**: Apply inbox model configuration to in-memory model
-- **Behavior**: `GetModelBuilderConfiguration`
-- **Expected outcome**: All v1 columns mapped with expected names and types
-- **Remarks**: `LiteBus.Storage.UnitTests`
+### `LiteBus.Storage.IntegrationTests` (`EntityFrameworkCore/`)
 
-#### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapTenantScopedIdempotencyIndex`
+- `EfCoreInboxStorePostgreSqlContractTests` inherits `InboxStoreContractTests` against a migrated PostgreSQL EF store, proving the model matches the version 1 expectations.
+- `EfCoreOutboxStorePostgreSqlContractTests` inherits `OutboxStoreContractTests` against a migrated PostgreSQL EF store, proving the model matches the outbox expectations.
 
-- **Use case**: Map inbox tenant-scoped idempotency index
-- **Test kind**: Unit
-- **Description**: Model builder with default inbox extension
-- **Behavior**: Inspect index configuration
-- **Expected outcome**: Filtered unique index on tenant plus idempotency key
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldUsePostgreSqlCanonicalDefaults`
-
-- **Use case**: Map inbox PostgreSQL canonical defaults
-- **Test kind**: Unit
-- **Description**: PostgreSQL provider hint on model extension
-- **Behavior**: Configure with PostgreSQL defaults
-- **Expected outcome**: Schema and table defaults match PostgreSQL v1 scripts
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapCustomSchemaAndTable`
-
-- **Use case**: Map inbox custom schema and table names
-- **Test kind**: Unit
-- **Description**: Non-default schema and table in extension call
-- **Behavior**: Custom names passed to configuration delegate
-- **Expected outcome**: Entity mapped to custom qualified table
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapTraceContextAsJsonbWhenProviderSpecified`
-
-- **Use case**: Map inbox trace_context as jsonb when provider specified
-- **Test kind**: Unit
-- **Description**: PostgreSQL provider on model extension
-- **Behavior**: Inspect trace_context column type
-- **Expected outcome**: `jsonb` column type configured
-- **Remarks**: Uses `EfCoreRelationalModelColumnTypes`; `LiteBus.Storage.UnitTests`
-
-#### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldLeaveTraceContextProviderNeutralByDefault`
-
-- **Use case**: Leave inbox trace_context provider-neutral by default
-- **Test kind**: Unit
-- **Description**: Model extension without provider hint
-- **Behavior**: Default trace_context mapping
-- **Expected outcome**: No provider-specific column type forced
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `OutboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapVersion1Columns`
-
-- **Use case**: Map outbox version 1 columns via model extension
-- **Test kind**: Unit
-- **Description**: Apply outbox model configuration
-- **Behavior**: `GetModelBuilderConfiguration`
-- **Expected outcome**: All v1 outbox columns mapped
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `OutboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapEntityColumns`
-
-- **Use case**: Map outbox entity columns
-- **Test kind**: Unit
-- **Description**: Inspect outbox entity property mappings
-- **Behavior**: Model builder configuration
-- **Expected outcome**: Topic, payload, scheduling columns mapped
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `OutboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapTraceContextAsJsonbWhenProviderSpecified`
-
-- **Use case**: Map outbox trace_context as jsonb when provider specified
-- **Test kind**: Unit
-- **Description**: PostgreSQL provider on outbox model extension
-- **Behavior**: Inspect trace_context column
-- **Expected outcome**: `jsonb` type configured
-- **Remarks**: `LiteBus.Storage.UnitTests`
-
-#### `EfCoreInboxStorePostgreSqlContractTests` (Inherits `InboxStoreContractTests`)
-
-- **Use case**: EF integration applies migrations before inbox contract tests
-- **Test kind**: Contract (integration)
-- **Description**: Fixture applies EF migrations then runs full inbox contract suite
-- **Behavior**: All inherited contract tests on migrated PostgreSQL EF store
-- **Expected outcome**: Contract parity proves schema matches v1 expectations
-- **Remarks**: `LiteBus.Storage.IntegrationTests`
-
-#### `EfCoreOutboxStorePostgreSqlContractTests` (Inherits `OutboxStoreContractTests`)
-
-- **Use case**: EF integration applies migrations before outbox contract tests
-- **Test kind**: Contract (integration)
-- **Description**: Fixture applies EF migrations then runs full outbox contract suite
-- **Behavior**: Inherited contract tests on migrated PostgreSQL EF store
-- **Expected outcome**: Contract parity proves schema matches v1 expectations
-- **Remarks**: `LiteBus.Storage.IntegrationTests`
-
-### Untested
-
-- LiteBus CLI to generate EF migrations from embedded PostgreSQL SQL.
-- Automatic sync from PostgreSQL v1 scripts to EF model when scripts change.
-
-### Out-of-Scope
-
-- LiteBus calling `Database.Migrate()` or `EnsureCreated()`.
-- Shared `litebus_schema_versions` metadata table on EF path (PostgreSQL Npgsql path only).
-- Rendering EF migrations inside NuGet packages.
+Untested: a LiteBus CLI that generates EF migrations from embedded PostgreSQL SQL, and automatic sync from the PostgreSQL scripts to the EF model when scripts change. Out of scope: LiteBus calling `Database.Migrate()` or `EnsureCreated()`, a shared `litebus_schema_versions` metadata table on the EF path, and rendering EF migrations inside NuGet packages.

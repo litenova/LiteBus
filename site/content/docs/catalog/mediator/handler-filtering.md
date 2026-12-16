@@ -26,7 +26,7 @@ var settings = new CommandMediationSettings
     }
 };
 
-await commandMediator.SendAsync(new ApproveOrderCommand(orderId), settings, cancellationToken);
+await commandMediator.SendAsync(new ApproveOrderCommand(orderId), settings, cancellationToken).ConfigureAwait(false);
 ```
 
 | API | Role |

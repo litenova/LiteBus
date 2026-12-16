@@ -43,7 +43,7 @@ endpoints.MapPost("/orders", async (HttpContext context, ICommandMediator mediat
 
 A code ending in `.*` is a prefix pattern covering every code under that prefix, so `authorization.*` covers `authorization.forbidden`. A prefix pattern does not match its own bare prefix, and an exact code does not match longer codes that start with it. A pattern containing `*` anywhere else throws `ArgumentException`.
 
-Both outcome defaults start as the fallback answer, so an unmapped refusal answers `400 Bad Request` unless the host sets an outcome default or maps the code. `MapInvalid` sets the mapping answered for an invalid refusal with no code mapping, and `MapDenied` sets the one for a denied refusal. Either call overwrites the previous default, so an application that answers every invalid refusal with one status makes that a one-line change:
+Both outcome defaults start as the fallback answer, so an unmapped refusal answers `400 Bad Request` unless the host sets an outcome default or maps the code. `MapInvalid` sets the mapping answered for an invalid refusal with no code mapping, and `MapDenied` sets the one for a denied refusal. An identical repeat of either call is a no-op that keeps the first default, and a conflicting repeat throws `LiteBusConfigurationException`; call `ReplaceInvalid` or `ReplaceDenied` to override the default deliberately. An application that answers every invalid refusal with one status makes that a one-line change:
 
 ```csharp
 var catalog = RefusalProblemCatalog.CreateDefault();
@@ -138,8 +138,8 @@ An `Invalid` outcome that carries failures writes them through `IValidationError
   "type": "urn:litebus:validation:order:quantity",
   "code": "validation.order.quantity",
   "errors": [
-    { "detail": "Quantity must be positive.", "pointer": "/Quantity", "Code": "validation.order.quantity" },
-    { "Detail": "The order total does not match its lines.", "pointer": null, "Code": null }
+    { "detail": "Quantity must be positive.", "pointer": "/Quantity", "code": "validation.order.quantity" },
+    { "detail": "The order total does not match its lines.", "pointer": null, "code": null }
   ]
 }
 ```

@@ -11,7 +11,7 @@
 
 `UsePostgreSqlStorage(configure)` on `SagaModuleBuilder` selects `PostgreSqlSagaModule`. It can wire `NpgsqlDataSource` or connection string helpers through `PostgreSqlSagaModuleBuilder`.
 
-Schema version **2** defines the current saga table. `EnsureAsync` upgrades a version 1 table by adding `status` and `status_reason`, backfilling `status = 3` for rows whose `is_completed` flag was set, and then dropping `is_completed`. Schema bootstrap shares the `PostgreSqlSchemaManager` validation path with inbox and outbox when they use one database.
+Schema version **2** defines the current saga table. `EnsureAsync` upgrades a version 1 table by adding `status` and `status_reason`, backfilling `status = 3` for rows whose `is_completed` flag was set, dropping the completed index, and then dropping `is_completed`. Schema bootstrap shares the `PostgreSqlSchemaManager` validation path with inbox and outbox when they use one database.
 
 `EnableAmbientTransactionProvider()` registers a scoped `PostgreSqlTransactionalSagaStore` for application code that already runs inside an `IPostgreSqlTransactionProvider` unit of work. The singleton `ISagaStore` used by the dispatch hook is unchanged.
 

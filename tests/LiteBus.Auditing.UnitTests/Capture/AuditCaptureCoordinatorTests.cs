@@ -282,4 +282,30 @@ public sealed class AuditCaptureCoordinatorTests
 
         await act.Should().ThrowAsync<ArgumentNullException>().ConfigureAwait(false);
     }
+
+    [Fact]
+    public async Task A_delivered_record_without_an_id_gets_a_version_7_id()
+    {
+        var trail = new RecordingAuditTrail();
+        var coordinator = new AuditCaptureCoordinator(trail, new RecordingAuditOutbox());
+        var record = TestAuditRecords.WithOutcome(AuditOutcome.Succeeded, id: Guid.Empty);
+
+        await coordinator.WriteDeliveredAsync(record, CancellationToken.None).ConfigureAwait(false);
+
+        var written = trail.Records.Should().ContainSingle().Subject;
+        written.Id.Should().NotBe(Guid.Empty);
+        written.Id.Version.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task Writing_a_delivered_record_without_one_throws()
+    {
+        var coordinator = new AuditCaptureCoordinator(new RecordingAuditTrail(), new RecordingAuditOutbox());
+
+        var act = async () => await coordinator
+            .WriteDeliveredAsync(null!, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await act.Should().ThrowAsync<ArgumentNullException>().ConfigureAwait(false);
+    }
 }

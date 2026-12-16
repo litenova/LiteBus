@@ -133,8 +133,8 @@ There is no separate OpenTelemetry meter on `IInboxDispatcher` implementations. 
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_completed` | `LiteBus.Inbox.UnitTests` |
 | `PipelinedProcessor_when_hook_failure_policy_is_complete_despite_hook_failure_should_mark_completed` | `LiteBus.Inbox.UnitTests` |
 | `PipelinedProcessor_when_lease_renewal_fails_should_cancel_dispatch` | `LiteBus.Inbox.UnitTests` |
-| `ProcessPendingAsync_when_after_dispatch_hook_fails_should_dead_letter_from_processing` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
-| `ProcessPendingAsync_parallel_workers_should_produce_single_terminal_state_per_message` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `ProcessPendingAsync_when_after_dispatch_hook_fails_should_dead_letter_from_processing` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `ProcessPendingAsync_parallel_workers_should_produce_single_terminal_state_per_message` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_not_redispatch` | `LiteBus.Outbox.UnitTests` |
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_published` | `LiteBus.Outbox.UnitTests` |
 | `PipelinedProcessor_when_hook_failure_policy_is_complete_despite_hook_failure_should_mark_published` | `LiteBus.Outbox.UnitTests` |

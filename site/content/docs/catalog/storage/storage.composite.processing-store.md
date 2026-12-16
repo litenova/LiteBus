@@ -21,7 +21,7 @@ Acceptance methods (`AddAsync`, `AddBatchAsync`) remain on append interfaces and
 ## Concurrency Model
 
 - Composite usage keeps lease and state transitions in one store implementation, which avoids cross-store race windows.
-- PostgreSQL adapters use `FOR UPDATE SKIP LOCKED` for disjoint claims.
+- On PostgreSQL, adapters use `FOR UPDATE SKIP LOCKED` for disjoint claims. The EF Core SQLite lease instead runs `BEGIN IMMEDIATE`, and native SQLite writes open `BEGIN IMMEDIATE` transactions.
 - Persist operations return applied and skipped counts for lost-lease detection.
 
 ## Index Interaction
@@ -32,12 +32,10 @@ Acceptance methods (`AddAsync`, `AddBatchAsync`) remain on append interfaces and
 ## Observability
 
 - Composite operations drive processor metrics:
-  - `...processor.leases_acquired`
-  - `...processor.succeeded` or `...processor.published`
-  - `...processor.failed`
-  - `...processor.dead_lettered`
-  - `...processor.persist_skipped`
-  - `...processor.persist_rejected`
+  - `litebus.inbox.processor.leases_acquired` and `litebus.outbox.processor.leases_acquired`
+  - `litebus.inbox.processor.lease_lost` and `litebus.outbox.processor.lease_lost`
+  - `litebus.inbox.processor.persist_skipped`, `litebus.inbox.processor.persist_rejected`, `litebus.outbox.processor.persist_skipped`, and `litebus.outbox.processor.persist_rejected`
+- The `succeeded`, `published`, `failed`, and `dead_lettered` counters are internal processor counters with no tags.
 - Queue-depth gauges reflect status movement across pending, processing/publishing, and terminal states.
 
 ## Test Coverage

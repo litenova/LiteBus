@@ -15,11 +15,11 @@ Outbox enqueue is the LiteBus path that writes integration events and other regi
 
 ### Consumer Contracts
 
-- **`IOutbox`**: This is the application-facing writer for enqueue operations. Inject it in command handlers, domain-event drains, or tools that need an immediate store commit.
-- **`OutboxEnqueueItem<TEvent>` / `OutboxEnqueueItem`**: This command input holds the payload with its `OutboxEnqueueMetadata`. Use the untyped variant when the runtime type varies in a batch.
-- **`OutboxEnqueueMetadata`**: This record holds the per-message metadata: identity, idempotency, visibility, trace, tenant, and publication target variants. Start from `OutboxEnqueueMetadata.Immediate` and compose with `with`.
-- **`OutboxReceipt` / `OutboxEnqueueOutcome`**: This is the enqueue result, which confirms `Enqueued` or `AlreadyEnqueued`. It is not a publish acknowledgment.
-- **`PublicationTarget`**: This is the routing metadata stored on the envelope for dispatch: a topic, an exchange, or the default.
+- **`IOutbox`**: The application-facing writer for enqueue operations. Inject it in command handlers, domain-event drains, or tools that need an immediate store commit.
+- **`OutboxEnqueueItem<TEvent>` / `OutboxEnqueueItem`**: Command input holding the payload with its `OutboxEnqueueMetadata`. Use the untyped variant when the runtime type varies in a batch.
+- **`OutboxEnqueueMetadata`**: Per-message metadata record: identity, idempotency, visibility, trace, tenant, and publication target variants. Start from `OutboxEnqueueMetadata.Immediate` and compose with `with`.
+- **`OutboxReceipt` / `OutboxEnqueueOutcome`**: The enqueue result, which confirms `Enqueued` or `AlreadyEnqueued`. It is not a publish acknowledgment.
+- **`PublicationTarget`**: The routing metadata stored on the envelope for dispatch: a topic, an exchange, or the default.
 
 ### Invocation
 
@@ -37,6 +37,7 @@ Typical call sites are command post-handlers draining domain events, application
 - Call **`AddOutbox()`** with **`Use*Storage()`** inside the same outbox module builder. Storage is required before the first enqueue.
 - Call **`Contracts.Register<TEvent>(name, version)`** or **`RegisterFromAssembly`** for each stored event type.
 - **`UseAmbientTrace()`** on the outbox builder stamps `MessageTrace.FromAmbient()` onto every enqueued envelope whose item trace is `MessageTrace.None`. An explicit item trace always takes precedence. Outside a mediation, the envelope stays untraced.
+- **`UseAmbientTenant()`** on the outbox builder stamps the tenant of the ambient execution identity onto every enqueued envelope whose item tenant is `TenantScope.Unscoped`. An explicit `TenantScope.Isolated` item tenant always wins, and outside a mediation the envelope stays unscoped.
 - **`UseContractResolver(IMessageContractResolver)`** (outbox only) makes the envelope factory resolve the contract from the declared parameter type instead of the runtime instance type. `DeclaredTypeMessageContractResolver` is the implementation included with LiteBus.
 - **`EnablePerHandlerDelivery()`** writes one envelope per subscribed main handler instead of one envelope per event (see Per-Handler Delivery below).
 - The module registers the default **`IOutbox`** as a transient service that uses the singleton non-transactional store.
@@ -56,7 +57,7 @@ Typical call sites are command post-handlers draining domain events, application
 
 `EnablePerHandlerDelivery` writes one envelope per subscribed main handler of each enqueued event instead of one envelope per event. Each reaction then has its own retry, dead letter, and replay. A failing reaction retries alone while the healthy reactions publish.
 
-Each envelope records the subscriber name of the handler it is addressed to in the `Handler` column, where `null` means broadcast. A main handler carrying `[SubscriberName("billing.order-created")]` (`SubscriberNameAttribute` in `LiteBus.Messaging.Abstractions`, class-level, not inherited) is recorded under that name; a handler registered with an explicit name, such as a projection adapter registered under its projection's name, is recorded under that name; any other handler is recorded under its full type name, exactly as before subscriber names existed. Without the attribute, behavior is exactly as in 7.1.1. The rule "descriptor subscriber name if present, otherwise full type name" lives in `SubscriberNames` (`LiteBus.Messaging`) and is shared by the envelope factory, the in-process dispatcher, and immediate dispatch. In-process dispatch publishes each envelope to that main handler alone. Pipeline observers for the pre-stage, post, error, and completion stages still run on every targeted dispatch.
+Each envelope records the subscriber name of the handler it is addressed to in the `Handler` column, where `null` means broadcast. A main handler carrying `[SubscriberName("billing.order-created")]` (`SubscriberNameAttribute` in `LiteBus.Messaging.Abstractions`, class-level, not inherited) is recorded under that name; a handler registered with an explicit name, such as a projection adapter registered under its projection's name, is recorded under that name; any other handler is recorded under its full type name, which is also the recorded value without the attribute. The rule "descriptor subscriber name if present, otherwise full type name" lives in `SubscriberNames` (`LiteBus.Messaging`) and is shared by the envelope factory, the in-process dispatcher, and immediate dispatch. In-process dispatch publishes each envelope to that main handler alone. Pipeline observers for the pre-stage, post, error, and completion stages still run on every targeted dispatch.
 
 A subscriber name survives handler renames. Renaming a handler class or moving its namespace changes its full type name, so envelopes already written for the old name match no handler, and `RequireHandler` fails them repeatedly until they are dead-lettered (or, after `AllowEnvelopesWithoutHandler(reason)`, completes them without running anything). In-process dispatch matches an envelope to a main handler when the recorded value equals the handler's subscriber name or its full type name, so an envelope written before the attribute was added still reaches the handler, as long as the class is not renamed in the same deployment. When adopting subscriber names on existing handlers, add the attribute first, deploy, let the old envelopes drain, and only then rename the class.
 

@@ -5,7 +5,12 @@ using LiteBus.Auditing.Capture;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Auditing.Abstractions;
 using LiteBus.Messaging.Abstractions.DurableMessaging;
+using LiteBus.Messaging.Registry;
 using LiteBus.Outbox.Abstractions;
+using LiteBus.Runtime.Abstractions;
+using LiteBus.Runtime.Abstractions.Diagnostics;
+using LiteBus.Runtime.Abstractions.Exceptions;
+using LiteBus.Runtime.Dependencies;
 
 namespace LiteBus.Auditing.UnitTests.Capture;
 
@@ -24,6 +29,42 @@ internal sealed class RecordingAuditTrail : IAuditTrail
     {
         Records.Enqueue(record);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+///     A delivered-record writer that records everything written to it.
+/// </summary>
+internal sealed class RecordingDeliveredRecordWriter : IDeliveredAuditRecordWriter
+{
+    /// <summary>
+    ///     Gets the records written during the test.
+    /// </summary>
+    public List<AuditRecord> Records { get; } = [];
+
+    /// <inheritdoc />
+    public ValueTask WriteDeliveredAsync(AuditRecord record, CancellationToken cancellationToken = default)
+    {
+        Records.Add(record);
+        return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>
+///     An audit trail that fails every write, counting its attempts.
+/// </summary>
+internal sealed class FailingAuditTrail : IAuditTrail
+{
+    /// <summary>
+    ///     Gets the number of write attempts made during the test.
+    /// </summary>
+    public int Attempts { get; private set; }
+
+    /// <inheritdoc />
+    public Task WriteAsync(AuditRecord record, CancellationToken cancellationToken)
+    {
+        Attempts++;
+        return Task.FromException(new InvalidOperationException("store unavailable"));
     }
 }
 
@@ -394,3 +435,137 @@ internal class CaptureTestBaseCommand;
 ///     A test message deriving from <see cref="CaptureTestBaseCommand" />.
 /// </summary>
 internal sealed class CaptureTestDerivedCommand : CaptureTestBaseCommand;
+
+/// <summary>
+///     A minimal module configuration holding a dependency registry and a message registry.
+/// </summary>
+internal sealed class CaptureFakeModuleConfiguration : IModuleConfiguration
+{
+    private readonly List<Type> _startupTasks = [];
+
+    private readonly List<Type> _backgroundServices = [];
+
+    private readonly List<DiagnosticCheckDescriptor> _diagnosticChecks = [];
+
+    private readonly List<Action> _compositionValidations = [];
+
+    private readonly Dictionary<Type, object> _contexts = [];
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="CaptureFakeModuleConfiguration" /> class.
+    /// </summary>
+    public CaptureFakeModuleConfiguration()
+    {
+        DependencyRegistry = new DependencyRegistry();
+        SetContext<IMessageRegistry>(MessageRegistryFactory.Create());
+    }
+
+    /// <inheritdoc />
+    public IDependencyRegistry DependencyRegistry { get; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<Type> StartupTasks => _startupTasks;
+
+    /// <inheritdoc />
+    public IReadOnlyList<Type> BackgroundServices => _backgroundServices;
+
+    /// <inheritdoc />
+    public IReadOnlyList<DiagnosticCheckDescriptor> DiagnosticChecks => _diagnosticChecks;
+
+    /// <inheritdoc />
+    public IReadOnlyList<Action> CompositionValidations => _compositionValidations;
+
+    /// <inheritdoc />
+    public void RegisterStartupTask(Type implementationType)
+    {
+        ArgumentNullException.ThrowIfNull(implementationType);
+
+        if (!_startupTasks.Contains(implementationType))
+        {
+            _startupTasks.Add(implementationType);
+        }
+    }
+
+    /// <inheritdoc />
+    public void RegisterBackgroundService(Type implementationType)
+    {
+        ArgumentNullException.ThrowIfNull(implementationType);
+
+        if (!_backgroundServices.Contains(implementationType))
+        {
+            _backgroundServices.Add(implementationType);
+        }
+    }
+
+    /// <inheritdoc />
+    public void RegisterDiagnosticCheck(Type implementationType, string name)
+    {
+        ArgumentNullException.ThrowIfNull(implementationType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        _diagnosticChecks.Add(new DiagnosticCheckDescriptor(implementationType, name));
+    }
+
+    /// <inheritdoc />
+    public void RegisterCompositionValidation(Action validate)
+    {
+        ArgumentNullException.ThrowIfNull(validate);
+
+        _compositionValidations.Add(validate);
+    }
+
+    /// <inheritdoc />
+    public T GetContext<T>()
+        where T : class
+    {
+        if (_contexts.TryGetValue(typeof(T), out var context))
+        {
+            return (T) context;
+        }
+
+        throw new LiteBusConfigurationException($"Context of type '{typeof(T).Name}' was not found.");
+    }
+
+    /// <inheritdoc />
+    public void SetContext<T>(T context)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        _contexts[typeof(T)] = context;
+    }
+
+    /// <inheritdoc />
+    public bool TryGetContext<T>(out T? context)
+        where T : class
+    {
+        if (_contexts.TryGetValue(typeof(T), out var stored))
+        {
+            context = (T) stored;
+
+            return true;
+        }
+
+        context = null;
+
+        return false;
+    }
+
+    /// <inheritdoc />
+    public T GetOrCreateContext<T>(Func<T> factory)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+
+        if (_contexts.TryGetValue(typeof(T), out var stored))
+        {
+            return (T) stored;
+        }
+
+        var created = factory();
+
+        _contexts[typeof(T)] = created;
+
+        return created;
+    }
+}

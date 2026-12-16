@@ -15,7 +15,7 @@ When the module builder leaves `EnableIngressConsumer` true (the default), ingre
 | `RetryPollInterval` | 5 seconds | Delay before restarting after transport faults. A zero value still waits `MinimumRestartDelay` (1 second) |
 | `MinimumRestartDelay` | 1 second | Minimum delay between restarts, which stops a zero interval from looping without delay |
 
-Module builders expose `DisableIngressConsumer()` for handler-only registration without the subscription loop, used by custom consume paths or tests. The Kafka builder also exposes `ConfigureHost(Action<TransportInboxIngressHostOptions>)`.
+Module builders expose `DisableIngressConsumer()` for handler-only registration without the subscription loop, used by custom consume paths or tests. Every builder exposes a `HostOptions` property. The Kafka builder also exposes `ConfigureHost(Action<TransportInboxIngressHostOptions>)` as a convenience over its `HostOptions`.
 
 ## Lifecycle Flow
 
@@ -94,7 +94,7 @@ The host loop has no metrics of its own. Background services start after startup
 
 | Test method | Project |
 | --- | --- |
-| `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 | `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
 | `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 

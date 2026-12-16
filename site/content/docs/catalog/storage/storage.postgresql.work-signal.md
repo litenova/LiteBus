@@ -12,7 +12,7 @@
 
 ## SQL and Trigger Behavior
 
-- Inbox and outbox v1 create scripts define:
+- Inbox v1 and outbox v2 create scripts define:
   - per-table notify function (`insert_notify_fn`)
   - after-insert trigger (`insert_notify_trg`)
 - The trigger payload is empty. The event only wakes the processor and carries no message data.

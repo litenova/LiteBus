@@ -11,6 +11,8 @@ Reference `LiteBus.Commands` and `LiteBus.Commands.Storage.Marten`. Your applica
 ## Register
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
+
 services.AddMarten(options =>
 {
     options.Connection(connectionString);
@@ -65,7 +67,7 @@ services.AddLiteBus(builder =>
         commands.RegisterFromAssembly(typeof(PlaceOrderCommand).Assembly);
         commands.UseMartenUnitOfWork();
     });
-    builder.Modules.AddAuditing(auditing => auditing
+    builder.AddAuditing(auditing => auditing
         .ForCommands()
         .UseMartenStore()
         .UseHashChain(chain => chain

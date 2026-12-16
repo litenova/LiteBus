@@ -46,11 +46,6 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
     private readonly TimeSpan _renewInterval;
 
     /// <summary>
-    ///     The holder identity recorded on rows this instance acquires.
-    /// </summary>
-    private readonly string _holder;
-
-    /// <summary>
     ///     Records renewal failures and stolen leases.
     /// </summary>
     private readonly ILogger<SqliteRecurringCommandLease> _logger;
@@ -86,7 +81,6 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
         _tableName = SqliteIdentifier.Quote(options.TableName);
         _leaseDuration = options.LeaseDuration;
         _renewInterval = options.EffectiveRenewInterval;
-        _holder = CreateHolderIdentity();
         _logger = logger ?? NullLogger<SqliteRecurringCommandLease>.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -95,6 +89,10 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
     public async Task<IRecurringCommandLeaseHandle?> TryAcquireAsync(string leaseName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(leaseName);
+
+        // A fresh holder identity per acquisition, so disposing an expired handle from this instance can
+        // never match and delete the row of a later handle that re-acquired the same lease name.
+        var holder = CreateHolderIdentity();
 
         var sql = $"""
                    INSERT INTO {_tableName} (lease_name, holder, acquired_at, expires_at, renewed_at)
@@ -119,7 +117,7 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
                 command.Transaction = transaction;
                 command.CommandText = sql;
                 command.Parameters.AddWithValue("@leaseName", leaseName);
-                command.Parameters.AddWithValue("@holder", _holder);
+                command.Parameters.AddWithValue("@holder", holder);
                 command.Parameters.AddWithValue("@now", nowTicks);
                 command.Parameters.AddWithValue("@expiresAt", expiresAtTicks);
 
@@ -136,7 +134,7 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
             _connectionFactory,
             _tableName,
             leaseName,
-            _holder,
+            holder,
             _leaseDuration,
             _renewInterval,
             _logger,
@@ -150,9 +148,9 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
     }
 
     /// <summary>
-    ///     Creates the holder identity recorded on rows this instance acquires.
+    ///     Creates one holder identity for a single lease acquisition.
     /// </summary>
-    /// <returns>The machine name plus the process id plus a lowercase <c>D</c>-format per-instance GUID.</returns>
+    /// <returns>The machine name plus the process id plus a lowercase <c>D</c>-format GUID unique to the acquisition.</returns>
     private static string CreateHolderIdentity()
     {
         return $"{Environment.MachineName}:{Environment.ProcessId}:{SqliteValueEncoding.FormatGuid(Guid.NewGuid())}";

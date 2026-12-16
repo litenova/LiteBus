@@ -178,16 +178,97 @@ public sealed class RefusalProblemCatalogTests
     }
 
     [Fact]
-    public void MapInvalid_ReplacesPreviousDefault()
+    public void MapInvalid_ConflictingRepeat_ThrowsNamingBothDefaults()
     {
         var catalog = RefusalProblemCatalog.CreateDefault();
         catalog.MapInvalid(422, "Semantic errors");
+
+        var exception = Assert.Throws<LiteBusConfigurationException>(
+            () => catalog.MapInvalid(400, "Invalid request"));
+
+        Assert.Contains("422", exception.Message);
+        Assert.Contains("Semantic errors", exception.Message);
+        Assert.Contains("400", exception.Message);
+        Assert.Contains("Invalid request", exception.Message);
+        Assert.Contains("ReplaceInvalid", exception.Message);
+        Assert.Equal("Semantic errors", catalog.Resolve(null, MediationOutcome.Invalid).Title);
+    }
+
+    [Fact]
+    public void MapDenied_ConflictingRepeat_ThrowsNamingBothDefaults()
+    {
+        var catalog = new RefusalProblemCatalog();
+        catalog.MapDenied(403, "Request denied");
+
+        var exception = Assert.Throws<LiteBusConfigurationException>(
+            () => catalog.MapDenied(401, "Tenant sign-in required"));
+
+        Assert.Contains("403", exception.Message);
+        Assert.Contains("Request denied", exception.Message);
+        Assert.Contains("401", exception.Message);
+        Assert.Contains("Tenant sign-in required", exception.Message);
+        Assert.Contains("ReplaceDenied", exception.Message);
+    }
+
+    [Fact]
+    public void MapInvalid_IdenticalRepeat_IsNoOp()
+    {
+        var catalog = new RefusalProblemCatalog();
+        catalog.MapInvalid(422, "Semantic errors");
+        catalog.MapInvalid(422, "Semantic errors");
+
+        var mapping = catalog.Resolve(null, MediationOutcome.Invalid);
+
+        Assert.Equal(422, mapping.StatusCode);
+        Assert.Equal("Semantic errors", mapping.Title);
+    }
+
+    [Fact]
+    public void MapDenied_IdenticalRepeat_IsNoOp()
+    {
+        var catalog = new RefusalProblemCatalog();
+        catalog.MapDenied(403, "Request denied");
+        catalog.MapDenied(403, "Request denied");
+
+        var mapping = catalog.Resolve(null, MediationOutcome.Denied);
+
+        Assert.Equal(403, mapping.StatusCode);
+        Assert.Equal("Request denied", mapping.Title);
+    }
+
+    [Fact]
+    public void MapInvalid_FirstCallEqualToFallback_SetsDefaultSoConflictingRepeatThrows()
+    {
+        var catalog = new RefusalProblemCatalog();
         catalog.MapInvalid(400, "Invalid request");
+
+        Assert.Throws<LiteBusConfigurationException>(() => catalog.MapInvalid(422, "Semantic errors"));
+    }
+
+    [Fact]
+    public void ReplaceInvalid_OverridesPreviousDefault()
+    {
+        var catalog = RefusalProblemCatalog.CreateDefault();
+        catalog.MapInvalid(422, "Semantic errors");
+        catalog.ReplaceInvalid(400, "Invalid request");
 
         var mapping = catalog.Resolve(null, MediationOutcome.Invalid);
 
         Assert.Equal(400, mapping.StatusCode);
         Assert.Equal("Invalid request", mapping.Title);
+    }
+
+    [Fact]
+    public void ReplaceDenied_OverridesPreviousDefault()
+    {
+        var catalog = new RefusalProblemCatalog();
+        catalog.MapDenied(403, "Request denied");
+        catalog.ReplaceDenied(401, "Tenant sign-in required");
+
+        var mapping = catalog.Resolve(null, MediationOutcome.Denied);
+
+        Assert.Equal(401, mapping.StatusCode);
+        Assert.Equal("Tenant sign-in required", mapping.Title);
     }
 
     [Fact]

@@ -102,7 +102,8 @@ public sealed class CommandModuleBuilder
     ///         <c>IdempotencyDeclaration</c>, so one call covers the axis and only the declaring commands pay for it.
     ///         Two shortcuts claim the key, one for commands that produce a result and one for those that do not, and a
     ///         completion handler settles the claim: applied on success, released on anything else, so a transient
-    ///         failure does not burn the key and turn the retry into a false repeat.
+    ///         failure does not burn the key and turn the retry into a false repeat. Calling this again on the same
+    ///         builder is a no-op.
     ///     </para>
     ///     <para>
     ///         The application must register an <c>IIdempotencyStore</c>; the <c>litebus.idempotency.store</c>
@@ -117,6 +118,11 @@ public sealed class CommandModuleBuilder
     /// </remarks>
     public CommandModuleBuilder EnableIdempotency()
     {
+        if (IdempotencyEnabled)
+        {
+            return this;
+        }
+
         IdempotencyEnabled = true;
 
         Register(typeof(IdempotentCommandShortcut<>));
@@ -130,7 +136,7 @@ public sealed class CommandModuleBuilder
     /// </summary>
     /// <typeparam name="TUnitOfWork">The unit of work implementation, constructed by the container once per mediation scope.</typeparam>
     /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
-    /// <exception cref="LiteBusConfigurationException"><c>UseUnitOfWork</c> was already called on this builder.</exception>
+    /// <exception cref="LiteBusConfigurationException"><c>UseUnitOfWork</c> was already called on this builder with a different unit of work type.</exception>
     /// <remarks>
     ///     <para>
     ///         Registers <typeparamref name="TUnitOfWork" /> as the scoped <see cref="IUnitOfWork" /> and a completion
@@ -152,7 +158,8 @@ public sealed class CommandModuleBuilder
     ///         rolled back.
     ///     </para>
     ///     <para>
-    ///         LiteBus never opens or owns the transaction; the implementation does. Calling this twice on one builder
+    ///         LiteBus never opens or owns the transaction; the implementation does. Calling this again with the same
+    ///         type is a no-op, so several application modules can each enable it. Calling it with a different type
     ///         is a configuration error, because two commits would order by registration sequence with no way to say
     ///         which one the transaction belongs to. Registering it on the query module with a different type is
     ///         allowed, and each axis then commits its own, but prefer one type: the shared <see cref="IUnitOfWork" />
@@ -162,6 +169,11 @@ public sealed class CommandModuleBuilder
     public CommandModuleBuilder UseUnitOfWork<TUnitOfWork>()
         where TUnitOfWork : class, IUnitOfWork
     {
+        if (UnitOfWorkType == typeof(TUnitOfWork))
+        {
+            return this;
+        }
+
         if (UnitOfWorkType is not null)
         {
             throw new LiteBusConfigurationException(
@@ -205,7 +217,11 @@ public sealed class CommandModuleBuilder
             throw new LiteBusNotSupportedException($"The given type '{type.Name}' is not a command construct and cannot be registered.");
         }
 
-        _types.Add(type);
+        if (!_types.Contains(type))
+        {
+            _types.Add(type);
+        }
+
         return this;
     }
 

@@ -1,7 +1,5 @@
 # Inbox Azure Service Bus Dispatch
 
-## Header
-
 - **ID**: `dispatch.inbox.azure-service-bus`
 - **Name**: Inbox Azure Service Bus dispatch
 - **Maturity**: GA
@@ -73,6 +71,7 @@ services.AddLiteBus(litebus =>
 | `ClientId` | `null` | SDK client identifier |
 | `ConsumerErrorRetryInterval` | `00:00:05` | Base delay for consumer restart |
 | `ConsumerErrorRetryMaxInterval` | `00:01:00` | Max restart delay for repeated errors |
+| `ConnectivityCheckTarget` | `null` | Queue or subscription peeked by the connectivity diagnostic check |
 
 ## Observability
 

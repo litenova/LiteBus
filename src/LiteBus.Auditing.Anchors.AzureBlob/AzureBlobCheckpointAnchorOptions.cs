@@ -57,4 +57,21 @@ public sealed record AzureBlobCheckpointAnchorOptions
     ///     Azurite does not implement legal holds, so leave this unset in tests that run against it.
     /// </remarks>
     public bool LegalHold { get; set; }
+
+    /// <summary>
+    ///     Returns a string representation of these options with the connection string redacted.
+    /// </summary>
+    /// <returns>
+    ///     A string naming the non-secret settings, with <see cref="ConnectionString" /> replaced by a redaction
+    ///     marker when set.
+    /// </returns>
+    public override string ToString()
+    {
+        var connectionString = ConnectionString is null ? "null" : "***";
+        var immutabilityRetention = ImmutabilityRetention?.ToString() ?? "null";
+
+        return $"AzureBlobCheckpointAnchorOptions {{ ConnectionString = {connectionString}, " +
+            $"ContainerName = {ContainerName}, BlobNamePrefix = {BlobNamePrefix}, " +
+            $"ImmutabilityRetention = {immutabilityRetention}, LegalHold = {LegalHold} }}";
+    }
 }

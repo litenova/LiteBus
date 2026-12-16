@@ -1,6 +1,6 @@
 # Authorization Policies
 
-An authorization declaration states what a message requires, and a policy decides whether the caller satisfies it. Before this model, each product wrote its own policy engine for the same checks: signed-in, permission, claim, recent sign-in, system, and ownership. Those checks now live in LiteBus once, as combinators over one three-outcome evaluation, with a permission port, a general decision point port, and a condition contribution point for the parts that stay in the application. This page explains the checks, how to combine and register them, and the order they run in.
+An authorization declaration states what a message requires, and a policy decides whether the caller satisfies it. LiteBus ships the checks below as combinators over one three-outcome evaluation, with a permission port, a decision point port, and a condition contribution point for application rules. This page explains the checks, how to combine and register them, and the order they run in.
 
 ## Selecting a Policy From a Declaration
 

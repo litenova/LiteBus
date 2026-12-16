@@ -35,7 +35,7 @@ Closed as document-only. Keep both enforcement layers. LB1018 stays the authorin
 
 ### Current Behaviour
 
-`MessageCompletionContext<TMessage>` and `MessageCompletionContext<TMessage, TMessageResult>` (see `src/LiteBus.Messaging.Abstractions/Handler/Completion/`) wrap an untyped `MessageCompletionContext` and construct only from it via internal constructors. The untyped context itself is publicly constructible through required init-only properties (`Message`, `Outcome`, `MessageResult`, `Exception`, `Reason`, `Code`, `Duration`). It exposes public `AsTyped<TMessage>()` and `AsTyped<TMessage, TMessageResult>()` views, so a test can already build the untyped context and project it. The pipeline constructs contexts in `MessageContextExtensions.RunAsyncCompletionHandlers`. Existing test-support homes under `src/` are `LiteBus.Testing` (`ManualTimeProvider`, `LiteBusTestBase`), `LiteBus.Testing.Mediation`, `LiteBus.Testing.DurableMessaging`, and `LiteBus.Testing.Hosting` (see [Dependency Graph](../architecture/dependency-graph.md)).
+`MessageCompletionContext<TMessage>` and `MessageCompletionContext<TMessage, TMessageResult>` (see `src/LiteBus.Messaging.Abstractions/Handler/Completion/`) wrap an untyped `MessageCompletionContext` and construct only from it via internal constructors. The untyped context itself is publicly constructible through required init-only properties (`Message`, `Outcome`, `MessageResult`, `Exception`, `Reason`, `Code`, `Duration`). It exposes public `AsTyped<TMessage>()` and `AsTyped<TMessage, TMessageResult>()` views, so a test can already build the untyped context and project it. The pipeline constructs contexts in `MessageContextExtensions.RunAsyncCompletionHandlers`. Existing test-support homes under `src/` are `LiteBus.Testing` (`ManualTimeProvider`, `LiteBusTestBase`), `LiteBus.Testing.Mediation`, `LiteBus.Testing.DurableMessaging`, `LiteBus.Testing.Hosting`, `LiteBus.Testing.Projections`, and `LiteBus.Testing.Transport` (see [Dependency Graph](../architecture/dependency-graph.md)).
 
 ### Options
 
@@ -70,7 +70,7 @@ Leave business time in the payload unless querying or retention by occurred-at b
 
 ### Observation
 
-Integrators discard dead-lettered rows they will never replay by deleting them. Their tests seed states with raw status integers because no first-class discard exists.
+Integrators discard dead-lettered rows they will never replay by deleting them. Their tests seed states with raw status integers because no named discard operation exists.
 
 ### Current Behaviour
 
@@ -83,7 +83,7 @@ Integrators discard dead-lettered rows they will never replay by deleting them. 
 
 ### Recommendation
 
-Add `Discarded` as a terminal status with a dedicated manager operation. Deletion destroys the audit trail that dead-letter review exists to provide, and raw-integer seeding shows tests need a named value. Scope it to a transition only from `DeadLettered`. Discarded rows are never leased, stay visible in `GetStatusCountsAsync` and `QueryAsync`, and are physically removed only by `PurgeAsync`. Every store adapter (PostgreSQL, Entity Framework Core, InMemory) must handle the new value in lease, persist, and query paths, and the persisted integer mapping needs a migration note since statuses are stored as integers.
+Add `Discarded` as a terminal status with a dedicated manager operation. Deletion destroys the audit trail that dead-letter review exists to provide, and raw-integer seeding shows tests need a named value. Scope it to a transition only from `DeadLettered`. Discarded rows are never leased, stay visible in `GetStatusCountsAsync` and `QueryAsync`, and are physically removed only by `PurgeAsync`. Every store adapter (PostgreSQL, Entity Framework Core, SQLite, InMemory, and the PostgreSQL-backed Marten outbox store) must handle the new value in lease, persist, and query paths, and the persisted integer mapping needs a migration note since statuses are stored as integers.
 
 ## Open Generic Handlers and the Double-Run Report
 
@@ -114,7 +114,7 @@ The integrator referenced packages with no health check or outbox telemetry, and
 
 ### Current Behaviour
 
-Health checks ship in `LiteBus.Extensions.Diagnostics.HealthChecks`. `LiteBusHealthCheck` runs the `IDiagnosticCheck` probes collected on the host manifest (`LiteBusHealthCheckExtensions.AddLiteBus` registers it, in `src/LiteBus.Extensions.Diagnostics.HealthChecks/`). Telemetry ships per concern in `LiteBus.Messaging.Extensions.OpenTelemetry`, `LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`, `LiteBus.Auditing.Extensions.OpenTelemetry`, and `LiteBus.Transport.Extensions.OpenTelemetry` (see [Dependency Graph](../architecture/dependency-graph.md)). Backlog and state introspection live on `IOutboxManager` (`GetStatusCountsAsync`, `GetRetentionStatusAsync`, `GetSchemaInfoAsync`, `QueryAsync`). None of these are referenced by default, per the opt-in packaging rule. A read-only publisher must not transitively install health-check or telemetry dependencies.
+Health checks ship in `LiteBus.Extensions.Diagnostics.HealthChecks`. `LiteBusHealthCheck` runs the `IDiagnosticCheck` probes collected on the host manifest (`LiteBusHealthCheckExtensions.AddLiteBus` registers it, in `src/LiteBus.Extensions.Diagnostics.HealthChecks/`). Telemetry ships per concern in `LiteBus.Messaging.Extensions.OpenTelemetry`, `LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`, `LiteBus.Auditing.Extensions.OpenTelemetry`, `LiteBus.Transport.Extensions.OpenTelemetry`, `LiteBus.Saga.Extensions.OpenTelemetry`, and `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` (see [Dependency Graph](../architecture/dependency-graph.md)). Backlog and state introspection live on `IOutboxManager` (`GetStatusCountsAsync`, `GetRetentionStatusAsync`, `GetSchemaInfoAsync`, `QueryAsync`). None of these are referenced by default, per the opt-in packaging rule. A read-only publisher must not transitively install health-check or telemetry dependencies.
 
 ### Options
 
@@ -139,7 +139,7 @@ An integrator orchestrates multi-step flows from reactions plus mediator fan-out
 
 ### Current Behaviour
 
-A saga module already exists and covers correlated inbox state. `EnableSaga` on the inbox builder enables it, handlers use `SagaCorrelation` plus `ISagaContext` (`GetState`, `SetState`, `Complete`), `ISagaStore` adds optimistic concurrency, and a processor hook loads before dispatch and saves or completes after it (see [Saga](../reliable-messaging/saga.md)). What it does not cover is exactly the remainder of the ask. There is no dedicated step contract (steps are ordinary `ICommandHandler<TCommand>` implementations), no outbox-backed step dispatch, no timeout or scheduling framework, and no compensation language. Those exclusions are documented on the saga page, which is also where the at-least-once durability boundary and the saga state evolution rule live.
+A saga module already exists and covers correlated inbox state. `EnableSaga` on the inbox builder enables it, handlers use `SagaCorrelation` plus `ISagaContext` (`GetState`, `SetState`, `Complete`), and `ISagaStore` adds optimistic concurrency (see [Saga](../reliable-messaging/saga.md)). Orchestration also ships: `SagaModuleBuilder.AddOrchestrator<TOrchestrator, TState, TTrigger>()` registers an `ISagaOrchestrator<TState, TTrigger>` step contract whose steps invoke participant commands through the command mediator, and `LiteBus.Saga.OutboxIntegration` implements `ISagaScheduler.ScheduleAfterAsync` so delayed wakeups and step dispatch run through the outbox. What remains open is the compensation language, a named deadline (timeout) primitive, and one transaction contract for saga state and inbox terminal persistence. Those exclusions are documented on the saga page, which is also where the at-least-once durability boundary and the saga state evolution rule live.
 
 ### Options
 
@@ -148,7 +148,7 @@ A saga module already exists and covers correlated inbox state. `EnableSaga` on 
 
 ### Recommendation
 
-Defer the engine. The urgent need, one correlated record instead of N reactions, is already met by inbox saga state, so the highest-value change is the guide and the existing shape. Timeouts, compensation, and outbox-backed choreography stay on the roadmap alongside the [Saga Application Ledger](reliability.md#saga-application-ledger), which lists the transaction and compensation questions as unsolved. They touch persisted formats and cross-axis mapping that cannot land safely on the stable boundary.
+Close the shipped parts and defer only the remainder. Orchestration, the dedicated step contract, mediator-backed step dispatch, and outbox-backed wakeup scheduling already ship, so the urgent need, one correlated record instead of N reactions, is met by the shipped orchestrator and inbox saga state. The compensation language, a named deadline primitive, and the single-transaction contract stay on the roadmap alongside the [Saga Application Ledger](reliability.md#saga-application-ledger), which lists the transaction and compensation questions as unsolved. They touch persisted formats and cross-axis mapping that cannot land safely on the stable boundary.
 
 ## Static Checking of Declared Effects
 
@@ -319,7 +319,7 @@ Outcome: shipped as module opt-ins. `InboxModuleBuilder.UseAmbientTrace()` and `
 
 Closed: ship the opt-ins. Automatic causation removes real boilerplate, but a default that rewrites persisted envelopes would change stored data for compositions that never asked, so the application chooses per axis.
 
-## Asks Left Out
+## Declined Requests
 
 ### Observation
 
@@ -327,7 +327,7 @@ The same round asked for four further primitives. The asks were uniqueness reser
 
 ### Current Behaviour
 
-Each ask already has an answer on shipped APIs. Uniqueness is a store guarantee that unique indexes and exclusion constraints arbitrate in the database, and the constraint refusal classifier turns violations into typed refusals. Recurring commands are deliberately a poll loop. The loop has no cron expression, no wall-clock alignment, and no missed-run catch-up (see [Recurring Commands](../integrations/recurring-commands.md)). An outbox row is a serialized message with a contract name and version, so arbitrary callbacks cannot be deferred durably, and after-commit work that matters already flows through the outbox with retry. The shipped `IUnitOfWork` calls the application's commit and nothing more.
+Each ask already has an answer on shipped APIs. Uniqueness is a store guarantee that unique indexes and exclusion constraints arbitrate in the database, and the constraint refusal classifier turns violations into typed refusals. Recurring commands run as a poll loop by default, and scheduled alignment ships on top of it: `RecurringCommandHostOptions.Schedule` aligns passes to wall-clock occurrences, `MissedOccurrencePolicy` selects skip or one catch-up pass (`FireOnce`) for a recent miss, and `CronSchedules.FromExpression(...)` in `LiteBus.Commands.Recurring.Schedules.Cron` builds schedules from cron expressions (see [Recurring Commands](../integrations/recurring-commands.md)). An outbox row is a serialized message with a contract name and version, so arbitrary callbacks cannot be deferred durably, and after-commit work that matters already flows through the outbox with retry. The shipped `IUnitOfWork` calls the application's commit and nothing more.
 
 ### Options
 
@@ -336,4 +336,4 @@ Each ask already has an answer on shipped APIs. Uniqueness is a store guarantee 
 
 ### Recommendation
 
-Closed as declined. Uniqueness reservations would duplicate what the database already arbitrates. Cron scheduling would turn a poll loop into a scheduler with missed-run semantics the loop deliberately does not own. In-memory after-commit callbacks would silently lose work on crash, contradicting the durability boundary the outbox exists to provide. Owning transactions would make LiteBus the transaction owner every axis is carefully not.
+Closed as declined for uniqueness reservations, in-memory after-commit callbacks, and LiteBus-owned transactions. Uniqueness reservations would duplicate what the database already arbitrates. Cron scheduling is not declined as a primitive because it already ships through `Schedule`, `MissedOccurrencePolicy`, and `CronSchedules.FromExpression(...)`; what stays declined is replacing the poll loop with a general-purpose scheduler that owns missed-run semantics outside those options. In-memory after-commit callbacks would silently lose work on crash, contradicting the durability boundary the outbox exists to provide. Owning transactions would make LiteBus the transaction owner every axis is carefully not.

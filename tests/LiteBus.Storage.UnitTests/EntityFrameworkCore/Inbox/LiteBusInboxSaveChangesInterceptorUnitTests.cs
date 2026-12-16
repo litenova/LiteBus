@@ -25,9 +25,9 @@ public sealed class LiteBusInboxSaveChangesInterceptorUnitTests
             .Options;
 
         var nonInboxContext = new NonInboxDbContext(options);
-        await using (nonInboxContext.ConfigureAwait(true))
+        await using (nonInboxContext.ConfigureAwait(false))
         {
-            await nonInboxContext.Database.EnsureCreatedAsync().ConfigureAwait(true);
+            await nonInboxContext.Database.EnsureCreatedAsync().ConfigureAwait(false);
 
             interceptor.Enqueue(nonInboxContext, envelope);
 
@@ -42,15 +42,15 @@ public sealed class LiteBusInboxSaveChangesInterceptorUnitTests
                 .Options;
 
             var inboxContext = new InterceptorInboxDbContext(inboxOptions);
-            await using (inboxContext.ConfigureAwait(true))
+            await using (inboxContext.ConfigureAwait(false))
             {
-                await inboxContext.Database.EnsureCreatedAsync().ConfigureAwait(true);
+                await inboxContext.Database.EnsureCreatedAsync().ConfigureAwait(false);
 
                 interceptor.Enqueue(inboxContext, replayedEnvelope);
 
-                await inboxContext.SaveChangesAsync().ConfigureAwait(true);
+                await inboxContext.SaveChangesAsync().ConfigureAwait(false);
 
-                var stored = await inboxContext.InboxMessages.SingleAsync().ConfigureAwait(true);
+                var stored = await inboxContext.InboxMessages.SingleAsync().ConfigureAwait(false);
                 stored.Id.Should().Be(replayedEnvelope.Id);
                 stored.Payload.Should().Contain("replayed");
                 stored.IdempotencyKey.Should().Be(envelope.IdempotencyKey);
@@ -87,12 +87,12 @@ public sealed class LiteBusInboxSaveChangesInterceptorUnitTests
                 .Options;
 
             var context = new InterceptorInboxDbContext(options);
-            await using (context.ConfigureAwait(true))
+            await using (context.ConfigureAwait(false))
             {
-                await context.Database.EnsureCreatedAsync().ConfigureAwait(true);
+                await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
                 interceptor.Enqueue(context, envelopes[index]);
-                await context.SaveChangesAsync().ConfigureAwait(true);
-                storedIds.Add((await context.InboxMessages.SingleAsync().ConfigureAwait(true)).Id);
+                await context.SaveChangesAsync().ConfigureAwait(false);
+                storedIds.Add((await context.InboxMessages.SingleAsync().ConfigureAwait(false)).Id);
             }
         }));
 
@@ -123,26 +123,69 @@ public sealed class LiteBusInboxSaveChangesInterceptorUnitTests
             .Options;
 
         var context = new InterceptorInboxDbContext(options);
-        await using (context.ConfigureAwait(true))
+        await using (context.ConfigureAwait(false))
         {
-            await context.Database.EnsureCreatedAsync().ConfigureAwait(true);
+            await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
 
-            var enqueueLock = new object();
+            await Task.WhenAll(envelopes.Select(envelope => Task.Run(() => interceptor.Enqueue(context, envelope)))).ConfigureAwait(false);
 
-            await Task.WhenAll(envelopes.Select(envelope => Task.Run(() =>
-            {
-                lock (enqueueLock)
-                {
-                    interceptor.Enqueue(context, envelope);
-                }
-            }))).ConfigureAwait(true);
+            await context.SaveChangesAsync().ConfigureAwait(false);
 
-
-            await context.SaveChangesAsync().ConfigureAwait(true);
-
-            var stored = await context.InboxMessages.AsNoTracking().ToListAsync().ConfigureAwait(true);
+            var stored = await context.InboxMessages.AsNoTracking().ToListAsync().ConfigureAwait(false);
             stored.Should().HaveCount(envelopeCount);
             stored.Select(message => message.Id).Should().OnlyHaveUniqueItems();
+        }
+    }
+
+    /// <summary>
+    ///     Confirms a strict duplicate in one flush throws before any envelope of the flush is tracked.
+    /// </summary>
+    [Fact]
+    public async Task SavingChangesAsync_with_strict_duplicate_ids_should_not_track_partial_flush()
+    {
+        var interceptor = new LiteBusInboxSaveChangesInterceptor();
+
+        var options = new DbContextOptionsBuilder<InterceptorInboxDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
+            .AddLiteBusInboxInterceptor(interceptor)
+            .Options;
+
+        var context = new InterceptorInboxDbContext(options);
+        await using (context.ConfigureAwait(false))
+        {
+            await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
+
+            var messageId = Guid.NewGuid();
+            var first = CreateFullEnvelope() with
+            {
+                Id = messageId,
+                IdempotencyKey = "strict-first",
+                IdempotencyConflictMode = LiteBus.Messaging.Abstractions.DurableMessaging.IdempotencyConflictMode.Strict
+            };
+            var duplicate = CreateFullEnvelope() with
+            {
+                Id = messageId,
+                IdempotencyKey = "strict-duplicate",
+                Payload = """{"orderId":"2"}""",
+                IdempotencyConflictMode = LiteBus.Messaging.Abstractions.DurableMessaging.IdempotencyConflictMode.Strict
+            };
+
+            interceptor.Enqueue(context, first);
+            interceptor.Enqueue(context, duplicate);
+
+            var act = () => context.SaveChangesAsync();
+            await act.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            context.InboxMessages.Local.Should().BeEmpty();
+
+            var fresh = CreateFullEnvelope() with { Id = Guid.NewGuid(), IdempotencyKey = "strict-fresh" };
+            interceptor.Enqueue(context, fresh);
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+
+            var stored = await context.InboxMessages.AsNoTracking().ToListAsync().ConfigureAwait(false);
+            stored.Should().ContainSingle();
+            stored[0].Id.Should().Be(fresh.Id);
         }
     }
 

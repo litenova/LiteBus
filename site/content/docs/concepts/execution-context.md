@@ -56,7 +56,7 @@ public class MyHandler : ICommandHandler<MyCommand>
 }
 ```
 
-## Key Features
+## Typed Data, Items, Identity, Cause, and Result
 
 ### Typed Data
 
@@ -109,7 +109,7 @@ public sealed class CancelOccurrenceCommandHandler : ICommandHandler<CancelOccur
 }
 ```
 
-`Data` offers four methods:
+`Data` offers five unkeyed operations and the same five keyed by an object:
 
 | Member | Behavior |
 | --- | --- |
@@ -117,6 +117,13 @@ public sealed class CancelOccurrenceCommandHandler : ICommandHandler<CancelOccur
 | `Get<T>()` | Returns the value, or throws `HandleContextDataNotFoundException` naming `T`. |
 | `TryGet<T>(out value)` | Returns `false` instead of throwing when the value is absent. |
 | `Contains<T>()`, `Remove<T>()` | Presence check and removal. |
+| `Get<T>(key)` | Returns the value stored under `T` and `key`, or throws `HandleContextDataNotFoundException` naming `T` and the key. |
+| `TryGet<T>(key, out value)` | Returns `false` instead of throwing when no value is present for that type and key. |
+| `Set<T>(key, value)` | Stores the value under `T` and `key`, replacing any value already there. |
+| `Contains<T>(key)` | Presence check for that type and key. |
+| `Remove<T>(key)` | Removal for that type and key. |
+
+Keyed members throw `ArgumentNullException` when the key is `null`.
 
 Use `Get<T>` where an earlier stage must have supplied the value, so a missing value fails as the wiring error it is. Use `TryGet<T>` where the value is genuinely optional. A guard that can deny is the first case. If the guard allowed the message, the value is there.
 
@@ -269,8 +276,10 @@ The entry points that set a cause today are:
 | `MediationCauseSource.Outbox` | The in-process outbox dispatcher, on both the processor path and the immediate path, because both deliver the same leased envelope through the same dispatcher. |
 | `MediationCauseSource.Inbox` | The in-process inbox dispatcher. |
 | `MediationCauseSource.DomainEvent` | A domain event published in process after the commit. |
+| `MediationCauseSource.RecurringSchedule` | The recurring command pass. |
+| `MediationCauseSource.Saga` | The saga orchestrator, for step commands. |
 
-`MediationCauseSource` also declares `ImmediateDispatch`, `RecurringSchedule`, and `Saga` for those boundaries. When the envelope carries no correlation or causation id, the dispatcher falls back to the envelope id, so a dispatched reaction always carries a cause: the envelope itself is the committed fact, and an unstamped envelope starts its own workflow.
+The enum also declares `ImmediateDispatch`; no current entry point sets it, because immediate outbox delivery reports `Outbox` through the same dispatcher as processor delivery. When the envelope carries no correlation or causation id, the dispatcher falls back to the envelope id, so a dispatched reaction always carries a cause: the envelope itself is the committed fact, and an unstamped envelope starts its own workflow.
 
 ### Nesting Rules
 

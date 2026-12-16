@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using LiteBus.Events.Abstractions;
 using LiteBus.Messaging;
 using LiteBus.Messaging.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LiteBus.Outbox.DomainEvents;
 
@@ -45,35 +47,62 @@ internal static class DomainEventInProcessPublisher
     /// <param name="mediator">The event mediator used as the publication target.</param>
     /// <param name="staged">The recorded domain events, in recording order.</param>
     /// <param name="cancellationToken">The token used to cancel publication.</param>
+    /// <param name="logger">The logger used for per-event publication failures, or <see langword="null" /> to discard them.</param>
     /// <returns>A task representing the asynchronous publication.</returns>
     /// <remarks>
-    ///     The ambient execution context is cleared for the whole publication, so every reaction is a root mediation
-    ///     whose <see cref="IExecutionContext.Parent" /> stays <see langword="null" /> while its
-    ///     <see cref="IExecutionContext.Cause" /> carries the recorded fact. Other ambient state, such as the current
-    ///     activity, still flows, so traces stay connected.
+    ///     <para>
+    ///         The ambient execution context is cleared for the whole publication, so every reaction is a root mediation
+    ///         whose <see cref="IExecutionContext.Parent" /> stays <see langword="null" /> while its
+    ///         <see cref="IExecutionContext.Cause" /> carries the recorded fact. Other ambient state, such as the current
+    ///         activity, still flows, so traces stay connected.
+    ///     </para>
+    ///     <para>
+    ///         Each event publishes in isolation: a reaction failure is logged with the event type and publication
+    ///         continues with the next recorded event, because recorded in-process events have no outbox row for
+    ///         processor fallback. Cancellation of <paramref name="cancellationToken" /> still stops publication.
+    ///     </para>
     /// </remarks>
     internal static async Task PublishAsync(
         IEventMediator mediator,
         IReadOnlyList<StagedInProcessDomainEvent> staged,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(mediator);
         ArgumentNullException.ThrowIfNull(staged);
+
+        logger ??= NullLogger.Instance;
 
         using (RootMediationScope.Begin())
         {
             foreach (var entry in staged)
             {
-                var settings = CreateMediationSettings(entry);
+                cancellationToken.ThrowIfCancellationRequested();
 
-                if (entry.DomainEvent is IEvent liteBusEvent)
+                try
                 {
-                    await mediator.PublishAsync(liteBusEvent, settings, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
+                    var settings = CreateMediationSettings(entry);
 
-                var publish = PublishDelegateCache.GetOrAdd(entry.DomainEvent.GetType(), CreatePublishDelegate);
-                await publish(mediator, entry.DomainEvent, settings, cancellationToken).ConfigureAwait(false);
+                    if (entry.DomainEvent is IEvent liteBusEvent)
+                    {
+                        await mediator.PublishAsync(liteBusEvent, settings, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    var publish = PublishDelegateCache.GetOrAdd(entry.DomainEvent.GetType(), CreatePublishDelegate);
+                    await publish(mediator, entry.DomainEvent, settings, cancellationToken).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // Reaction failures surface as unrelated exception types; each failure is logged and publication continues with the next recorded event.
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    var eventType = entry.DomainEvent.GetType();
+
+                    DomainEventInProcessPublishLogMessages.InProcessPublicationFailed(
+                        logger,
+                        eventType.FullName ?? eventType.Name,
+                        exception);
+                }
+#pragma warning restore CA1031
             }
         }
     }

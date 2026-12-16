@@ -76,6 +76,8 @@ Shared ingress metrics and logs apply unchanged:
 | EventId 3002 | Loop restart after transport failure |
 | EventId 3003 | Batch timer flush failure |
 | EventId 3004 | Ack failed after accept |
+| EventId 3005 | Delivery discarded after a non-requeue acceptance failure |
+| EventId 3006 | Batch accept fallback, where batch accept is enabled |
 
 Register the ingress meter with `AddLiteBusInboxMetrics()`.
 

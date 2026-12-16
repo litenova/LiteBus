@@ -103,7 +103,7 @@ Visibility timeout and delete semantics belong to the transport layer. Ingress a
 
 ### Structured Logs
 
-The consumer logs EventId 3002, 3003, and 3004 from `TransportInboxIngressLogMessages`.
+The consumer logs EventId 3002, 3003, 3004, 3005, and 3006 where batch accept is enabled, from `TransportInboxIngressLogMessages`.
 
 ## Identity, Idempotency, and Trusted Headers
 

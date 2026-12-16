@@ -127,11 +127,33 @@ public sealed class PostgreSqlOutboxStore :
     private readonly NpgsqlConnection? _transactionConnection;
 
     /// <summary>
+    ///     The clock used for lease visibility, lease expiry, and terminal timestamp fallbacks when an explicit
+    ///     clock was supplied.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    ///     Whether lease timestamps read the explicit <see cref="TimeProvider" /> instead of the PostgreSQL database
+    ///     clock.
+    /// </summary>
+    /// <remarks>
+    ///     <see langword="true" /> only when the caller supplied a <see cref="TimeProvider" /> other than
+    ///     <see cref="TimeProvider.System" />. Otherwise lease statements keep <c>CURRENT_TIMESTAMP</c>, so the
+    ///     database clock stays authoritative and a skewed caller timestamp cannot lease future rows.
+    /// </remarks>
+    private readonly bool _useExplicitClock;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PostgreSqlOutboxStore" /> class.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source.</param>
     /// <param name="options">The store options.</param>
-    public PostgreSqlOutboxStore(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions? options = null)
+    /// <param name="timeProvider">
+    ///     Optional clock for lease checks and terminal timestamp fallbacks. When <see langword="null" /> or
+    ///     <see cref="TimeProvider.System" />, lease statements read the PostgreSQL database clock; when another
+    ///     clock is supplied, lease statements read it instead.
+    /// </param>
+    public PostgreSqlOutboxStore(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions? options = null, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
 
@@ -139,6 +161,8 @@ public sealed class PostgreSqlOutboxStore :
         _dataSource = dataSource;
         _options = options;
         _tableName = PostgreSqlIdentifier.Qualify(options.SchemaName, options.TableName);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
     /// <summary>
@@ -149,18 +173,24 @@ public sealed class PostgreSqlOutboxStore :
     /// <param name="tableName">The fully qualified outbox table name.</param>
     /// <param name="transactionConnection">The existing open PostgreSQL connection.</param>
     /// <param name="transaction">The existing PostgreSQL transaction.</param>
+    /// <param name="timeProvider">The clock carried from the parent store.</param>
+    /// <param name="useExplicitClock">Whether the carried clock replaced the database clock on the parent store.</param>
     private PostgreSqlOutboxStore(
         NpgsqlDataSource dataSource,
         PostgreSqlOutboxStoreOptions options,
         string tableName,
         NpgsqlConnection? transactionConnection,
-        NpgsqlTransaction? transaction)
+        NpgsqlTransaction? transaction,
+        TimeProvider timeProvider,
+        bool useExplicitClock)
     {
         _dataSource = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _tableName = tableName ?? throw new ArgumentNullException(nameof(tableName));
         _transactionConnection = transactionConnection;
         _transaction = transaction;
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        _useExplicitClock = useExplicitClock;
     }
 
     /// <inheritdoc />
@@ -433,15 +463,20 @@ public sealed class PostgreSqlOutboxStore :
             return await LeasePendingCappedAsync(request, maxPerTenant, cancellationToken).ConfigureAwait(false);
         }
 
+        var now = _useExplicitClock ? _timeProvider.GetUtcNow() : default;
+        var nowExpression = _useExplicitClock ? "@now" : "CURRENT_TIMESTAMP";
+        var leaseExpiresExpression = _useExplicitClock ? "@now + @lease_duration" : "CURRENT_TIMESTAMP + @lease_duration";
+        var staleCutoffExpression = _useExplicitClock ? "@now - @lease_duration" : "CURRENT_TIMESTAMP - @lease_duration";
+
         var sql = $"""
                    WITH candidates AS (
                        SELECT message_id
                        FROM {_tableName}
                        WHERE
                            (@tenant_id IS NULL OR tenant_id = @tenant_id)
-                           AND ((status IN (@pending_status, @failed_status) AND (visible_after IS NULL OR visible_after <= CURRENT_TIMESTAMP))
-                            OR (status = @publishing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= CURRENT_TIMESTAMP)
-                            OR (status = @publishing_status AND lease_expires_at IS NULL AND created_at < CURRENT_TIMESTAMP - @lease_duration))
+                           AND ((status IN (@pending_status, @failed_status) AND (visible_after IS NULL OR visible_after <= {nowExpression}))
+                            OR (status = @publishing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= {nowExpression})
+                            OR (status = @publishing_status AND lease_expires_at IS NULL AND created_at < {staleCutoffExpression}))
                        ORDER BY created_at ASC
                        LIMIT @batch_size
                        FOR UPDATE SKIP LOCKED
@@ -450,10 +485,10 @@ public sealed class PostgreSqlOutboxStore :
                    SET
                        status = @publishing_status,
                        lease_owner = @lease_owner,
-                       lease_expires_at = CURRENT_TIMESTAMP + @lease_duration,
+                       lease_expires_at = {leaseExpiresExpression},
                        lease_generation = outbox.lease_generation + 1,
                        attempt_count = outbox.attempt_count + 1,
-                       last_attempted_at = CURRENT_TIMESTAMP,
+                       last_attempted_at = {nowExpression},
                        last_lease_owner = @lease_owner
                    FROM candidates
                    WHERE outbox.message_id = candidates.message_id
@@ -468,6 +503,7 @@ public sealed class PostgreSqlOutboxStore :
         command.Parameters.AddWithValue("batch_size", request.BatchSize);
         command.Parameters.AddWithValue("lease_owner", request.LeaseOwner);
         command.Parameters.AddWithValue("lease_duration", request.LeaseDuration);
+        AddNowParameter(command, now);
         AddNullableTextParameter(command, "tenant_id", NormalizeTenantFilter(request.TenantId));
 
         return await ReadManyAsync(command, cancellationToken).ConfigureAwait(false);
@@ -497,6 +533,11 @@ public sealed class PostgreSqlOutboxStore :
         int maxPerTenant,
         CancellationToken cancellationToken)
     {
+        var now = _useExplicitClock ? _timeProvider.GetUtcNow() : default;
+        var nowExpression = _useExplicitClock ? "@now" : "CURRENT_TIMESTAMP";
+        var leaseExpiresExpression = _useExplicitClock ? "@now + @lease_duration" : "CURRENT_TIMESTAMP + @lease_duration";
+        var staleCutoffExpression = _useExplicitClock ? "@now - @lease_duration" : "CURRENT_TIMESTAMP - @lease_duration";
+
         var sql = $"""
                    WITH ranked AS (
                        SELECT
@@ -508,9 +549,9 @@ public sealed class PostgreSqlOutboxStore :
                        FROM {_tableName}
                        WHERE
                            (@tenant_id IS NULL OR tenant_id = @tenant_id)
-                           AND ((status IN (@pending_status, @failed_status) AND (visible_after IS NULL OR visible_after <= CURRENT_TIMESTAMP))
-                            OR (status = @publishing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= CURRENT_TIMESTAMP)
-                            OR (status = @publishing_status AND lease_expires_at IS NULL AND created_at < CURRENT_TIMESTAMP - @lease_duration))
+                           AND ((status IN (@pending_status, @failed_status) AND (visible_after IS NULL OR visible_after <= {nowExpression}))
+                            OR (status = @publishing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= {nowExpression})
+                            OR (status = @publishing_status AND lease_expires_at IS NULL AND created_at < {staleCutoffExpression}))
                    ),
                    candidates AS (
                        SELECT message_id
@@ -524,10 +565,10 @@ public sealed class PostgreSqlOutboxStore :
                    SET
                        status = @publishing_status,
                        lease_owner = @lease_owner,
-                       lease_expires_at = CURRENT_TIMESTAMP + @lease_duration,
+                       lease_expires_at = {leaseExpiresExpression},
                        lease_generation = outbox.lease_generation + 1,
                        attempt_count = outbox.attempt_count + 1,
-                       last_attempted_at = CURRENT_TIMESTAMP,
+                       last_attempted_at = {nowExpression},
                        last_lease_owner = @lease_owner
                    FROM candidates
                    WHERE outbox.message_id = candidates.message_id
@@ -543,6 +584,7 @@ public sealed class PostgreSqlOutboxStore :
         command.Parameters.AddWithValue("lease_owner", request.LeaseOwner);
         command.Parameters.AddWithValue("lease_duration", request.LeaseDuration);
         command.Parameters.AddWithValue("max_per_tenant", maxPerTenant);
+        AddNowParameter(command, now);
         AddNullableTextParameter(command, "tenant_id", NormalizeTenantFilter(request.TenantId));
 
         return await ReadManyAsync(command, cancellationToken).ConfigureAwait(false);
@@ -563,6 +605,11 @@ public sealed class PostgreSqlOutboxStore :
             return [];
         }
 
+        var now = _useExplicitClock ? _timeProvider.GetUtcNow() : default;
+        var nowExpression = _useExplicitClock ? "@now" : "CURRENT_TIMESTAMP";
+        var leaseExpiresExpression = _useExplicitClock ? "@now + @lease_duration" : "CURRENT_TIMESTAMP + @lease_duration";
+        var staleCutoffExpression = _useExplicitClock ? "@now - @lease_duration" : "CURRENT_TIMESTAMP - @lease_duration";
+
         var sql = $"""
                    WITH candidates AS (
                        SELECT message_id
@@ -570,18 +617,18 @@ public sealed class PostgreSqlOutboxStore :
                        WHERE message_id = ANY(@message_ids)
                            AND (@tenant_id IS NULL OR tenant_id = @tenant_id)
                            AND ((status IN (@pending_status, @failed_status))
-                            OR (status = @publishing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= CURRENT_TIMESTAMP)
-                            OR (status = @publishing_status AND lease_expires_at IS NULL AND created_at < CURRENT_TIMESTAMP - @lease_duration))
+                            OR (status = @publishing_status AND lease_expires_at IS NOT NULL AND lease_expires_at <= {nowExpression})
+                            OR (status = @publishing_status AND lease_expires_at IS NULL AND created_at < {staleCutoffExpression}))
                        FOR UPDATE SKIP LOCKED
                    )
                    UPDATE {_tableName} AS outbox
                    SET
                        status = @publishing_status,
                        lease_owner = @lease_owner,
-                       lease_expires_at = CURRENT_TIMESTAMP + @lease_duration,
+                       lease_expires_at = {leaseExpiresExpression},
                        lease_generation = outbox.lease_generation + 1,
                        attempt_count = outbox.attempt_count + 1,
-                       last_attempted_at = CURRENT_TIMESTAMP,
+                       last_attempted_at = {nowExpression},
                        last_lease_owner = @lease_owner
                    FROM candidates
                    WHERE outbox.message_id = candidates.message_id
@@ -596,6 +643,7 @@ public sealed class PostgreSqlOutboxStore :
         PostgreSqlParameterExtensions.AddUuidArrayParameter(command, "message_ids", request.MessageIds.ToArray());
         command.Parameters.AddWithValue("lease_owner", request.LeaseOwner);
         command.Parameters.AddWithValue("lease_duration", request.LeaseDuration);
+        AddNowParameter(command, now);
         AddNullableTextParameter(command, "tenant_id", NormalizeTenantFilter(request.TenantId));
 
         return await ReadManyAsync(command, cancellationToken).ConfigureAwait(false);
@@ -610,9 +658,12 @@ public sealed class PostgreSqlOutboxStore :
         ArgumentException.ThrowIfNullOrWhiteSpace(request.LeaseOwner);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(request.LeaseDuration, TimeSpan.Zero);
 
+        var now = _useExplicitClock ? _timeProvider.GetUtcNow() : default;
+        var leaseExpiresExpression = _useExplicitClock ? "@now + @lease_duration" : "CURRENT_TIMESTAMP + @lease_duration";
+
         var sql = $"""
                    UPDATE {_tableName}
-                   SET lease_expires_at = CURRENT_TIMESTAMP + @lease_duration
+                   SET lease_expires_at = {leaseExpiresExpression}
                    WHERE message_id = @message_id
                        AND status = @publishing_status
                        AND lease_owner = @lease_owner
@@ -621,6 +672,7 @@ public sealed class PostgreSqlOutboxStore :
 
         using var command = CreateCommand(sql);
         command.Parameters.AddWithValue("lease_duration", request.LeaseDuration);
+        AddNowParameter(command, now);
         command.Parameters.AddWithValue("message_id", request.MessageId);
         command.Parameters.AddWithValue("publishing_status", (int) OutboxStatus.Publishing);
         command.Parameters.AddWithValue("lease_owner", request.LeaseOwner);
@@ -858,6 +910,28 @@ public sealed class PostgreSqlOutboxStore :
             return [];
         }
 
+        if (_transactionConnection is null || _transaction is null)
+        {
+            // An unbound batch must commit as one unit. Without this transaction every statement
+            // auto-commits, so a failure part-way through leaves earlier rows behind.
+            using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+            var scopedStore = new PostgreSqlOutboxStore(
+                _dataSource,
+                _options,
+                _tableName,
+                connection,
+                transaction,
+                _timeProvider,
+                _useExplicitClock);
+
+            var batchResult = await scopedStore.AddBatchAsync(envelopes, cancellationToken).ConfigureAwait(false);
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return batchResult;
+        }
+
         if (envelopes.Any(envelope => envelope.IdempotencyConflictMode == Messaging.Abstractions.DurableMessaging.IdempotencyConflictMode.Strict))
         {
             var strictResults = new OutboxAppendResult[envelopes.Count];
@@ -1023,7 +1097,7 @@ public sealed class PostgreSqlOutboxStore :
             throw new InvalidOperationException("The supplied connection must already be open.");
         }
 
-        return new PostgreSqlOutboxStore(_dataSource, _options, _tableName, connection, transaction);
+        return new PostgreSqlOutboxStore(_dataSource, _options, _tableName, connection, transaction, _timeProvider, _useExplicitClock);
     }
 
     /// <summary>
@@ -1047,7 +1121,7 @@ public sealed class PostgreSqlOutboxStore :
             using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-            var scopedStore = new PostgreSqlOutboxStore(_dataSource, _options, _tableName, connection, transaction);
+            var scopedStore = new PostgreSqlOutboxStore(_dataSource, _options, _tableName, connection, transaction, _timeProvider, _useExplicitClock);
 
             var result = await scopedStore.PersistTerminalGroupsAsync(
                     published,
@@ -1643,9 +1717,12 @@ public sealed class PostgreSqlOutboxStore :
     /// </summary>
     /// <param name="envelope">The published envelope being persisted.</param>
     /// <returns>The UTC timestamp written to <c>published_at</c>.</returns>
-    private static DateTimeOffset ResolvePublishedAt(OutboxEnvelope envelope)
+    /// <remarks>
+    ///     Falls back to the explicit clock when one was supplied, and to the system UTC clock otherwise.
+    /// </remarks>
+    private DateTimeOffset ResolvePublishedAt(OutboxEnvelope envelope)
     {
-        return envelope.PublishedAt ?? DateTimeOffset.UtcNow;
+        return envelope.PublishedAt ?? (_useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow);
     }
 
     /// <summary>
@@ -1655,11 +1732,12 @@ public sealed class PostgreSqlOutboxStore :
     /// <returns>The UTC timestamp of the first failure.</returns>
     /// <remarks>
     ///     The statement wraps this in <c>COALESCE</c> against the stored value, so a row that already recorded a
-    ///     first failure keeps it and this value is only used for the first one.
+    ///     first failure keeps it and this value is only used for the first one. Falls back to the explicit clock
+    ///     when one was supplied, and to the system UTC clock otherwise.
     /// </remarks>
-    private static DateTimeOffset ResolveFirstFailedAt(OutboxEnvelope envelope)
+    private DateTimeOffset ResolveFirstFailedAt(OutboxEnvelope envelope)
     {
-        return envelope.FirstFailedAt ?? DateTimeOffset.UtcNow;
+        return envelope.FirstFailedAt ?? (_useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow);
     }
 
     /// <summary>
@@ -1667,9 +1745,29 @@ public sealed class PostgreSqlOutboxStore :
     /// </summary>
     /// <param name="envelope">The envelope being persisted.</param>
     /// <returns>The UTC timestamp at which the envelope gave up.</returns>
-    private static DateTimeOffset ResolveDeadLetteredAt(OutboxEnvelope envelope)
+    /// <remarks>
+    ///     Falls back to the explicit clock when one was supplied, and to the system UTC clock otherwise.
+    /// </remarks>
+    private DateTimeOffset ResolveDeadLetteredAt(OutboxEnvelope envelope)
     {
-        return envelope.DeadLetteredAt ?? DateTimeOffset.UtcNow;
+        return envelope.DeadLetteredAt ?? (_useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>
+    ///     Adds the explicit-clock instant as the <c>@now</c> parameter when lease statements read it.
+    /// </summary>
+    /// <param name="command">The command receiving the parameter.</param>
+    /// <param name="now">The instant read from the explicit clock for this statement.</param>
+    /// <remarks>
+    ///     Adds nothing when the database clock is authoritative, because then the statement uses
+    ///     <c>CURRENT_TIMESTAMP</c> and declares no <c>@now</c> parameter.
+    /// </remarks>
+    private void AddNowParameter(NpgsqlCommand command, DateTimeOffset now)
+    {
+        if (_useExplicitClock)
+        {
+            command.Parameters.AddWithValue("now", now);
+        }
     }
 
     /// <summary>

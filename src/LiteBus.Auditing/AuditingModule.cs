@@ -66,6 +66,17 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
+    ///     The capture instance <see cref="AuditingOptions" /> held before any configuration callback ran, compared
+    ///     by reference to tell an explicit <c>Capture</c> call from the builder default.
+    /// </summary>
+    /// <remarks>
+    ///     The builder records no flag for an explicit capture call, and <see cref="AuditCapture.WithChange" />
+    ///     returns a new instance on every call, so any assignment through <c>Capture</c> replaces the default
+    ///     instance. The snapshot is taken in <see cref="EnsureBuilder" /> before the stored callback runs.
+    /// </remarks>
+    private AuditCapture? _defaultCapture;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="AuditingModule" /> class.
     /// </summary>
     /// <param name="configure">The module configuration action.</param>
@@ -168,13 +179,23 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
     /// <param name="options">The auditing options, checked for a store or chain configured alongside the trail.</param>
     /// <param name="recording">The record-production settings holding the application trail.</param>
     /// <exception cref="AuditConfigurationException">
-    ///     An audit store or the hash chain is configured as well, so two receivers would compete for the records.
+    ///     An audit store or the hash chain is configured as well, so two receivers would compete for the records,
+    ///     or a capture mode was configured explicitly, which needs an audit store to take effect.
     /// </exception>
-    private static void BuildApplicationTrail(
+    private void BuildApplicationTrail(
         IModuleConfiguration configuration,
         AuditingOptions options,
         AuditRecordingOptions recording)
     {
+        if (CaptureWasConfiguredExplicitly(options))
+        {
+            throw new AuditConfigurationException(
+                $"Auditing captures with {DescribeCapture(options.Capture)} and sends records to the application trail "
+                + $"'{recording.TrailDescription}', but capture modes need an audit store to take effect, so the "
+                + "configured capture would be silently ignored. Remove Capture to keep the application trail, or "
+                + "remove UseTrail to capture through a store.");
+        }
+
         if (options.TrailType is not null || options.ChainStoreType is not null)
         {
             throw new AuditConfigurationException(
@@ -198,6 +219,54 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
     }
 
     /// <summary>
+    ///     Determines whether the builder capture differs from the default the builder started with.
+    /// </summary>
+    /// <param name="options">The auditing configuration to inspect.</param>
+    /// <returns>
+    ///     <see langword="true" /> when a configuration callback assigned a capture instance other than the default
+    ///     instance, or when the capture is not the default WithChange mode; otherwise, <see langword="false" />.
+    /// </returns>
+    /// <remarks>
+    ///     The reference comparison is the explicit-call check: every <c>Capture</c> call assigns the instance it was
+    ///     given, and the default is the instance captured in <see cref="EnsureBuilder" /> before any callback ran.
+    ///     The value comparison covers a builder whose snapshot is missing.
+    /// </remarks>
+    private bool CaptureWasConfiguredExplicitly(AuditingOptions options)
+    {
+        if (_defaultCapture is not null && !ReferenceEquals(_defaultCapture, options.Capture))
+        {
+            return true;
+        }
+
+        return options.Capture is not AuditCapture.WithChangeCapture { Link: AuditLink.AfterCommit };
+    }
+
+    /// <summary>
+    ///     Describes a capture mode with the stable names configuration errors use.
+    /// </summary>
+    /// <param name="capture">The capture mode to describe.</param>
+    /// <returns>The stable description, such as <c>WithChange(AfterCommit)</c>.</returns>
+    private static string DescribeCapture(AuditCapture capture)
+    {
+        if (capture is AuditCapture.WithChangeCapture withChange)
+        {
+            return $"WithChange({withChange.Link})";
+        }
+
+        if (capture is AuditCapture.AfterCommitThroughOutboxCapture)
+        {
+            return "AfterCommitThroughOutbox";
+        }
+
+        if (capture is AuditCapture.BeforeAndOutcomeCapture)
+        {
+            return "BeforeAndOutcome";
+        }
+
+        return capture.GetType().Name;
+    }
+
+    /// <summary>
     ///     Gets the module builder, running the stored configuration action on first use.
     /// </summary>
     /// <returns>The populated module builder.</returns>
@@ -211,6 +280,7 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         if (_builder is null)
         {
             var moduleBuilder = new AuditingModuleBuilder();
+            _defaultCapture = moduleBuilder.Options.Capture;
             _configure(moduleBuilder);
             _builder = moduleBuilder;
         }
@@ -461,6 +531,12 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
     /// </summary>
     /// <param name="registry">The dependency registry receiving the registration.</param>
     /// <param name="closedTrailType">The closed backend trail type the coordinator writes through.</param>
+    /// <remarks>
+    ///     The same coordinator registers as the delivered-record writer the outbox delivery handler writes
+    ///     through. The handler must never resolve the capturing entry trail registered as
+    ///     <see cref="IAuditTrail" />: a delivered success record written through it would be captured again and,
+    ///     under <see cref="AuditCapture.AfterCommitThroughOutbox" />, enqueued again without end.
+    /// </remarks>
     private static void RegisterCaptureCoordinator(IDependencyRegistry registry, Type closedTrailType)
     {
         registry.Register(new DependencyDescriptor(
@@ -468,6 +544,10 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             provider => new AuditCaptureCoordinator(
                 (IAuditTrail) RequiredService(provider, closedTrailType),
                 (ITransactionalOutbox?) provider.GetService(typeof(ITransactionalOutbox))),
+            InstanceLifetime.Scoped));
+        registry.Register(new DependencyDescriptor(
+            typeof(IDeliveredAuditRecordWriter),
+            provider => (IDeliveredAuditRecordWriter) RequiredService(provider, typeof(IAuditCaptureCoordinator)),
             InstanceLifetime.Scoped));
     }
 

@@ -95,6 +95,74 @@ public sealed class PostgreSqlTransactionalSagaStoreTests
     }
 
     /// <summary>
+    ///     Verifies writes are rejected in require mode even when a data source backs the fallback store.
+    /// </summary>
+    [Fact]
+    public async Task Writes_WhenRequireModeHasDataSourceButNoAmbientTransaction_ShouldThrowInvalidOperationException()
+    {
+        var serializer = new SystemTextJsonMessageSerializer();
+        using var dataSource = new NpgsqlDataSourceBuilder(
+            "Host=localhost;Port=5432;Database=litebus;Username=litebus;Password=litebus").Build();
+        var store = new PostgreSqlTransactionalSagaStore(
+            dataSource,
+            new InactiveTransactionProvider(),
+            serializer,
+            new PostgreSqlSagaStoreOptions(),
+            TransactionalWriteMode.RequireActiveTransaction);
+        var correlation = CreateCorrelation("order-require-with-data-source");
+
+        var save = () => store.SaveAsync(
+            SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0),
+            CancellationToken.None);
+        await save.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var saveAndComplete = () => store.SaveAndCompleteAsync(
+            SagaSaveItem<TestSagaState>.From(correlation, new TestSagaState { Step = 1 }, 0),
+            CancellationToken.None);
+        await saveAndComplete.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var complete = () => store.CompleteAsync(SagaCompleteItem.From(correlation, 1), CancellationToken.None);
+        await complete.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+
+        var purge = () => store.PurgeAsync(
+            new SagaPurgeFilter { SagaDefinitionId = "orders" },
+            CancellationToken.None);
+        await purge.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga writes require*").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Verifies a read without an ambient transaction and without a data source reports the missing read path
+    ///     instead of the writes message.
+    /// </summary>
+    [Fact]
+    public async Task LoadAndQuery_WhenRequireModeHasNoDataSource_ShouldThrowReadMessage()
+    {
+        var serializer = new SystemTextJsonMessageSerializer();
+        var store = new PostgreSqlTransactionalSagaStore(
+            null,
+            new InactiveTransactionProvider(),
+            serializer,
+            new PostgreSqlSagaStoreOptions(),
+            TransactionalWriteMode.RequireActiveTransaction);
+
+        var load = () => store.LoadAsync<TestSagaState>(
+            CreateCorrelation("order-require-read"),
+            CancellationToken.None);
+        await load.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga reads require*").ConfigureAwait(false);
+
+        var query = () => store.QueryAsync(
+            new SagaQueryFilter { SagaDefinitionId = "orders" },
+            CancellationToken.None);
+        await query.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Saga reads require*").ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Creates one correlation in the shared orders saga definition.
     /// </summary>
     /// <param name="correlationId">The correlation identifier.</param>

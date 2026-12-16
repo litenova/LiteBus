@@ -52,6 +52,8 @@ Register the matching `Add*Transport(...)` once at the root. Each dispatch exten
 
 - **`InProcessOutboxDispatchOptions.RequireHandler`** (default `true`; turned off only by `UseInProcessDispatch(dispatch => dispatch.AllowEnvelopesWithoutHandler(reason))`): When a dispatched message has no handler, the attempt fails, retries, and dead-letters. With it off, the message is marked published without any handler having run. The inbox axis cannot fail this way because command mediation requires exactly one handler.
 - **Per-handler envelopes**: In-process outbox dispatch publishes a targeted envelope to its recorded `Handler` alone. The pre, post, error, and completion observers still run (see [Per-Handler Delivery](outbox-enqueue.md#per-handler-delivery)).
+- **Reaction retry**: `OutboxModuleBuilder.UseReactionRetry(Action<OutboxReactionRetryOptions>?)` configures how the in-process dispatcher retries a reaction that met a storage conflict inside the same dispatch. The defaults in `OutboxReactionRetryOptions` are `Enabled = true`, `MaxAttempts = 3` (total attempts per delivery, including the first), `InitialDelay = 100 ms`, `MaxDelay = 5 s`, and jitter on. `UseReactionRetryPolicy<TPolicy>(...)` and `UseReactionRetryPolicyInstance(...)` register a replacement `IOutboxReactionRetryPolicy`. The configured `MaxAttempts` bound is enforced for every policy, including replacements. Business refusals and configuration faults never reach the policy. The policy is consulted on both delivery paths: the background processor pass and immediate dispatch after the commit.
+- **`OutboxDispatchContext`**: In-process outbox dispatch stamps one `OutboxDispatchContext` into the mediation items before publishing, carrying the envelope id (`EnvelopeId`), the contract name (`ContractName`), the attempt number (`AttemptNumber`), the cause (`Cause`), the identity (`Identity`), and the delivery kind (`Kind`). Handlers and observers read it with `OutboxDispatchContext.TryGet`, and retry policies receive the same instance on `OutboxReactionRetryContext.Dispatch`.
 
 ### Extension Points
 
@@ -216,7 +218,7 @@ Register the matching `Add*Transport(...)` once at the root. Each dispatch exten
 - **Description**: A dual-hop topology with a PostgreSQL store
 - **Behavior**: A full processor pass
 - **Expected outcome**: The message reaches the queue, and the row completes in PostgreSQL
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `AmqpOutboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue`
 

@@ -41,9 +41,9 @@ Processors lease batches with `lease_owner` and `lease_expires_at`. During long 
 - Another worker may lease the same row
 - Terminal persist uses conditional update (`lease_owner` match) to avoid overwriting a newer attempt
 
-PostgreSQL and EF Core stores use atomic conditional persist.
+PostgreSQL, SQLite, and EF Core stores use atomic conditional persist.
 
-When the processor cancels a dispatch itself during shutdown, it releases the lease through `ILeaseRenewable.ReleaseLeaseAsync`. The release returns the row to `Pending` (or `Failed` when it already carries an error) with the attempt count decremented, instead of spending an attempt. The InMemory, PostgreSQL, and EF Core inbox and outbox stores implement the method.
+When the processor cancels a dispatch itself during shutdown, it releases the lease through `ILeaseRenewable.ReleaseLeaseAsync`. The release returns the row to `Pending` (or `Failed` when it already carries an error) with the attempt count decremented, instead of spending an attempt. The InMemory, PostgreSQL, SQLite, and EF Core inbox and outbox stores implement the method.
 
 Drain never cancels dispatch. The final pass runs with the uncancelled host token, so in-flight messages complete and persist normally.
 
@@ -68,9 +68,9 @@ See [Hosted Services](../architecture/hosted-services.md) and [Production Runboo
 
 Ingress logs `ingress.ack_failed_after_accept` when ack fails after successful accept. The broker may then redeliver (at-least-once).
 
-## Schema Version 1
+## PostgreSQL Schema Versions by Axis
 
-PostgreSQL inbox, outbox, and saga tables use schema version **1**. The create scripts contain the complete current shape. The schema manager validates existing tables and does not mutate incompatible shapes. See the [Migration Guide](../migration/v6.md) for historical database transitions.
+PostgreSQL inbox tables use schema version **1**. PostgreSQL outbox tables use schema version **2**, which adds the nullable `handler` column to the version 1 shape; `EnsureAsync` upgrades version 1 outbox tables automatically. PostgreSQL saga tables use schema version **2**; `EnsureAsync` upgrades version 1 saga tables automatically. The create scripts contain the complete current shape for each axis. The schema manager validates existing tables and does not mutate incompatible shapes. See the [Migration Guide](../migration/v6.md) for historical database transitions.
 
 ## Comparison Table
 

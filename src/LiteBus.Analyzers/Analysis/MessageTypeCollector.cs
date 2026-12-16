@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -14,7 +15,9 @@ namespace LiteBus.Analyzers.Analysis;
 ///     One instance serves one compilation and one <see cref="MessageKind" />. Symbol actions feed source types
 ///     through <see cref="Add" />. <see cref="ToMessageTypes" /> returns the analyzed assembly's own messages in
 ///     discovery order, while <see cref="ToOpenGenericMainHandlers" /> additionally appends referenced assemblies,
-///     whose handlers still satisfy coverage.
+///     whose handlers still satisfy coverage. Each <see cref="ToOpenGenericMainHandlers" /> call re-walks the
+///     referenced assemblies with a call-local processed set, so repeated calls return the same referenced handlers
+///     instead of losing them after the first call.
 /// </remarks>
 internal sealed class MessageTypeCollector
 {
@@ -34,7 +37,8 @@ internal sealed class MessageTypeCollector
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processedMessages = new(SymbolEqualityComparer.Default);
 
     /// <summary>
-    ///     The handler types already inspected, shared by the source and referenced assembly passes.
+    ///     The source handler types already inspected. Referenced assembly walks use a call-local set instead, so a
+    ///     second <see cref="ToOpenGenericMainHandlers" /> call still returns the referenced handlers.
     /// </summary>
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processedHandlers = new(SymbolEqualityComparer.Default);
 
@@ -113,6 +117,11 @@ internal sealed class MessageTypeCollector
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>All discovered open generic main handler type definitions.</returns>
+    /// <remarks>
+    ///     The referenced assembly walk uses a processed set that lives only for this call. Sharing the source
+    ///     processed set across calls would drop every referenced handler on the second call, because the first call
+    ///     has already marked each referenced handler as processed.
+    /// </remarks>
     internal ImmutableArray<INamedTypeSymbol> ToOpenGenericMainHandlers(CancellationToken cancellationToken = default)
     {
         var compilation = _typeCache.Compilation;
@@ -126,6 +135,8 @@ internal sealed class MessageTypeCollector
             .ThenBy(entry => LiteBusSymbols.GetMetadataName(entry.Symbol), StringComparer.Ordinal)
             .Select(entry => entry.Symbol));
 
+        var referencedProcessedHandlers = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+
         foreach (var reference in compilation.References)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -138,7 +149,7 @@ internal sealed class MessageTypeCollector
 
             foreach (var module in assemblySymbol.Modules)
             {
-                CollectOpenGenericHandlersFromNamespace(module.GlobalNamespace, builder);
+                CollectOpenGenericHandlersFromNamespace(module.GlobalNamespace, builder, referencedProcessedHandlers);
             }
         }
 
@@ -202,17 +213,21 @@ internal sealed class MessageTypeCollector
     /// </summary>
     /// <param name="namespaceSymbol">The namespace to walk.</param>
     /// <param name="builder">The handler builder.</param>
-    private void CollectOpenGenericHandlersFromNamespace(INamespaceSymbol namespaceSymbol, ImmutableArray<INamedTypeSymbol>.Builder builder)
+    /// <param name="referencedProcessedHandlers">The handlers already inspected by the current referenced walk.</param>
+    private void CollectOpenGenericHandlersFromNamespace(
+        INamespaceSymbol namespaceSymbol,
+        ImmutableArray<INamedTypeSymbol>.Builder builder,
+        HashSet<INamedTypeSymbol> referencedProcessedHandlers)
     {
         foreach (var member in namespaceSymbol.GetMembers())
         {
             if (member is INamespaceSymbol nestedNamespace)
             {
-                CollectOpenGenericHandlersFromNamespace(nestedNamespace, builder);
+                CollectOpenGenericHandlersFromNamespace(nestedNamespace, builder, referencedProcessedHandlers);
             }
             else if (member is INamedTypeSymbol namedType)
             {
-                AddReferencedOpenGenericHandler(namedType, builder);
+                AddReferencedOpenGenericHandler(namedType, builder, referencedProcessedHandlers);
             }
         }
     }
@@ -222,9 +237,13 @@ internal sealed class MessageTypeCollector
     /// </summary>
     /// <param name="symbol">The candidate handler type symbol.</param>
     /// <param name="builder">The handler builder.</param>
-    private void AddReferencedOpenGenericHandler(INamedTypeSymbol symbol, ImmutableArray<INamedTypeSymbol>.Builder builder)
+    /// <param name="referencedProcessedHandlers">The handlers already inspected by the current referenced walk.</param>
+    private void AddReferencedOpenGenericHandler(
+        INamedTypeSymbol symbol,
+        ImmutableArray<INamedTypeSymbol>.Builder builder,
+        HashSet<INamedTypeSymbol> referencedProcessedHandlers)
     {
-        if (!_processedHandlers.TryAdd(symbol, 0))
+        if (!referencedProcessedHandlers.Add(symbol))
         {
             return;
         }
@@ -238,7 +257,7 @@ internal sealed class MessageTypeCollector
 
         foreach (var nestedType in symbol.GetTypeMembers())
         {
-            AddReferencedOpenGenericHandler(nestedType, builder);
+            AddReferencedOpenGenericHandler(nestedType, builder, referencedProcessedHandlers);
         }
     }
 

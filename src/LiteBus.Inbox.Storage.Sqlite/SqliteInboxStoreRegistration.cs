@@ -20,21 +20,29 @@ public sealed class SqliteInboxStoreRegistration
     private readonly SqliteInboxWorkSignal? _workSignal;
 
     /// <summary>
+    ///     The optional clock shared with bound stores created from this registration.
+    /// </summary>
+    private readonly TimeProvider? _timeProvider;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="SqliteInboxStoreRegistration" /> class.
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
     /// <param name="options">The inbox store options.</param>
     /// <param name="workSignal">The optional work signal to notify on direct store writes.</param>
+    /// <param name="timeProvider">The optional clock bound stores use for lease and terminal timestamps.</param>
     public SqliteInboxStoreRegistration(
         SqliteConnectionFactory connectionFactory,
         SqliteInboxStoreOptions options,
-        SqliteInboxWorkSignal? workSignal = null)
+        SqliteInboxWorkSignal? workSignal = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
         ArgumentNullException.ThrowIfNull(options);
         ConnectionFactory = connectionFactory;
         Options = options;
         _workSignal = workSignal;
+        _timeProvider = timeProvider;
     }
 
     /// <summary>
@@ -55,7 +63,7 @@ public sealed class SqliteInboxStoreRegistration
     /// <returns>A transactional inbox store participating in the supplied transaction.</returns>
     public ITransactionalInboxStore CreateTransactionalStore(SqliteConnection connection, SqliteTransaction transaction)
     {
-        var store = new SqliteInboxStore(ConnectionFactory, Options, _workSignal);
+        var store = new SqliteInboxStore(ConnectionFactory, Options, _workSignal, _timeProvider);
         return store.UseExistingConnection(connection, transaction);
     }
 }

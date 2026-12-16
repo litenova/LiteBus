@@ -28,7 +28,7 @@ namespace LiteBus.Auditing.Capture;
 ///         record overwrites rather than duplicates.
 ///     </para>
 /// </remarks>
-internal sealed class AuditCaptureCoordinator : IAuditCaptureCoordinator
+internal sealed class AuditCaptureCoordinator : IAuditCaptureCoordinator, IDeliveredAuditRecordWriter
 {
     /// <summary>
     ///     Receives captured records: staged in the business transaction for successes, immediately otherwise.
@@ -79,6 +79,22 @@ internal sealed class AuditCaptureCoordinator : IAuditCaptureCoordinator
         {
             await EnqueueForDeliveryAsync(record, cancellationToken).ConfigureAwait(false);
             return;
+        }
+
+        await _trail.WriteAsync(record, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask WriteDeliveredAsync(AuditRecord record, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+
+        // A delivered record keeps the identifier it was enqueued with on every path, so a redelivery overwrites
+        // the same stored document. The empty-identifier assignment matches CaptureAsync for records that carry
+        // none.
+        if (record.Id == Guid.Empty)
+        {
+            record = record with { Id = Guid.CreateVersion7() };
         }
 
         await _trail.WriteAsync(record, cancellationToken).ConfigureAwait(false);

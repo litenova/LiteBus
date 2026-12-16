@@ -119,6 +119,7 @@ internal static class SqsMessageMapper
         var body = DecodeBody(message);
         var headers = CopyMessageAttributes(message.MessageAttributes);
         ExpandPackedHeaders(headers);
+        var liteBusMessageId = GetAttribute(headers, TransportHeaders.MessageId);
 
         return new TransportMessage
         {
@@ -127,7 +128,7 @@ internal static class SqsMessageMapper
             Headers = headers,
             Destination = queueUrl,
             Route = GetAttribute(headers, TransportHeaders.Route),
-            MessageId = message.MessageId ?? GetAttribute(headers, TransportHeaders.MessageId),
+            MessageId = string.IsNullOrWhiteSpace(liteBusMessageId) ? message.MessageId : liteBusMessageId,
             CorrelationId = GetAttribute(headers, TransportHeaders.CorrelationId),
             Redelivered = message.Attributes?.TryGetValue("ApproximateReceiveCount", out var count) == true &&
                           int.TryParse(count, NumberStyles.Integer, CultureInfo.InvariantCulture, out var receiveCount) &&

@@ -65,7 +65,7 @@ Because `IInboxManager.QueryAsync` and `IOutboxManager.QueryAsync` return envelo
 ### Configuration
 
 - **`InboxProcessorOptions`** and **`OutboxProcessorOptions`**: The batch size, lease duration, retry policy, and hook failure policy affect transition timing and terminal outcomes.
-- **Retention host options**: They set the cutoff age and poll interval on the cleanup background services.
+- **Retention host options**: `EnableCleanup(...)` on the inbox or outbox builder registers the cleanup loop. `InboxCleanupHostOptions` and `OutboxCleanupHostOptions` set the cutoff age (`Retention`, `null` by default so nothing is deleted) and the poll interval (`Interval`, one hour by default).
 - Store-specific behavior: the conditional persist matches `lease_owner` on the PostgreSQL and EF adapters.
 
 ### Extension Points
@@ -300,7 +300,7 @@ Lifecycle depth and processor state are exported through the `LiteBus.Inbox` and
 - **Description**: The processor failure path end to end
 - **Behavior**: `ProcessPendingAsync` runs with a throwing handler
 - **Expected outcome**: Failed status and `visible_after` in the database
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlInboxEndToEndTests.ProcessPendingAsync_WhenMaxAttemptsExceeded_ShouldMoveToDeadLetter`
 
@@ -309,7 +309,7 @@ Lifecycle depth and processor state are exported through the `LiteBus.Inbox` and
 - **Description**: Retry exhaustion end to end
 - **Behavior**: Repeated failures until max attempts
 - **Expected outcome**: DeadLettered status in the database
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 #### `PostgreSqlOutboxEndToEndTests.ProcessPendingAsync_WhenMaxAttemptsExceeded_ShouldMoveToDeadLetter`
 
@@ -318,7 +318,7 @@ Lifecycle depth and processor state are exported through the `LiteBus.Inbox` and
 - **Description**: Outbox retry exhaustion end to end
 - **Behavior**: Repeated dispatch failures
 - **Expected outcome**: DeadLettered status in the database
-- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
+- **Remarks**: `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
 ### Untested Use Cases
 

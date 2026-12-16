@@ -13,7 +13,7 @@ Polymorphic dispatch uses `ActualTypeOrFirstAssignableTypeMessageResolveStrategy
 2. Otherwise pick the most-derived assignable descriptor.
 3. Throw `AmbiguousMessageResolveException` when multiple assignable descriptors share the top depth.
 
-Pipeline stages also run indirect handlers for assignable base and interface types. That enables cross-cutting behavior on shared marker interfaces while preserving the strict single-handler rules for command and query main handlers.
+Pipeline stages also run indirect pre, post, and error handlers for assignable base and interface types. Main handler resolution stays single-handler for commands and queries, so the one winning descriptor still decides which main handler runs.
 
 ## Public Surface
 

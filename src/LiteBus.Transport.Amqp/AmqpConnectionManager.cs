@@ -70,7 +70,10 @@ public sealed class AmqpConnectionManager : IAmqpConnectionManager
     /// <remarks>
     ///     Broker connectivity exceptions are handled explicitly so connection failures increment the circuit breaker.
     ///     The final <see cref="Exception" /> handler records any other non-cancellation failure before rethrowing.
-    ///     Cancelled attempts release the permit so a cancelled half-open probe does not wedge the circuit.
+    ///     Cancelled attempts release the permit so a cancelled half-open probe does not wedge the circuit. When
+    ///     automatic recovery is enabled, a connection that reports not open is retained for the RabbitMQ client to
+    ///     recover instead of being disposed and replaced, so a network blip does not destroy the recovering
+    ///     connection that existing channels and consumers depend on.
     /// </remarks>
     public async Task<IConnection> GetConnectionAsync(CancellationToken cancellationToken = default)
     {
@@ -85,6 +88,13 @@ public sealed class AmqpConnectionManager : IAmqpConnectionManager
         {
             if (_connection is { IsOpen: true })
             {
+                return _connection;
+            }
+
+            if (_connection is not null && _options.AutomaticRecoveryEnabled)
+            {
+                // The RabbitMQ client reports a recovering connection as not open. Retain it so automatic
+                // recovery can restore the connection and its channels instead of disposing them mid-recovery.
                 return _connection;
             }
 

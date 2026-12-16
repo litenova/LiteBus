@@ -18,17 +18,13 @@ dotnet build LiteBus.slnx
 
 ## Test
 
-Run the full suite with this command.
+Run the unit test projects locally, one project at a time.
 
 ```bash
-dotnet test LiteBus.slnx
+dotnet test tests/<Project>.UnitTests --no-build
 ```
 
-`LiteBus.Storage.IntegrationTests` uses Testcontainers and needs a running Docker daemon. Without Docker those tests skip during fixture setup. Exclude the PostgreSQL integration tests with this filter.
-
-```bash
-dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
-```
+Do not run `dotnet test LiteBus.slnx` or the `*.IntegrationTests` projects locally. Those projects start PostgreSQL, SQL Server, MySQL, and broker containers through Testcontainers, so they take far longer on one machine than in CI. CI runs the integration suites on every push. A filter that excludes only PostgreSQL-named tests does not make a local full-suite run container-free, because the other suites still start their own database and broker containers.
 
 See [Testing LiteBus](../testing/application-testing.md) for the in-memory test patterns and the registry helper used in host-based tests.
 
@@ -54,7 +50,7 @@ Update `Changelog.md` in the version's cumulative section as work lands when you
 
 ## Pull Request Expectations
 
-Follow existing naming, project layout, and module patterns. Keep your change scoped to the task. Build the solution and fix documentation analyzer warnings before you submit. Run the test suite. When you cannot run Docker, CI runs the PostgreSQL integration tests.
+Follow existing naming, project layout, and module patterns. Keep your change scoped to the task. Build the solution and fix documentation analyzer warnings before you submit. Run the unit test projects for the area you changed. CI runs the integration suites, including the PostgreSQL tests, so you do not need a local container runtime to prove them.
 
 ## Next
 

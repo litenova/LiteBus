@@ -1,4 +1,6 @@
+using System.Net;
 using System.Reflection;
+using Amazon.Runtime;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using LiteBus.Transport.Abstractions;
@@ -103,6 +105,204 @@ public sealed class SqsConsumerTests
 
             var waitAfterStop = () => consumer.WaitUntilStoppedAsync();
             await waitAfterStop.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies transient receive failures back off and keep polling until a delivery arrives.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task Receive_TransientFailures_ShouldBackOffAndKeepPolling()
+    {
+        var client = DispatchProxy.Create<IAmazonSQS, FakeSqsProxy>();
+        var fake = (FakeSqsProxy) (object) client;
+
+        var good = new Message
+        {
+            MessageId = "good-1",
+            Body = """{"ok":true}""",
+            ReceiptHandle = "receipt-good"
+        };
+
+        var receiveCalls = 0;
+        fake.ReceiveFunc = (request, cancellationToken) =>
+        {
+            var call = Interlocked.Increment(ref receiveCalls);
+
+            if (call == 1)
+            {
+                throw new AmazonSQSException(
+                    "slow down",
+                    ErrorType.Sender,
+                    "Throttling",
+                    "req-throttled",
+                    HttpStatusCode.TooManyRequests);
+            }
+
+            if (call == 2)
+            {
+                throw new AmazonClientException("request timeout");
+            }
+
+            if (call == 3)
+            {
+                return Task.FromResult(new ReceiveMessageResponse { Messages = [good] });
+            }
+
+            return BlockUntilCancelledAsync(cancellationToken);
+        };
+
+        var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new AwsSqsTransportOptions
+        {
+            PollBackoffInitial = TimeSpan.FromMilliseconds(10),
+            PollBackoffMultiplier = 2.0,
+            PollBackoffMax = TimeSpan.FromMilliseconds(100)
+        };
+        var consumer = new SqsConsumer(client, options);
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                new TransportConsumerOptions
+                {
+                    Destination = "https://sqs.us-east-1.amazonaws.com/123/orders",
+                    ReceiveBatchSize = 1
+                },
+                async (message, cancellationToken) =>
+                {
+                    await message.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                    handled.TrySetResult();
+                }).ConfigureAwait(false);
+
+            await handled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            receiveCalls.Should().BeGreaterThanOrEqualTo(3);
+            fake.DeletedReceipts.Should().Contain("receipt-good");
+        }
+    }
+
+    /// <summary>
+    ///     Verifies a permanent receive failure faults the wait handle while stop completes without throwing.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task Receive_PermanentServiceFailure_ShouldFaultWaitUntilStoppedAsyncAndNotStopAsync()
+    {
+        var client = DispatchProxy.Create<IAmazonSQS, FakeSqsProxy>();
+        var fake = (FakeSqsProxy) (object) client;
+        fake.ReceiveFunc = (_, _) => throw new AmazonSQSException(
+            "queue does not exist",
+            ErrorType.Sender,
+            "AWS.SimpleQueueService.NonExistentQueue",
+            "req-missing",
+            HttpStatusCode.BadRequest);
+
+        var consumer = new SqsConsumer(client, new AwsSqsTransportOptions());
+        await using (consumer.ConfigureAwait(false))
+        {
+            static Task OnMessage(TransportMessage message, CancellationToken token) => Task.CompletedTask;
+
+            await consumer.StartAsync(
+                new TransportConsumerOptions
+                {
+                    Destination = "https://sqs.us-east-1.amazonaws.com/123/orders",
+                    ReceiveBatchSize = 1
+                },
+                OnMessage).ConfigureAwait(false);
+
+            var waitBeforeStop = () => consumer.WaitUntilStoppedAsync();
+            await waitBeforeStop.Should().ThrowAsync<AmazonSQSException>().ConfigureAwait(false);
+
+            var stop = () => consumer.StopAsync();
+            await stop.Should().NotThrowAsync().ConfigureAwait(false);
+
+            var waitAfterStop = () => consumer.WaitUntilStoppedAsync();
+            await waitAfterStop.Should().ThrowAsync<AmazonSQSException>().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies cancelling the stop wait while a handler ignores cancellation keeps the loop handles, so a
+    ///     restart is refused and a later stop finishes the drain.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task StopAsync_WhenCallerCancelsWaitWhileHandlerRuns_ShouldKeepHandlesUntilLaterStop()
+    {
+        var client = DispatchProxy.Create<IAmazonSQS, FakeSqsProxy>();
+        var fake = (FakeSqsProxy) (object) client;
+
+        var good = new Message
+        {
+            MessageId = "good-1",
+            Body = """{"ok":true}""",
+            ReceiptHandle = "receipt-good"
+        };
+
+        var receiveCalls = 0;
+        fake.ReceiveFunc = (request, cancellationToken) =>
+        {
+            if (Interlocked.Increment(ref receiveCalls) == 1)
+            {
+                return Task.FromResult(new ReceiveMessageResponse { Messages = [good] });
+            }
+
+            return BlockUntilCancelledAsync(cancellationToken);
+        };
+
+        var handlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseHandler = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerCalls = 0;
+
+        var consumer = new SqsConsumer(client, new AwsSqsTransportOptions());
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                new TransportConsumerOptions
+                {
+                    Destination = "https://sqs.us-east-1.amazonaws.com/123/orders",
+                    ReceiveBatchSize = 1
+                },
+                async (message, cancellationToken) =>
+                {
+                    if (Interlocked.Increment(ref handlerCalls) == 1)
+                    {
+                        handlerEntered.TrySetResult();
+                        await releaseHandler.Task.ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+
+            await handlerEntered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+
+            using var stopCts = new CancellationTokenSource();
+            var stopTask = consumer.StopAsync(stopCts.Token);
+            stopCts.Cancel();
+
+            var stop = () => stopTask;
+            await stop.Should().NotThrowAsync().ConfigureAwait(false);
+
+            var restart = () => consumer.StartAsync(
+                new TransportConsumerOptions
+                {
+                    Destination = "https://sqs.us-east-1.amazonaws.com/123/orders",
+                    ReceiveBatchSize = 1
+                },
+                static (message, cancellationToken) => Task.CompletedTask);
+            await restart.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+
+            releaseHandler.TrySetResult();
+            await consumer.StopAsync().ConfigureAwait(false);
+
+            await consumer.StartAsync(
+                new TransportConsumerOptions
+                {
+                    Destination = "https://sqs.us-east-1.amazonaws.com/123/orders",
+                    ReceiveBatchSize = 1
+                },
+                static (message, cancellationToken) => Task.CompletedTask).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
         }
     }
 

@@ -24,7 +24,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 `AppDbContext` must derive from `DbContext` and implement `IAuditDbContext`, which exposes `DbSet<AuditSegmentHeadEntity> AuditSegmentHeads` and `DbSet<AuditCheckpointEntity> AuditCheckpoints`. Stored documents need no `DbSet` property: the model configuration adds them. The context type parameter on `UseEntityFrameworkCoreStore<TContext>` proves at compile time that the application context joins audit storage:
 
 ```csharp
-services.AddLiteBus(registry => registry.AddAuditing(auditing => auditing
+services.AddLiteBus(builder => builder.AddAuditing(auditing => auditing
     .Capture(AuditCapture.WithChange())
     .UseEntityFrameworkCoreStore<AppDbContext>()
     .UseHashChain(chain => chain
@@ -40,6 +40,8 @@ A record for a successful mediation is staged on the scoped context and committe
 A record for a denial, failure, cancellation, or invalid message cannot ride that transaction, because the unit of work rolls the scoped context back on exactly those paths. Those records are staged out of band on an isolated context and saved immediately, so a refusal or a fault is still recorded when the change it describes never commits, and the linker still positions them. Register `EfCoreAuditDbContextFactory<TContext>` behind an Entity Framework context factory so the isolated contexts can be opened:
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
+
 services.AddDbContextFactory<AppDbContext>(options => options.UseNpgsql(connectionString));
 services.AddSingleton<IAuditDbContextFactory, EfCoreAuditDbContextFactory<AppDbContext>>();
 ```
@@ -48,7 +50,9 @@ The store creates and disposes one isolated context per out-of-band record.
 
 ## Chain Defaults
 
-With no chain configuration beyond `UseHashChain`, the chain stores `EfCoreAuditRecord` entities, segments them by `{category}/{year}` (with `uncategorized` for a record that carries no category), hashes them with the `sha256-v2` scheme, and cuts a checkpoint every 100 records. The default segmenter describes each segment with the record tenant and the `category` and `year` attributes, so listing, expiry, and erasure select segments without parsing keys. Segments open without a genesis document.
+With no chain configuration beyond `UseHashChain`, the chain stores `EfCoreAuditRecord` entities, segments them by `{category}/{year}/{tenant}` when a record carries a tenant and by `{category}/{year}` when it does not (with `uncategorized` for a record that carries no category), hashes them with the `sha256-v2` scheme, and cuts a checkpoint every 100 records. The default segmenter describes each segment with the record tenant and the `category` and `year` attributes, so listing, expiry, and erasure select segments without parsing keys. Segments open without a genesis document.
+
+Migration note: tenant segments written before this change stay under their old `{category}/{year}` key. Tenant records written after the change open a new `{category}/{year}/{tenant}` segment, so verify, list, and expire both segment forms during the transition; records already written do not move.
 
 Resolve `IAuditChain` to operate on segments: `VerifyAsync` and `VerifyFromAsync` verify, `CutCheckpointAsync` cuts a checkpoint now, `ListSegmentsAsync` lists by filter, and `ExpireSegmentAsync` and `EraseAsync` delete. See [Auditing](../concepts/auditing.md#verifying-a-segment) and [Auditing](../concepts/auditing.md#segments-expiry-and-erasure).
 
@@ -64,3 +68,4 @@ Hash-chained appends serialize per segment through the segment head row version.
 - [Marten Audit Storage](auditing-marten.md)
 - [PostgreSQL Audit Storage](auditing-postgresql.md)
 - [Outbox Entity Framework Core Storage](outbox-ef-core-storage.md)
+- [SQLite Audit Storage](auditing-sqlite.md)

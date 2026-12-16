@@ -234,17 +234,19 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          for package in ./artifacts/*.nupkg; do
-            dotnet nuget push "${package}" --api-key "${NUGET_API_KEY}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          done
+          # Six concurrent pushes: about a hundred packages pushed one at a time spends most of the step waiting on
+          # round trips. xargs exits non-zero when any push fails, so a failed package still fails the release.
+          find ./artifacts -maxdepth 1 -name '*.nupkg' -print0 \
+            | xargs -0 -n 1 -P 6 sh -c 'dotnet nuget push "$1" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate' _
 
       - name: Publish to GitHub Packages
         env:
           GH_PACKAGES_TOKEN: ${{ github.token }}
         run: |
-          for package in ./artifacts/*.nupkg; do
-            dotnet nuget push "${package}" --api-key "${GH_PACKAGES_TOKEN}" --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" --skip-duplicate
-          done
+          # Six concurrent pushes, as with NuGet above: one package at a time spends most of the step waiting on
+          # round trips. xargs exits non-zero when any push fails, so a failed package still fails the release.
+          find ./artifacts -maxdepth 1 -name '*.nupkg' -print0 \
+            | xargs -0 -n 1 -P 6 sh -c 'dotnet nuget push "$1" --api-key "$GH_PACKAGES_TOKEN" --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" --skip-duplicate' _
 
       - name: Package GitHub Release Archive
         env:

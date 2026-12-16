@@ -21,7 +21,8 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
     private readonly TimeProvider _clock;
 
     /// <summary>
-    ///     The singleton saga store used when immediate commit fallback is enabled.
+    ///     The singleton saga store used for reads without an ambient transaction and for writes when immediate
+    ///     commit fallback is enabled.
     /// </summary>
     private readonly SqliteSagaStore? _fallbackStore;
 
@@ -109,7 +110,7 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
                 .ConfigureAwait(false);
         }
 
-        return await RequireFallbackStore().LoadAsync<TState>(correlation, cancellationToken).ConfigureAwait(false);
+        return await RequireFallbackStoreForRead().LoadAsync<TState>(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -137,7 +138,7 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
             return;
         }
 
-        await RequireFallbackStore().SaveAsync(item, cancellationToken).ConfigureAwait(false);
+        await RequireFallbackStoreForWrite().SaveAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -165,7 +166,7 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
             return;
         }
 
-        await RequireFallbackStore().SaveAndCompleteAsync(item, cancellationToken).ConfigureAwait(false);
+        await RequireFallbackStoreForWrite().SaveAndCompleteAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -187,7 +188,7 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
             return;
         }
 
-        await RequireFallbackStore().CompleteAsync(item, cancellationToken).ConfigureAwait(false);
+        await RequireFallbackStoreForWrite().CompleteAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -204,7 +205,7 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
                 .ConfigureAwait(false);
         }
 
-        return await RequireFallbackStore().QueryAsync(filter, cancellationToken).ConfigureAwait(false);
+        return await RequireFallbackStoreForRead().QueryAsync(filter, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -224,20 +225,42 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
                 .ConfigureAwait(false);
         }
 
-        return await RequireFallbackStore().PurgeAsync(filter, cancellationToken).ConfigureAwait(false);
+        return await RequireFallbackStoreForWrite().PurgeAsync(filter, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    ///     Resolves the fallback singleton store used when immediate commit is enabled.
+    ///     Resolves the fallback singleton store used for a read when no ambient transaction is active.
+    /// </summary>
+    /// <returns>The fallback saga store.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when no connection factory was supplied, so neither an ambient transaction nor the fallback store
+    ///     can serve the read.
+    /// </exception>
+    private SqliteSagaStore RequireFallbackStoreForRead()
+    {
+        if (_fallbackStore is not null)
+        {
+            return _fallbackStore;
+        }
+
+        throw new InvalidOperationException(
+            "Saga reads require an active SQLite transaction or a SQLite connection factory. " +
+            "Activate ISqliteTransactionProvider in the current scope (for example by registering SqliteUnitOfWork " +
+            "or opening BEGIN IMMEDIATE in unit-of-work middleware) or supply a connection factory when composing " +
+            "SqliteTransactionalSagaStore.");
+    }
+
+    /// <summary>
+    ///     Resolves the fallback singleton store used for a write when no ambient transaction is active.
     /// </summary>
     /// <returns>The fallback saga store.</returns>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
     ///     transaction is active.
     /// </exception>
-    private SqliteSagaStore RequireFallbackStore()
+    private SqliteSagaStore RequireFallbackStoreForWrite()
     {
-        if (_fallbackStore is not null)
+        if (_writeMode == SqliteTransactionalWriteMode.AllowImmediateCommit && _fallbackStore is not null)
         {
             return _fallbackStore;
         }

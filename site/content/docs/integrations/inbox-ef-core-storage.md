@@ -15,7 +15,7 @@ For PostgreSQL-backed apps that use raw Npgsql inbox storage instead, see [Postg
 ```csharp
 services.AddDbContextFactory<AppDbContext>(options => options.UseNpgsql(connectionString));
 
-builder.Services.AddLiteBus(builder =>
+services.AddLiteBus(builder =>
 {
     builder.AddMessaging(_ => { });
     builder.AddInbox(inbox =>
@@ -162,3 +162,4 @@ Register storage and a dispatcher before `EnableInboxProcessor()`. Module build 
 - [Hosted Services](../architecture/hosted-services.md)
 - [PostgreSQL Schema Management](postgresql-schema-management.md)
 - [Outbox Entity Framework Core Storage](outbox-ef-core-storage.md)
+- [SQLite Inbox Storage](sqlite-inbox-storage.md)

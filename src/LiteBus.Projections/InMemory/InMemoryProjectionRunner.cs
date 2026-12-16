@@ -19,9 +19,10 @@ namespace LiteBus.Projections;
 ///     <para>
 ///         Stateful projections retry on <see cref="ProjectionConcurrencyException" /> by reloading current state
 ///         and re-running the pure <c>Apply</c> function, up to
-///         <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries. Monotonic version guards on
-///         <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" /> and on versioned stateful results keep
-///         out-of-order retries from regressing newer state.
+///         <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries. Monotonic version guards keep
+///         out-of-order retries from regressing newer state: <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" />
+///         stamps its explicit version, and every other successful write of a value that implements
+///         <see cref="IVersionedReadModel" /> stamps the value version.
 ///     </para>
 /// </remarks>
 public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner

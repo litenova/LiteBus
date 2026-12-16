@@ -28,6 +28,39 @@ RabbitMQ's default exchange has an empty name and routes directly to the queue n
 | `AmqpTransportConfigurationException` | Invalid AMQP configuration error |
 | `AmqpMessageReturnedException` | Mandatory publication returned as unroutable |
 
+### AMQP Publish and Receive Models
+
+`AmqpPublishRequest`:
+
+| Property | Type | Purpose |
+| --- | --- | --- |
+| `Exchange` | `string` (required) | Target exchange, or an empty string for the default exchange |
+| `RoutingKey` | `string` (required) | Routing key used by the exchange |
+| `Body` | `ReadOnlyMemory<byte>` (required) | Message body |
+| `Headers` | `IReadOnlyDictionary<string, object?>?` | Application headers |
+| `ContentType` | `string` | MIME content type (default `application/json`) |
+| `ContentEncoding` | `string?` | Content encoding |
+| `Persistent` | `bool` | Persist the message (default `true`) |
+| `Mandatory` | `bool` | Require routing to at least one queue (default `true`) |
+| `MessageId` | `string?` | AMQP message identifier |
+| `CorrelationId` | `string?` | AMQP correlation identifier |
+
+`AmqpReceivedMessage`:
+
+| Property | Type | Purpose |
+| --- | --- | --- |
+| `Body` | `ReadOnlyMemory<byte>` (required) | Delivery body |
+| `Headers` | `IReadOnlyDictionary<string, object?>` (required) | Application headers |
+| `DeliveryTag` | `ulong` (required) | Broker delivery tag for acknowledgement |
+| `Exchange` | `string?` | Exchange the message was published to |
+| `RoutingKey` | `string?` | Routing key the message was published with |
+| `QueueName` | `string?` | Queue the message was consumed from, when tracked |
+| `MessageId` | `string?` | AMQP message identifier |
+| `CorrelationId` | `string?` | AMQP correlation identifier |
+| `Redelivered` | `bool` | Whether the broker previously attempted delivery |
+| `AckDelegate` | `Func<bool, CancellationToken, Task>` (required) | Acknowledgement delegate |
+| `NackDelegate` | `Func<bool, bool, CancellationToken, Task>` (required) | Negative acknowledgement delegate |
+
 ### Options
 
 | Type | Property | Default | Purpose |
@@ -72,13 +105,13 @@ RabbitMQ's default exchange has an empty name and routes directly to the queue n
 
 ## Invariants
 
-- AMQP is exclusive per process. Adding a second broker module fails the standard duplicate-service composition validation.
+- AMQP is exclusive per process. A second transport module fails composition with `ModuleCompositionException` naming both modules, thrown by `TransportMetricsRegistration.RegisterIfNeeded` before the second module registers any service.
 - `TransportMessage` ack delegates map directly to `basic.ack` and `basic.nack`.
 - Circuit breaker and metrics register once per module configuration using broker tag `amqp`.
 - Publisher circuits use the named exchange as their scope. The empty-name default exchange uses its queue routing key.
 - A mandatory publication that the broker returns as unroutable throws `AmqpMessageReturnedException` without recording a broker circuit failure. A non-mandatory publication to an unroutable address still succeeds, and the broker drops the message.
 - A cancelled connection attempt releases its circuit breaker permit, so the next attempt past the break duration is admitted as the recovery probe.
-- The publisher is a singleton and the consumer is transient. A failed consumer start releases its channel and can be retried.
+- The `ITransportPublisher` registration is a singleton and the consumer is transient. The typed `IAmqpPublisher` registration is transient. A failed consumer start releases its channel and can be retried.
 - On a consumed message, `TransportMessage.Destination` is the queue the message arrived from (`AmqpReceivedMessage.QueueName`), falling back to the exchange when the consumer did not track the queue.
 - Each delivery settles at most once. A repeat acknowledgement for the same delivery is ignored, and the failure-path requeue is skipped when the handler already settled the delivery.
 - A second `StartAsync` call throws `InvalidOperationException`. The token passed to `StartAsync` cancels startup only. `StopAsync` ends the subscription and cancels in-flight handlers.

@@ -130,25 +130,69 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
         }
 
         var sqliteWorkSignal = moduleBuilder.Options.UseWorkSignal ? new SqliteInboxWorkSignal() : null;
-        var store = new SqliteInboxStore(connectionFactory, moduleBuilder.Options, sqliteWorkSignal);
-        var registration = new SqliteInboxStoreRegistration(connectionFactory, moduleBuilder.Options, sqliteWorkSignal);
+        var sharedStoreLock = new object();
+        SqliteInboxStore? sharedStore = null;
+        SqliteInboxStoreRegistration? sharedRegistration = null;
+
+        SqliteInboxStore ResolveSharedStore(IServiceProvider services)
+        {
+            lock (sharedStoreLock)
+            {
+                sharedStore ??= new SqliteInboxStore(
+                    connectionFactory,
+                    moduleBuilder.Options,
+                    sqliteWorkSignal,
+                    services.GetService(typeof(TimeProvider)) as TimeProvider);
+                return sharedStore;
+            }
+        }
+
+        SqliteInboxStoreRegistration ResolveSharedRegistration(IServiceProvider services)
+        {
+            lock (sharedStoreLock)
+            {
+                sharedRegistration ??= new SqliteInboxStoreRegistration(
+                    connectionFactory,
+                    moduleBuilder.Options,
+                    sqliteWorkSignal,
+                    services.GetService(typeof(TimeProvider)) as TimeProvider);
+                return sharedRegistration;
+            }
+        }
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(SqliteInboxStoreRegistration),
-            registration));
+            services =>
+            {
+                _ = services.GetService(typeof(SqliteDatabaseOwner<SqliteInboxModule>));
+                return ResolveSharedRegistration(services);
+            },
+            InstanceLifetime.Singleton));
 
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(SqliteInboxStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(ITransactionalInboxStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxLeaseStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxStateWriter), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxDeadLetterStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxRetentionStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxDiagnosticsStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxMessageQuery), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxPurgeStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxProcessingStore), store));
-        configuration.DependencyRegistry.Register(CreateOwnedRegistration(typeof(IInboxOperationsStore), store));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(SqliteInboxStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(ITransactionalInboxStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxLeaseStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxStateWriter), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxDeadLetterStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxRetentionStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxDiagnosticsStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxMessageQuery), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxPurgeStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxProcessingStore), ResolveSharedStore));
+        configuration.DependencyRegistry.Register(
+            CreateSharedStoreRegistration(typeof(IInboxOperationsStore), ResolveSharedStore));
 
         if (enableSchemaInitialization)
         {
@@ -220,6 +264,35 @@ public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModu
                     (IInboxEnvelopeFactory) (serviceProvider.GetService(typeof(IInboxEnvelopeFactory)) ?? throw new LiteBusDependencyResolutionException(typeof(IInboxEnvelopeFactory))));
             },
             InstanceLifetime.Scoped));
+    }
+
+    /// <summary>
+    ///     Creates a singleton registration that returns the shared store from <paramref name="resolveStore" />.
+    /// </summary>
+    /// <param name="dependencyType">The service type to register.</param>
+    /// <param name="resolveStore">The factory that returns the one shared store instance for every role.</param>
+    /// <returns>A singleton factory registration.</returns>
+    /// <remarks>
+    ///     Resolving the owner from every store registration makes the container create and capture it the first time
+    ///     any of the module's services is used, so disposing the container disposes a connection factory the module
+    ///     created. The shared factory resolves <see cref="TimeProvider" /> from the resolving provider, so a host
+    ///     supplied clock reaches lease visibility and expiry instead of the system clock.
+    /// </remarks>
+    private static DependencyDescriptor CreateSharedStoreRegistration(
+        Type dependencyType,
+        Func<IServiceProvider, SqliteInboxStore> resolveStore)
+    {
+        ArgumentNullException.ThrowIfNull(dependencyType);
+        ArgumentNullException.ThrowIfNull(resolveStore);
+
+        return new DependencyDescriptor(
+            dependencyType,
+            services =>
+            {
+                _ = services.GetService(typeof(SqliteDatabaseOwner<SqliteInboxModule>));
+                return resolveStore(services);
+            },
+            InstanceLifetime.Singleton);
     }
 
     /// <summary>

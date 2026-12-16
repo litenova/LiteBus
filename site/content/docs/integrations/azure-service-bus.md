@@ -18,33 +18,41 @@ Install inbox or outbox core and a storage package alongside the transport. Dura
 ## Registration
 
 ```csharp
+var connectionString = configuration.GetConnectionString("ServiceBus")!;
 var transportOptions = new AzureServiceBusTransportOptions
 {
-    ConnectionString = configuration["ServiceBus:ConnectionString"]!,
+    ConnectionString = connectionString,
     ConnectivityCheckTarget = new AzureServiceBusQueueDiagnosticTarget("orders-ingress")
 };
 
-builder.AddAzureServiceBusTransport(transportOptions);
-builder.AddMessaging(_ => { });
-builder.AddInbox(inbox =>
+services.AddLiteBus(builder =>
 {
-    inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-    inbox.UseInMemoryStorage();
-    inbox.UseAzureServiceBusDispatch(_ => { });
-    inbox.UseAzureServiceBusIngress(ingress =>
+    builder.AddAzureServiceBusTransport(transportOptions);
+    builder.AddMessaging(_ => { });
+    builder.AddInbox(inbox =>
     {
-        ingress.UseOptions(new AzureServiceBusInboxIngressOptions
+        inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
+        inbox.UseInMemoryStorage();
+        inbox.UseAzureServiceBusDispatch(transport => transport.DefaultDestination = "orders-ingress");
+        inbox.UseAzureServiceBusIngress(ingress =>
         {
-            Destination = "orders-ingress",
-            PrefetchCount = 10,
-            MaxConcurrentCalls = 4,
-            RequeueOnFailure = true
+            ingress.UseOptions(new AzureServiceBusInboxIngressOptions
+            {
+                Destination = "orders-ingress",
+                PrefetchCount = 10,
+                MaxConcurrentCalls = 4,
+                RequeueOnFailure = true
+            });
         });
     });
 });
 ```
 
 Register exactly one dispatcher per inbox or outbox: a second dispatcher registration throws `LiteBusConfigurationException`.
+
+## Dispatch Options
+
+Dispatch applies to both the inbox and outbox adapters for this transport and is configured in the `UseAzureServiceBusDispatch` lambda through `TransportInboxDispatcherOptions` (inbox) or `TransportOutboxDispatcherOptions` (outbox): `DefaultDestination` (unset by default), `ContentType` (default `application/json`), `Persistent` (default `true`), `Mandatory` (default `true`), `ResolveRoute` (default `null`), and `ValidatePayloadBeforeDispatch` (default `false`); the outbox options also carry `TenantRoutingStrategy`. The full dispatch options table, including the AMQP behavior of `Mandatory` and `Persistent`, is on the [AMQP Transport](amqp.md) page.
 
 ## Options Reference
 
@@ -61,14 +69,17 @@ Register exactly one dispatcher per inbox or outbox: a second dispatcher registr
 | | `PrefetchCount` | 0 | Messages eagerly cached by the Azure client |
 | | `MaxConcurrentCalls` | `null` | Azure processor callback concurrency. `null` means the SDK default of 1. |
 | | `Safety.MaxInFlightMessages` | `32` requested | Enforced with `MaxConcurrentCalls`. The bound is the lower of the two. |
+| | `Safety.EnableBatchAccept` | `false` | Buffer deliveries and accept them in batches instead of one at a time |
+| | `Safety.BatchSize` | 10 | Buffered deliveries that trigger a batch flush. Must be at least 1 |
+| | `Safety.BatchMaxWait` | 200 ms | Longest wait before a partial batch flushes. Must be positive when `EnableBatchAccept` is `true` |
 
 Azure defines `PrefetchCount` and `MaxConcurrentCalls` as separate processor settings. Keep the prefetch cache large enough to feed the requested callback concurrency, then use `Safety.MaxInFlightMessages` when LiteBus work needs a lower bound. See [Microsoft's Service Bus prefetch guidance](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-prefetch).
 
 The root transport registers `transport.azure_service_bus.connectivity`. Configure a connectivity target and grant listen permission on that entity:
 
 ```csharp
-new AzureServiceBusQueueDiagnosticTarget("orders-ingress")
-new AzureServiceBusSubscriptionDiagnosticTarget("orders-events", "orders-ingress")
+AzureServiceBusDiagnosticTarget queueTarget = new AzureServiceBusQueueDiagnosticTarget("orders-ingress");
+AzureServiceBusDiagnosticTarget subscriptionTarget = new AzureServiceBusSubscriptionDiagnosticTarget("orders-events", "orders-ingress");
 ```
 
 The queue target takes the queue name. The subscription target takes the topic name and the subscription name. The probe uses [`PeekMessagesAsync`](https://learn.microsoft.com/en-us/dotnet/api/azure.messaging.servicebus.servicebusreceiver.peekmessagesasync?view=azure-dotnet), which reads without locking or settling a message. Without a target, health reports degraded because constructing `ServiceBusClient` does not open a broker connection.
@@ -85,6 +96,9 @@ The message is completed only after the accept succeeds. On transient accept fai
 - `RequireStableIdentity` (default `true`) requires a stable broker delivery id.
 - `TrustApplicationHeaders` (default `false`) keeps application headers from overriding broker identity and tenant metadata.
 - `AuthorizeDeliveryAsync` optionally authorizes each delivery before accept.
+- `EnableBatchAccept` (default `false`) buffers deliveries and accepts them in batches instead of one at a time.
+- `BatchSize` (default 10) is the number of buffered deliveries that triggers a batch flush.
+- `BatchMaxWait` (default 200 milliseconds) is the longest wait before a partial batch flushes; it must be positive when batching is enabled.
 
 The enforced handler concurrency is the lower of `Safety.MaxInFlightMessages` and `MaxConcurrentCalls`.
 

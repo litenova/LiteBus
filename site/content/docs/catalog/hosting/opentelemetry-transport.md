@@ -1,11 +1,13 @@
 # Transport OpenTelemetry Registration
 
+## Header
+
 - **ID**: `hosting.opentelemetry-transport`
 - **Name**: Transport OpenTelemetry registration
 - **Maturity**: GA
 - **Summary**: Registers the shared transport activity source and meter with OpenTelemetry providers.
 
-## Registration
+## What It Does
 
 `LiteBus.Transport.Extensions.OpenTelemetry` provides separate extensions for tracing and metrics:
 
@@ -29,7 +31,7 @@ The extensions register LiteBus sources only. Exporters, resources, sampling, an
 
 `LiteBusTransportTelemetry` exposes the source, meter, operation, instrument, and tag names used by these extensions.
 
-## Trace Contract
+### Trace Contract
 
 | Constant | Value |
 | --- | --- |
@@ -39,7 +41,7 @@ The extensions register LiteBus sources only. Exporters, resources, sampling, an
 
 Activity names include the destination, for example `send orders` and `process commands.inbox`. See [Transport Tracing](../transport/tracing.md) for the attribute and parenting contract.
 
-## Metric Contract
+### Metric Contract
 
 | Instrument | Type | Tags | Public constant |
 | --- | --- | --- | --- |
@@ -50,14 +52,14 @@ Activity names include the destination, for example `send orders` and `process c
 
 Built-in modules use broker tag values `amqp`, `kafka`, `sqs`, `azure_service_bus`, and `inmemory`. `AddLiteBusAmqpMetrics()` subscribes the shared meter. It does not create an AMQP-only meter.
 
-## Package Boundaries
+## Invariants
 
 - `LiteBus.Transport.Extensions.OpenTelemetry` references the shared transport package and OpenTelemetry.
 - `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` is an optional AMQP compatibility package.
 - Broker SDK packages do not reference OpenTelemetry registration packages.
 - Inbox and outbox meters require their own `AddLiteBusInboxMetrics()` and `AddLiteBusOutboxMetrics()` calls.
 
-## Tests
+## Test Coverage
 
 `LiteBusTransportOpenTelemetryIntegrationTests` verifies that:
 
@@ -66,7 +68,7 @@ Built-in modules use broker tag values `amqp`, `kafka`, `sqs`, `azure_service_bu
 
 `TransportObservableMetricsTests` covers circuit breaker measurements and disposal behavior.
 
-## Related Documentation
+## References
 
 - [Transport Tracing](../transport/tracing.md)
 - [Transport Metrics](../transport/metrics.md)

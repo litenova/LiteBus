@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using LiteBus.Auditing.Abstractions;
 using LiteBus.Auditing.Capture;
+using LiteBus.Auditing.Recording;
 using LiteBus.Messaging.Abstractions;
 
 namespace LiteBus.Auditing.UnitTests.Capture;
@@ -400,5 +401,83 @@ public sealed class AuditCapturePreHandlerTests
             .ConfigureAwait(false);
 
         await act.Should().ThrowAsync<ArgumentNullException>().ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task A_failed_intent_write_is_logged_by_the_guard_and_the_mediation_proceeds()
+    {
+        var reader = new FakeMessageReader()
+            .Add(
+                typeof(CaptureTestCommand),
+                new FakeMessageMetadata().Set<AuditDeclaration>(AuditDeclaration.Audited("orders.place-order")));
+        var trail = new FailingAuditTrail();
+        var options = new AuditingOptions { Capture = AuditCapture.BeforeAndOutcome() };
+        var handler = new AuditCapturePreHandler<CaptureTestCommand>(
+            options,
+            reader,
+            trail,
+            new FakeAuditScope(),
+            TimeProvider.System,
+            new AuditRecordWriteGuard(null, requireRecord: false));
+        using var _ = AmbientExecutionContext.CreateScope(new FakeExecutionContext());
+
+        var act = async () => await handler
+            .PreHandleAsync(new CaptureTestCommand(), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await act.Should().NotThrowAsync().ConfigureAwait(false);
+        trail.Attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_failed_intent_write_does_not_fail_the_mediation_even_when_records_are_required()
+    {
+        var reader = new FakeMessageReader()
+            .Add(
+                typeof(CaptureTestCommand),
+                new FakeMessageMetadata().Set<AuditDeclaration>(AuditDeclaration.Audited("orders.place-order")));
+        var trail = new FailingAuditTrail();
+        var options = new AuditingOptions { Capture = AuditCapture.BeforeAndOutcome() };
+        var handler = new AuditCapturePreHandler<CaptureTestCommand>(
+            options,
+            reader,
+            trail,
+            new FakeAuditScope(),
+            TimeProvider.System,
+            new AuditRecordWriteGuard(null, requireRecord: true));
+        using var _ = AmbientExecutionContext.CreateScope(new FakeExecutionContext());
+
+        var act = async () => await handler
+            .PreHandleAsync(new CaptureTestCommand(), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        // An intent record never claims a success, so requiring records cannot fail the mediation for it.
+        await act.Should().NotThrowAsync().ConfigureAwait(false);
+        trail.Attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_failed_intent_write_without_a_guard_propagates()
+    {
+        var reader = new FakeMessageReader()
+            .Add(
+                typeof(CaptureTestCommand),
+                new FakeMessageMetadata().Set<AuditDeclaration>(AuditDeclaration.Audited("orders.place-order")));
+        var trail = new FailingAuditTrail();
+        var options = new AuditingOptions { Capture = AuditCapture.BeforeAndOutcome() };
+        var handler = new AuditCapturePreHandler<CaptureTestCommand>(
+            options,
+            reader,
+            trail,
+            new FakeAuditScope(),
+            TimeProvider.System);
+        using var _ = AmbientExecutionContext.CreateScope(new FakeExecutionContext());
+
+        var act = async () => await handler
+            .PreHandleAsync(new CaptureTestCommand(), CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
+        trail.Attempts.Should().Be(1);
     }
 }

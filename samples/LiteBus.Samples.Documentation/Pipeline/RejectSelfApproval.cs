@@ -1,7 +1,7 @@
-// <docs-snippet pipeline-command-guard>
 using LiteBus.Commands.Abstractions;
 using LiteBus.Messaging.Abstractions;
 
+// <docs-snippet pipeline-command-guard>
 namespace LiteBus.Samples.Documentation.Pipeline;
 
 /// <summary>

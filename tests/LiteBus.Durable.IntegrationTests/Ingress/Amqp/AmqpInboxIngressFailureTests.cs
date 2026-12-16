@@ -106,9 +106,13 @@ public sealed class AmqpInboxIngressFailureTests : LiteBusTestBase
     }
 
     /// <summary>
-    ///     Verifies that a store write failure that throws <see cref="InvalidOperationException" /> is discarded without
-    ///     requeue.
+    ///     Verifies that a store capacity failure is discarded without requeue when requeue on failure is disabled.
     /// </summary>
+    /// <remarks>
+    ///     The capacity failure surfaces as an <see cref="LiteBus.Inbox.Abstractions.Exceptions.InboxStorageException" />, which the acknowledgement policy
+    ///     treats as a transient outage that requeues while requeue on failure is enabled. This test disables
+    ///     requeue on failure, so the delivery is discarded instead.
+    /// </remarks>
     /// <returns>A task that completes when the acknowledgement assertion succeeds.</returns>
     [SkippableFact]
     public async Task StoreFull_ShouldNackWithoutRequeueWhenCapacityExceeded()
@@ -122,7 +126,7 @@ public sealed class AmqpInboxIngressFailureTests : LiteBusTestBase
             Skip.IfNot(fixture.IsAvailable, DockerTestGate.DockerRequiredMessage);
 
             var queueName = CreateQueueName();
-            var provider = BuildProvider(fixture.ConnectionOptions, queueName, 1);
+            var provider = BuildProvider(fixture.ConnectionOptions, queueName, 1, requeueOnFailure: false);
             await using (provider.ConfigureAwait(false))
             {
                 await StartIngressAsync(provider).ConfigureAwait(false);
@@ -153,7 +157,8 @@ public sealed class AmqpInboxIngressFailureTests : LiteBusTestBase
     private static ServiceProvider BuildProvider(
         AmqpConnectionOptions connectionOptions,
         string queueName,
-        int inboxCapacity)
+        int inboxCapacity,
+        bool requeueOnFailure = true)
     {
         var services = new ServiceCollection();
         services.AddSingleton(new CommandRecorder());
@@ -190,7 +195,7 @@ public sealed class AmqpInboxIngressFailureTests : LiteBusTestBase
                     {
                         QueueName = queueName,
                         PrefetchCount = 1,
-                        RequeueOnFailure = true
+                        RequeueOnFailure = requeueOnFailure
                     });
                 });
             });

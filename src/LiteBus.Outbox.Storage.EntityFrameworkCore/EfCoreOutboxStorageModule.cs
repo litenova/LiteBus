@@ -243,7 +243,8 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
     {
         return new EfCoreOutboxStore(
             serviceProvider.GetRequiredService<IEfCoreOutboxDbContextFactory>(),
-            moduleBuilder.Options);
+            moduleBuilder.Options,
+            serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
     /// <summary>

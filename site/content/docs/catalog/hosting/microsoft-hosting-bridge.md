@@ -14,7 +14,7 @@ The Microsoft hosting bridge has two extension points:
 - `RegisterDiagnosticChecks(...)`: registers each diagnostic check type as a singleton.
 - `RegisterBackgroundServices(...)`: registers startup tasks, background services, `BackgroundServiceHostedServiceIndex`, and one orchestrator `IHostedService`.
 
-It deduplicates implementation types while preserving first-seen order.
+Startup task and background service implementation types are deduplicated while preserving first-seen order. Diagnostic probe registration follows the conflict rule in Invariants. Host validation for a composed host is documented in [LiteBus host validation](host-validation.md).
 
 ## Public Surface
 
@@ -22,6 +22,9 @@ It deduplicates implementation types while preserving first-seen order.
 
 - `void RegisterDiagnosticChecks(this IServiceCollection services, IReadOnlyList<DiagnosticCheckDescriptor> diagnosticChecks)`
 - `void RegisterBackgroundServices(this IServiceCollection services, IReadOnlyList<Type> startupTasks, IReadOnlyList<Type> backgroundServices)`
+- `void RegisterBackgroundServices(this IServiceCollection services, IReadOnlyList<Type> startupTasks, IReadOnlyList<Type> backgroundServices, IDependencyRegistry? registry)`
+
+Under the registry overload, a type a module registered with a factory or an instance keeps that registration. Every other type registers as a singleton by its type. A `null` registry registers every type by its type. `AddLiteBus` calls this overload.
 - `IHostedService GetHostedServiceForBackgroundService<TBackgroundService>(this IServiceProvider serviceProvider)` (manual adapter lookup for tests)
 
 ### Extension Points
@@ -40,7 +43,8 @@ It deduplicates implementation types while preserving first-seen order.
 ## Invariants
 
 - No registration occurs when both startup and background lists are empty.
-- Duplicate implementation types are skipped after the first registration.
+- Duplicate startup task and background service implementation types are skipped after the first registration.
+- The same diagnostic probe type under the same name registers once. The same type under a different name, or a name already taken by another type, throws `ModuleCompositionException`.
 - One orchestrator hosted service is registered for all LiteBus loops.
 
 ## Non-Goals

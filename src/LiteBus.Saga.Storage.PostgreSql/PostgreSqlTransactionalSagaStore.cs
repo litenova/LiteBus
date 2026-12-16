@@ -21,7 +21,8 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
     private readonly TimeProvider _clock;
 
     /// <summary>
-    ///     The singleton saga store used when immediate commit fallback is enabled.
+    ///     The singleton saga store used for reads without an ambient transaction and for writes when immediate
+    ///     commit fallback is enabled.
     /// </summary>
     private readonly PostgreSqlSagaStore? _fallbackStore;
 
@@ -133,7 +134,7 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
             };
         }
 
-        return await RequireFallbackStore().LoadAsync<TState>(correlation, cancellationToken).ConfigureAwait(false);
+        return await RequireFallbackStoreForRead().LoadAsync<TState>(correlation, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -161,7 +162,7 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
             return;
         }
 
-        await RequireFallbackStore().SaveAsync(item, cancellationToken).ConfigureAwait(false);
+        await RequireFallbackStoreForWrite().SaveAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -189,7 +190,7 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
             return;
         }
 
-        await RequireFallbackStore().SaveAndCompleteAsync(item, cancellationToken).ConfigureAwait(false);
+        await RequireFallbackStoreForWrite().SaveAndCompleteAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -211,7 +212,7 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
             return;
         }
 
-        await RequireFallbackStore().CompleteAsync(item, cancellationToken).ConfigureAwait(false);
+        await RequireFallbackStoreForWrite().CompleteAsync(item, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -228,7 +229,7 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
                 .ConfigureAwait(false);
         }
 
-        return await RequireFallbackStore().QueryAsync(filter, cancellationToken).ConfigureAwait(false);
+        return await RequireFallbackStoreForRead().QueryAsync(filter, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -262,20 +263,41 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
                 .ConfigureAwait(false);
         }
 
-        return await RequireFallbackStore().PurgeAsync(filter, cancellationToken).ConfigureAwait(false);
+        return await RequireFallbackStoreForWrite().PurgeAsync(filter, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    ///     Resolves the fallback singleton store used when immediate commit is enabled.
+    ///     Resolves the fallback singleton store used for a read when no ambient transaction is active.
+    /// </summary>
+    /// <returns>The fallback saga store.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when no data source was supplied, so neither an ambient transaction nor the fallback store can
+    ///     serve the read.
+    /// </exception>
+    private PostgreSqlSagaStore RequireFallbackStoreForRead()
+    {
+        if (_fallbackStore is not null)
+        {
+            return _fallbackStore;
+        }
+
+        throw new InvalidOperationException(
+            "Saga reads require an active PostgreSQL transaction or a PostgreSQL data source. " +
+            "Activate IPostgreSqlTransactionProvider in the current scope (for example by opening BeginTransactionAsync " +
+            "in unit-of-work middleware) or supply a data source when composing PostgreSqlTransactionalSagaStore.");
+    }
+
+    /// <summary>
+    ///     Resolves the fallback singleton store used for a write when no ambient transaction is active.
     /// </summary>
     /// <returns>The fallback saga store.</returns>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when <see cref="TransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
     ///     transaction is active.
     /// </exception>
-    private PostgreSqlSagaStore RequireFallbackStore()
+    private PostgreSqlSagaStore RequireFallbackStoreForWrite()
     {
-        if (_fallbackStore is not null)
+        if (_writeMode == TransactionalWriteMode.AllowImmediateCommit && _fallbackStore is not null)
         {
             return _fallbackStore;
         }

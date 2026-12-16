@@ -11,6 +11,9 @@ Reference `LiteBus.Outbox`, `LiteBus.Outbox.Storage.PostgreSql`, and `LiteBus.Ou
 ## Register
 
 ```csharp
+var connectionString = "Host=localhost;Database=orders";
+var dataSource = NpgsqlDataSource.Create(connectionString);
+
 services.AddMarten(options =>
 {
     options.Connection(connectionString);
@@ -57,14 +60,17 @@ The writer resolves duplicates before queueing because the queued insert ends wi
 `HarvestDomainEvents()` on the PostgreSQL storage builder registers `MartenDomainEventHarvester` as a scoped `IDomainEventHarvester`. The staging completion handler runs the harvester before it drains the collector, so domain events buffered on tracked documents stage with the same session save:
 
 ```csharp
-builder.AddOutbox(outbox =>
+services.AddLiteBus(builder =>
 {
-    outbox.StageCollectedEvents();
-    outbox.UsePostgreSqlStorage(pg =>
+    builder.AddOutbox(outbox =>
     {
-        pg.UseDataSource(dataSource);
-        pg.UseMartenTransactionalOutbox();
-        pg.HarvestDomainEvents();
+        outbox.StageCollectedEvents();
+        outbox.UsePostgreSqlStorage(pg =>
+        {
+            pg.UseDataSource(dataSource);
+            pg.UseMartenTransactionalOutbox();
+            pg.HarvestDomainEvents();
+        });
     });
 });
 ```
@@ -78,7 +84,7 @@ The harvester reads the pending inserts, updates, and deletions of the scoped `I
 | One Marten session serves reads and writes; the application owns no transaction | This package: `UseMartenTransactionalOutbox()` queues the insert on the session |
 | The application owns the transaction (middleware or unit of work) and Marten joins it | [Ambient provider](../reliable-messaging/transactional-writes.md#postgresql-ambient-provider): `EnableAmbientTransactionProvider()` plus `SessionOptions.ForTransaction` |
 
-Both paths write the same 18 columns through the schema-owned insert. The difference is the commit boundary: the session save or the application transaction commit.
+Both paths write the same 19 columns through the schema-owned insert (`PostgreSqlOutboxSchema.CreateInsertStatement`), including the version 2 `handler` column. The difference is the commit boundary: the session save or the application transaction commit.
 
 ## Limitations
 

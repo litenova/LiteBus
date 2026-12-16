@@ -3,9 +3,9 @@
 - **ID**: `transport.tracing`
 - **Name**: Transport tracing
 - **Maturity**: GA
-- **Summary**: It records broker send and message processing activities through one transport activity source.
+- **Summary**: `TransportTracing` starts one producer activity per send and one consumer activity per delivery on the `LiteBus.Transport` activity source.
 
-## Behavior
+## What It Does
 
 Each broker publisher starts one producer activity around the SDK send call. `TransportConsumerHandlerInvoker` starts one consumer activity around the application delivery handler. Durable inbox and outbox dispatchers do not add another transport activity, so one broker operation produces one transport span.
 
@@ -24,6 +24,27 @@ Span names follow the OpenTelemetry messaging form `{operation} {destination}`. 
 | `LiteBusTransportTelemetry.ActivitySourceName` | Source name `LiteBus.Transport` |
 | `LiteBusTransportTelemetry.PublishOperationName` | Send operation name |
 | `LiteBusTransportTelemetry.ConsumeOperationName` | Process operation name |
+
+## Packages
+
+- `LiteBus.Transport`
+- `LiteBus.Transport.Extensions.OpenTelemetry`
+
+## Requires
+
+- `transport.publish-consume-contracts`
+- `transport.canonical-headers`
+
+## Invariants
+
+- One producer activity per send and one consumer activity per delivery.
+- Exception messages are never copied into span attributes or status descriptions.
+- Invalid or malformed stored trace context is ignored.
+
+## Non-Goals
+
+- Broker-native trace header injection beyond the durable trace context header LiteBus copies.
+- Exporter and sampling configuration, which remains host configuration.
 
 ## Messaging System Values
 
@@ -90,7 +111,9 @@ services.AddOpenTelemetry()
 
 The extension subscribes `LiteBusTransportTelemetry.ActivitySourceName`. Exporters and sampling remain host configuration.
 
-## Tests
+## Test Coverage
+
+### Covered
 
 `TransportTracingTests` covers:
 
@@ -102,7 +125,15 @@ The extension subscribes `LiteBusTransportTelemetry.ActivitySourceName`. Exporte
 
 `LiteBusTransportOpenTelemetryIntegrationTests.AddLiteBusTransportInstrumentation_ShouldSubscribePublicActivitySourceName` verifies activity source registration on the tracer provider.
 
-## Related Documentation
+### Untested
+
+- No untested cases are recorded for this page.
+
+### Out-of-Scope
+
+- Exporter and sampling configuration.
+
+## References
 
 - [Canonical Headers](canonical-headers.md)
 - [Circuit Breaker](circuit-breaker.md)

@@ -7,6 +7,10 @@
 
 In LiteBus, payload encryption lets inbox and outbox writers encrypt serialized payload bodies before persistence. Dispatchers decrypt after load and before deserialization. Contract names, versions, routing fields, and operator metadata remain readable.
 
+## What It Does
+
+Envelope factories encrypt the serialized payload before the store write, so storage adapters only ever persist ciphertext as opaque text. Dispatchers decrypt after load and before deserialization or handler mediation. Contract names, versions, routing fields, and operator metadata remain plaintext so leasing, routing, and operations keep working on stored rows.
+
 ## Public Surface
 
 | Surface | Role |
@@ -43,10 +47,10 @@ Inbox and outbox can use separate implementations when they use different keys o
 | --- | --- |
 | `InboxEnvelopeFactory` | Encrypts serialized commands before store insertion |
 | `OutboxEnvelopeFactory` | Encrypts serialized events before store insertion |
-| Transactional EF Core inbox and outbox writers | Encrypt within the caller's unit of work |
+| All transactional writers (EF Core, PostgreSQL bound and ambient, Marten queued, SQLite) | Encrypt within the caller's unit of work, through the same envelope factories |
 | In-process and transport dispatchers | Decrypt stored payloads before validation or mediation |
 
-Storage adapters treat the protected payload as opaque text. EF Core and PostgreSQL adapters map payload columns to text so ciphertext does not need to be valid JSON. Contract name and version stay plaintext so the registry can select a CLR type before deserialization. Topic, correlation, tenant, visibility, and status fields also remain plaintext for leasing and operations.
+Storage adapters treat the protected payload as opaque text. EF Core, PostgreSQL, and SQLite adapters map payload columns to text (`TEXT` on SQLite) so ciphertext does not need to be valid JSON. Contract name and version stay plaintext so the registry can select a CLR type before deserialization. Topic, correlation, tenant, visibility, and status fields also remain plaintext for leasing and operations.
 
 Implement `IContextualPayloadEncryptor` when ciphertext must be bound to its row metadata. LiteBus passes `MessageId`, `ContractName`, `ContractVersion`, `TenantId`, and an axis value of `inbox` or `outbox`. Use these fields as authenticated associated data in an AEAD (authenticated encryption with associated data) implementation. Existing `IPayloadEncryptor` implementations remain supported but do not receive associated data.
 
@@ -86,6 +90,11 @@ Repeated decrypt failures after a deployment usually identify missing keys, mism
 | `LiteBus.Outbox` | Outbox builder surface and encryption/decryption integration |
 | Application | Algorithm, key provider, key identifiers, rotation, and audit policy |
 
+## Requires
+
+- Register protection on each durable axis that shares the encrypted store, through `UsePayloadEncryption` on the inbox or outbox builder.
+- Supply an application `IPayloadEncryptor` against the application key provider. LiteBus provides the contract only.
+
 ## Invariants
 
 - Protection is optional. By default, the store holds serialized JSON as plaintext.
@@ -117,6 +126,8 @@ LiteBus does not emit key identifiers as metric tags because key and tenant sets
 | Dispatch duration histogram | The histogram includes decrypt time inside the dispatch operation |
 
 ## Test Coverage
+
+### Covered
 
 - `PayloadEncryptionTests.Inbox_RoundTripsEncryptedPayloadThroughDispatch` verifies ciphertext at rest and plaintext delivery.
 - `PayloadEncryptionTests.CommandInboxDispatcher_DecryptsProtectedPayload` and `EventOutboxDispatcher_DecryptsProtectedPayload` verify both in-process dispatch paths.

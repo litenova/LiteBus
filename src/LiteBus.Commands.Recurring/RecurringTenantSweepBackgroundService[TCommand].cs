@@ -44,7 +44,7 @@ namespace LiteBus.Commands.Recurring;
 ///     <para>
 ///         With <see cref="RecurringCommandHostOptions.TenantSchedule" /> set, the sweep waits for the earliest
 ///         occurrence across its tenants instead of the shared schedule or the interval, and each pass sends only
-///         for the tenants whose occurrence is due. Each occurrence a tenant runs is recorded through
+///         for the tenants whose occurrence is due. Each occurrence a tenant completes is recorded through
 ///         <see cref="IRecurringOccurrenceStore" />, and occurrences that passed without running are logged with
 ///         their count; see <see cref="RecurringCommandHostOptions.MissedOccurrencePolicy" /> for what runs next.
 ///     </para>
@@ -531,6 +531,8 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
             var tenantName = string.IsNullOrWhiteSpace(tenant) ? "(blank)" : tenant;
             var pending = now;
             var counted = false;
+            var succeeded = false;
+            string? leaseName = null;
 
             if (scheduled && !string.IsNullOrWhiteSpace(tenant))
             {
@@ -564,7 +566,7 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
             {
                 if (leaseService is not null)
                 {
-                    var leaseName = useOccurrenceLease
+                    leaseName = useOccurrenceLease
                         ? $"{leaseBase}/{_occurrenceKey.CreateKey(_loopName, tenant, pending)}"
                         : $"{leaseBase}/{tenant}";
 
@@ -601,6 +603,7 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
                 }
 
                 hasMoreWork |= more;
+                succeeded = true;
             }
             catch (OperationCanceledException) when (handle is not null
                 && handle.LeaseLost.IsCancellationRequested
@@ -608,7 +611,7 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
             {
                 // The in-flight send observed lease loss through the linked token. The handle is released below
                 // and the pass backs off, like a loop-level loss.
-                RecurringCommandLogMessages.LeaseLost(_logger, commandName, $"{leaseBase}/{tenant}");
+                RecurringCommandLogMessages.LeaseLost(_logger, commandName, leaseName ?? $"{leaseBase}/{tenant}");
 
                 throw new RecurringPassBackoffException(
                     $"The tenant sweep for '{commandName}' lost the lease for tenant '{tenant}' mid-send.");
@@ -671,12 +674,15 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
                         {
                             failures++;
                         }
+
+                        succeeded = false;
                     }
 #pragma warning restore CA1031
                 }
             }
 
-            if (scheduled
+            if (succeeded
+                && scheduled
                 && occurrenceStore is not null
                 && _firedOccurrences.Add((tenant, pending)))
             {
