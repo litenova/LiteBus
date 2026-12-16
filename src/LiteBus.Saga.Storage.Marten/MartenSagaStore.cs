@@ -462,7 +462,7 @@ public sealed class MartenSagaStore : ISagaStore
         {
             query = isCompleted.Value
                 ? query.Where(document => document.Status == SagaStatus.Completed || (document.Status == SagaStatus.Running && document.LegacyIsCompleted == true))
-                : query.Where(document => !(document.Status == SagaStatus.Completed || (document.Status == SagaStatus.Running && document.LegacyIsCompleted == true)));
+                : query.Where(document => document.Status != SagaStatus.Completed && (document.Status != SagaStatus.Running || document.LegacyIsCompleted == null || document.LegacyIsCompleted == false));
         }
 
         var status = filter.Status;
@@ -477,7 +477,7 @@ public sealed class MartenSagaStore : ISagaStore
             }
             else if (statusValue == SagaStatus.Running)
             {
-                query = query.Where(document => document.Status == SagaStatus.Running && !(document.LegacyIsCompleted == true));
+                query = query.Where(document => document.Status == SagaStatus.Running && (document.LegacyIsCompleted == null || document.LegacyIsCompleted == false));
             }
             else
             {
@@ -525,7 +525,7 @@ public sealed class MartenSagaStore : ISagaStore
         {
             query = isCompleted.Value
                 ? query.Where(document => document.Status == SagaStatus.Completed || (document.Status == SagaStatus.Running && document.LegacyIsCompleted == true))
-                : query.Where(document => !(document.Status == SagaStatus.Completed || (document.Status == SagaStatus.Running && document.LegacyIsCompleted == true)));
+                : query.Where(document => document.Status != SagaStatus.Completed && (document.Status != SagaStatus.Running || document.LegacyIsCompleted == null || document.LegacyIsCompleted == false));
         }
 
         var completedBefore = filter.CompletedBefore;

@@ -91,10 +91,13 @@ public sealed class AmqpConnectionManager : IAmqpConnectionManager
                 return _connection;
             }
 
-            if (_connection is not null && _options.AutomaticRecoveryEnabled)
+            if (_connection is not null
+                && _options.AutomaticRecoveryEnabled
+                && _connection.CloseReason?.Initiator != ShutdownInitiator.Application)
             {
-                // The RabbitMQ client reports a recovering connection as not open. Retain it so automatic
-                // recovery can restore the connection and its channels instead of disposing them mid-recovery.
+                // The RabbitMQ client reports a recovering connection as not open and only recovers non-application
+                // closes. Retain it for peer/library disconnects so automatic recovery can restore existing channels,
+                // while recreating connections closed explicitly by the application.
                 return _connection;
             }
 
