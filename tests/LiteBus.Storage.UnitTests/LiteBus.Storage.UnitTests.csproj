@@ -27,6 +27,7 @@
         <ProjectReference Include="..\..\src\LiteBus.Outbox.Storage.Marten\LiteBus.Outbox.Storage.Marten.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.EntityFrameworkCore\LiteBus.Auditing.Storage.EntityFrameworkCore.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.Marten\LiteBus.Auditing.Storage.Marten.csproj"/>
+        <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.PostgreSql\LiteBus.Auditing.Storage.PostgreSql.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Auditing.Storage.Sqlite\LiteBus.Auditing.Storage.Sqlite.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Auditing\LiteBus.Auditing.csproj"/>
         <ProjectReference Include="..\..\src\LiteBus.Commands.Recurring.Storage.EntityFrameworkCore\LiteBus.Commands.Recurring.Storage.EntityFrameworkCore.csproj"/>

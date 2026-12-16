@@ -603,7 +603,7 @@ public sealed class MartenAuditChainStoreTests : IClassFixture<PostgreSqlFixture
     }
 
     [SkippableFact]
-    public async Task MarkPublishedAsync_for_an_unknown_checkpoint_throws()
+    public async Task MarkPublishedAsync_for_an_unknown_checkpoint_is_a_noop()
     {
         var documentStore = CreateDocumentStore();
         await using var configuredDocumentStore = documentStore.ConfigureAwait(false);
@@ -613,10 +613,11 @@ public sealed class MartenAuditChainStoreTests : IClassFixture<PostgreSqlFixture
             var store = new MartenAuditChainStore<MartenAuditRecord>(documentStore);
             var checkpointId = Guid.NewGuid();
 
-            var mark = () => store.MarkPublishedAsync(checkpointId, null, CancellationToken.None).AsTask();
+            await store.MarkPublishedAsync(checkpointId, null, CancellationToken.None).ConfigureAwait(false);
+            await store.MarkPublishedAsync(checkpointId, "transient failure", CancellationToken.None).ConfigureAwait(false);
 
-            var thrown = await mark.Should().ThrowAsync<InvalidOperationException>().ConfigureAwait(false);
-            thrown.WithMessage($"*{checkpointId}*");
+            var stored = await store.ReadCheckpointAsync(checkpointId, CancellationToken.None).ConfigureAwait(false);
+            stored.Should().BeNull();
         }
     }
 

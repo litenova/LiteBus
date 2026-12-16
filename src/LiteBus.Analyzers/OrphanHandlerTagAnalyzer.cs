@@ -34,7 +34,13 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        var typeCache = new LiteBusTypeCache(context.Compilation);
+        var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (knownSymbols.HandlerTagAttribute is null || !knownSymbols.HasAnyHandlerInterface)
+        {
+            return;
+        }
+
         var tagCollector = new TagReferenceCollector();
         var occurrences = new ConcurrentDictionary<INamedTypeSymbol, TagHandlerOccurrence>(SymbolEqualityComparer.Default);
 
@@ -64,10 +70,11 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
             SyntaxKind.InvocationExpression);
 
         context.RegisterSyntaxNodeAction(
-            nodeContext => AnalyzeHandlerDeclaration(nodeContext, typeCache, occurrences),
+            nodeContext => AnalyzeHandlerDeclaration(nodeContext, knownSymbols, occurrences),
             SyntaxKind.ClassDeclaration,
             SyntaxKind.StructDeclaration,
-            SyntaxKind.RecordDeclaration);
+            SyntaxKind.RecordDeclaration,
+            SyntaxKind.RecordStructDeclaration);
 
         context.RegisterCompilationEndAction(
             endContext => AnalyzeCompilationEnd(endContext, tagCollector, occurrences));
@@ -119,7 +126,7 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
     ///     Records the handler tags declared on one type declaration node.
     /// </summary>
     /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
+    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
     /// <param name="occurrences">The handler occurrences to populate, deduplicated by symbol.</param>
     /// <remarks>
     ///     Occurrences are keyed by symbol rather than by declaration node, so a partial handler with two
@@ -127,10 +134,15 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
     /// </remarks>
     private static void AnalyzeHandlerDeclaration(
         SyntaxNodeAnalysisContext context,
-        LiteBusTypeCache typeCache,
+        LiteBusKnownSymbols knownSymbols,
         ConcurrentDictionary<INamedTypeSymbol, TagHandlerOccurrence> occurrences)
     {
         if (context.Node is not TypeDeclarationSyntax declaration)
+        {
+            return;
+        }
+
+        if (declaration.AttributeLists.Count == 0)
         {
             return;
         }
@@ -140,7 +152,12 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!HandlerAnalysis.IsHandlerType(symbol, typeCache))
+        if (!HasHandlerTagAttribute(symbol))
+        {
+            return;
+        }
+
+        if (!HandlerAnalysis.IsHandlerType(symbol, knownSymbols))
         {
             return;
         }
@@ -199,6 +216,24 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     Determines whether the symbol carries a handler tag attribute.
+    /// </summary>
+    /// <param name="symbol">The handler type symbol.</param>
+    /// <returns><see langword="true" /> when the symbol carries a handler tag attribute; otherwise, <see langword="false" />.</returns>
+    private static bool HasHandlerTagAttribute(INamedTypeSymbol symbol)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (IsHandlerTagAttribute(attribute.AttributeClass))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

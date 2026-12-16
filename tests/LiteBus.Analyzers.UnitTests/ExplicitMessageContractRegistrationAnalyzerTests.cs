@@ -188,4 +188,52 @@ public sealed class ExplicitMessageContractRegistrationAnalyzerTests
 
         return AnalyzerTest.VerifyNoDiagnosticsAsync<ExplicitMessageContractRegistrationAnalyzer>(source);
     }
+
+    /// <summary>
+    ///     Verifies an attributed record struct command without explicit registration produces LB1017.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task AttributedRecordStructCommandWithoutExplicitRegistration_ProducesDiagnostic()
+    {
+        const string source = """
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              [MessageContract("payments.process-payment", 1)]
+                              public readonly record struct {|#0:ProcessPaymentCommand|}(int PaymentId) : ICommand;
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<ExplicitMessageContractRegistrationAnalyzer>(
+            source,
+            DiagnosticDescriptors.ExplicitMessageContractRegistration,
+            0,
+            "ProcessPaymentCommand");
+    }
+
+    /// <summary>
+    ///     Verifies an attributed record struct command with explicit registration produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task AttributedRecordStructCommandWithExplicitRegister_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              [MessageContract("payments.process-payment", 1)]
+                              public readonly record struct ProcessPaymentCommand(int PaymentId) : ICommand;
+
+                              public static class ModuleConfiguration
+                              {
+                                  public static void Configure(MessageContractBuilder contracts)
+                                  {
+                                      contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+                                  }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<ExplicitMessageContractRegistrationAnalyzer>(source);
+    }
 }

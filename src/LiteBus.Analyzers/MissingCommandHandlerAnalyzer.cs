@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Linq;
 using LiteBus.Analyzers.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -30,13 +29,15 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        var typeCache = new LiteBusTypeCache(context.Compilation);
+        var cache = LiteBusCompilationCache.Get(context.Compilation);
+        var symbols = cache.Symbols;
 
-        if (!MessageAnalysis.AnyMarkerInterfaceResolves(typeCache, MessageKind.Command))
+        if (symbols.ICommand is null && symbols.ICommandWithResult is null)
         {
             return;
         }
 
+        var typeCache = new LiteBusTypeCache(context.Compilation);
         var handlers = new HandlerRegistrationCollector(typeCache);
         var commands = new MessageTypeCollector(typeCache, MessageKind.Command);
 
@@ -45,7 +46,7 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
             SymbolKind.NamedType);
 
         context.RegisterCompilationEndAction(
-            endContext => AnalyzeCompilationEnd(endContext, typeCache, handlers, commands));
+            endContext => AnalyzeCompilationEnd(endContext, cache, handlers, commands));
     }
 
     /// <summary>
@@ -70,7 +71,7 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
     ///     Reports command types without a main handler within a compilation.
     /// </summary>
     /// <param name="context">The compilation analysis context.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <param name="handlers">The handler registration collector.</param>
     /// <param name="commands">The command type collector.</param>
     /// <remarks>
@@ -83,18 +84,20 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
     /// </remarks>
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
-        LiteBusTypeCache typeCache,
+        LiteBusCompilationCache cache,
         HandlerRegistrationCollector handlers,
         MessageTypeCollector commands)
     {
-        var mainHandlers = handlers.ToRegistrations(context.CancellationToken)
-            .Where(handler => handler.Pipeline == "command")
-            .ToImmutableArray();
-
+        var handlerIndex = BuildHandlerIndex(
+            handlers.ToRegistrations(context.CancellationToken),
+            "command");
         var openGenericHandlers = commands.ToOpenGenericMainHandlers(context.CancellationToken);
+        var referencedIndex = cache.GetReferencedAssemblyIndex(context.CancellationToken);
 
         foreach (var command in commands.ToMessageTypes())
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
             if (ContractRegistrationAnalysis.IsRegisteredInAnotherAssembly(command.MessageType, context.Compilation))
             {
                 continue;
@@ -102,7 +105,7 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
 
             if (MessageAnalysis.HasMainHandler(
                     command.MessageType,
-                    mainHandlers,
+                    handlerIndex,
                     openGenericHandlers,
                     context.Compilation))
             {
@@ -115,43 +118,87 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
                 HandlerAnalysis.GetMessageTypeDisplay(command.MessageType)));
         }
 
-        ReportMissingReferencedHandlers(context, typeCache, mainHandlers, openGenericHandlers);
+        ReportMissingReferencedHandlers(context, referencedIndex, handlerIndex, openGenericHandlers);
+    }
+
+    /// <summary>
+    ///     Builds the concrete handler lookup index for one pipeline stage.
+    /// </summary>
+    /// <param name="registrations">The discovered handler registrations from source and referenced assemblies.</param>
+    /// <param name="pipeline">The handler pipeline stage name to index.</param>
+    /// <returns>The lookup index over the registrations for <paramref name="pipeline" />.</returns>
+    private static HandlerLookupIndex BuildHandlerIndex(
+        ImmutableArray<HandlerRegistration> registrations,
+        string pipeline)
+    {
+        var filtered = ImmutableArray.CreateBuilder<HandlerRegistration>();
+
+        foreach (var registration in registrations)
+        {
+            if (registration.Pipeline == pipeline)
+            {
+                filtered.Add(registration);
+            }
+        }
+
+        return new HandlerLookupIndex(filtered.ToImmutable());
     }
 
     /// <summary>
     ///     Reports referenced command types that name the analyzed compilation and lack a main handler.
     /// </summary>
     /// <param name="context">The compilation analysis context.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <param name="mainHandlers">The discovered main handler registrations.</param>
+    /// <param name="referencedIndex">The shared referenced assembly index.</param>
+    /// <param name="handlerIndex">The concrete command handler lookup index.</param>
     /// <param name="openGenericHandlers">The discovered open generic main handler type definitions.</param>
     /// <remarks>
-    ///     A command declared in a referenced assembly has no source location in the analyzed compilation, so the
-    ///     diagnostic is reported at the first location of the analyzed compilation.
+    ///     Candidates come from the shared referenced assembly index and are filtered to assemblies that name the
+    ///     analyzed compilation. A command declared in a referenced assembly has no source location in the analyzed
+    ///     compilation, so the diagnostic is reported at the first location of the analyzed compilation.
     /// </remarks>
     private static void ReportMissingReferencedHandlers(
         CompilationAnalysisContext context,
-        LiteBusTypeCache typeCache,
-        ImmutableArray<HandlerRegistration> mainHandlers,
+        ReferencedAssemblyIndex referencedIndex,
+        HandlerLookupIndex handlerIndex,
         ImmutableArray<INamedTypeSymbol> openGenericHandlers)
     {
-        var unhandled = HandlerCoverageAnalysis.GetUnhandledReferencedMessages(
-            context.Compilation,
-            typeCache,
-            MessageKind.Command,
-            mainHandlers,
-            openGenericHandlers,
-            context.CancellationToken);
+        var referencedMessages = referencedIndex.MessagesFor(MessageKind.Command);
 
-        if (unhandled.IsEmpty)
+        if (referencedMessages.IsEmpty)
         {
             return;
         }
 
-        var location = HandlerCoverageAnalysis.GetFirstCompilationLocation(context.Compilation);
+        Location? location = null;
+        IAssemblySymbol? lastAssembly = null;
+        var isRegisteredInCurrent = false;
 
-        foreach (var command in unhandled)
+        foreach (var command in referencedMessages)
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
+            var containingAssembly = command.ContainingAssembly;
+
+            if (!SymbolEqualityComparer.Default.Equals(containingAssembly, lastAssembly))
+            {
+                lastAssembly = containingAssembly;
+                isRegisteredInCurrent = ContractRegistrationAnalysis.IsRegisteredInCurrentAssembly(
+                    containingAssembly,
+                    context.Compilation);
+            }
+
+            if (!isRegisteredInCurrent)
+            {
+                continue;
+            }
+
+            if (MessageAnalysis.HasMainHandler(command, handlerIndex, openGenericHandlers, context.Compilation))
+            {
+                continue;
+            }
+
+            location ??= HandlerCoverageAnalysis.GetFirstCompilationLocation(context.Compilation);
+
             context.ReportDiagnostic(Diagnostic.Create(
                 DiagnosticDescriptors.MissingCommandHandler,
                 location,

@@ -113,6 +113,22 @@ public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
     public bool ReplayResult { get; init; }
 
     /// <summary>
+    ///     Gets the predicate that decides whether a succeeded mediation should release its idempotency claim instead
+    ///     of marking the key applied.
+    /// </summary>
+    /// <value>
+    ///     The predicate over the mediation result, or <see langword="null" /> when every succeeded mediation marks
+    ///     its key applied. Set it through <see cref="ReleaseClaimWhen{TResult}" />.
+    /// </value>
+    /// <remarks>
+    ///     Use this when a handler must commit durable state and return a normal result indicating a transient outcome
+    ///     (such as an unanswered external gateway timeout or a busy concurrency gate), without locking the
+    ///     idempotency key to that transient result forever. When the predicate returns <see langword="true" />,
+    ///     LiteBus skips payload serialization and releases the claim while still committing the unit of work.
+    /// </remarks>
+    public Func<object?, bool>? ReleaseClaimPredicate { get; init; }
+
+    /// <summary>
     ///     Returns a copy of this declaration that fingerprints the message content.
     /// </summary>
     /// <typeparam name="TMessage">The message type the selector reads.</typeparam>
@@ -141,6 +157,30 @@ public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
     {
         ArgumentNullException.ThrowIfNull(fingerprintSelector);
         return this with { FingerprintSelector = message => fingerprintSelector((TMessage) message) };
+    }
+
+    /// <summary>
+    ///     Returns a copy of this declaration that releases the idempotency claim on a succeeded mediation when the
+    ///     result satisfies <paramref name="predicate" />.
+    /// </summary>
+    /// <typeparam name="TResult">The result type or interface the predicate inspects.</typeparam>
+    /// <param name="predicate">
+    ///     Returns <see langword="true" /> when the mediation result represents a transient outcome whose claim should
+    ///     be released so a retry can run again.
+    /// </param>
+    /// <returns>A declaration that evaluates <paramref name="predicate" /> before settling a succeeded claim.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     The wrapper checks <c>result is TResult</c> before invoking <paramref name="predicate" />, so a
+    ///     <see langword="null" /> result or a result that does not implement <typeparamref name="TResult" /> evaluates
+    ///     to <see langword="false" /> rather than throwing. This lets a family-wide default declaration match a shared
+    ///     result marker interface across many commands.
+    /// </remarks>
+    public KeyedIdempotencyDeclaration ReleaseClaimWhen<TResult>(Func<TResult, bool> predicate)
+        where TResult : notnull
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        return this with { ReleaseClaimPredicate = result => result is TResult typed && predicate(typed) };
     }
 
     /// <summary>

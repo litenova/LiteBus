@@ -93,13 +93,13 @@
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -108,15 +108,15 @@
       "litebus.runtime.extensions.hosting": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.runtime.extensions.microsoft.hosting": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Extensions.Hosting": "[8.0.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Extensions.Hosting": "[8.2.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.14, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.14, )"
         }
@@ -197,13 +197,13 @@
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -212,14 +212,14 @@
       "litebus.runtime.extensions.hosting": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.extensions.microsoft.hosting": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Extensions.Hosting": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Extensions.Hosting": "[8.2.0, )"
         }
       }
     }

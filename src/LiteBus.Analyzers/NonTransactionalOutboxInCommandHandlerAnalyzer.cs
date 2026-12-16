@@ -24,15 +24,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The open generic command handler interfaces covered by this rule.
-    /// </summary>
-    private static readonly string[] CommandHandlerInterfaceMetadataNames =
-    [
-        "LiteBus.Commands.Abstractions.ICommandHandler`1",
-        "LiteBus.Commands.Abstractions.ICommandHandler`2"
-    ];
-
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [DiagnosticDescriptors.NonTransactionalOutboxInCommandHandler];
@@ -42,18 +33,63 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
+        context.RegisterCompilationStartAction(AnalyzeCompilationStart);
+    }
+
+    /// <summary>
+    ///     Registers the per-type analysis when the compilation resolves the outbox, a command handler contract, and
+    ///     transactional outbox storage.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
+    {
+        var cache = LiteBusCompilationCache.Get(context.Compilation);
+        var symbols = cache.Symbols;
+        var outbox = symbols.IOutbox;
+
+        if (outbox is null)
+        {
+            return;
+        }
+
+        if (symbols.ICommandHandler is null && symbols.ICommandHandlerWithResult is null)
+        {
+            return;
+        }
+
+        var suggestedOutboxName = GetSuggestedTransactionalOutboxName(cache);
+
+        if (suggestedOutboxName is null)
+        {
+            return;
+        }
+
+        var commandHandler = symbols.ICommandHandler;
+        var commandHandlerWithResult = symbols.ICommandHandlerWithResult;
+
+        context.RegisterSymbolAction(
+            symbolContext => AnalyzeNamedType(symbolContext, outbox, commandHandler, commandHandlerWithResult, suggestedOutboxName),
+            SymbolKind.NamedType);
     }
 
     /// <summary>
     ///     Reports public constructor parameters typed as the non-transactional outbox.
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
+    /// <param name="outbox">The non-transactional outbox interface symbol resolved for this compilation.</param>
+    /// <param name="commandHandler">The command handler contract symbol, when referenced.</param>
+    /// <param name="commandHandlerWithResult">The command handler with result contract symbol, when referenced.</param>
+    /// <param name="suggestedOutboxName">The transactional outbox type name the message suggests.</param>
     /// <remarks>
     ///     Only public constructors are inspected, matching the transactional-constructor rules: a private test-seam
     ///     constructor is never called by the container, so its parameters are not injected dependencies.
     /// </remarks>
-    private static void AnalyzeNamedType(SymbolAnalysisContext context)
+    private static void AnalyzeNamedType(
+        SymbolAnalysisContext context,
+        INamedTypeSymbol outbox,
+        INamedTypeSymbol? commandHandler,
+        INamedTypeSymbol? commandHandlerWithResult,
+        string suggestedOutboxName)
     {
         if (context.Symbol is not INamedTypeSymbol handlerType ||
             handlerType.TypeKind != TypeKind.Class ||
@@ -62,21 +98,7 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
             return;
         }
 
-        if (!IsCommandHandler(handlerType, context.Compilation))
-        {
-            return;
-        }
-
-        var outbox = context.Compilation.GetTypeByMetadataName("LiteBus.Outbox.Abstractions.IOutbox");
-
-        if (outbox is null)
-        {
-            return;
-        }
-
-        var suggestedOutboxName = GetSuggestedTransactionalOutboxName(context.Compilation);
-
-        if (suggestedOutboxName is null)
+        if (!IsCommandHandler(handlerType, commandHandler, commandHandlerWithResult))
         {
             return;
         }
@@ -94,17 +116,30 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
     ///     Determines whether the type implements a command handler interface.
     /// </summary>
     /// <param name="type">The candidate handler type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="commandHandler">The command handler contract symbol, when referenced.</param>
+    /// <param name="commandHandlerWithResult">The command handler with result contract symbol, when referenced.</param>
     /// <returns><see langword="true" /> when the type implements a command handler interface; otherwise, <see langword="false" />.</returns>
     /// <remarks>
     ///     Only <c>ICommandHandler&lt;TCommand&gt;</c> and <c>ICommandHandler&lt;TCommand, TCommandResult&gt;</c>
     ///     count. Messaging-level handlers whose message type is a command stay out of scope.
     /// </remarks>
-    private static bool IsCommandHandler(INamedTypeSymbol type, Compilation compilation)
+    private static bool IsCommandHandler(
+        INamedTypeSymbol type,
+        INamedTypeSymbol? commandHandler,
+        INamedTypeSymbol? commandHandlerWithResult)
     {
-        foreach (var metadataName in CommandHandlerInterfaceMetadataNames)
+        foreach (var candidate in type.AllInterfaces)
         {
-            if (LiteBusSymbols.ImplementsGenericInterface(type, compilation, metadataName))
+            var definition = candidate.OriginalDefinition;
+
+            if (commandHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(definition, commandHandler))
+            {
+                return true;
+            }
+
+            if (commandHandlerWithResult is not null &&
+                SymbolEqualityComparer.Default.Equals(definition, commandHandlerWithResult))
             {
                 return true;
             }
@@ -116,7 +151,7 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
     /// <summary>
     ///     Gets the transactional outbox type the diagnostic suggests, based on the storage the compilation resolves.
     /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="cache">The shared compilation cache.</param>
     /// <returns>
     ///     <c>ITransactionalOutbox&lt;TContext&gt;</c> when the Entity Framework Core outbox storage resolves,
     ///     <c>ITransactionalOutbox</c> when the Marten or PostgreSQL outbox storage resolves, otherwise
@@ -130,15 +165,15 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
     ///     bind it to the ambient session, hence the non-generic one. When several storages resolve, the Entity
     ///     Framework Core suggestion wins.
     /// </remarks>
-    private static string? GetSuggestedTransactionalOutboxName(Compilation compilation)
+    private static string? GetSuggestedTransactionalOutboxName(LiteBusCompilationCache cache)
     {
-        if (compilation.GetTypeByMetadataName("LiteBus.Outbox.Storage.EntityFrameworkCore.OutboxModuleBuilderEfCoreExtensions") is not null)
+        if (cache.GetTypeByMetadataName("LiteBus.Outbox.Storage.EntityFrameworkCore.OutboxModuleBuilderEfCoreExtensions") is not null)
         {
             return "ITransactionalOutbox<TContext>";
         }
 
-        if (compilation.GetTypeByMetadataName("LiteBus.Outbox.Storage.PostgreSql.OutboxModuleBuilderPostgreSqlExtensions") is not null
-            || compilation.GetTypeByMetadataName("LiteBus.Outbox.Storage.Marten.PostgreSqlOutboxModuleBuilderMartenExtensions") is not null)
+        if (cache.GetTypeByMetadataName("LiteBus.Outbox.Storage.PostgreSql.OutboxModuleBuilderPostgreSqlExtensions") is not null
+            || cache.GetTypeByMetadataName("LiteBus.Outbox.Storage.Marten.PostgreSqlOutboxModuleBuilderMartenExtensions") is not null)
         {
             return "ITransactionalOutbox";
         }

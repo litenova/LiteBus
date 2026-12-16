@@ -406,4 +406,34 @@ public sealed class CommandWithResultScheduledToInboxAnalyzerTests
             "CreateUserCommand",
             "int");
     }
+
+    /// <summary>
+    ///     Verifies that a same-named acceptance method on a type outside the inbox contracts produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ResultCommandThroughNonInboxAcceptAsync_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed record CreateUserCommand(string Name) : ICommand<int>;
+
+                              public sealed class FakeInbox
+                              {
+                                  public Task AcceptAsync(CreateUserCommand command, CancellationToken cancellationToken)
+                                      => Task.CompletedTask;
+                              }
+
+                              public sealed class UserService
+                              {
+                                  public Task ScheduleAsync(FakeInbox inbox, CreateUserCommand command, CancellationToken cancellationToken)
+                                      => inbox.AcceptAsync(command, cancellationToken);
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<CommandWithResultScheduledToInboxAnalyzer>(source);
+    }
 }

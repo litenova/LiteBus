@@ -137,6 +137,40 @@ public sealed class OrphanHandlerTagAnalyzerTests
     }
 
     [Fact]
+    public async Task OrphanHandlerTag_ShouldReportForRecordStructHandlerWhenTagIsNotReferenced()
+    {
+        const string source = """
+                              using System;
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true)]
+                              public sealed class HandlerTagAttribute : Attribute
+                              {
+                                  public HandlerTagAttribute(string tag) => Tag = tag;
+
+                                  public string Tag { get; }
+                              }
+
+                              [HandlerTag("orphan")]
+                              public record struct {|#0:OrphanTaggedRecordStructHandler|} : ICommandHandler<SampleCommand>
+                              {
+                                  public Task HandleAsync(SampleCommand message, CancellationToken cancellationToken = default) => Task.CompletedTask;
+                              }
+
+                              public sealed record SampleCommand : ICommand;
+                              """;
+
+        await AnalyzerTest.VerifyDiagnosticAsync<OrphanHandlerTagAnalyzer>(
+            source,
+            DiagnosticDescriptors.OrphanHandlerTag,
+            0,
+            "OrphanTaggedRecordStructHandler",
+            "orphan").ConfigureAwait(false);
+    }
+
+    [Fact]
     public async Task OrphanHandlerTag_ShouldNotReportWhenEventRoutingTagsAreReferenced()
     {
         const string source = """

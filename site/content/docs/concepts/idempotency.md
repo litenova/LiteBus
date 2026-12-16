@@ -116,7 +116,8 @@ A message declared this way that reaches the shortcut with no key in context rai
 | `KeySelector` | Projects the key from the message. Required. |
 | `FingerprintSelector` | Projects the content fingerprint from the message. Absent by default; set it with `WithFingerprint`. |
 | `Scope` | Prefixes the key. Defaults to the message full type name, so two message types never collide by accident, including two types with one simple name and two closed generics. Set it when two types share a key space on purpose. A blank scope raises `IdempotencyConfigurationException`. |
-| `ReplayResult` | Whether a repeat replays the result the first attempt produced. Off by default. |
+| `ReplayResult` | Whether a repeat replays the result the first attempt produced. Off by default. A keyed result-producing command without it is reported by `LB1032` at build time and fails startup validation when idempotency is enabled, unless a custom typed shortcut runs ahead of the built-in one. |
+| `ReleaseClaimPredicate` | Whether a succeeded mediation releases its claim instead of marking the key applied. Absent by default; set it with `ReleaseClaimWhen`. |
 
 A blank key raises `IdempotencyConfigurationException` rather than being used. Every message with a blank key shares one key space, so the first would answer all the others.
 
@@ -137,7 +138,7 @@ services.AddLiteBus(registry =>
 });
 ```
 
-That registers two shortcuts and one completion handler, all of which ignore a command declaring nothing, so one call covers the axis and only the declaring commands use them. The shortcut stage runs after guards and validators, so an unauthorized or malformed command cannot claim a key.
+That registers two shortcuts and one completion handler, all of which ignore a command declaring nothing, so one call covers the axis and only the declaring commands use them. Enabling idempotency also registers a startup composition validation for result-producing commands, described under [Commands That Produce a Result](#commands-that-produce-a-result). The shortcut stage runs after guards and validators, so an unauthorized or malformed command cannot claim a key.
 
 You supply the store, or register a shipped one: `commands.UsePostgreSqlIdempotencyStore(...)` from `LiteBus.Commands.Storage.PostgreSql` (see [PostgreSQL Idempotency Store](../integrations/commands-postgresql-idempotency-store.md)), `commands.UseMartenIdempotencyStore(...)` from `LiteBus.Commands.Storage.Marten`, `commands.UseSqliteIdempotencyStore(...)` from `LiteBus.Commands.Storage.Sqlite`, or `commands.UseEntityFrameworkCoreIdempotencyStore<TContext>(...)` from `LiteBus.Commands.Storage.EntityFrameworkCore`. The `litebus.idempotency.store` probe reports `Unhealthy` when idempotency is enabled and no `IIdempotencyStore` is registered.
 
@@ -190,6 +191,8 @@ For a marked store with a unit of work, the completion handler does not settle. 
 
 A post-commit `CompleteAsync` that throws is retried up to three times with a short fixed backoff of about 50, 100 and 200 milliseconds. If it still fails, LiteBus logs a warning naming the key and does not fail the mediation, because the data is already committed. The key stays claimed until the store's claim timeout, after which a repeat runs the handler again. That window between the commit and the claim timeout is the cost of committing the data and the key in two separate transactions: a crash or an outage in between leaves committed data whose key is still only claimed, and the next repeat after the timeout re-applies it. Watch for the warning in your logs; a store that stays unreachable turns every committed command into a future re-run.
 
+A succeeded mediation that releases its claim follows the same timing with a release in place of a completion. For a marked store with a unit of work, the pending settlement records the release decision, the unit-of-work step commits first and then releases with the same post-commit retry rule, and a release that exhausts its retries logs a warning naming the key without failing the already committed mediation. When `CommitAsync` throws, the deferred release still runs and the commit exception is rethrown unchanged. For a store without the marker, or with no unit of work registered, the release runs at `HandlerPriorities.Persistence` in the completion handler, as the table above describes for a completion.
+
 ## Commands That Produce a Result
 
 A repeat can only be answered with a value if the first attempt recorded one. Set `ReplayResult` and the first attempt hands the serialized result to the store to keep:
@@ -207,11 +210,65 @@ Without it, a repeated result-producing command raises `PipelineContractExceptio
 
 Turn replay on for a command whose caller needs the same answer twice, such as an endpoint a client retries. Leave it off for a redelivered command nobody is waiting on, and for a command with no result, where there is nothing to replay.
 
+Two checks report a missing `ReplayResult` before any duplicate delivery. The `LB1032` analyzer reports a direct keyed declaration for an `ICommand<TResult>` that omits `ReplayResult = true` at build time, unless a custom typed `IMessageShortcut<TCommand, TResult>` covers the command; see [Missing Idempotency Replay Result](../catalog/analyzers/idempotency-replay-result.md). When `EnableIdempotency()` is active, startup composition validation inspects every registered concrete result command whose resolved declaration is a `KeyedIdempotencyDeclaration` with `ReplayResult` set to `false`, and fails with `LiteBusConfigurationException` naming every offending command. The startup check reads the resolved declaration, so it covers declarations produced by a default, a convention, a catalog, or a helper, not only direct creations. A command passes startup validation when a custom typed shortcut runs ahead of `IdempotentCommandShortcut<TCommand, TCommandResult>` in the effective shortcut order, or when the built-in typed shortcut is absent; a custom shortcut registered behind the built-in one does not pass. If a custom shortcut ahead of the built-in one returns `Shortcut.None` for a repeat, the runtime guard still raises `PipelineContractException` rather than inventing an answer.
+
+## Releasing a Claim on a Transient Success
+
+Some handlers must commit durable state and still leave the key free for a retry. A payment handler whose gateway times out records that an unanswered charge attempt is pending reconciliation, then returns a normal result saying the outcome is unknown. Throwing to release the key would roll the unit of work back and lose that record, and marking the key applied would lock the key to a transient result forever. A succeeded mediation can release its claim instead, through a declaration predicate or an imperative call from the handler.
+
+Declare the predicate on the keyed declaration with `ReleaseClaimWhen<TResult>`:
+
+```csharp
+public sealed record ChargePaymentCommand(string ChargeId) : ICommand<ChargeOutcome>;
+
+public sealed record ChargeOutcome(bool OutcomeUnknown, string Reference);
+
+public sealed class ChargePaymentCommandDefinition : IIdempotencyDefinition<ChargePaymentCommand>
+{
+    public IdempotencyDeclaration Idempotency =>
+        IdempotencyDeclaration.KeyedBy<ChargePaymentCommand>(command => command.ChargeId)
+            .ReleaseClaimWhen<ChargeOutcome>(outcome => outcome.OutcomeUnknown)
+            with { ReplayResult = true };
+}
+```
+
+The predicate runs against the mediation result during settlement. The wrapper checks the result type first, so a `null` result or a result of another type evaluates to `false` rather than throwing, which lets a family-wide default match a shared result marker interface. When the predicate returns `true`, LiteBus skips result serialization, releases the claim, and still commits the unit of work, so a retry with the same key runs the handler again. When the predicate throws, the claim is released and the exception propagates to the caller. `ReplayResult = true` still records the result of a non-transient success, so a later repeat replays the settled answer.
+
+A handler that decides inside its own logic can request the same release imperatively through the extension method on `IExecutionContext`:
+
+```csharp
+public sealed class ChargePaymentCommandHandler : ICommandHandler<ChargePaymentCommand, ChargeOutcome>
+{
+    private readonly IPaymentGateway _gateway;
+    private readonly IExecutionContext _executionContext;
+
+    public ChargePaymentCommandHandler(IPaymentGateway gateway, IExecutionContext executionContext)
+    {
+        _gateway = gateway;
+        _executionContext = executionContext;
+    }
+
+    public async Task<ChargeOutcome> HandleAsync(ChargePaymentCommand message, CancellationToken cancellationToken = default)
+    {
+        var outcome = await _gateway.ChargeAsync(message.ChargeId, cancellationToken).ConfigureAwait(false);
+
+        if (outcome.IsUnknown)
+        {
+            _executionContext.ReleaseIdempotencyClaim();
+        }
+
+        return new ChargeOutcome(outcome.IsUnknown, outcome.Reference);
+    }
+}
+```
+
+`ReleaseIdempotencyClaim()` is `IdempotencyExecutionContextExtensions.ReleaseIdempotencyClaim` in `LiteBus.Messaging.Abstractions`, called on the injected `IExecutionContext`. It preserves `MediationOutcome.Succeeded`, so the unit of work commits normally, unlike throwing. Calling it when no claim was granted for the mediation is a safe no-op. The declaration predicate and the imperative call are consulted only on a `Succeeded` outcome; every other outcome settles exactly as before. See [Execution Context](../catalog/mediator/execution-context.md) for the context surface.
+
 ## What Happens on Each Path
 
 | Mediation outcome | Effect on the key |
 | --- | --- |
-| `Succeeded` | Marked applied, with the serialized result when `ReplayResult` is set |
+| `Succeeded` | Marked applied, with the serialized result when `ReplayResult` is set; released instead when the declaration predicate matches or the handler called `ReleaseIdempotencyClaim()`, so the retry runs again |
 | `Answered` | Released when this mediation claimed the key before a later shortcut answered; left alone when the shortcut answered a repeat without claiming |
 | `Denied`, `Invalid` | Left alone: a guard or validator denial never claimed, and an in-flight or mismatch denial holds no claim either, so there is nothing to settle |
 | `Failed`, `Canceled` | Released, so the retry runs |
@@ -223,6 +280,8 @@ Release is what makes a transient failure survivable. Keeping the key claimed af
 ## Idempotency Keys in a Command Batch
 
 Inside a command batch (`ICommandBatchMediator.SendManyAsync` or `TrySendManyAsync`), the completion handler never settles per command, for any store, marked or not. Each command's pending settlement is added to the batch context, and the batch settles every pending claim after the batch ends. For an unmarked store, `CompleteAsync` for every pending claim runs before the batch `CommitAsync`, inside the transaction, as the settlement order above requires. For a marked store, `CompleteAsync` runs after `CommitAsync` returns, with the same retry and logging rule. On rollback, `ReleaseAsync` runs for every pending claim, for both kinds of store, so rerunning the batch executes every handler again. See [Command batches](../catalog/mediator/command-batches.md) for the batch execution order.
+
+A release decision made inside a batched command settles the same way, per command. Each pending settlement records whether its claim releases or completes, so one command in a batch can release a transient success while another completes. For an unmarked store, the batch releases the transient claim and completes the others before `CommitAsync`. For a marked store, the batch commits first, then releases the transient claim with the post-commit retry rule while the completed claims settle with `CompleteAsync` under the same rule; a post-commit release that exhausts its retries logs a warning naming the key and does not fail the committed batch.
 
 Two commands in one batch must not resolve to the same scoped idempotency key. The second one stops the batch with a refusal whose code is `litebus.batch.duplicate_idempotency_key` (`IdempotencyRefusalCodes.DuplicateKeyInBatch`), and the batch rolls back. The batch detects it from its pending claims before calling `TryClaimAsync` for the second command, so the refusal does not depend on the store's in-progress answer.
 

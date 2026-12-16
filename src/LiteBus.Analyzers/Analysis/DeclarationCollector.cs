@@ -15,6 +15,18 @@ namespace LiteBus.Analyzers.Analysis;
 internal sealed class DeclarationCollector
 {
     /// <summary>
+    ///     Indexes recorded <c>Describe</c> method bodies by <see cref="IMethodSymbol.OriginalDefinition" /> so
+    ///     compilation-end lookup runs in <c>O(1)</c> without hydrating syntax references.
+    /// </summary>
+    private readonly ConcurrentDictionary<IMethodSymbol, ConcurrentBag<(
+        IMethodSymbol Method,
+        ImmutableArray<ITypeSymbol> DeclaredValues,
+        bool StatesAuditPosition,
+        bool PassesCollector,
+        SyntaxTree Tree,
+        TextSpan Span)>> _describeBodiesByOriginal = new(SymbolEqualityComparer.Default);
+
+    /// <summary>
     ///     Gets the command message candidates declared in the analyzed assembly.
     /// </summary>
     internal ConcurrentBag<MessageTypeRegistration> Commands { get; } = new();
@@ -57,18 +69,6 @@ internal sealed class DeclarationCollector
         new();
 
     /// <summary>
-    ///     Gets the recorded <c>Describe</c> bodies, each pairing the method with what the body declares.
-    /// </summary>
-    internal ConcurrentBag<(
-        IMethodSymbol Method,
-        ImmutableArray<ITypeSymbol> DeclaredValues,
-        bool StatesAuditPosition,
-        bool PassesCollector,
-        SyntaxTree Tree,
-        TextSpan Span)> DescribeBodies
-    { get; } = new();
-
-    /// <summary>
     ///     Gets the catalog <c>Describe</c> and <c>Replace</c> calls, each pairing the described message with what
     ///     the lambda declares.
     /// </summary>
@@ -105,5 +105,54 @@ internal sealed class DeclarationCollector
             MessageKind.StreamQuery => StreamQueries,
             _ => Queries
         };
+    }
+
+    /// <summary>
+    ///     Records a parsed <c>Describe</c> method body indexed by <see cref="IMethodSymbol.OriginalDefinition" />.
+    /// </summary>
+    /// <param name="method">The declared <c>Describe</c> method symbol.</param>
+    /// <param name="declaredValues">The declared or exempted value types.</param>
+    /// <param name="statesAuditPosition">Whether the body calls <c>Audited</c> or <c>NotAudited</c>.</param>
+    /// <param name="passesCollector">Whether the body delegates the collector to another method.</param>
+    /// <param name="tree">The syntax tree declaring the body.</param>
+    /// <param name="span">The syntax span of the method declaration.</param>
+    internal void AddDescribeBody(
+        IMethodSymbol method,
+        ImmutableArray<ITypeSymbol> declaredValues,
+        bool statesAuditPosition,
+        bool passesCollector,
+        SyntaxTree tree,
+        TextSpan span)
+    {
+        var bag = _describeBodiesByOriginal.GetOrAdd(
+            method.OriginalDefinition,
+            static _ => new ConcurrentBag<(
+                IMethodSymbol Method,
+                ImmutableArray<ITypeSymbol> DeclaredValues,
+                bool StatesAuditPosition,
+                bool PassesCollector,
+                SyntaxTree Tree,
+                TextSpan Span)>());
+
+        bag.Add((method, declaredValues, statesAuditPosition, passesCollector, tree, span));
+    }
+
+    /// <summary>
+    ///     Attempts to retrieve the recorded bodies for a <c>Describe</c> method symbol in <c>O(1)</c>.
+    /// </summary>
+    /// <param name="method">The resolved <c>Describe</c> method symbol.</param>
+    /// <param name="bodies">When this method returns <see langword="true" />, the recorded bodies for the method.</param>
+    /// <returns><see langword="true" /> when at least one recorded body exists; otherwise, <see langword="false" />.</returns>
+    internal bool TryGetDescribeBodies(
+        IMethodSymbol method,
+        out ConcurrentBag<(
+            IMethodSymbol Method,
+            ImmutableArray<ITypeSymbol> DeclaredValues,
+            bool StatesAuditPosition,
+            bool PassesCollector,
+            SyntaxTree Tree,
+            TextSpan Span)> bodies)
+    {
+        return _describeBodiesByOriginal.TryGetValue(method.OriginalDefinition, out bodies);
     }
 }

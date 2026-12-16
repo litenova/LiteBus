@@ -146,7 +146,34 @@ public sealed class IdempotencyTests : LiteBusTestBase
     }
 
     [Fact]
-    public async Task A_result_command_without_ReplayResult_names_the_fix_rather_than_inventing_an_answer()
+    public void A_result_command_without_ReplayResult_fails_startup_composition_naming_the_fix()
+    {
+        var applications = new ApplicationCounter();
+        var store = new InMemoryIdempotencyStore();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IIdempotencyStore>(store);
+        services.AddSingleton(applications);
+
+        var act = () => services.AddLiteBus(registry =>
+        {
+            registry.AddMessaging(_ => { });
+            registry.AddCommands(builder =>
+            {
+                builder.Register<SettlePaymentCommand>();
+                builder.Register<SettlePaymentCommandHandler>();
+                builder.Register<SettlePaymentCommandDefinition>();
+                builder.EnableIdempotency();
+            });
+        });
+
+        act.Should().Throw<LiteBusConfigurationException>()
+            .WithMessage("*SettlePaymentCommand*")
+            .WithMessage("*ReplayResult*");
+    }
+
+    [Fact]
+    public async Task A_result_command_without_ReplayResult_allows_custom_shortcut_ahead_and_runtime_guard_throws_if_it_passes_through()
     {
         var applications = new ApplicationCounter();
         var store = new InMemoryIdempotencyStore();
@@ -165,6 +192,7 @@ public sealed class IdempotencyTests : LiteBusTestBase
                     builder.Register<SettlePaymentCommandHandler>();
                     builder.Register<SettlePaymentCommandDefinition>();
                     builder.EnableIdempotency();
+                    builder.Register<PassThroughSettlePaymentShortcut>();
                 });
             })
             .BuildServiceProvider();
@@ -176,9 +204,73 @@ public sealed class IdempotencyTests : LiteBusTestBase
         var act = async () => await mediator
             .SendAsync(new SettlePaymentCommand { PaymentId = "p-5" }).ConfigureAwait(false);
 
-        // Returning default(TResult) would hand the caller a null that looks like a real answer.
-        await act.Should().ThrowAsync<LiteBusConfigurationException>()
+        // If a custom shortcut registered ahead returns Shortcut.None, the runtime guard still throws
+        // PipelineContractException rather than returning default(TResult).
+        await act.Should().ThrowAsync<PipelineContractException>()
             .WithMessage("*ReplayResult*").ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task A_result_command_without_ReplayResult_allows_custom_shortcut_registered_before_EnableIdempotency()
+    {
+        var applications = new ApplicationCounter();
+        var store = new InMemoryIdempotencyStore();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IIdempotencyStore>(store);
+        services.AddSingleton(applications);
+
+        var provider = services
+            .AddLiteBus(registry =>
+            {
+                registry.AddMessaging(_ => { });
+                registry.AddCommands(builder =>
+                {
+                    builder.Register<SettlePaymentCommand>();
+                    builder.Register<SettlePaymentCommandHandler>();
+                    builder.Register<SettlePaymentCommandDefinition>();
+                    builder.Register<AnsweringSettlePaymentShortcut>();
+                    builder.EnableIdempotency();
+                });
+            })
+            .BuildServiceProvider();
+
+        var mediator = provider.GetRequiredService<ICommandMediator>();
+
+        var first = await mediator.SendAsync(new SettlePaymentCommand { PaymentId = "p-5" }).ConfigureAwait(false);
+        var second = await mediator.SendAsync(new SettlePaymentCommand { PaymentId = "p-5" }).ConfigureAwait(false);
+
+        applications.Count.Should().Be(1);
+        first.Reference.Should().Be("receipt-p-5");
+        second.Reference.Should().Be("custom-p-5");
+    }
+
+    [Fact]
+    public void A_result_command_without_ReplayResult_with_custom_shortcut_after_idempotency_fails_startup_composition()
+    {
+        var applications = new ApplicationCounter();
+        var store = new InMemoryIdempotencyStore();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IIdempotencyStore>(store);
+        services.AddSingleton(applications);
+
+        var act = () => services.AddLiteBus(registry =>
+        {
+            registry.AddMessaging(_ => { });
+            registry.AddCommands(builder =>
+            {
+                builder.Register<SettlePaymentCommand>();
+                builder.Register<SettlePaymentCommandHandler>();
+                builder.Register<SettlePaymentCommandDefinition>();
+                builder.EnableIdempotency();
+                builder.Register<AfterIdempotencySettlePaymentShortcut>();
+            });
+        });
+
+        act.Should().Throw<LiteBusConfigurationException>()
+            .WithMessage("*SettlePaymentCommand*")
+            .WithMessage("*ReplayResult*");
     }
 
     [Fact]
@@ -262,5 +354,54 @@ public sealed class IdempotencyTests : LiteBusTestBase
         // Every message with a blank key shares one key space, so the first would answer all the others.
         await act.Should().ThrowAsync<LiteBusConfigurationException>()
             .WithMessage("*blank key*").ConfigureAwait(false);
+    }
+
+    [HandlerPriority(-10)]
+    private sealed class PassThroughSettlePaymentShortcut : ICommandShortcut<SettlePaymentCommand, PaymentReceipt>
+    {
+        public Task<Shortcut<PaymentReceipt>> TryAnswerAsync(
+            SettlePaymentCommand message,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+            return Task.FromResult(Shortcut<PaymentReceipt>.None);
+        }
+    }
+
+    private sealed class AnsweringSettlePaymentShortcut : ICommandShortcut<SettlePaymentCommand, PaymentReceipt>
+    {
+        private readonly ApplicationCounter _applications;
+
+        public AnsweringSettlePaymentShortcut(ApplicationCounter applications)
+        {
+            _applications = applications;
+        }
+
+        public Task<Shortcut<PaymentReceipt>> TryAnswerAsync(
+            SettlePaymentCommand message,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+
+            if (_applications.Count > 0)
+            {
+                return Task.FromResult(Shortcut<PaymentReceipt>.Answer(
+                    new PaymentReceipt($"custom-{message.PaymentId}"),
+                    "custom shortcut answered repeat"));
+            }
+
+            return Task.FromResult(Shortcut<PaymentReceipt>.None);
+        }
+    }
+
+    private sealed class AfterIdempotencySettlePaymentShortcut : ICommandShortcut<SettlePaymentCommand, PaymentReceipt>
+    {
+        public Task<Shortcut<PaymentReceipt>> TryAnswerAsync(
+            SettlePaymentCommand message,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+            return Task.FromResult(Shortcut<PaymentReceipt>.None);
+        }
     }
 }

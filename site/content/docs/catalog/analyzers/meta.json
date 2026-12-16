@@ -11,6 +11,7 @@
     "handler-coverage",
     "handler-duplicates",
     "handler-tags",
+    "idempotency-replay-result",
     "inbox-accept-rules",
     "nested-mediation-in-command-handler",
     "open-generic-handlers",

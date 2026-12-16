@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -14,10 +13,8 @@ namespace LiteBus.Analyzers.Analysis;
 /// <remarks>
 ///     One instance serves one compilation and one <see cref="MessageKind" />. Symbol actions feed source types
 ///     through <see cref="Add" />. <see cref="ToMessageTypes" /> returns the analyzed assembly's own messages in
-///     discovery order, while <see cref="ToOpenGenericMainHandlers" /> additionally appends referenced assemblies,
-///     whose handlers still satisfy coverage. Each <see cref="ToOpenGenericMainHandlers" /> call re-walks the
-///     referenced assemblies with a call-local processed set, so repeated calls return the same referenced handlers
-///     instead of losing them after the first call.
+///     discovery order, while <see cref="ToOpenGenericMainHandlers" /> additionally appends referenced assemblies
+///     from the shared <see cref="ReferencedAssemblyIndex" />, whose handlers still satisfy coverage.
 /// </remarks>
 internal sealed class MessageTypeCollector
 {
@@ -37,8 +34,7 @@ internal sealed class MessageTypeCollector
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processedMessages = new(SymbolEqualityComparer.Default);
 
     /// <summary>
-    ///     The source handler types already inspected. Referenced assembly walks use a call-local set instead, so a
-    ///     second <see cref="ToOpenGenericMainHandlers" /> call still returns the referenced handlers.
+    ///     The source handler types already inspected.
     /// </summary>
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processedHandlers = new(SymbolEqualityComparer.Default);
 
@@ -84,6 +80,11 @@ internal sealed class MessageTypeCollector
     /// </remarks>
     internal void Add(INamedTypeSymbol symbol)
     {
+        if (symbol.AllInterfaces.IsEmpty)
+        {
+            return;
+        }
+
         TryAddMessage(symbol);
         TryAddOpenGenericHandler(symbol);
     }
@@ -98,8 +99,7 @@ internal sealed class MessageTypeCollector
     /// </remarks>
     internal ImmutableArray<MessageTypeRegistration> ToMessageTypes()
     {
-        var compilation = _typeCache.Compilation;
-        var order = CompilationEndOrdering.GetSyntaxTreeOrder(compilation);
+        var order = _typeCache.CompilationCache.GetSyntaxTreeOrder();
         var builder = ImmutableArray.CreateBuilder<MessageTypeRegistration>();
 
         builder.AddRange(_sourceMessages
@@ -113,20 +113,19 @@ internal sealed class MessageTypeCollector
     }
 
     /// <summary>
-    ///     Gets all open generic main handlers: gathered source facts in discovery order, then referenced assemblies.
+    ///     Gets all open generic main handlers: gathered source facts in discovery order, then referenced assemblies
+    ///     from the shared compilation-end index.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>All discovered open generic main handler type definitions.</returns>
-    /// <remarks>
-    ///     The referenced assembly walk uses a processed set that lives only for this call. Sharing the source
-    ///     processed set across calls would drop every referenced handler on the second call, because the first call
-    ///     has already marked each referenced handler as processed.
-    /// </remarks>
     internal ImmutableArray<INamedTypeSymbol> ToOpenGenericMainHandlers(CancellationToken cancellationToken = default)
     {
-        var compilation = _typeCache.Compilation;
-        var order = CompilationEndOrdering.GetSyntaxTreeOrder(compilation);
-        var builder = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
+        var order = _typeCache.CompilationCache.GetSyntaxTreeOrder();
+        var referenced = _typeCache.CompilationCache
+            .GetReferencedAssemblyIndex(cancellationToken)
+            .OpenGenericHandlersFor(_kind);
+
+        var builder = ImmutableArray.CreateBuilder<INamedTypeSymbol>(_sourceOpenGenericHandlers.Count + referenced.Length);
 
         builder.AddRange(_sourceOpenGenericHandlers
             .Select(symbol => (Symbol: symbol, Key: CompilationEndOrdering.GetOrderKey(GetSymbolLocation(symbol), order)))
@@ -135,23 +134,7 @@ internal sealed class MessageTypeCollector
             .ThenBy(entry => LiteBusSymbols.GetMetadataName(entry.Symbol), StringComparer.Ordinal)
             .Select(entry => entry.Symbol));
 
-        var referencedProcessedHandlers = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-
-        foreach (var reference in compilation.References)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assemblySymbol ||
-                !HandlerAnalysis.ShouldScanReferencedAssembly(assemblySymbol, compilation.Assembly))
-            {
-                continue;
-            }
-
-            foreach (var module in assemblySymbol.Modules)
-            {
-                CollectOpenGenericHandlersFromNamespace(module.GlobalNamespace, builder, referencedProcessedHandlers);
-            }
-        }
+        builder.AddRange(referenced);
 
         return builder.ToImmutable();
     }
@@ -162,13 +145,13 @@ internal sealed class MessageTypeCollector
     /// <param name="symbol">The candidate type symbol.</param>
     private void TryAddMessage(INamedTypeSymbol symbol)
     {
-        if (!_processedMessages.TryAdd(symbol, 0))
+        if (!MessageAnalysis.IsAnalyzableMessageType(symbol) ||
+            !_processedMessages.TryAdd(symbol, 0))
         {
             return;
         }
 
-        if (!MessageAnalysis.IsAnalyzableMessageType(symbol) ||
-            !MessageAnalysis.ImplementsAnyMarkerInterface(symbol, _typeCache, _markerMetadataNames))
+        if (!MessageAnalysis.ImplementsAnyMarkerInterface(symbol, _typeCache, _markerMetadataNames))
         {
             return;
         }
@@ -195,69 +178,16 @@ internal sealed class MessageTypeCollector
     /// <param name="symbol">The candidate handler type symbol.</param>
     private void TryAddOpenGenericHandler(INamedTypeSymbol symbol)
     {
-        if (!_processedHandlers.TryAdd(symbol, 0))
+        if (!HandlerAnalysis.IsGenericTypeDefinition(symbol) ||
+            !_processedHandlers.TryAdd(symbol, 0))
         {
             return;
         }
 
-        if (HandlerAnalysis.IsGenericTypeDefinition(symbol) &&
-            HandlerAnalysis.UsesBareMessageTypeParameter(symbol) &&
+        if (HandlerAnalysis.UsesBareMessageTypeParameter(symbol) &&
             MessageAnalysis.ImplementsAnyMainHandlerInterface(symbol, _typeCache, _handlerMetadataNames))
         {
             _sourceOpenGenericHandlers.Add(LiteBusSymbols.RetargetToCompilation(_typeCache.Compilation, symbol));
-        }
-    }
-
-    /// <summary>
-    ///     Walks a referenced assembly namespace and collects open generic main handlers declared beneath it.
-    /// </summary>
-    /// <param name="namespaceSymbol">The namespace to walk.</param>
-    /// <param name="builder">The handler builder.</param>
-    /// <param name="referencedProcessedHandlers">The handlers already inspected by the current referenced walk.</param>
-    private void CollectOpenGenericHandlersFromNamespace(
-        INamespaceSymbol namespaceSymbol,
-        ImmutableArray<INamedTypeSymbol>.Builder builder,
-        HashSet<INamedTypeSymbol> referencedProcessedHandlers)
-    {
-        foreach (var member in namespaceSymbol.GetMembers())
-        {
-            if (member is INamespaceSymbol nestedNamespace)
-            {
-                CollectOpenGenericHandlersFromNamespace(nestedNamespace, builder, referencedProcessedHandlers);
-            }
-            else if (member is INamedTypeSymbol namedType)
-            {
-                AddReferencedOpenGenericHandler(namedType, builder, referencedProcessedHandlers);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Adds an open generic main handler for one referenced assembly type and its nested types.
-    /// </summary>
-    /// <param name="symbol">The candidate handler type symbol.</param>
-    /// <param name="builder">The handler builder.</param>
-    /// <param name="referencedProcessedHandlers">The handlers already inspected by the current referenced walk.</param>
-    private void AddReferencedOpenGenericHandler(
-        INamedTypeSymbol symbol,
-        ImmutableArray<INamedTypeSymbol>.Builder builder,
-        HashSet<INamedTypeSymbol> referencedProcessedHandlers)
-    {
-        if (!referencedProcessedHandlers.Add(symbol))
-        {
-            return;
-        }
-
-        if (HandlerAnalysis.IsGenericTypeDefinition(symbol) &&
-            HandlerAnalysis.UsesBareMessageTypeParameter(symbol) &&
-            MessageAnalysis.ImplementsAnyMainHandlerInterface(symbol, _typeCache, _handlerMetadataNames))
-        {
-            builder.Add(LiteBusSymbols.RetargetToCompilation(_typeCache.Compilation, symbol));
-        }
-
-        foreach (var nestedType in symbol.GetTypeMembers())
-        {
-            AddReferencedOpenGenericHandler(nestedType, builder, referencedProcessedHandlers);
         }
     }
 

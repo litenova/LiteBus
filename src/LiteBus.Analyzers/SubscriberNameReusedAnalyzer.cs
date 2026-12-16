@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using LiteBus.Analyzers.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -22,11 +21,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The metadata name of the attribute that gives a handler its subscriber name.
-    /// </summary>
-    private const string SubscriberNameAttributeMetadataName = "LiteBus.Messaging.Abstractions.SubscriberNameAttribute";
-
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [DiagnosticDescriptors.SubscriberNameReused];
@@ -45,21 +39,22 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        var typeCache = new LiteBusTypeCache(context.Compilation);
+        var cache = LiteBusCompilationCache.Get(context.Compilation);
+        var symbols = cache.Symbols;
 
-        if (!HandlerAnalysis.AnyHandlerInterfaceResolves(typeCache))
+        if (!symbols.HasAnyHandlerInterface)
         {
             return;
         }
 
-        var attribute = typeCache.GetType(SubscriberNameAttributeMetadataName);
+        var attribute = symbols.SubscriberNameAttribute;
 
         if (attribute is null)
         {
             return;
         }
 
-        var collector = new HandlerRegistrationCollector(typeCache);
+        var collector = new HandlerRegistrationCollector(new LiteBusTypeCache(context.Compilation));
 
         context.RegisterSymbolAction(
             symbolContext => AnalyzeSymbol(symbolContext, collector),
@@ -98,25 +93,28 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
         HandlerRegistrationCollector collector,
         INamedTypeSymbol attribute)
     {
-        var groups = CollectOccurrencesByName(collector, attribute)
-            .OrderBy(group => group.Key, StringComparer.Ordinal);
+        var groups = CollectOccurrencesByName(collector, attribute);
+        var names = new List<string>(groups.Keys);
+        names.Sort(StringComparer.Ordinal);
 
-        foreach (var group in groups)
+        foreach (var name in names)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
 
-            if (group.Value.Count < 2 || !HandlesDifferentMessages(group.Value))
+            var occurrences = groups[name];
+
+            if (occurrences.Count < 2 || !HandlesDifferentMessages(occurrences))
             {
                 continue;
             }
 
-            var first = group.Value[0];
-            var second = FindSecondHandler(group.Value, first);
+            var first = occurrences[0];
+            var second = FindSecondHandler(occurrences, first);
 
             context.ReportDiagnostic(Diagnostic.Create(
                 DiagnosticDescriptors.SubscriberNameReused,
                 second.Location,
-                group.Key,
+                name,
                 first.HandlerName,
                 second.HandlerName));
         }
@@ -130,31 +128,52 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
     /// <returns>The occurrences keyed by subscriber name, in discovery order within each group.</returns>
     /// <remarks>
     ///     Names compare with <c>StringComparison.Ordinal</c>, matching the dispatch-time match in
-    ///     <c>SubscriberNames.Matches</c>.
+    ///     <c>SubscriberNames.Matches</c>. Only registrations declared in the analyzed assembly are grouped: a
+    ///     handler in a referenced assembly cannot be renamed from here, so reporting it would produce a warning
+    ///     with no available fix. The rule therefore reads source registrations only and does not walk the shared
+    ///     referenced-assembly index.
     /// </remarks>
     private static Dictionary<string, List<SubscriberNameOccurrence>> CollectOccurrencesByName(
         HandlerRegistrationCollector collector,
         INamedTypeSymbol attribute)
     {
+        var messagesByHandler = new Dictionary<INamedTypeSymbol, List<ITypeSymbol>>(SymbolEqualityComparer.Default);
+        var seenMessagesByHandler = new Dictionary<INamedTypeSymbol, HashSet<ITypeSymbol>>(SymbolEqualityComparer.Default);
+        var locationByHandler = new Dictionary<INamedTypeSymbol, Location>(SymbolEqualityComparer.Default);
+        var handlerOrder = new List<INamedTypeSymbol>();
+
+        foreach (var registration in collector.ToSourceRegistrations())
+        {
+            if (!messagesByHandler.TryGetValue(registration.HandlerType, out var messages))
+            {
+                messages = [];
+                messagesByHandler.Add(registration.HandlerType, messages);
+                seenMessagesByHandler.Add(
+                    registration.HandlerType,
+                    new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+                locationByHandler.Add(registration.HandlerType, registration.Location);
+                handlerOrder.Add(registration.HandlerType);
+            }
+
+            if (seenMessagesByHandler[registration.HandlerType].Add(registration.MessageType))
+            {
+                messages.Add(registration.MessageType);
+            }
+        }
+
         Dictionary<string, List<SubscriberNameOccurrence>> groups = new(StringComparer.Ordinal);
 
-        var handlers = collector.ToSourceRegistrations()
-            .GroupBy<HandlerRegistration, INamedTypeSymbol>(registration => registration.HandlerType, SymbolEqualityComparer.Default);
-
-        foreach (var handler in handlers)
+        foreach (var handlerType in handlerOrder)
         {
-            var names = GetSubscriberNames(handler.Key, attribute);
+            var names = GetSubscriberNames(handlerType, attribute);
 
             if (names.Count == 0)
             {
                 continue;
             }
 
-            List<ITypeSymbol> messages =
-            [
-                .. handler.Select(registration => registration.MessageType).Distinct<ITypeSymbol>(SymbolEqualityComparer.Default)
-            ];
-            var location = handler.First().Location;
+            var location = locationByHandler[handlerType];
+            var handlerMessages = messagesByHandler[handlerType];
 
             foreach (var name in names)
             {
@@ -164,7 +183,7 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
                     groups[name] = occurrences;
                 }
 
-                occurrences.Add(new SubscriberNameOccurrence(handler.Key.Name, location, messages));
+                occurrences.Add(new SubscriberNameOccurrence(handlerType.Name, location, handlerMessages));
             }
         }
 
@@ -241,8 +260,10 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
         List<SubscriberNameOccurrence> occurrences,
         SubscriberNameOccurrence first)
     {
-        foreach (var occurrence in occurrences.Skip(1))
+        for (var index = 1; index < occurrences.Count; index++)
         {
+            var occurrence = occurrences[index];
+
             if (!HaveSameMessages(first.Messages, occurrence.Messages))
             {
                 return occurrence;
@@ -260,6 +281,11 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
     /// <returns><see langword="true" /> when both handlers handle the same message types.</returns>
     private static bool HaveSameMessages(List<ITypeSymbol> first, List<ITypeSymbol> second)
     {
+        if (first.Count != second.Count)
+        {
+            return false;
+        }
+
         HashSet<ITypeSymbol> firstMessages = new(first, SymbolEqualityComparer.Default);
 
         return firstMessages.SetEquals(second);

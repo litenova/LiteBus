@@ -341,6 +341,227 @@ public sealed class SagaOutboxIntegrationTests : LiteBusTestBase
     }
 
     /// <summary>
+    ///     Verifies concurrent schedule calls for the same key serialize across awaits so the second call purges the
+    ///     first wakeup and leaves only the replacement pending.
+    /// </summary>
+    [Fact]
+    public async Task ScheduleAfterAsync_WhenConcurrentForSameKey_ShouldSerializeAndPurgeSupersededWakeup()
+    {
+        var composition = BuildComposition();
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const string gateKey = "saga-schedule:concurrent-key";
+        var blockingOutbox = new BlockingOutbox(
+            composition.Outbox,
+            idempotencyKey => string.Equals(idempotencyKey, gateKey, StringComparison.Ordinal),
+            firstEntered,
+            releaseFirst);
+        var countingQuery = new CountingMessageQuery(composition.Provider.GetRequiredService<IOutboxMessageQuery>());
+        var countingPurge = new CountingPurgeStore(composition.Provider.GetRequiredService<IOutboxPurgeStore>());
+        var scheduler = new SagaScheduler(blockingOutbox, countingQuery, countingPurge);
+
+        var firstTask = scheduler.ScheduleAfterAsync(
+            new SagaWakeupEvent("wakeup-first"),
+            TimeSpan.FromHours(1),
+            "concurrent-key",
+            CancellationToken.None);
+
+        await firstEntered.Task.ConfigureAwait(false);
+
+        var purgeCountBeforeSecond = countingPurge.PurgeCount;
+        var secondTask = scheduler.ScheduleAfterAsync(
+            new SagaWakeupEvent("wakeup-second"),
+            TimeSpan.FromHours(2),
+            "concurrent-key",
+            CancellationToken.None);
+
+        await Task.Yield();
+        countingPurge.PurgeCount.Should().Be(purgeCountBeforeSecond);
+
+        releaseFirst.SetResult();
+        await Task.WhenAll(firstTask, secondTask).ConfigureAwait(false);
+
+        countingQuery.QueryCount.Should().Be(1);
+        countingPurge.PurgeCount.Should().Be(purgeCountBeforeSecond + 1);
+        composition.Store.GetAll(OutboxStatus.Pending, WakeupContract).Should().ContainSingle();
+
+        composition.Clock.Advance(TimeSpan.FromHours(3));
+        await composition.Processor.ProcessPendingAsync(CancellationToken.None).ConfigureAwait(false);
+
+        composition.Delivered.Wakeups.Should().ContainSingle(label => label == "wakeup-second");
+    }
+
+    /// <summary>
+    ///     Verifies a concurrent cancel waits for an in-flight schedule on the same key and purges its wakeup.
+    /// </summary>
+    [Fact]
+    public async Task ScheduleAndCancel_WhenConcurrentForSameKey_ShouldSerializeAndLeaveNoPendingWakeup()
+    {
+        var composition = BuildComposition();
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const string gateKey = "saga-schedule:concurrent-cancel-key";
+        var blockingOutbox = new BlockingOutbox(
+            composition.Outbox,
+            idempotencyKey => string.Equals(idempotencyKey, gateKey, StringComparison.Ordinal),
+            firstEntered,
+            releaseFirst);
+        var countingPurge = new CountingPurgeStore(composition.Provider.GetRequiredService<IOutboxPurgeStore>());
+        var scheduler = new SagaScheduler(
+            blockingOutbox,
+            composition.Provider.GetRequiredService<IOutboxMessageQuery>(),
+            countingPurge);
+
+        var scheduleTask = scheduler.ScheduleAfterAsync(
+            new SagaWakeupEvent("wakeup-to-cancel"),
+            TimeSpan.FromHours(1),
+            "concurrent-cancel-key",
+            CancellationToken.None);
+
+        await firstEntered.Task.ConfigureAwait(false);
+
+        var purgeCountBeforeCancel = countingPurge.PurgeCount;
+        var cancelTask = scheduler.CancelScheduledAsync("concurrent-cancel-key", CancellationToken.None);
+
+        await Task.Yield();
+        countingPurge.PurgeCount.Should().Be(purgeCountBeforeCancel);
+
+        releaseFirst.SetResult();
+        await Task.WhenAll(scheduleTask, cancelTask).ConfigureAwait(false);
+
+        composition.Store.GetAll(OutboxStatus.Pending, WakeupContract).Should().BeEmpty();
+    }
+
+    /// <summary>
+    ///     Verifies concurrent schedule calls for distinct keys do not block each other.
+    /// </summary>
+    [Fact]
+    public async Task ScheduleAfterAsync_WhenConcurrentForDifferentKeys_ShouldNotBlockEachOther()
+    {
+        var composition = BuildComposition();
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const string blockedKey = "saga-schedule:key-a";
+        var blockingOutbox = new BlockingOutbox(
+            composition.Outbox,
+            idempotencyKey => string.Equals(idempotencyKey, blockedKey, StringComparison.Ordinal),
+            firstEntered,
+            releaseFirst);
+        var scheduler = new SagaScheduler(
+            blockingOutbox,
+            composition.Provider.GetRequiredService<IOutboxMessageQuery>(),
+            composition.Provider.GetRequiredService<IOutboxPurgeStore>());
+
+        var firstTask = scheduler.ScheduleAfterAsync(
+            new SagaWakeupEvent("wakeup-a"),
+            TimeSpan.FromHours(1),
+            "key-a",
+            CancellationToken.None);
+
+        await firstEntered.Task.ConfigureAwait(false);
+
+        await scheduler.ScheduleAfterAsync(
+                new SagaWakeupEvent("wakeup-b"),
+                TimeSpan.FromHours(1),
+                "key-b",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        firstTask.IsCompleted.Should().BeFalse();
+
+        releaseFirst.SetResult();
+        await firstTask.ConfigureAwait(false);
+
+        composition.Store.GetAll(OutboxStatus.Pending, WakeupContract).Should().HaveCount(2);
+    }
+
+    /// <summary>
+    ///     Verifies a canceled waiter releases its per-key gate reference cleanly so later schedules succeed.
+    /// </summary>
+    [Fact]
+    public async Task ScheduleAfterAsync_WhenWaitingCallerCanceled_ShouldAllowSubsequentSchedule()
+    {
+        var composition = BuildComposition();
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const string gateKey = "saga-schedule:cancel-waiter-key";
+        var blockingOutbox = new BlockingOutbox(
+            composition.Outbox,
+            idempotencyKey => string.Equals(idempotencyKey, gateKey, StringComparison.Ordinal),
+            firstEntered,
+            releaseFirst);
+        var scheduler = new SagaScheduler(
+            blockingOutbox,
+            composition.Provider.GetRequiredService<IOutboxMessageQuery>(),
+            composition.Provider.GetRequiredService<IOutboxPurgeStore>());
+
+        var firstTask = scheduler.ScheduleAfterAsync(
+            new SagaWakeupEvent("wakeup-1"),
+            TimeSpan.FromHours(1),
+            "cancel-waiter-key",
+            CancellationToken.None);
+
+        await firstEntered.Task.ConfigureAwait(false);
+
+        using var cts = new CancellationTokenSource();
+        var waitingTask = scheduler.ScheduleAfterAsync(
+            new SagaWakeupEvent("wakeup-canceled"),
+            TimeSpan.FromHours(1),
+            "cancel-waiter-key",
+            cts.Token);
+
+        await cts.CancelAsync().ConfigureAwait(false);
+        var act = () => waitingTask;
+        await act.Should().ThrowAsync<OperationCanceledException>().ConfigureAwait(false);
+
+        releaseFirst.SetResult();
+        await firstTask.ConfigureAwait(false);
+
+        await scheduler.ScheduleAfterAsync(
+                new SagaWakeupEvent("wakeup-final"),
+                TimeSpan.FromHours(2),
+                "cancel-waiter-key",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        composition.Store.GetAll(OutboxStatus.Pending, WakeupContract).Should().ContainSingle();
+    }
+
+    /// <summary>
+    ///     Verifies scheduling a wakeup carrying a tenant stamps the envelope tenant outside any ambient context and
+    ///     falls back to the ambient tenant when the wakeup carries none.
+    /// </summary>
+    [Fact]
+    public async Task ScheduleAfterAsync_WhenWakeupCarriesTenant_ShouldPreferWakeupTenantOverAmbient()
+    {
+        var composition = BuildComposition();
+
+        AmbientExecutionContext.ResetForTesting();
+
+        await composition.Scheduler.ScheduleAfterAsync(
+                new SagaOrchestratorWakeup(SagaDefinitionId, "order-explicit", "tenant-wakeup"),
+                TimeSpan.FromMinutes(10),
+                "tenant-wakeup-key",
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        using (AmbientExecutionContext.CreateScope(new TestExecutionContext(ExecutionIdentity.ForTenant("tenant-ambient"))))
+        {
+            await composition.Scheduler.ScheduleAfterAsync(
+                    new SagaOrchestratorWakeup(SagaDefinitionId, "order-ambient"),
+                    TimeSpan.FromMinutes(10),
+                    "tenant-ambient-key",
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var envelopes = composition.Store.GetAll(OutboxStatus.Pending, SagaOrchestratorWakeup.ContractName);
+        envelopes.Should().HaveCount(2);
+        envelopes.Should().ContainSingle(envelope => envelope.TenantId == "tenant-wakeup");
+        envelopes.Should().ContainSingle(envelope => envelope.TenantId == "tenant-ambient");
+    }
+
+    /// <summary>
     ///     Builds an isolated outbox composition with saga support and a manual clock.
     /// </summary>
     /// <param name="wakeupDelay">The delay the scheduled wakeup trigger uses.</param>
@@ -673,6 +894,168 @@ public sealed class SagaOutboxIntegrationTests : LiteBusTestBase
         {
             QueryCount++;
             return _inner.QueryAsync(filter, pageRequest, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Outbox purge store decorator that counts purge invocations for concurrency tests.
+    /// </summary>
+    private sealed class CountingPurgeStore : IOutboxPurgeStore
+    {
+        /// <summary>
+        ///     The wrapped purge store.
+        /// </summary>
+        private readonly IOutboxPurgeStore _inner;
+
+        /// <summary>
+        ///     The number of purge calls observed.
+        /// </summary>
+        private int _purgeCount;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="CountingPurgeStore" /> class.
+        /// </summary>
+        /// <param name="inner">The wrapped purge store.</param>
+        public CountingPurgeStore(IOutboxPurgeStore inner)
+        {
+            _inner = inner;
+        }
+
+        /// <summary>
+        ///     Gets the number of purge invocations observed.
+        /// </summary>
+        public int PurgeCount => Volatile.Read(ref _purgeCount);
+
+        /// <inheritdoc />
+        public Task<int> PurgeAsync(OutboxMessageFilter filter, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _purgeCount);
+            return _inner.PurgeAsync(filter, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Outbox decorator that pauses the first matching enqueue call to expose concurrent scheduler calls.
+    /// </summary>
+    private sealed class BlockingOutbox : IOutbox
+    {
+        /// <summary>
+        ///     The wrapped outbox writer.
+        /// </summary>
+        private readonly IOutbox _inner;
+
+        /// <summary>
+        ///     Selects the idempotency key whose first enqueue pauses.
+        /// </summary>
+        private readonly Func<string?, bool> _shouldPause;
+
+        /// <summary>
+        ///     Signaled when the first matching enqueue enters.
+        /// </summary>
+        private readonly TaskCompletionSource _entered;
+
+        /// <summary>
+        ///     Awaited before the first matching enqueue completes.
+        /// </summary>
+        private readonly TaskCompletionSource _release;
+
+        /// <summary>
+        ///     Tracks whether the single pause has already been consumed.
+        /// </summary>
+        private int _paused;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="BlockingOutbox" /> class.
+        /// </summary>
+        /// <param name="inner">The wrapped outbox writer.</param>
+        /// <param name="shouldPause">Selects the idempotency key whose first enqueue pauses.</param>
+        /// <param name="entered">Signaled when the matching enqueue enters.</param>
+        /// <param name="release">Awaited before the matching enqueue delegates.</param>
+        public BlockingOutbox(
+            IOutbox inner,
+            Func<string?, bool> shouldPause,
+            TaskCompletionSource entered,
+            TaskCompletionSource release)
+        {
+            _inner = inner;
+            _shouldPause = shouldPause;
+            _entered = entered;
+            _release = release;
+        }
+
+        /// <inheritdoc />
+        public async Task<OutboxReceipt<TEvent>> EnqueueAsync<TEvent>(
+            OutboxEnqueueItem<TEvent> item,
+            CancellationToken cancellationToken = default)
+            where TEvent : notnull
+        {
+            var idempotencyKey = (item.Metadata.Idempotency as Idempotency.Keyed)?.Key;
+            if (_shouldPause(idempotencyKey) && Interlocked.Exchange(ref _paused, 1) == 0)
+            {
+                _entered.TrySetResult();
+                await _release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return await _inner.EnqueueAsync(item, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc />
+        public Task<OutboxReceipt> EnqueueAsync(OutboxEnqueueItem item, CancellationToken cancellationToken = default)
+        {
+            return _inner.EnqueueAsync(item, cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task<IReadOnlyList<OutboxReceipt>> EnqueueBatchAsync(
+            IReadOnlyList<OutboxEnqueueItem> items,
+            CancellationToken cancellationToken = default)
+        {
+            return _inner.EnqueueBatchAsync(items, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Minimal execution context carrying an explicit execution identity for ambient tenant fallback tests.
+    /// </summary>
+    private sealed class TestExecutionContext : IExecutionContext
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="TestExecutionContext" /> class.
+        /// </summary>
+        /// <param name="identity">The identity exposed by the test context.</param>
+        public TestExecutionContext(ExecutionIdentity identity)
+        {
+            Identity = identity;
+        }
+
+        /// <inheritdoc />
+        public CancellationToken CancellationToken => CancellationToken.None;
+
+        /// <inheritdoc />
+        public DateTimeOffset HandledAt { get; } = DateTimeOffset.UnixEpoch;
+
+        /// <inheritdoc />
+        public ExecutionIdentity Identity { get; }
+
+        /// <inheritdoc />
+        public IDictionary<string, object> Items { get; } = new Dictionary<string, object>();
+
+        /// <inheritdoc />
+        public IHandleContextData Data { get; } = new HandleContextData();
+
+        /// <inheritdoc />
+        public IReadOnlyCollection<string> Tags { get; } = [];
+
+        /// <inheritdoc />
+        public object? MessageResult { get; set; }
+
+        /// <inheritdoc />
+        public bool PostHandlersSuppressed { get; private set; }
+
+        /// <inheritdoc />
+        public void SuppressPostHandlers()
+        {
+            PostHandlersSuppressed = true;
         }
     }
 

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using LiteBus.Analyzers.Analysis;
 using Microsoft.CodeAnalysis;
@@ -45,6 +44,11 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     internal const string ForbidNestedCommandsOption = "litebus_forbid_nested_commands";
 
     /// <summary>
+    ///     The metadata name of the command batch mediator contract.
+    /// </summary>
+    private const string CommandBatchMediatorMetadataName = "LiteBus.Commands.Abstractions.ICommandBatchMediator";
+
+    /// <summary>
     ///     Handle method names inspected for nested mediation.
     /// </summary>
     private static readonly string[] HandleMethodNames = ["HandleAsync", "Handle", "PreHandleAsync", "PostHandleAsync"];
@@ -71,6 +75,16 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     ];
 
     /// <summary>
+    ///     Messaging-level main handler interfaces, reported only for command message types.
+    /// </summary>
+    private static readonly string[] MessagingHandlerInterfaceMetadataNames =
+    [
+        "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1",
+        "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`2",
+        "LiteBus.Messaging.Abstractions.IMessageHandler`2"
+    ];
+
+    /// <summary>
     ///     Mediator method names that nest a unit of work, checked syntactically before binding.
     /// </summary>
     private static readonly string[] NestedMediationMethodNames = ["SendAsync", "TrySendAsync", "SendManyAsync", "TrySendManyAsync", "PublishAsync", "Mediate"];
@@ -84,20 +98,106 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterOperationAction(AnalyzeInvocation, OperationKind.Invocation);
+        context.RegisterCompilationStartAction(RegisterNestedMediationAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-invocation analysis when the compilation references a command pipeline handler contract
+    ///     and at least one mediator contract.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    /// <remarks>
+    ///     The command handler, stage handler, messaging handler, and mediator symbols are resolved once here through
+    ///     the shared per-compilation cache and captured for every invocation check. A compilation with none of those
+    ///     contracts registers no action, so it pays no per-invocation cost at all.
+    /// </remarks>
+    private static void RegisterNestedMediationAnalysis(CompilationStartAnalysisContext context)
+    {
+        var cache = LiteBusCompilationCache.Get(context.Compilation);
+        var symbols = cache.Symbols;
+        var commandStageHandlers = ResolveHandlerInterfaces(cache, CommandStageHandlerInterfaceMetadataNames);
+        var messagingStageHandlers = ResolveHandlerInterfaces(cache, MessagingStageHandlerInterfaceMetadataNames);
+        var messagingHandlers = ResolveHandlerInterfaces(cache, MessagingHandlerInterfaceMetadataNames);
+        var commandBatchMediator = cache.GetTypeByMetadataName(CommandBatchMediatorMetadataName);
+
+        var hasHandlerInterface =
+            symbols.ICommandHandler is not null ||
+            symbols.ICommandHandlerWithResult is not null ||
+            !commandStageHandlers.IsEmpty ||
+            !messagingStageHandlers.IsEmpty ||
+            !messagingHandlers.IsEmpty;
+
+        if (!hasHandlerInterface)
+        {
+            return;
+        }
+
+        if (symbols.ICommandMediator is null &&
+            symbols.IEventMediator is null &&
+            symbols.IMessageMediator is null &&
+            commandBatchMediator is null)
+        {
+            return;
+        }
+
+        context.RegisterOperationAction(
+            operationContext => AnalyzeInvocation(
+                operationContext,
+                symbols,
+                commandStageHandlers,
+                messagingStageHandlers,
+                messagingHandlers,
+                commandBatchMediator),
+            OperationKind.Invocation);
+    }
+
+    /// <summary>
+    ///     Resolves handler interface symbols by metadata name once for one compilation.
+    /// </summary>
+    /// <param name="cache">The shared per-compilation cache.</param>
+    /// <param name="metadataNames">The handler interface metadata names.</param>
+    /// <returns>The handler interfaces that resolved in the compilation.</returns>
+    private static ImmutableArray<INamedTypeSymbol> ResolveHandlerInterfaces(
+        LiteBusCompilationCache cache,
+        string[] metadataNames)
+    {
+        var builder = ImmutableArray.CreateBuilder<INamedTypeSymbol>();
+
+        foreach (var metadataName in metadataNames)
+        {
+            var resolved = cache.GetTypeByMetadataName(metadataName);
+
+            if (resolved is not null)
+            {
+                builder.Add(resolved);
+            }
+        }
+
+        return builder.ToImmutable();
     }
 
     /// <summary>
     ///     Reports one invocation that sends or publishes through a mediator inside a command handler's handle method.
     /// </summary>
     /// <param name="context">The operation analysis context.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="commandStageHandlers">The resolved command pre-handler and post-handler interfaces.</param>
+    /// <param name="messagingStageHandlers">The resolved messaging-level pre-handler and post-handler interfaces.</param>
+    /// <param name="messagingHandlers">The resolved messaging-level main handler interfaces.</param>
+    /// <param name="commandBatchMediator">The command batch mediator contract, when referenced.</param>
     /// <remarks>
     ///     The invoked name is checked first, so invocations that cannot match cost one string comparison. Reporting
     ///     is gated on <c>litebus_forbid_nested_commands</c>, so a compilation without the option pays only the name
     ///     check. The enclosing handle method is found by walking out of lambdas and local functions, so a send inside
     ///     a lambda in the handle method is reported as well.
     /// </remarks>
-    private static void AnalyzeInvocation(OperationAnalysisContext context)
+    private static void AnalyzeInvocation(
+        OperationAnalysisContext context,
+        LiteBusKnownSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> commandStageHandlers,
+        ImmutableArray<INamedTypeSymbol> messagingStageHandlers,
+        ImmutableArray<INamedTypeSymbol> messagingHandlers,
+        INamedTypeSymbol? commandBatchMediator)
     {
         if (context.Operation is not IInvocationOperation invocation ||
             invocation.Syntax is not InvocationExpressionSyntax syntax ||
@@ -119,12 +219,12 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
         var handlerType = handleMethod.ContainingType;
 
         if (!SymbolEqualityComparer.Default.Equals(handlerType.ContainingAssembly, context.Compilation.Assembly) ||
-            !IsCommandPipelineHandler(handlerType, context.Compilation))
+            !IsCommandPipelineHandler(handlerType, symbols, commandStageHandlers, messagingStageHandlers, messagingHandlers))
         {
             return;
         }
 
-        var target = GetNestedMediationTarget(invocation.TargetMethod, context.Compilation);
+        var target = GetNestedMediationTarget(invocation.TargetMethod, symbols, commandBatchMediator);
 
         if (target is null)
         {
@@ -210,63 +310,87 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     ///     Determines whether the type runs inside the command pipeline.
     /// </summary>
     /// <param name="type">The candidate handler type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="commandStageHandlers">The resolved command pre-handler and post-handler interfaces.</param>
+    /// <param name="messagingStageHandlers">The resolved messaging-level pre-handler and post-handler interfaces.</param>
+    /// <param name="messagingHandlers">The resolved messaging-level main handler interfaces.</param>
     /// <returns><see langword="true" /> when the type handles commands or runs in their pre or post stage; otherwise, <see langword="false" />.</returns>
     /// <remarks>
     ///     Main command handlers, command pre-handlers and post-handlers, and messaging-level pre-handlers and
     ///     post-handlers whose message type is a command all run inside the command unit of work, so a send from any
     ///     of them nests a second unit of work.
     /// </remarks>
-    private static bool IsCommandPipelineHandler(INamedTypeSymbol type, Compilation compilation)
+    private static bool IsCommandPipelineHandler(
+        INamedTypeSymbol type,
+        LiteBusKnownSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> commandStageHandlers,
+        ImmutableArray<INamedTypeSymbol> messagingStageHandlers,
+        ImmutableArray<INamedTypeSymbol> messagingHandlers)
     {
-        if (CommandHandlerAnalysis.IsCommandHandler(type, compilation))
+        if (CommandHandlerAnalysis.IsCommandHandler(type, symbols, messagingHandlers))
         {
             return true;
         }
 
-        foreach (var metadataName in CommandStageHandlerInterfaceMetadataNames)
+        if (ImplementsAnyInterface(type, commandStageHandlers))
         {
-            if (LiteBusSymbols.ImplementsGenericInterface(type, compilation, metadataName))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return ImplementsMessagingStageHandlerForCommands(type, compilation);
+        return ImplementsMessagingStageHandlerForCommands(type, symbols, messagingStageHandlers);
     }
 
     /// <summary>
-    ///     Determines whether the type implements a messaging-level pre-handler or post-handler for commands.
+    ///     Determines whether the type implements any of the given handler interfaces.
     /// </summary>
     /// <param name="type">The candidate handler type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when a pre-handler or post-handler message type is a command; otherwise, <see langword="false" />.</returns>
-    private static bool ImplementsMessagingStageHandlerForCommands(INamedTypeSymbol type, Compilation compilation)
+    /// <param name="handlerInterfaces">The resolved handler interfaces.</param>
+    /// <returns><see langword="true" /> when the type implements one of the interfaces; otherwise, <see langword="false" />.</returns>
+    private static bool ImplementsAnyInterface(INamedTypeSymbol type, ImmutableArray<INamedTypeSymbol> handlerInterfaces)
     {
-        List<INamedTypeSymbol> handlers = [];
-
-        foreach (var metadataName in MessagingStageHandlerInterfaceMetadataNames)
-        {
-            var handler = compilation.GetTypeByMetadataName(metadataName);
-
-            if (handler is not null)
-            {
-                handlers.Add(handler);
-            }
-        }
-
-        if (handlers.Count == 0)
+        if (handlerInterfaces.IsEmpty)
         {
             return false;
         }
 
         foreach (var candidate in type.AllInterfaces)
         {
-            foreach (var handler in handlers)
+            foreach (var handlerInterface in handlerInterfaces)
+            {
+                if (SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, handlerInterface))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Determines whether the type implements a messaging-level pre-handler or post-handler for commands.
+    /// </summary>
+    /// <param name="type">The candidate handler type symbol.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="messagingStageHandlers">The resolved messaging-level pre-handler and post-handler interfaces.</param>
+    /// <returns><see langword="true" /> when a pre-handler or post-handler message type is a command; otherwise, <see langword="false" />.</returns>
+    private static bool ImplementsMessagingStageHandlerForCommands(
+        INamedTypeSymbol type,
+        LiteBusKnownSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> messagingStageHandlers)
+    {
+        if (messagingStageHandlers.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var candidate in type.AllInterfaces)
+        {
+            foreach (var handler in messagingStageHandlers)
             {
                 if (SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, handler) &&
                     candidate.TypeArguments.Length > 0 &&
-                    CommandHandlerAnalysis.IsCommandMessage(candidate.TypeArguments[0], compilation))
+                    CommandHandlerAnalysis.IsCommandMessage(candidate.TypeArguments[0], symbols))
                 {
                     return true;
                 }
@@ -313,9 +437,13 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     ///     Gets the nested mediation target display when the call nests a unit of work.
     /// </summary>
     /// <param name="method">The invoked method symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <param name="commandBatchMediator">The command batch mediator contract, when referenced.</param>
     /// <returns>The mediator interface and method name, if the call nests a unit of work.</returns>
-    private static string? GetNestedMediationTarget(IMethodSymbol method, Compilation compilation)
+    private static string? GetNestedMediationTarget(
+        IMethodSymbol method,
+        LiteBusKnownSymbols symbols,
+        INamedTypeSymbol? commandBatchMediator)
     {
         var receiverType = GetReceiverType(method);
 
@@ -324,16 +452,12 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        var commandMediator = compilation.GetTypeByMetadataName("LiteBus.Commands.Abstractions.ICommandMediator");
-
-        if (commandMediator is not null &&
-            IsMediatorReceiver(receiverType, commandMediator) &&
+        if (symbols.ICommandMediator is not null &&
+            IsMediatorReceiver(receiverType, symbols.ICommandMediator) &&
             method.Name is "SendAsync" or "TrySendAsync")
         {
             return "LiteBus.Commands.Abstractions.ICommandMediator." + method.Name;
         }
-
-        var commandBatchMediator = compilation.GetTypeByMetadataName("LiteBus.Commands.Abstractions.ICommandBatchMediator");
 
         if (commandBatchMediator is not null &&
             IsMediatorReceiver(receiverType, commandBatchMediator) &&
@@ -342,21 +466,17 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
             return "LiteBus.Commands.Abstractions.ICommandBatchMediator." + method.Name;
         }
 
-        var eventMediator = compilation.GetTypeByMetadataName("LiteBus.Events.Abstractions.IEventMediator");
-
-        if (eventMediator is not null &&
-            IsMediatorReceiver(receiverType, eventMediator) &&
+        if (symbols.IEventMediator is not null &&
+            IsMediatorReceiver(receiverType, symbols.IEventMediator) &&
             string.Equals(method.Name, "PublishAsync", StringComparison.Ordinal))
         {
             return "LiteBus.Events.Abstractions.IEventMediator." + method.Name;
         }
 
-        var messageMediator = compilation.GetTypeByMetadataName("LiteBus.Messaging.Abstractions.IMessageMediator");
-
-        if (messageMediator is not null &&
-            IsMediatorReceiver(receiverType, messageMediator) &&
+        if (symbols.IMessageMediator is not null &&
+            IsMediatorReceiver(receiverType, symbols.IMessageMediator) &&
             string.Equals(method.Name, "Mediate", StringComparison.Ordinal) &&
-            !MediatesOnlyAQuery(method, compilation))
+            !MediatesOnlyAQuery(method, symbols))
         {
             return "LiteBus.Messaging.Abstractions.IMessageMediator." + method.Name;
         }
@@ -417,11 +537,11 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     ///     Determines whether an <c>IMessageMediator.Mediate</c> call only reads.
     /// </summary>
     /// <param name="method">The invoked <c>Mediate</c> method symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <returns><see langword="true" /> when the mediated message is known to be a query; otherwise, <see langword="false" />.</returns>
-    private static bool MediatesOnlyAQuery(IMethodSymbol method, Compilation compilation)
+    private static bool MediatesOnlyAQuery(IMethodSymbol method, LiteBusKnownSymbols symbols)
     {
         return method.TypeArguments.Length > 0 &&
-            CommandHandlerAnalysis.IsQueryMessage(method.TypeArguments[0], compilation);
+            CommandHandlerAnalysis.IsQueryMessage(method.TypeArguments[0], symbols);
     }
 }

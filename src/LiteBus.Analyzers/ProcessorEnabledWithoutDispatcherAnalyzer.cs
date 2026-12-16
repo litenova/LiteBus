@@ -11,9 +11,11 @@ namespace LiteBus.Analyzers;
 ///     Reports inbox or outbox module configuration that enables a processor without registering a dispatcher.
 /// </summary>
 /// <remarks>
-///     The invoked member name is read from syntax before any semantic binding. Only an invocation whose name is
-///     <c>EnableInboxProcessor</c> or <c>EnableOutboxProcessor</c> binds a symbol, so unrelated invocations in a
-///     compilation pay one string comparison instead of a semantic model lookup.
+///     Registration is gated at compilation start on the inbox and outbox module builder symbols resolved once
+///     through <see cref="LiteBusCompilationCache" />, so a compilation that references neither builder registers no
+///     per-invocation work. The invoked member name is then read from syntax before any semantic binding. Only an
+///     invocation whose name is <c>EnableInboxProcessor</c> or <c>EnableOutboxProcessor</c> binds a symbol, so
+///     unrelated invocations in a compilation pay one string comparison instead of a semantic model lookup.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ProcessorEnabledWithoutDispatcherAnalyzer : DiagnosticAnalyzer
@@ -27,25 +29,44 @@ public sealed class ProcessorEnabledWithoutDispatcherAnalyzer : DiagnosticAnalyz
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+        context.RegisterCompilationStartAction(RegisterProcessorAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-invocation analysis when the compilation references an inbox or outbox module builder.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    private static void RegisterProcessorAnalysis(CompilationStartAnalysisContext context)
+    {
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (symbols.InboxModuleBuilder is null && symbols.OutboxModuleBuilder is null)
+        {
+            return;
+        }
+
+        context.RegisterSyntaxNodeAction(
+            nodeContext => AnalyzeInvocation(nodeContext, symbols),
+            SyntaxKind.InvocationExpression);
     }
 
     /// <summary>
     ///     Reports processor enablement that omits dispatcher registration in the same configuration scope.
     /// </summary>
     /// <param name="context">The syntax node analysis context.</param>
+    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
     /// <remarks>
     ///     The invoked name is checked from syntax first. A name that is neither processor enablement name returns
-    ///     before <see cref="ModuleConfigurationAnalysis.IsProcessorEnablement" /> binds the invocation.
+    ///     before the processor enablement check in <c>ModuleConfigurationAnalysis</c> binds the invocation.
     /// </remarks>
-    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, LiteBusKnownSymbols symbols)
     {
         if (context.Node is not InvocationExpressionSyntax invocation)
         {
             return;
         }
 
-        var invokedName = GetInvokedName(invocation.Expression);
+        var invokedName = ModuleConfigurationAnalysis.GetInvokedMethodName(invocation);
         var isInboxName = invokedName == "EnableInboxProcessor";
         var isOutboxName = invokedName == "EnableOutboxProcessor";
 
@@ -55,20 +76,17 @@ public sealed class ProcessorEnabledWithoutDispatcherAnalyzer : DiagnosticAnalyz
         }
 
         var isInbox = isInboxName &&
-                      ModuleConfigurationAnalysis.IsProcessorEnablement(invocation, context.SemanticModel, true);
+                      ModuleConfigurationAnalysis.IsProcessorEnablement(invocation, context.SemanticModel, true, symbols);
 
         var isOutbox = !isInbox && isOutboxName &&
-                       ModuleConfigurationAnalysis.IsProcessorEnablement(invocation, context.SemanticModel, false);
+                       ModuleConfigurationAnalysis.IsProcessorEnablement(invocation, context.SemanticModel, false, symbols);
 
         if (!isInbox && !isOutbox)
         {
             return;
         }
 
-        if (ModuleConfigurationAnalysis.HasDispatcherConfigurationInScope(
-                invocation,
-                context.SemanticModel,
-                context.Compilation))
+        if (ModuleConfigurationAnalysis.HasDispatcherConfigurationInScope(invocation, context.SemanticModel, symbols))
         {
             return;
         }
@@ -79,27 +97,5 @@ public sealed class ProcessorEnabledWithoutDispatcherAnalyzer : DiagnosticAnalyz
             isInbox ? "Inbox module configuration" : "Outbox module configuration",
             isInbox ? "Inbox" : "Outbox",
             "UseInProcessDispatch"));
-    }
-
-    /// <summary>
-    ///     Gets the invoked member name without binding, unwrapping redundant syntax.
-    /// </summary>
-    /// <param name="expression">The invoked expression.</param>
-    /// <returns>The member name, or <see langword="null" /> when the expression cannot name a member call.</returns>
-    private static string? GetInvokedName(ExpressionSyntax expression)
-    {
-        while (expression is ParenthesizedExpressionSyntax parenthesized)
-        {
-            expression = parenthesized.Expression;
-        }
-
-        return expression switch
-        {
-            MemberAccessExpressionSyntax memberAccess => memberAccess.Name.Identifier.Text,
-            MemberBindingExpressionSyntax memberBinding => memberBinding.Name.Identifier.Text,
-            IdentifierNameSyntax identifier => identifier.Identifier.Text,
-            GenericNameSyntax generic => generic.Identifier.Text,
-            _ => null
-        };
     }
 }

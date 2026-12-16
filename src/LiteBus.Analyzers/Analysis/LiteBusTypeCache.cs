@@ -1,27 +1,25 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 
 namespace LiteBus.Analyzers.Analysis;
 
 /// <summary>
-///     Caches compilation type resolutions so handler and message collection passes resolve each metadata name once.
+///     Caches compilation type resolutions so handler and message collection passes resolve each metadata name once,
+///     backed by the shared <see cref="LiteBusCompilationCache" /> with lock-free concurrent reads.
 /// </summary>
-/// <remarks>
-///     Each analyzer constructs its own cache per compilation action and never shares it across actions.
-/// </remarks>
 internal sealed class LiteBusTypeCache
 {
     /// <summary>
-    ///     Guards the type cache against concurrent syntax node actions within one compilation.
+    ///     Tracks distinct ad-hoc metadata names looked up through <see cref="GetType" /> on this facade.
     /// </summary>
-    private readonly object _lock = new();
+    private readonly ConcurrentDictionary<string, byte> _seenAdHoc = new(StringComparer.Ordinal);
 
     /// <summary>
-    ///     Resolved types keyed by metadata name, including names that resolved to no symbol.
+    ///     Non-zero once the shared handler interface table has been queried through this facade.
     /// </summary>
-    private readonly Dictionary<string, INamedTypeSymbol?> _types =
-        new(StringComparer.Ordinal);
+    private int _handlerMapUsed;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="LiteBusTypeCache" /> class.
@@ -29,6 +27,7 @@ internal sealed class LiteBusTypeCache
     /// <param name="compilation">The compilation being analyzed.</param>
     internal LiteBusTypeCache(Compilation compilation)
     {
+        CompilationCache = LiteBusCompilationCache.Get(compilation);
         Compilation = compilation;
     }
 
@@ -38,28 +37,40 @@ internal sealed class LiteBusTypeCache
     internal Compilation Compilation { get; }
 
     /// <summary>
-    ///     Gets the number of distinct metadata names resolved through this cache.
+    ///     Gets the shared per-compilation cache backing this type cache.
     /// </summary>
-    internal int LookupCount { get; private set; }
+    internal LiteBusCompilationCache CompilationCache { get; }
 
     /// <summary>
-    ///     Resolves a type symbol from the compilation using its metadata name, caching the result.
+    ///     Gets the pre-resolved lock-free LiteBus symbol table for this compilation.
+    /// </summary>
+    internal LiteBusKnownSymbols Symbols => CompilationCache.Symbols;
+
+    /// <summary>
+    ///     Gets the number of distinct metadata names resolved through this cache.
+    /// </summary>
+    internal int LookupCount =>
+        (Volatile.Read(ref _handlerMapUsed) != 0 ? Symbols.HandlerInterfaceLookupCount : 0) + _seenAdHoc.Count;
+
+    /// <summary>
+    ///     Records that the shared handler interface map was consulted through this facade.
+    /// </summary>
+    internal void MarkHandlerMapUsed()
+    {
+        if (Volatile.Read(ref _handlerMapUsed) == 0)
+        {
+            Volatile.Write(ref _handlerMapUsed, 1);
+        }
+    }
+
+    /// <summary>
+    ///     Resolves a type symbol from the compilation using its metadata name, caching the result lock-free.
     /// </summary>
     /// <param name="metadataName">The fully qualified metadata name.</param>
     /// <returns>The resolved type symbol, if present.</returns>
     internal INamedTypeSymbol? GetType(string metadataName)
     {
-        lock (_lock)
-        {
-            if (_types.TryGetValue(metadataName, out var cached))
-            {
-                return cached;
-            }
-
-            LookupCount++;
-            var resolved = Compilation.GetTypeByMetadataName(metadataName);
-            _types[metadataName] = resolved;
-            return resolved;
-        }
+        _seenAdHoc.TryAdd(metadataName, 0);
+        return CompilationCache.GetTypeByMetadataName(metadataName);
     }
 }

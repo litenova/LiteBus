@@ -678,7 +678,7 @@ public sealed class SqliteAuditingOptionsAndEdgeTests
         var segmenter = new SqliteAuditRecordSegmenter();
         var document = CreateDocument("segmented", "tenant-a", "orders", BaseTime);
 
-        segmenter.SegmentOf(document).Should().Be("orders/" + BaseTime.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        segmenter.SegmentOf(document).Should().Be("orders/" + BaseTime.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/tenant-a");
 
         await Task.CompletedTask.ConfigureAwait(false);
     }
@@ -697,7 +697,7 @@ public sealed class SqliteAuditingOptionsAndEdgeTests
         var segmenter = new SqliteAuditRecordSegmenter();
         var document = CreateDocument("uncategorized", "tenant-a", category, BaseTime);
 
-        segmenter.SegmentOf(document).Should().Be("uncategorized/" + BaseTime.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        segmenter.SegmentOf(document).Should().Be("uncategorized/" + BaseTime.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/tenant-a");
 
         await Task.CompletedTask.ConfigureAwait(false);
     }
@@ -2438,6 +2438,7 @@ public sealed class SqliteAuditingOptionsAndEdgeTests
         var segment = new SqliteAuditRecordSegmenter().SegmentOf(new SqliteAuditRecord
         {
             Category = record.Category,
+            TenantId = record.TenantId,
             OccurredAt = record.OccurredAt
         });
         var documents = await CollectAsync(store.ListUnlinkedAsync(segment, null, CancellationToken.None)).ConfigureAwait(false);

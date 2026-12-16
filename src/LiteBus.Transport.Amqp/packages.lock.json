@@ -65,8 +65,8 @@
       "litebus.transport": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
-          "LiteBus.Transport.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Transport.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.transport.abstractions": {
@@ -137,8 +137,8 @@
       "litebus.transport": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
-          "LiteBus.Transport.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Transport.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.transport.abstractions": {

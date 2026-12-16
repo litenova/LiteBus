@@ -129,10 +129,21 @@ internal sealed class IdempotentCommandShortcut<TCommand, TCommandResult> : ICom
                     + "CompleteAsync and ReleaseAsync match before they settle.");
             }
 
-            AmbientExecutionContext.GetCurrentOrDefault()?.Data.Set(new ClaimedIdempotencyKey(
-                resolved.Value.Key,
-                claimToken,
-                resolved.Value.Declaration.ReplayResult));
+            var executionContext = AmbientExecutionContext.GetCurrentOrDefault();
+
+            if (executionContext is not null)
+            {
+                executionContext.Data.Set(new ClaimedIdempotencyKey(
+                    resolved.Value.Key,
+                    claimToken,
+                    resolved.Value.Declaration.ReplayResult));
+
+                if (resolved.Value.Declaration.ReleaseClaimPredicate is { } releaseClaimPredicate)
+                {
+                    executionContext.Data.Set(new ClaimedIdempotencyPolicy(releaseClaimPredicate));
+                }
+            }
+
             return Shortcut<TCommandResult>.None;
         }
 

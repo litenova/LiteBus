@@ -316,6 +316,125 @@ public sealed class MissingDeclarationAnalyzerTests
     }
 
     /// <summary>
+    ///     Verifies that a definition <c>Describe</c> and a catalog <c>Describe</c> in one compilation both cover
+    ///     their handled commands.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    /// <remarks>
+    ///     Both shapes register on the same method declaration kind through one callback. Each command carries a
+    ///     handler so the compilation judges it: dispatching to only one reader reports the other command, so this
+    ///     case fails if the merged callback drops a branch.
+    /// </remarks>
+    [Fact]
+    public Task DefinitionAndCatalogDescribe_BothCoverHandledCommands()
+    {
+        var source = Source("""
+                            public sealed record ShipOrderCommand : ICommand; public sealed class ShipOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<ShipOrderCommand> { public System.Threading.Tasks.Task HandleAsync(ShipOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+
+                            public sealed class ShipOrderCommandDefinition : IMessageDefinition<ShipOrderCommand>
+                            {
+                                public void Describe(IMessageDeclarations declarations)
+                                {
+                                    declarations.Declare(new RequiredPermission("orders.ship"));
+                                }
+                            }
+
+                            public sealed record RefundCommand : ICommand; public sealed class RefundCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundCommand> { public System.Threading.Tasks.Task HandleAsync(RefundCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+
+                            public sealed class BillingDeclarations : IMultiMessageDefinition
+                            {
+                                public void Describe(IMessageDeclarationCatalog catalog)
+                                {
+                                    catalog.Describe<RefundCommand>(declarations => declarations.Declare(new RequiredPermission("billing.refund")));
+                                }
+                            }
+                            """);
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<MissingDeclarationAnalyzer>(source, RequirePermission);
+    }
+
+    /// <summary>
+    ///     Verifies that one undeclared handled command beside commands declared through both <c>Describe</c>
+    ///     shapes reports exactly once.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task UndeclaredCommandBesideDescribedCommands_ProducesOneDiagnostic()
+    {
+        var source = Source("""
+                            public sealed record ShipOrderCommand : ICommand; public sealed class ShipOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<ShipOrderCommand> { public System.Threading.Tasks.Task HandleAsync(ShipOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+
+                            public sealed class ShipOrderCommandDefinition : IMessageDefinition<ShipOrderCommand>
+                            {
+                                public void Describe(IMessageDeclarations declarations)
+                                {
+                                    declarations.Declare(new RequiredPermission("orders.ship"));
+                                }
+                            }
+
+                            public sealed record RefundCommand : ICommand; public sealed class RefundCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundCommand> { public System.Threading.Tasks.Task HandleAsync(RefundCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+
+                            public sealed class BillingDeclarations : IMultiMessageDefinition
+                            {
+                                public void Describe(IMessageDeclarationCatalog catalog)
+                                {
+                                    catalog.Describe<RefundCommand>(declarations => declarations.Declare(new RequiredPermission("billing.refund")));
+                                }
+                            }
+
+                            public sealed record {|#0:CancelOrderCommand|} : ICommand; public sealed class CancelOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<CancelOrderCommand> { public System.Threading.Tasks.Task HandleAsync(CancelOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+                            """);
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<MissingDeclarationAnalyzer>(
+            source,
+            RequirePermission,
+            (DiagnosticDescriptors.MissingDeclaration, 0, ["CancelOrderCommand", "RequiredPermission"]));
+    }
+
+    /// <summary>
+    ///     Verifies that an audit position stated through a definition <c>Describe</c> and through a catalog
+    ///     source both satisfy the audit rule in one compilation.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    /// <remarks>
+    ///     The audit analyzer shares the merged method callback with the general declaration rule. Both covered
+    ///     commands carry handlers so the compilation judges them, and the undeclared third command reports once.
+    /// </remarks>
+    [Fact]
+    public Task AuditedThroughDefinitionAndCatalog_BothSatisfyAuditRule()
+    {
+        var source = Source("""
+                            public sealed record ShipOrderCommand : ICommand; public sealed class ShipOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<ShipOrderCommand> { public System.Threading.Tasks.Task HandleAsync(ShipOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+
+                            public sealed class ShipOrderCommandDefinition : IMessageDefinition<ShipOrderCommand>
+                            {
+                                public void Describe(IMessageDeclarations declarations)
+                                {
+                                    declarations.Audited("orders.ship-order");
+                                }
+                            }
+
+                            public sealed record RefundCommand : ICommand; public sealed class RefundCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<RefundCommand> { public System.Threading.Tasks.Task HandleAsync(RefundCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+
+                            public sealed class BillingDeclarations : IMultiMessageDefinition
+                            {
+                                public void Describe(IMessageDeclarationCatalog catalog)
+                                {
+                                    catalog.Describe<RefundCommand>(declarations => declarations.Audited("billing.refund"));
+                                }
+                            }
+
+                            public sealed record {|#0:CancelOrderCommand|} : ICommand; public sealed class CancelOrderCommandHandler : LiteBus.Commands.Abstractions.ICommandHandler<CancelOrderCommand> { public System.Threading.Tasks.Task HandleAsync(CancelOrderCommand command, System.Threading.CancellationToken cancellationToken = default) => System.Threading.Tasks.Task.CompletedTask; }
+                            """);
+
+        return AnalyzerTest.VerifyDiagnosticAsync<MissingAuditDeclarationAnalyzer>(
+            source,
+            DiagnosticDescriptors.MissingAuditDeclaration,
+            0,
+            "CancelOrderCommand");
+    }
+
+    /// <summary>
     ///     Verifies that the analyzer reports nothing for source compiled without the LiteBus contract references.
     /// </summary>
     /// <param name="source">The source under test, free of LiteBus types.</param>

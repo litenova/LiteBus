@@ -56,6 +56,12 @@ public sealed class LiteBusCompositionSummary
     private readonly List<DuplicateStageCoverage> _duplicateStageCoverages = [];
 
     /// <summary>
+    ///     Main handlers across distinct assemblies sharing a simple type name for one message without explicit
+    ///     subscriber names.
+    /// </summary>
+    private readonly List<string> _crossAssemblyHandlerNameCollisions = [];
+
+    /// <summary>
     ///     Gets the total number of registered messages.
     /// </summary>
     public int MessageCount { get; internal set; }
@@ -98,6 +104,12 @@ public sealed class LiteBusCompositionSummary
     ///     handler, each with the reason it gave.
     /// </summary>
     public IReadOnlyList<string> RelaxedSafeguards => _relaxedSafeguards;
+
+    /// <summary>
+    ///     Gets the cross-assembly simple-name collisions detected across main handlers without explicit
+    ///     <see cref="LiteBus.Messaging.Abstractions.SubscriberNameAttribute" /> disambiguation.
+    /// </summary>
+    public IReadOnlyList<string> CrossAssemblyHandlerNameCollisions => _crossAssemblyHandlerNameCollisions;
 
     /// <summary>
     ///     Records a safeguard the application turned off on purpose, so the startup summary names it.
@@ -170,6 +182,11 @@ public sealed class LiteBusCompositionSummary
             report.Append("; relaxed safeguard: ").Append(safeguard);
         }
 
+        foreach (var collision in _crossAssemblyHandlerNameCollisions)
+        {
+            report.Append("; cross-assembly handler name collision: ").Append(collision);
+        }
+
         return report.ToString();
     }
 
@@ -212,5 +229,15 @@ public sealed class LiteBusCompositionSummary
     internal void RecordDuplicateStageCoverage(Type handlerType, Type messageType, Type directContractType, Type indirectContractType)
     {
         _duplicateStageCoverages.Add(new DuplicateStageCoverage(handlerType, messageType, directContractType, indirectContractType));
+    }
+
+    /// <summary>
+    ///     Records one cross-assembly simple-name collision detected across main handlers of one message.
+    /// </summary>
+    /// <param name="description">The collision description naming the message, simple name, and colliding handlers.</param>
+    internal void RecordCrossAssemblyHandlerNameCollision(string description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        _crossAssemblyHandlerNameCollisions.Add(description);
     }
 }

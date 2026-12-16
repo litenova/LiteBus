@@ -379,4 +379,123 @@ public sealed class QueryHandlerImpurityAnalyzerTests
             "GetUserQueryHandler",
             "LiteBus.Transport.Abstractions.ITransportPublisher");
     }
+
+    /// <summary>
+    ///     Verifies that a command handler depending on a command mediator produces no LB1003 diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task CommandHandlerWithCommandMediator_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed record CreateUserCommand(string Name) : ICommand;
+
+                              public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+                              {
+                                  public CreateUserCommandHandler(ICommandMediator commandMediator)
+                                  {
+                                  }
+
+                                  public Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                                      => Task.CompletedTask;
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<QueryHandlerImpurityAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies that a plain type depending on a command mediator produces no LB1003 diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task NonHandlerWithCommandMediator_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using LiteBus.Commands.Abstractions;
+
+                              public sealed class CommandSenderConsumer
+                              {
+                                  public CommandSenderConsumer(ICommandMediator commandMediator)
+                                  {
+                                  }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<QueryHandlerImpurityAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies that a query handler depending on an interface derived from a command mediator produces LB1003.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task QueryHandlerWithDerivedImpureDependency_ProducesDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Queries.Abstractions;
+
+                              public interface IMyCommandSender : ICommandMediator
+                              {
+                              }
+
+                              public sealed record GetUserQuery(int UserId) : IQuery<string>;
+
+                              public sealed class GetUserQueryHandler : IQueryHandler<GetUserQuery, string>
+                              {
+                                  public GetUserQueryHandler(IMyCommandSender {|#0:sender|})
+                                  {
+                                  }
+
+                                  public Task<string> HandleAsync(GetUserQuery query, CancellationToken cancellationToken = default)
+                                      => Task.FromResult("user");
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<QueryHandlerImpurityAnalyzer>(
+            source,
+            DiagnosticDescriptors.QueryHandlerImpurity,
+            0,
+            "GetUserQueryHandler",
+            "LiteBus.Commands.Abstractions.ICommandMediator");
+    }
+
+    /// <summary>
+    ///     Verifies that a query handler exposing an impure dependency property produces LB1003.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task QueryHandlerWithImpureProperty_ProducesDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Queries.Abstractions;
+
+                              public sealed record GetUserQuery(int UserId) : IQuery<string>;
+
+                              public sealed class GetUserQueryHandler : IQueryHandler<GetUserQuery, string>
+                              {
+                                  public ICommandMediator {|#0:Mediator|} { get; }
+
+                                  public Task<string> HandleAsync(GetUserQuery query, CancellationToken cancellationToken = default)
+                                      => Task.FromResult("user");
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<QueryHandlerImpurityAnalyzer>(
+            source,
+            DiagnosticDescriptors.QueryHandlerImpurity,
+            0,
+            "GetUserQueryHandler",
+            "LiteBus.Commands.Abstractions.ICommandMediator");
+    }
 }

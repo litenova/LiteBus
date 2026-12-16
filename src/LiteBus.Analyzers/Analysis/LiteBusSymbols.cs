@@ -52,7 +52,7 @@ internal static class LiteBusSymbols
     /// <returns>The resolved type symbol, if present.</returns>
     internal static INamedTypeSymbol? GetType(Compilation compilation, string metadataName)
     {
-        return compilation.GetTypeByMetadataName(metadataName);
+        return LiteBusCompilationCache.Get(compilation).GetTypeByMetadataName(metadataName);
     }
 
     /// <summary>
@@ -91,7 +91,7 @@ internal static class LiteBusSymbols
         Compilation compilation,
         string interfaceMetadataName)
     {
-        var expected = compilation.GetTypeByMetadataName(interfaceMetadataName);
+        var expected = LiteBusCompilationCache.Get(compilation).GetTypeByMetadataName(interfaceMetadataName);
 
         if (expected is null)
         {
@@ -137,8 +137,14 @@ internal static class LiteBusSymbols
     /// <returns>The retargeted type symbol when found; otherwise, the original symbol.</returns>
     internal static INamedTypeSymbol RetargetToCompilation(Compilation compilation, INamedTypeSymbol symbol)
     {
+        if (SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly) &&
+            !symbol.IsGenericType)
+        {
+            return symbol;
+        }
+
         var metadataName = GetMetadataName(symbol);
-        var retargeted = compilation.GetTypeByMetadataName(metadataName);
+        var retargeted = LiteBusCompilationCache.Get(compilation).GetTypeByMetadataName(metadataName);
 
         return retargeted ?? symbol;
     }

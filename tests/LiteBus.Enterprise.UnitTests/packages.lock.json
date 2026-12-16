@@ -663,34 +663,34 @@
       "litebus.auditing": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Queries.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Queries.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.auditing.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.auditing.anchors.azureblob": {
         "type": "Project",
         "dependencies": {
           "Azure.Storage.Blobs": "[12.30.1, )",
-          "LiteBus.Auditing": "[8.1.0, )",
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Auditing": "[8.2.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
@@ -698,20 +698,20 @@
         "type": "Project",
         "dependencies": {
           "AWSSDK.S3": "[4.0.104.12, )",
-          "LiteBus.Auditing": "[8.1.0, )",
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Auditing": "[8.2.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.auditing.anchors.timestamping": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Auditing": "[8.1.0, )",
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Auditing": "[8.2.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )",
           "System.Security.Cryptography.Pkcs": "[10.0.14, )"
         }
@@ -719,35 +719,35 @@
       "litebus.commands": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.recurring": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.commands.recurring.storage.postgresql": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Recurring": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
-          "LiteBus.Storage.PostgreSql": "[8.1.0, )",
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Recurring": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Storage.PostgreSql": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )",
           "Npgsql": "[9.0.5, )"
         }
@@ -755,10 +755,10 @@
       "litebus.commands.recurring.storage.sqlite": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Recurring": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
-          "LiteBus.Storage.Sqlite": "[8.1.0, )",
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Recurring": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Storage.Sqlite": "[8.2.0, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
@@ -766,145 +766,145 @@
       "litebus.durablemessaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.events": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Inbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.inbox.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox.dispatch.inprocess": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.Inbox": "[8.1.0, )",
-          "LiteBus.Inbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Inbox": "[8.2.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox.storage.inmemory": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Inbox": "[8.1.0, )",
-          "LiteBus.Inbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Inbox": "[8.2.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Queries.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Queries.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.outbox.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox.dispatch.inprocess": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events": "[8.1.0, )",
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Outbox": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events": "[8.2.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Outbox": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox.storage.inmemory": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Outbox": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Outbox": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.projections": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Projections.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Projections.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.projections.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.projections.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Projections": "[8.1.0, )",
-          "LiteBus.Projections.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
-          "LiteBus.Storage.EntityFrameworkCore": "[8.1.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Projections": "[8.2.0, )",
+          "LiteBus.Projections.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.2.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.14, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )"
         }
@@ -912,11 +912,11 @@
       "litebus.projections.storage.marten": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Projections": "[8.1.0, )",
-          "LiteBus.Projections.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Projections": "[8.2.0, )",
+          "LiteBus.Projections.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Marten": "[9.57.0, )",
           "Npgsql": "[9.0.5, )"
         }
@@ -924,13 +924,13 @@
       "litebus.queries.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -939,8 +939,8 @@
       "litebus.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.14, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )"
         }
@@ -948,18 +948,18 @@
       "litebus.storage.postgresql": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Npgsql": "[9.0.5, )"
         }
       },
       "litebus.storage.sqlite": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
@@ -1672,238 +1672,238 @@
       "litebus.auditing": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Queries.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Queries.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.auditing.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.auditing.anchors.azureblob": {
         "type": "Project",
         "dependencies": {
           "Azure.Storage.Blobs": "[12.30.1, )",
-          "LiteBus.Auditing": "[8.1.0, )",
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Auditing": "[8.2.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.auditing.anchors.s3": {
         "type": "Project",
         "dependencies": {
           "AWSSDK.S3": "[4.0.104.12, )",
-          "LiteBus.Auditing": "[8.1.0, )",
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Auditing": "[8.2.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.auditing.anchors.timestamping": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Auditing": "[8.1.0, )",
-          "LiteBus.Auditing.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Auditing": "[8.2.0, )",
+          "LiteBus.Auditing.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "System.Security.Cryptography.Pkcs": "[11.0.0, )"
         }
       },
       "litebus.commands": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.recurring": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.recurring.storage.postgresql": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Recurring": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
-          "LiteBus.Storage.PostgreSql": "[8.1.0, )",
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Recurring": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Storage.PostgreSql": "[8.2.0, )",
           "Npgsql": "[9.0.5, )"
         }
       },
       "litebus.commands.recurring.storage.sqlite": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Recurring": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
-          "LiteBus.Storage.Sqlite": "[8.1.0, )",
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Recurring": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Storage.Sqlite": "[8.2.0, )",
           "Microsoft.Data.Sqlite": "[11.0.0, )"
         }
       },
       "litebus.durablemessaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.events": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Inbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox.dispatch.inprocess": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands": "[8.1.0, )",
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.Inbox": "[8.1.0, )",
-          "LiteBus.Inbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Commands": "[8.2.0, )",
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Inbox": "[8.2.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.inbox.storage.inmemory": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Inbox": "[8.1.0, )",
-          "LiteBus.Inbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Inbox": "[8.2.0, )",
+          "LiteBus.Inbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands.Abstractions": "[8.1.0, )",
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Queries.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Queries.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox.dispatch.inprocess": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events": "[8.1.0, )",
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Outbox": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events": "[8.2.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Outbox": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.outbox.storage.inmemory": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Outbox": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Outbox": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.projections": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Outbox.Abstractions": "[8.1.0, )",
-          "LiteBus.Projections.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Outbox.Abstractions": "[8.2.0, )",
+          "LiteBus.Projections.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.projections.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.projections.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Projections": "[8.1.0, )",
-          "LiteBus.Projections.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
-          "LiteBus.Storage.EntityFrameworkCore": "[8.1.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Projections": "[8.2.0, )",
+          "LiteBus.Projections.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Storage.EntityFrameworkCore": "[8.2.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )"
         }
@@ -1911,11 +1911,11 @@
       "litebus.projections.storage.marten": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Events.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Projections": "[8.1.0, )",
-          "LiteBus.Projections.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.Events.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Projections": "[8.2.0, )",
+          "LiteBus.Projections.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Marten": "[9.57.0, )",
           "Npgsql": "[9.0.5, )"
         }
@@ -1923,13 +1923,13 @@
       "litebus.queries.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -1938,8 +1938,8 @@
       "litebus.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )"
         }
@@ -1947,18 +1947,18 @@
       "litebus.storage.postgresql": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Npgsql": "[9.0.5, )"
         }
       },
       "litebus.storage.sqlite": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.1.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.1.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Data.Sqlite": "[11.0.0, )"
         }
       },

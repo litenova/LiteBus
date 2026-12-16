@@ -10,8 +10,9 @@ namespace LiteBus.Saga.Orchestration;
 /// <remarks>
 ///     One handler serves every orchestrator: it routes the wakeup through the runner whose saga definition identifier
 ///     matches and ignores a wakeup whose definition identifier no registered orchestrator owns. The tenant is read
-///     the same way the trigger handler reads it, from the ambient saga correlation or the ambient execution identity.
-///     The stable subscriber name lets per-handler outbox delivery address the wakeup independently of this class name.
+///     from the wakeup payload when non-whitespace before falling back to the ambient saga correlation or the ambient
+///     execution identity. The stable subscriber name lets per-handler outbox delivery address the wakeup independently
+///     of this class name.
 /// </remarks>
 [SubscriberName("litebus.saga-orchestrator-wakeup")]
 public sealed class SagaOrchestratorWakeupHandler : IEventHandler<SagaOrchestratorWakeup>
@@ -66,6 +67,10 @@ public sealed class SagaOrchestratorWakeupHandler : IEventHandler<SagaOrchestrat
             return Task.CompletedTask;
         }
 
-        return target.ResumeAsync(message, SagaDispatchTenant.Resolve(_sagaContext), cancellationToken);
+        var tenantId = !string.IsNullOrWhiteSpace(message.TenantId)
+            ? message.TenantId
+            : SagaDispatchTenant.Resolve(_sagaContext);
+
+        return target.ResumeAsync(message, tenantId, cancellationToken);
     }
 }

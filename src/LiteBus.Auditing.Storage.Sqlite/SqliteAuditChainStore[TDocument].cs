@@ -794,12 +794,14 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     </para>
     ///     <para>
     ///         Segments are matched by their heads using <c>json_each</c> for attribute predicates, and deleted via
-    ///         <c>json_each</c> over the matched segment list. A staged document whose segment has no head yet is
-    ///         matched by its own tenant when the filter names one, so erasure by tenant removes staged documents even
-    ///         before the linker positions them. A staged document whose segment has a head is deleted only when
-    ///         that head matches the whole filter, attributes and opened-before included, through the matched
-    ///         segment list; the tenant-only staged delete covers headless segments and leaves the staged rows of a
-    ///         headed segment that fails any predicate intact.
+    ///         <c>json_each</c> over the matched segment list. When the filter carries no attribute predicates, a
+    ///         staged document whose segment has no head yet is matched by its own tenant when the filter names one
+    ///         and by its <c>staged_at</c> timestamp when the filter names an opened-before cutoff, so an empty
+    ///         filter and an opened-before-only filter also erase headless staged rows. A filter that names
+    ///         attributes matches no headless staged segment, because attributes are stored on the head row. A
+    ///         staged document whose segment has a head is deleted only when that head matches the whole filter,
+    ///         attributes and opened-before included, through the matched segment list, leaving the staged rows of
+    ///         a headed segment that fails any predicate intact.
     ///     </para>
     /// </remarks>
     public ValueTask EraseAsync(AuditSegmentFilter filter, CancellationToken cancellationToken)
@@ -854,21 +856,46 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                     }
                 }
 
-                if (filter.TenantId is not null)
+                if (filter.TenantId is not null || filter.Attributes is not { Count: > 0 })
                 {
-                    using var deleteStaged = CreateCommand(
-                        connection,
-                        transaction,
+                    var sql = new StringBuilder();
+                    sql.Append(
+                        CultureInfo.InvariantCulture,
                         $"""
                          DELETE FROM {_recordsTable}
                          WHERE sequence = 0
-                           AND tenant_id = @tenantId
                            AND NOT EXISTS (
                                SELECT 1
                                FROM {_headsTable}
-                               WHERE {_headsTable}.segment = {_recordsTable}.segment);
+                               WHERE {_headsTable}.segment = {_recordsTable}.segment)
                          """);
-                    deleteStaged.Parameters.AddWithValue("@tenantId", filter.TenantId);
+
+                    if (filter.TenantId is not null)
+                    {
+                        sql.Append(" AND tenant_id = @tenantId");
+                    }
+
+                    if (filter.OpenedBefore.HasValue)
+                    {
+                        sql.Append(" AND staged_at < @openedBefore");
+                    }
+
+                    sql.Append(';');
+
+                    using var deleteStaged = CreateCommand(connection, transaction, sql.ToString());
+
+                    if (filter.TenantId is not null)
+                    {
+                        deleteStaged.Parameters.AddWithValue("@tenantId", filter.TenantId);
+                    }
+
+                    if (filter.OpenedBefore.HasValue)
+                    {
+                        deleteStaged.Parameters.AddWithValue(
+                            "@openedBefore",
+                            SqliteValueEncoding.ToUtcTicks(filter.OpenedBefore.Value));
+                    }
+
                     await deleteStaged.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 }
             },

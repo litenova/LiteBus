@@ -219,4 +219,48 @@ public sealed class UnattributedContractAnalyzerTests
             [file0, file1],
             (DiagnosticDescriptors.UnattributedContractInRegisteredAssembly, 0, ["ProcessPaymentCommand", "LedgerModule"])).ConfigureAwait(false);
     }
+
+    /// <summary>
+    ///     Verifies that an unattributed record struct command in an assembly that names a registering assembly produces LB1029.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task UnattributedRecordStructCommandInRegisteredAssembly_ProducesDiagnostic()
+    {
+        const string source = """
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              [assembly: MessageContractsRegisteredIn("LedgerModule")]
+
+                              public readonly record struct {|#0:ProcessPaymentCommand|}(int PaymentId) : ICommand;
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<UnattributedContractAnalyzer>(
+            source,
+            DiagnosticDescriptors.UnattributedContractInRegisteredAssembly,
+            0,
+            "ProcessPaymentCommand",
+            "LedgerModule");
+    }
+
+    /// <summary>
+    ///     Verifies that an attributed record struct command in an assembly that names a registering assembly produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task AttributedRecordStructCommandInRegisteredAssembly_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              [assembly: MessageContractsRegisteredIn("LedgerModule")]
+
+                              [MessageContract("payments.process-payment", 1)]
+                              public readonly record struct ProcessPaymentCommand(int PaymentId) : ICommand;
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<UnattributedContractAnalyzer>(source);
+    }
 }

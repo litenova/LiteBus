@@ -169,6 +169,116 @@ public sealed class AzureServiceBusConsumerTests
     }
 
     /// <summary>
+    ///     Verifies cancelling the Service Bus <see cref="ProcessMessageEventArgs.CancellationToken" /> cancels the
+    ///     in-flight handler token even when consumer shutdown has not been requested.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task ProcessMessageAsync_WhenArgsCancellationTokenCancels_ShouldCancelHandlerToken()
+    {
+        using var argsCts = new CancellationTokenSource();
+        var handlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerTokenCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliveryCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var client = new FakeServiceBusClient(
+            (_, _) => Task.CompletedTask,
+            onSessionCreated: processor =>
+            {
+                _ = Task.Run(async () =>
+                {
+                    var received = ServiceBusModelFactory.ServiceBusReceivedMessage(
+                        BinaryData.FromString("""{"ok":true}"""),
+                        messageId: "msg-1");
+                    var eventArgs = new ProcessMessageEventArgs(
+                        received,
+                        new FakeServiceBusReceiver(),
+                        argsCts.Token);
+
+                    await processor.RaiseProcessMessageAsync(eventArgs).ConfigureAwait(false);
+                    deliveryCompleted.TrySetResult();
+                });
+            });
+
+        var consumer = new AzureServiceBusConsumer(client, CreateOptions(), new RecordingLogger());
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                CreateConsumerOptions(),
+                async (_, handlerToken) =>
+                {
+                    using var registration = handlerToken.Register(() => handlerTokenCanceled.TrySetResult());
+                    handlerEntered.TrySetResult();
+                    await handlerTokenCanceled.Task.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+            await handlerEntered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            handlerTokenCanceled.Task.IsCompleted.Should().BeFalse();
+
+            argsCts.Cancel();
+
+            await handlerTokenCanceled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await deliveryCompleted.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await consumer.StopAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Verifies stopping the consumer cancels the in-flight handler token even when
+    ///     <see cref="ProcessMessageEventArgs.CancellationToken" /> remains uncancelled.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task ProcessMessageAsync_WhenConsumerStops_ShouldCancelHandlerToken()
+    {
+        using var argsCts = new CancellationTokenSource();
+        var handlerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerTokenCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliveryCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var client = new FakeServiceBusClient(
+            (_, _) => Task.CompletedTask,
+            onSessionCreated: processor =>
+            {
+                _ = Task.Run(async () =>
+                {
+                    var received = ServiceBusModelFactory.ServiceBusReceivedMessage(
+                        BinaryData.FromString("""{"ok":true}"""),
+                        messageId: "msg-2");
+                    var eventArgs = new ProcessMessageEventArgs(
+                        received,
+                        new FakeServiceBusReceiver(),
+                        argsCts.Token);
+
+                    await processor.RaiseProcessMessageAsync(eventArgs).ConfigureAwait(false);
+                    deliveryCompleted.TrySetResult();
+                });
+            });
+
+        var consumer = new AzureServiceBusConsumer(client, CreateOptions(), new RecordingLogger());
+        await using (consumer.ConfigureAwait(false))
+        {
+            await consumer.StartAsync(
+                CreateConsumerOptions(),
+                async (_, handlerToken) =>
+                {
+                    using var registration = handlerToken.Register(() => handlerTokenCanceled.TrySetResult());
+                    handlerEntered.TrySetResult();
+                    await handlerTokenCanceled.Task.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+            await handlerEntered.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            handlerTokenCanceled.Task.IsCompleted.Should().BeFalse();
+
+            var stopTask = consumer.StopAsync();
+
+            await handlerTokenCanceled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await deliveryCompleted.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            await stopTask.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     ///     Creates fast retry options so recovery tests do not wait on production backoff values.
     /// </summary>
     /// <returns>The transport options for the fake client.</returns>
@@ -213,6 +323,11 @@ public sealed class AzureServiceBusConsumerTests
         private readonly Func<int, CancellationToken, Task> _startBehavior;
 
         /// <summary>
+        ///     Gets the optional callback invoked after a fake processor starts a session.
+        /// </summary>
+        private readonly Action<FakeServiceBusProcessor>? _onSessionCreated;
+
+        /// <summary>
         ///     Gets or sets the number of processor sessions created so far.
         /// </summary>
         private int _sessionCount;
@@ -221,10 +336,14 @@ public sealed class AzureServiceBusConsumerTests
         ///     Initializes a new instance of the <see cref="FakeServiceBusClient" /> class.
         /// </summary>
         /// <param name="startBehavior">The start behavior invoked for each processor session.</param>
-        public FakeServiceBusClient(Func<int, CancellationToken, Task> startBehavior)
+        /// <param name="onSessionCreated">The optional callback invoked when a session starts processing.</param>
+        public FakeServiceBusClient(
+            Func<int, CancellationToken, Task> startBehavior,
+            Action<FakeServiceBusProcessor>? onSessionCreated = null)
             : base("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey=dGVzdGtleQ==")
         {
             _startBehavior = startBehavior;
+            _onSessionCreated = onSessionCreated;
         }
 
         /// <summary>
@@ -240,7 +359,10 @@ public sealed class AzureServiceBusConsumerTests
         /// <returns>The fake processor.</returns>
         public override ServiceBusProcessor CreateProcessor(string queueName, ServiceBusProcessorOptions options)
         {
-            return new FakeServiceBusProcessor(_startBehavior, Interlocked.Increment(ref _sessionCount));
+            return new FakeServiceBusProcessor(
+                _startBehavior,
+                Interlocked.Increment(ref _sessionCount),
+                _onSessionCreated);
         }
 
         /// <summary>
@@ -255,8 +377,18 @@ public sealed class AzureServiceBusConsumerTests
             string subscriptionName,
             ServiceBusProcessorOptions options)
         {
-            return new FakeServiceBusProcessor(_startBehavior, Interlocked.Increment(ref _sessionCount));
+            return new FakeServiceBusProcessor(
+                _startBehavior,
+                Interlocked.Increment(ref _sessionCount),
+                _onSessionCreated);
         }
+    }
+
+    /// <summary>
+    ///     A Service Bus receiver stand-in used to construct <see cref="ProcessMessageEventArgs" />.
+    /// </summary>
+    private sealed class FakeServiceBusReceiver : ServiceBusReceiver
+    {
     }
 
     /// <summary>
@@ -275,14 +407,34 @@ public sealed class AzureServiceBusConsumerTests
         private readonly int _session;
 
         /// <summary>
+        ///     Gets the optional callback invoked when processing starts.
+        /// </summary>
+        private readonly Action<FakeServiceBusProcessor>? _onSessionCreated;
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="FakeServiceBusProcessor" /> class.
         /// </summary>
         /// <param name="startBehavior">The start behavior invoked when processing starts.</param>
         /// <param name="session">The one-based session number.</param>
-        public FakeServiceBusProcessor(Func<int, CancellationToken, Task> startBehavior, int session)
+        /// <param name="onSessionCreated">The optional callback invoked when processing starts.</param>
+        public FakeServiceBusProcessor(
+            Func<int, CancellationToken, Task> startBehavior,
+            int session,
+            Action<FakeServiceBusProcessor>? onSessionCreated)
         {
             _startBehavior = startBehavior;
             _session = session;
+            _onSessionCreated = onSessionCreated;
+        }
+
+        /// <summary>
+        ///     Invokes the processor message event handler with the supplied delivery arguments.
+        /// </summary>
+        /// <param name="args">The message event arguments.</param>
+        /// <returns>A task that completes when the message handler completes.</returns>
+        public Task RaiseProcessMessageAsync(ProcessMessageEventArgs args)
+        {
+            return OnProcessMessageAsync(args);
         }
 
         /// <summary>
@@ -290,9 +442,10 @@ public sealed class AzureServiceBusConsumerTests
         /// </summary>
         /// <param name="cancellationToken">The token used to cancel processing.</param>
         /// <returns>A task that completes when the scripted start completes.</returns>
-        public override Task StartProcessingAsync(CancellationToken cancellationToken)
+        public override async Task StartProcessingAsync(CancellationToken cancellationToken)
         {
-            return _startBehavior(_session, cancellationToken);
+            await _startBehavior(_session, cancellationToken).ConfigureAwait(false);
+            _onSessionCreated?.Invoke(this);
         }
 
         /// <summary>

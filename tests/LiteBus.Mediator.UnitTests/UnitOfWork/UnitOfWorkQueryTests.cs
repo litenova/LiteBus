@@ -52,6 +52,34 @@ public sealed class UnitOfWorkQueryTests : LiteBusTestBase
             .BuildServiceProvider();
     }
 
+    /// <summary>
+    ///     Builds a provider registering the given unit-of-work type and a recording commit listener.
+    /// </summary>
+    /// <typeparam name="TUnitOfWork">The unit of work implementation the query module commits.</typeparam>
+    /// <param name="recorder">The recorder shared with the unit of work and the commit listener.</param>
+    /// <returns>The configured service provider.</returns>
+    private static ServiceProvider BuildProviderWithCommitListener<TUnitOfWork>(QueryUnitOfWorkRecorder recorder)
+        where TUnitOfWork : class, IUnitOfWork
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(recorder);
+        services.AddSingleton<IUnitOfWorkCommitListener>(new RecordingQueryCommitListener(recorder));
+
+        return services
+            .AddLiteBus(registry =>
+            {
+                registry.AddMessaging(_ => { });
+
+                registry.AddQueries(builder =>
+                {
+                    builder.Register<UnitOfWorkQuery>();
+                    builder.Register<UnitOfWorkQueryHandler>();
+                    builder.UseUnitOfWork<TUnitOfWork>();
+                });
+            })
+            .BuildServiceProvider();
+    }
+
     [Fact]
     public async Task Commit_runs_once_after_a_successful_query()
     {
@@ -146,6 +174,66 @@ public sealed class UnitOfWorkQueryTests : LiteBusTestBase
         // failure after a success propagates rather than silently losing the write.
         await act.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("commit failed").ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task Commit_failure_rolls_back_the_begun_query_unit_of_work()
+    {
+        var recorder = new QueryUnitOfWorkRecorder();
+        var provider = BuildProvider<ThrowingCommitQueryUnitOfWork>(recorder);
+
+        var act = async () => await provider.GetRequiredService<IQueryMediator>()
+            .QueryAsync(new UnitOfWorkQuery()).ConfigureAwait(false);
+
+        // The pre-handler opened a transaction before the handler ran, so the failed commit rolls it back instead
+        // of waiting for scope disposal, and the caller still gets the commit exception.
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("commit failed").ConfigureAwait(false);
+        recorder.Events.Should().Equal("begin", "rollback");
+    }
+
+    [Fact]
+    public async Task Commit_failure_preserves_the_commit_exception_when_rollback_also_throws()
+    {
+        var recorder = new QueryUnitOfWorkRecorder();
+        var provider = BuildProvider<ThrowingCommitAndRollbackQueryUnitOfWork>(recorder);
+
+        var act = async () => await provider.GetRequiredService<IQueryMediator>()
+            .QueryAsync(new UnitOfWorkQuery()).ConfigureAwait(false);
+
+        // The rollback fault is logged and dropped so the commit exception reaches the caller unchanged.
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("commit failed").ConfigureAwait(false);
+        recorder.Events.Should().Equal("begin", "rollback");
+    }
+
+    [Fact]
+    public async Task Commit_failure_does_not_notify_query_commit_listeners()
+    {
+        var recorder = new QueryUnitOfWorkRecorder();
+        var provider = BuildProviderWithCommitListener<ThrowingCommitQueryUnitOfWork>(recorder);
+
+        var act = async () => await provider.GetRequiredService<IQueryMediator>()
+            .QueryAsync(new UnitOfWorkQuery()).ConfigureAwait(false);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("commit failed").ConfigureAwait(false);
+
+        // No "listener" event: listeners run only after a commit that returns.
+        recorder.Events.Should().Equal("begin", "rollback");
+    }
+
+    [Fact]
+    public async Task Successful_commit_notifies_query_commit_listeners()
+    {
+        var recorder = new QueryUnitOfWorkRecorder();
+        var provider = BuildProviderWithCommitListener<RecordingQueryUnitOfWork>(recorder);
+
+        var result = await provider.GetRequiredService<IQueryMediator>()
+            .QueryAsync(new UnitOfWorkQuery()).ConfigureAwait(false);
+
+        result.Should().Be("produced");
+        recorder.Events.Should().Equal("commit", "listener");
     }
 
     [Fact]

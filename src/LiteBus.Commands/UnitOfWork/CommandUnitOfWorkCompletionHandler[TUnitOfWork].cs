@@ -167,7 +167,7 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
         }
 #pragma warning restore CA1031
 
-        await CompletePendingSettlementAsync().ConfigureAwait(false);
+        await SettlePendingSettlementAsync().ConfigureAwait(false);
         await NotifyCommitListenersAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -274,22 +274,59 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
     }
 
     /// <summary>
-    ///     Completes the deferred idempotency claim, retrying a failure three times before logging it.
+    ///     Settles the deferred idempotency claim after commit, retrying a failure three times before logging it.
     /// </summary>
     /// <returns>A task representing the asynchronous settlement.</returns>
     /// <remarks>
-    ///     A completion that still fails after its retries is logged and does not fail the mediation: the data is
+    ///     A settlement that still fails after its retries is logged and does not fail the mediation: the data is
     ///     already committed. The key stays claimed until the store's claim timeout, after which a repeat runs again.
     /// </remarks>
-    private async Task CompletePendingSettlementAsync()
+    private Task SettlePendingSettlementAsync()
     {
         var store = _store;
 
         if (store is null || !TryGetPendingSettlement(out var pending))
         {
-            return;
+            return Task.CompletedTask;
         }
 
+        if (pending.Outcome == MediationOutcome.Succeeded && !pending.ReleaseClaim)
+        {
+            return SettleWithRetryAsync(
+                () => store.CompleteAsync(pending.Claimed.Value, pending.Claimed.ClaimToken, pending.Payload, CancellationToken.None),
+                IdempotencySettlementLogMessages.PostCommitCompleteFailed,
+                pending.Claimed.Value);
+        }
+
+        return ReleaseWithRetryAsync(store, pending);
+    }
+
+    /// <summary>
+    ///     Releases the deferred idempotency claim after commit, retrying a failure three times before logging it.
+    /// </summary>
+    /// <param name="store">The idempotency store holding the claim.</param>
+    /// <param name="pending">The deferred settlement to release.</param>
+    /// <returns>A task representing the asynchronous release.</returns>
+    private Task ReleaseWithRetryAsync(IIdempotencyStore store, PendingIdempotencySettlement pending)
+    {
+        return SettleWithRetryAsync(
+            () => store.ReleaseAsync(pending.Claimed.Value, pending.Claimed.ClaimToken, CancellationToken.None),
+            IdempotencySettlementLogMessages.AfterUnitOfWorkCommitReleaseFailed,
+            pending.Claimed.Value);
+    }
+
+    /// <summary>
+    ///     Executes a post-commit store settlement action, retrying a failure three times before logging it.
+    /// </summary>
+    /// <param name="settleAsync">The store settlement delegate to invoke.</param>
+    /// <param name="logFailure">The logger callback invoked when all retry attempts fail.</param>
+    /// <param name="key">The idempotency key being settled.</param>
+    /// <returns>A task representing the asynchronous settlement.</returns>
+    private async Task SettleWithRetryAsync(
+        Func<Task> settleAsync,
+        Action<ILogger, string, Exception> logFailure,
+        string key)
+    {
         for (var attempt = 0; ; attempt++)
         {
             if (attempt > 0)
@@ -300,14 +337,14 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
 #pragma warning disable CA1031 // Any failure leaves the key claimed, so every kind is retried the same way.
             try
             {
-                await store.CompleteAsync(pending.Claimed.Value, pending.Claimed.ClaimToken, pending.Payload, CancellationToken.None).ConfigureAwait(false);
+                await settleAsync().ConfigureAwait(false);
                 return;
             }
             catch (Exception exception)
             {
                 if (attempt >= PostCommitRetryDelays.Length)
                 {
-                    IdempotencySettlementLogMessages.PostCommitCompleteFailed(_logger, pending.Claimed.Value, exception);
+                    logFailure(_logger, key, exception);
                     return;
                 }
             }

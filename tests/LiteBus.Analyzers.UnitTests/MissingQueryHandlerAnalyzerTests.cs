@@ -429,4 +429,149 @@ public sealed class MissingQueryHandlerAnalyzerTests
             contractsReference,
             handlersReference);
     }
+
+    /// <summary>
+    ///     Verifies that when two queries share a compilation and only one has a handler, LB1009 is reported only for the unhandled query.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task TwoQueriesOneHandled_ProducesDiagnosticOnlyForUnhandledQuery()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Queries.Abstractions;
+
+                              public sealed record GetUserQuery(int UserId) : IQuery<string>;
+
+                              public sealed class GetUserQueryHandler : IQueryHandler<GetUserQuery, string>
+                              {
+                                  public Task<string> HandleAsync(GetUserQuery query, CancellationToken cancellationToken = default)
+                                      => Task.FromResult("Ada");
+                              }
+
+                              public sealed record {|#0:GetTeamQuery|}(int TeamId) : IQuery<string>;
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<MissingQueryHandlerAnalyzer>(
+            source,
+            DiagnosticDescriptors.MissingQueryHandler,
+            0,
+            "GetTeamQuery");
+    }
+
+    /// <summary>
+    ///     Verifies that a query and a stream query without handlers in one compilation each produce LB1009.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task QueryAndStreamQueryWithoutHandlers_ProduceTwoDiagnostics()
+    {
+        const string source = """
+                              using LiteBus.Queries.Abstractions;
+
+                              public sealed record {|#0:GetUserQuery|}(int UserId) : IQuery<string>;
+
+                              public sealed record {|#1:StreamUsersQuery|}(int PageSize) : IStreamQuery<string>;
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticsAsync<MissingQueryHandlerAnalyzer>(
+            source,
+            (DiagnosticDescriptors.MissingQueryHandler, 0, new object[] { "GetUserQuery" }),
+            (DiagnosticDescriptors.MissingQueryHandler, 1, new object[] { "StreamUsersQuery" }));
+    }
+
+    /// <summary>
+    ///     Verifies that a query covered by a handler for an interface it implements produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task QueryCoveredByInterfaceHandler_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Queries.Abstractions;
+
+                              public interface IContractQuery : IQuery<string>
+                              {
+                              }
+
+                              public sealed record GetUserQuery(int UserId) : IContractQuery;
+
+                              public sealed class GetUserQueryHandler : IQueryHandler<IContractQuery, string>
+                              {
+                                  public Task<string> HandleAsync(IContractQuery query, CancellationToken cancellationToken = default)
+                                      => Task.FromResult("Ada");
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<MissingQueryHandlerAnalyzer>(source);
+    }
+
+    /// <summary>
+    ///     Verifies that a stream query in a referenced assembly naming the analyzed compilation, with its handler in another referenced assembly, produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReferencedStreamQueryNamingCurrentWithHandlerInReferencedAssembly_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              public sealed class Placeholder
+                              {
+                              }
+                              """;
+
+        const string contractsSource = """
+                                       using LiteBus.Messaging.Abstractions;
+                                       using LiteBus.Queries.Abstractions;
+
+                                       [assembly: MessageContractsRegisteredIn("TestProject")]
+
+                                       namespace Contracts;
+
+                                       public sealed record StreamUsersQuery(int PageSize) : IStreamQuery<string>;
+                                       """;
+
+        const string handlersSource = """
+                                      using System.Collections.Generic;
+                                      using System.Threading;
+                                      using Contracts;
+                                      using LiteBus.Queries.Abstractions;
+
+                                      namespace Handlers;
+
+                                      public sealed class StreamUsersQueryHandler : IStreamQueryHandler<StreamUsersQuery, string>
+                                      {
+                                          public IAsyncEnumerable<string> StreamAsync(StreamUsersQuery query, CancellationToken cancellationToken = default)
+                                              => Empty();
+
+                                          private static async IAsyncEnumerable<string> Empty()
+                                          {
+                                              yield break;
+                                          }
+                                      }
+                                      """;
+
+        var queriesReference = MetadataReference.CreateFromFile(typeof(IQuery<>).Assembly.Location);
+        var messagingReference = MetadataReference.CreateFromFile(typeof(HandlerPriorityAttribute).Assembly.Location);
+        var contractsProject = AnalyzerTest.CompileToMetadataReference(
+            "ContractsAssembly",
+            contractsSource,
+            queriesReference,
+            messagingReference);
+        var handlersProject = AnalyzerTest.CompileToMetadataReference(
+            "HandlersAssembly",
+            handlersSource,
+            queriesReference,
+            messagingReference,
+            contractsProject);
+
+        return AnalyzerTest.VerifyNoDiagnosticsWithReferencesAsync<MissingQueryHandlerAnalyzer>(
+            source,
+            queriesReference,
+            messagingReference,
+            contractsProject,
+            handlersProject);
+    }
 }

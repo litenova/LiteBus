@@ -55,6 +55,12 @@ public sealed class EventModuleBuilder
     public IContractWriter Contracts { get; }
 
     /// <summary>
+    ///     Gets a value indicating whether distinct simple handler names across assemblies are required for event
+    ///     handlers.
+    /// </summary>
+    internal bool DistinctHandlerSimpleNamesRequired { get; private set; }
+
+    /// <summary>
     ///     Registers an event type for the message registry.
     /// </summary>
     /// <typeparam name="T">The event or event handler type to register.</typeparam>
@@ -103,6 +109,25 @@ public sealed class EventModuleBuilder
             _messageRegistry.RegisterFromScan(registrableEventConstruct);
         }
 
+        return this;
+    }
+
+    /// <summary>
+    ///     Requires main event handlers for the same event across distinct assemblies to have distinct simple type
+    ///     names unless explicitly disambiguated with <see cref="SubscriberNameAttribute" />.
+    /// </summary>
+    /// <returns>The current <see cref="EventModuleBuilder" /> instance for method chaining.</returns>
+    /// <remarks>
+    ///     <para>
+    ///         The compile-time analyzer <c>LB1012</c> inspects only public handler types from referenced assemblies
+    ///         without <c>InternalsVisibleTo</c>. Modular monoliths whose handlers are <see langword="internal" />
+    ///         can enable this check so startup composition fails fast when a handler is moved between modules and
+    ///         the old copy is left behind.
+    ///     </para>
+    /// </remarks>
+    public EventModuleBuilder RequireDistinctHandlerSimpleNames()
+    {
+        DistinctHandlerSimpleNamesRequired = true;
         return this;
     }
 

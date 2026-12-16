@@ -26,6 +26,16 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
     private readonly IServiceCollection _services;
 
     /// <summary>
+    ///     Tracks the Microsoft DI descriptor this adapter registered for each single-registration service type.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="Replace(DependencyDescriptor)" /> replaces the tracked descriptor instance for the service
+    ///     type, so descriptors the application registered directly on the service collection with the same service
+    ///     type stay registered. An entry exists only after this adapter added a descriptor for the service type.
+    /// </remarks>
+    private readonly Dictionary<Type, ServiceDescriptor> _trackedServiceDescriptors = [];
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="MicrosoftDependencyRegistryAdapter" /> class.
     /// </summary>
     /// <param name="services">The service collection to register services with.</param>
@@ -90,6 +100,39 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
         // Overwrite the conflicting descriptor at its original position so resolution returns the
         // replacement and the service collection keeps deterministic ordering.
         var replacement = ConvertToServiceDescriptor(descriptor);
+
+        if (_trackedServiceDescriptors.TryGetValue(descriptor.DependencyType, out var trackedDescriptor))
+        {
+            // Replace only the descriptor this adapter registered. Descriptors the application registered
+            // directly on the service collection with the same service type, including items of an
+            // IEnumerable<T> resolution, stay registered.
+            var trackedIndex = -1;
+
+            for (var index = 0; index < _services.Count; index++)
+            {
+                if (ReferenceEquals(_services[index], trackedDescriptor))
+                {
+                    trackedIndex = index;
+                    break;
+                }
+            }
+
+            if (trackedIndex >= 0)
+            {
+                _services[trackedIndex] = replacement;
+            }
+            else
+            {
+                _services.Add(replacement);
+            }
+
+            _trackedServiceDescriptors[descriptor.DependencyType] = replacement;
+            return;
+        }
+
+        // No descriptor tracked for this service type, so this adapter is overriding a binding the
+        // application registered directly on the service collection. Replace every descriptor with the
+        // matching service type at the first matching position.
         int? firstIndex = null;
 
         for (var index = _services.Count - 1; index >= 0; index--)
@@ -109,6 +152,8 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
         {
             _services.Add(replacement);
         }
+
+        _trackedServiceDescriptors[descriptor.DependencyType] = replacement;
     }
 
     /// <inheritdoc />
@@ -164,7 +209,13 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
             return;
         }
 
-        _services.Add(ConvertToServiceDescriptor(descriptor));
+        var serviceDescriptor = ConvertToServiceDescriptor(descriptor);
+        _services.Add(serviceDescriptor);
+
+        if (enforceSingleRegistration)
+        {
+            _trackedServiceDescriptors[descriptor.DependencyType] = serviceDescriptor;
+        }
     }
 
     /// <summary>

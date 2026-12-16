@@ -30,7 +30,7 @@ public interface IStreamMessageHandler<in TMessage, out TMessageResult> : IMessa
     /// </returns>
     IAsyncEnumerable<TMessageResult> IMessageHandler<TMessage, IAsyncEnumerable<TMessageResult>>.Handle(TMessage message)
     {
-        return StreamAsync(message, AmbientExecutionContext.Current.CancellationToken);
+        return StreamAsync(message, AmbientExecutionContext.GetCurrentOrDefault()?.CancellationToken ?? CancellationToken.None);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
@@ -88,12 +89,40 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
             return;
         }
 
-        foreach (var sender in _senders.Values)
+        foreach (var entry in _senders.ToArray())
         {
-            await sender.DisposeAsync().ConfigureAwait(false);
+            if (_senders.TryRemove(entry))
+            {
+                await DisposeSenderAsync(entry.Value).ConfigureAwait(false);
+            }
         }
 
         _senders.Clear();
+    }
+
+    /// <summary>
+    ///     Disposes a cached sender while suppressing expected teardown failures so remaining senders still close.
+    /// </summary>
+    /// <param name="sender">The sender instance to dispose.</param>
+    /// <returns>A value task that completes when the sender disposal attempt finishes.</returns>
+    private static async ValueTask DisposeSenderAsync(ServiceBusSender sender)
+    {
+        try
+        {
+            await sender.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (ServiceBusException)
+        {
+            // A sender close failure must not prevent disposing remaining senders or fail host shutdown.
+        }
+        catch (ObjectDisposedException)
+        {
+            // A prior or concurrent teardown already disposed this sender.
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancellation during shutdown must not prevent disposing remaining senders.
+        }
     }
 
     /// <inheritdoc />
@@ -104,6 +133,7 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
     public async Task PublishAsync(TransportPublishRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         using var activity = TransportTracing.StartPublishActivity(new TransportActivityMetadata
         {
@@ -133,6 +163,16 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
                 request.Destination,
                 static (destination, client) => client.CreateSender(destination),
                 _client);
+
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                if (_senders.TryRemove(KeyValuePair.Create(request.Destination, sender)))
+                {
+                    await DisposeSenderAsync(sender).ConfigureAwait(false);
+                }
+
+                throw new ObjectDisposedException(GetType().FullName);
+            }
 
             var message = AzureServiceBusMessageMapper.ToServiceBusMessage(request);
 

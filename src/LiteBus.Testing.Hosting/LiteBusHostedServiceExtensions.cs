@@ -300,6 +300,13 @@ public static class LiteBusHostedServiceExtensions
                 return blockingCount;
             }
 
+            if (page.NextCursor is null || string.Equals(page.NextCursor, cursor, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "Outbox query reported more pages but returned a cursor that does not advance. "
+                    + "The registered store query implementation is not honoring keyset pagination.");
+            }
+
             cursor = page.NextCursor;
         }
     }

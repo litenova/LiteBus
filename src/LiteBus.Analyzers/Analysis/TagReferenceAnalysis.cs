@@ -14,6 +14,21 @@ namespace LiteBus.Analyzers.Analysis;
 internal static class TagReferenceAnalysis
 {
     /// <summary>
+    ///     The metadata name of the command routing settings type that owns mediation tags.
+    /// </summary>
+    private const string CommandRoutingSettingsMetadataName = "LiteBus.Commands.Abstractions.CommandRoutingSettings";
+
+    /// <summary>
+    ///     The metadata name of the query routing settings type that owns mediation tags.
+    /// </summary>
+    private const string QueryRoutingSettingsMetadataName = "LiteBus.Queries.Abstractions.QueryRoutingSettings";
+
+    /// <summary>
+    ///     The metadata name of the event routing settings type that owns mediation tags.
+    /// </summary>
+    private const string EventRoutingSettingsMetadataName = "LiteBus.Events.Abstractions.EventRoutingSettings";
+
+    /// <summary>
     ///     Mediator extension method names that accept a tag argument.
     /// </summary>
     private static readonly HashSet<string> TagExtensionMethodNames = new(StringComparer.Ordinal)
@@ -42,7 +57,9 @@ internal static class TagReferenceAnalysis
             return;
         }
 
-        if (!IsMediationTagsAssignment(assignment, semanticModel, cancellationToken))
+        var cache = LiteBusCompilationCache.Get(semanticModel.Compilation);
+
+        if (!IsMediationTagsAssignment(assignment, semanticModel, cache, cancellationToken))
         {
             return;
         }
@@ -90,9 +107,10 @@ internal static class TagReferenceAnalysis
         }
 
         var typeInfo = semanticModel.GetTypeInfo(objectCreation, cancellationToken);
+        var cache = LiteBusCompilationCache.Get(semanticModel.Compilation);
 
         if (typeInfo.Type is not INamedTypeSymbol namedType ||
-            !IsMediationTagsContainerType(namedType))
+            !IsMediationTagsContainerType(namedType, cache))
         {
             return;
         }
@@ -138,12 +156,14 @@ internal static class TagReferenceAnalysis
         TagReferenceCollector tags,
         CancellationToken cancellationToken)
     {
-        if (TryCollectTagFromOperation(invocation, semanticModel, tags, cancellationToken))
+        var cache = LiteBusCompilationCache.Get(semanticModel.Compilation);
+
+        if (TryCollectTagFromOperation(invocation, semanticModel, tags, cache, cancellationToken))
         {
             return;
         }
 
-        CollectTagFromSymbolFallback(invocation, semanticModel, tags, cancellationToken);
+        CollectTagFromSymbolFallback(invocation, semanticModel, tags, cache, cancellationToken);
     }
 
     /// <summary>
@@ -152,12 +172,14 @@ internal static class TagReferenceAnalysis
     /// <param name="invocation">The invocation expression syntax.</param>
     /// <param name="semanticModel">The semantic model for the containing tree.</param>
     /// <param name="tags">The tag collection to populate.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true" /> when an operation resolved the invocation; otherwise, <see langword="false" />.</returns>
     private static bool TryCollectTagFromOperation(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
         TagReferenceCollector tags,
+        LiteBusCompilationCache cache,
         CancellationToken cancellationToken)
     {
         if (semanticModel.GetOperation(invocation, cancellationToken) is not IInvocationOperation operation)
@@ -167,7 +189,7 @@ internal static class TagReferenceAnalysis
 
         var unreduced = operation.TargetMethod.ReducedFrom ?? operation.TargetMethod;
 
-        if (!unreduced.IsExtensionMethod || !IsTagExtensionMethod(unreduced))
+        if (!unreduced.IsExtensionMethod || !IsTagExtensionMethod(unreduced, cache))
         {
             return true;
         }
@@ -193,11 +215,13 @@ internal static class TagReferenceAnalysis
     /// <param name="invocation">The invocation expression syntax.</param>
     /// <param name="semanticModel">The semantic model for the containing tree.</param>
     /// <param name="tags">The tag collection to populate.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     private static void CollectTagFromSymbolFallback(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
         TagReferenceCollector tags,
+        LiteBusCompilationCache cache,
         CancellationToken cancellationToken)
     {
         if (semanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol methodSymbol)
@@ -207,7 +231,7 @@ internal static class TagReferenceAnalysis
 
         var unreduced = methodSymbol.ReducedFrom ?? methodSymbol;
 
-        if (!unreduced.IsExtensionMethod || !IsTagExtensionMethod(unreduced))
+        if (!unreduced.IsExtensionMethod || !IsTagExtensionMethod(unreduced, cache))
         {
             return;
         }
@@ -235,8 +259,14 @@ internal static class TagReferenceAnalysis
     ///     Determines whether the extension method carries a mediator tag argument.
     /// </summary>
     /// <param name="methodSymbol">The unreduced extension method symbol.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <returns><see langword="true" /> when the method is a recognized mediator tag extension.</returns>
-    private static bool IsTagExtensionMethod(IMethodSymbol methodSymbol)
+    /// <remarks>
+    ///     The first parameter type is compared against the cached mediator contracts. The name and namespace
+    ///     fallback keeps tag collection working when a test compilation declares its own mediator interface
+    ///     under the LiteBus contract names.
+    /// </remarks>
+    private static bool IsTagExtensionMethod(IMethodSymbol methodSymbol, LiteBusCompilationCache cache)
     {
         if (methodSymbol.ContainingType.Name is
             "CommandMediatorExtensions" or
@@ -246,11 +276,78 @@ internal static class TagReferenceAnalysis
             return true;
         }
 
-        return methodSymbol.Parameters.Length > 0 &&
-            methodSymbol.Parameters[0].Type.OriginalDefinition.ToDisplayString() is
-                "LiteBus.Commands.Abstractions.ICommandMediator" or
-                "LiteBus.Queries.Abstractions.IQueryMediator" or
-                "LiteBus.Events.Abstractions.IEventMediator";
+        if (methodSymbol.Parameters.Length == 0 ||
+            methodSymbol.Parameters[0].Type.OriginalDefinition is not INamedTypeSymbol firstParameterType)
+        {
+            return false;
+        }
+
+        var symbols = cache.Symbols;
+
+        if ((symbols.ICommandMediator is not null &&
+                SymbolEqualityComparer.Default.Equals(firstParameterType, symbols.ICommandMediator)) ||
+            (symbols.IQueryMediator is not null &&
+                SymbolEqualityComparer.Default.Equals(firstParameterType, symbols.IQueryMediator)) ||
+            (symbols.IEventMediator is not null &&
+                SymbolEqualityComparer.Default.Equals(firstParameterType, symbols.IEventMediator)))
+        {
+            return true;
+        }
+
+        return HasFullyQualifiedName(firstParameterType, "ICommandMediator", "LiteBus", "Commands", "Abstractions") ||
+               HasFullyQualifiedName(firstParameterType, "IQueryMediator", "LiteBus", "Queries", "Abstractions") ||
+               HasFullyQualifiedName(firstParameterType, "IEventMediator", "LiteBus", "Events", "Abstractions");
+    }
+
+    /// <summary>
+    ///     Determines whether a type is the cached symbol resolved for one metadata name.
+    /// </summary>
+    /// <param name="type">The type symbol to compare.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
+    /// <param name="metadataName">The fully qualified metadata name.</param>
+    /// <returns><see langword="true" /> when the type is the cached symbol.</returns>
+    private static bool IsCachedType(INamedTypeSymbol type, LiteBusCompilationCache cache, string metadataName)
+    {
+        var cached = cache.GetTypeByMetadataName(metadataName);
+        return cached is not null && SymbolEqualityComparer.Default.Equals(type, cached);
+    }
+
+    /// <summary>
+    ///     Determines whether a type carries the supplied simple name in the supplied namespace.
+    /// </summary>
+    /// <param name="type">The type symbol to inspect.</param>
+    /// <param name="expectedName">The expected simple type name.</param>
+    /// <param name="expectedNamespaceParts">The expected namespace segments, outermost first.</param>
+    /// <returns><see langword="true" /> when the type has the expected fully qualified name.</returns>
+    /// <remarks>
+    ///     This fallback matches types declared under the LiteBus contract names in a test compilation, where the
+    ///     cached contract symbol belongs to the referenced assembly and never equals the declared type.
+    /// </remarks>
+    private static bool HasFullyQualifiedName(
+        INamedTypeSymbol type,
+        string expectedName,
+        params string[] expectedNamespaceParts)
+    {
+        if (!string.Equals(type.Name, expectedName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var currentNamespace = type.ContainingNamespace;
+
+        for (var index = expectedNamespaceParts.Length - 1; index >= 0; index--)
+        {
+            if (currentNamespace is null ||
+                currentNamespace.IsGlobalNamespace ||
+                !string.Equals(currentNamespace.Name, expectedNamespaceParts[index], StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            currentNamespace = currentNamespace.ContainingNamespace;
+        }
+
+        return currentNamespace is not null && currentNamespace.IsGlobalNamespace;
     }
 
     /// <summary>
@@ -258,11 +355,13 @@ internal static class TagReferenceAnalysis
     /// </summary>
     /// <param name="assignment">The assignment expression syntax.</param>
     /// <param name="semanticModel">The semantic model for the containing tree.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see langword="true" /> when the assignment configures mediation tags.</returns>
     private static bool IsMediationTagsAssignment(
         AssignmentExpressionSyntax assignment,
         SemanticModel semanticModel,
+        LiteBusCompilationCache cache,
         CancellationToken cancellationToken)
     {
         if (assignment.Left is not MemberAccessExpressionSyntax memberAccess ||
@@ -273,40 +372,48 @@ internal static class TagReferenceAnalysis
 
         var symbol = semanticModel.GetSymbolInfo(memberAccess.Name, cancellationToken).Symbol as IPropertySymbol;
 
-        return symbol is not null && IsMediationTagsProperty(symbol);
+        return symbol is not null && IsMediationTagsProperty(symbol, cache);
     }
 
     /// <summary>
     ///     Determines whether the property symbol is a mediation tag filter property.
     /// </summary>
     /// <param name="property">The property symbol.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <returns><see langword="true" /> when the property stores mediation tags.</returns>
-    private static bool IsMediationTagsProperty(IPropertySymbol property)
+    private static bool IsMediationTagsProperty(IPropertySymbol property, LiteBusCompilationCache cache)
     {
         if (property.Name != "Tags")
         {
             return false;
         }
 
-        return IsMediationTagsContainerType(property.ContainingType);
+        return IsMediationTagsContainerType(property.ContainingType, cache);
     }
 
     /// <summary>
     ///     Determines whether the type owns a mediation tag collection property.
     /// </summary>
     /// <param name="type">The type symbol to inspect.</param>
+    /// <param name="cache">The shared per-compilation cache.</param>
     /// <returns><see langword="true" /> when the type stores mediation tags.</returns>
-    private static bool IsMediationTagsContainerType(INamedTypeSymbol type)
+    /// <remarks>
+    ///     The cached contract symbols decide for referenced types. The name and namespace fallback keeps the
+    ///     check working when a test compilation declares a routing settings type under the LiteBus contract
+    ///     names instead of referencing the contract assembly.
+    /// </remarks>
+    private static bool IsMediationTagsContainerType(INamedTypeSymbol type, LiteBusCompilationCache cache)
     {
-        var containingType = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        if (IsCachedType(type, cache, CommandRoutingSettingsMetadataName) ||
+            IsCachedType(type, cache, QueryRoutingSettingsMetadataName) ||
+            IsCachedType(type, cache, EventRoutingSettingsMetadataName))
+        {
+            return true;
+        }
 
-        return containingType is
-            "global::LiteBus.Commands.Abstractions.CommandRoutingSettings" or
-            "LiteBus.Commands.Abstractions.CommandRoutingSettings" or
-            "global::LiteBus.Queries.Abstractions.QueryRoutingSettings" or
-            "LiteBus.Queries.Abstractions.QueryRoutingSettings" or
-            "global::LiteBus.Events.Abstractions.EventRoutingSettings" or
-            "LiteBus.Events.Abstractions.EventRoutingSettings";
+        return HasFullyQualifiedName(type, "CommandRoutingSettings", "LiteBus", "Commands", "Abstractions") ||
+               HasFullyQualifiedName(type, "QueryRoutingSettings", "LiteBus", "Queries", "Abstractions") ||
+               HasFullyQualifiedName(type, "EventRoutingSettings", "LiteBus", "Events", "Abstractions");
     }
 
     /// <summary>

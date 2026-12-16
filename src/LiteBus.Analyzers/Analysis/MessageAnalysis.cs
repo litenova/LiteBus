@@ -94,6 +94,51 @@ internal static class MessageAnalysis
     }
 
     /// <summary>
+    ///     Determines whether a message type has a main handler using a pre-built <see cref="HandlerLookupIndex" />.
+    /// </summary>
+    /// <param name="messageType">The message type symbol.</param>
+    /// <param name="handlerIndex">The pre-built concrete main handler lookup index.</param>
+    /// <param name="openGenericHandlers">The discovered open generic main handler type definitions.</param>
+    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <returns><see langword="true" /> when a handler covers the message type; otherwise, <see langword="false" />.</returns>
+    internal static bool HasMainHandler(
+        INamedTypeSymbol messageType,
+        HandlerLookupIndex handlerIndex,
+        ImmutableArray<INamedTypeSymbol> openGenericHandlers,
+        Compilation compilation)
+    {
+        if (handlerIndex.Covers(messageType, compilation))
+        {
+            return true;
+        }
+
+        foreach (var openGenericHandler in openGenericHandlers)
+        {
+            if (OpenGenericHandlerCoversMessageType(openGenericHandler, messageType, compilation))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Determines whether an open generic handler would close for the supplied message type.
+    /// </summary>
+    /// <param name="openGenericHandler">The open generic handler type definition.</param>
+    /// <param name="messageType">The concrete message type.</param>
+    /// <param name="compilation">The compilation being analyzed.</param>
+    /// <returns><see langword="true" /> when the open generic handler covers the message type; otherwise, <see langword="false" />.</returns>
+    internal static bool CoversByOpenGenericHandler(
+        INamedTypeSymbol openGenericHandler,
+        INamedTypeSymbol messageType,
+        Compilation compilation)
+    {
+        return OpenGenericHandlerCoversMessageType(openGenericHandler, messageType, compilation);
+    }
+
+    /// <summary>
     ///     Determines whether the type implements <c>IStreamQuery&lt;TResult&gt;</c>.
     /// </summary>
     /// <param name="type">The candidate message type symbol.</param>
@@ -101,7 +146,7 @@ internal static class MessageAnalysis
     /// <returns><see langword="true" /> when the type is a stream query; otherwise, <see langword="false" />.</returns>
     internal static bool IsStreamQueryType(INamedTypeSymbol type, Compilation compilation)
     {
-        return IsStreamQueryType(type, new LiteBusTypeCache(compilation));
+        return IsStreamQueryType(type, LiteBusCompilationCache.Get(compilation).Symbols);
     }
 
     /// <summary>
@@ -112,7 +157,18 @@ internal static class MessageAnalysis
     /// <returns><see langword="true" /> when the type is a stream query; otherwise, <see langword="false" />.</returns>
     internal static bool IsStreamQueryType(INamedTypeSymbol type, LiteBusTypeCache typeCache)
     {
-        var streamQueryMarker = typeCache.GetType("LiteBus.Queries.Abstractions.IStreamQuery`1");
+        return IsStreamQueryType(type, typeCache.Symbols);
+    }
+
+    /// <summary>
+    ///     Determines whether the type implements <c>IStreamQuery&lt;TResult&gt;</c> using the shared symbol table.
+    /// </summary>
+    /// <param name="type">The candidate message type symbol.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the type is a stream query; otherwise, <see langword="false" />.</returns>
+    internal static bool IsStreamQueryType(INamedTypeSymbol type, LiteBusKnownSymbols symbols)
+    {
+        var streamQueryMarker = symbols.IStreamQuery;
 
         if (streamQueryMarker is null)
         {
@@ -170,15 +226,15 @@ internal static class MessageAnalysis
     /// <returns><see langword="true" /> when at least one marker interface resolves; otherwise, <see langword="false" />.</returns>
     internal static bool AnyMarkerInterfaceResolves(LiteBusTypeCache typeCache, MessageKind kind)
     {
-        foreach (var metadataName in GetMarkerMetadataNames(kind))
-        {
-            if (typeCache.GetType(metadataName) is not null)
-            {
-                return true;
-            }
-        }
+        var symbols = typeCache.Symbols;
 
-        return false;
+        return kind switch
+        {
+            MessageKind.Command => symbols.ICommand is not null || symbols.ICommandWithResult is not null,
+            MessageKind.Query => symbols.IQuery is not null || symbols.IQueryWithResult is not null,
+            MessageKind.StreamQuery => symbols.IStreamQuery is not null,
+            _ => symbols.IQuery is not null || symbols.IQueryWithResult is not null
+        };
     }
 
     /// <summary>
@@ -325,7 +381,7 @@ internal static class MessageAnalysis
     {
         resultType = null;
 
-        var producer = compilation.GetTypeByMetadataName("LiteBus.Messaging.Abstractions.IProducesResult`1");
+        var producer = LiteBusCompilationCache.Get(compilation).Symbols.IProducesResult;
 
         if (producer is null)
         {

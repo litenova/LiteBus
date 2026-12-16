@@ -338,7 +338,8 @@ internal static class DeclarationAnalysis
         var declaration = (MethodDeclarationSyntax) context.Node;
 
         if (!string.Equals(declaration.Identifier.Text, DescribeMethodName, StringComparison.Ordinal) ||
-            declaration.ParameterList.Parameters.Count != 1)
+            declaration.ParameterList.Parameters.Count != 1 ||
+            (declaration.Body is null && declaration.ExpressionBody is null))
         {
             return;
         }
@@ -434,13 +435,13 @@ internal static class DeclarationAnalysis
             }
         }
 
-        collector.DescribeBodies.Add((
+        collector.AddDescribeBody(
             method,
             declaredValues.ToImmutable(),
             statesAuditPosition,
             passesCollector,
             declaration.SyntaxTree,
-            declaration.Span));
+            declaration.Span);
     }
 
     /// <summary>
@@ -464,7 +465,8 @@ internal static class DeclarationAnalysis
         var declaration = (MethodDeclarationSyntax) context.Node;
 
         if (!string.Equals(declaration.Identifier.Text, DescribeMethodName, StringComparison.Ordinal) ||
-            declaration.ParameterList.Parameters.Count != 1)
+            declaration.ParameterList.Parameters.Count != 1 ||
+            (declaration.Body is null && declaration.ExpressionBody is null))
         {
             return;
         }
@@ -860,16 +862,7 @@ internal static class DeclarationAnalysis
     /// </remarks>
     private static Dictionary<SyntaxTree, int> BuildTreeOrder(Compilation compilation)
     {
-        var order = new Dictionary<SyntaxTree, int>();
-        var index = 0;
-
-        foreach (var tree in compilation.SyntaxTrees)
-        {
-            order[tree] = index;
-            index++;
-        }
-
-        return order;
+        return LiteBusCompilationCache.Get(compilation).GetSyntaxTreeOrder();
     }
 
     /// <summary>
@@ -936,6 +929,8 @@ internal static class DeclarationAnalysis
                 continue;
             }
 
+            var handlerIndex = new HandlerLookupIndex(handlers);
+
             foreach (var message in OrderByDiscovery(compilation, collector.Messages(kind)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -946,7 +941,7 @@ internal static class DeclarationAnalysis
                     continue;
                 }
 
-                if (!MessageAnalysis.HasMainHandler(message.MessageType, handlers, openHandlers, compilation))
+                if (!MessageAnalysis.HasMainHandler(message.MessageType, handlerIndex, openHandlers, compilation))
                 {
                     continue;
                 }
@@ -961,11 +956,11 @@ internal static class DeclarationAnalysis
                 builder.Add(message);
             }
 
-            foreach (var message in CollectReferencedMessages(compilation, symbols, kind, cancellationToken))
+            foreach (var message in CollectReferencedMessages(compilation, kind, cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!MessageAnalysis.HasMainHandler(message, handlers, openHandlers, compilation))
+                if (!MessageAnalysis.HasMainHandler(message, handlerIndex, openHandlers, compilation))
                 {
                     continue;
                 }
@@ -979,7 +974,7 @@ internal static class DeclarationAnalysis
 
                 builder.Add(new MessageTypeRegistration(
                     message,
-                    FindCoveringHandlerLocation(compilation, message, handlers, openHandlers)));
+                    FindCoveringHandlerLocation(compilation, message, handlerIndex, openHandlers)));
             }
         }
 
@@ -1018,58 +1013,21 @@ internal static class DeclarationAnalysis
     }
 
     /// <summary>
-    ///     Collects the referenced message types of one kind visible to the analyzed compilation.
+    ///     Collects the referenced message types of one kind visible to the analyzed compilation from the shared
+    ///     compilation-end index.
     /// </summary>
     /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="symbols">The resolved declaration symbols.</param>
     /// <param name="kind">The message kind to collect.</param>
     /// <param name="cancellationToken">The analysis cancellation token.</param>
     /// <returns>The referenced message types, ordered by assembly and metadata name.</returns>
-    /// <remarks>
-    ///     Framework and LiteBus assemblies cannot carry application messages, so the same eligibility filter the
-    ///     handler collectors use keeps the walk to application assemblies.
-    /// </remarks>
     private static ImmutableArray<INamedTypeSymbol> CollectReferencedMessages(
         Compilation compilation,
-        DeclarationSymbols symbols,
         MessageKind kind,
         CancellationToken cancellationToken)
     {
-        List<INamedTypeSymbol> messages = [];
-
-        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols
-                     .OrderBy(candidate => candidate.Name, StringComparer.Ordinal))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (!HandlerAnalysis.ShouldScanReferencedAssembly(assembly, compilation.Assembly))
-            {
-                continue;
-            }
-
-            foreach (var type in ContractRegistrationAnalysis.GetDeclaredTypes(assembly))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (!MessageAnalysis.IsAnalyzableMessageType(type) ||
-                    !ImplementsAnyMarker(type, symbols.MarkersFor(kind)))
-                {
-                    continue;
-                }
-
-                if (kind == MessageKind.Query && ImplementsAnyMarker(type, symbols.StreamQueryMarkers))
-                {
-                    continue;
-                }
-
-                messages.Add(type);
-            }
-        }
-
-        return messages
-            .OrderBy(type => type.ContainingAssembly.Name, StringComparer.Ordinal)
-            .ThenBy(type => LiteBusSymbols.GetMetadataName(type), StringComparer.Ordinal)
-            .ToImmutableArray();
+        return LiteBusCompilationCache.Get(compilation)
+            .GetReferencedAssemblyIndex(cancellationToken)
+            .MessagesFor(kind);
     }
 
     /// <summary>
@@ -1077,7 +1035,7 @@ internal static class DeclarationAnalysis
     /// </summary>
     /// <param name="compilation">The compilation being analyzed.</param>
     /// <param name="message">The referenced message type.</param>
-    /// <param name="handlers">The concrete main handlers for the message kind.</param>
+    /// <param name="handlerIndex">The concrete main handler lookup index for the message kind.</param>
     /// <param name="openHandlers">The open generic main handlers for the message kind.</param>
     /// <returns>The covering handler location, or the first compilation location as a fallback.</returns>
     /// <remarks>
@@ -1087,28 +1045,17 @@ internal static class DeclarationAnalysis
     private static Location FindCoveringHandlerLocation(
         Compilation compilation,
         INamedTypeSymbol message,
-        ImmutableArray<HandlerRegistration> handlers,
+        HandlerLookupIndex handlerIndex,
         ImmutableArray<INamedTypeSymbol> openHandlers)
     {
-        foreach (var handler in handlers)
+        if (handlerIndex.TryFindCoveringHandler(message, compilation, out var handler) && handler is not null)
         {
-            if (MessageAnalysis.HasMainHandler(
-                    message,
-                    ImmutableArray.Create(handler),
-                    ImmutableArray<INamedTypeSymbol>.Empty,
-                    compilation))
-            {
-                return LiteBusSymbols.GetDiagnosticLocation(compilation, handler.Location);
-            }
+            return LiteBusSymbols.GetDiagnosticLocation(compilation, handler.Location);
         }
 
         foreach (var openHandler in openHandlers)
         {
-            if (MessageAnalysis.HasMainHandler(
-                    message,
-                    ImmutableArray<HandlerRegistration>.Empty,
-                    ImmutableArray.Create(openHandler),
-                    compilation))
+            if (MessageAnalysis.CoversByOpenGenericHandler(openHandler, message, compilation))
             {
                 var location = openHandler.Locations.FirstOrDefault(location => location.IsInSource) ??
                     openHandler.Locations.FirstOrDefault() ??
@@ -1219,59 +1166,27 @@ internal static class DeclarationAnalysis
             return;
         }
 
-        var hasReferencedCatalogSource = false;
+        var index = LiteBusCompilationCache.Get(compilation).GetReferencedAssemblyIndex(cancellationToken);
 
-        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols
-                     .OrderBy(candidate => candidate.Name, StringComparer.Ordinal))
+        if (index.KeyedDefinitionsByValueType.TryGetValue(valueType, out var keyedTargets))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (!HandlerAnalysis.ShouldScanReferencedAssembly(assembly, compilation.Assembly))
+            foreach (var described in keyedTargets)
             {
-                continue;
-            }
-
-            foreach (var type in ContractRegistrationAnalysis.GetDeclaredTypes(assembly))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (symbols.CatalogSourceContract is not null &&
-                    ImplementsCatalogSource(type, symbols.CatalogSourceContract))
-                {
-                    hasReferencedCatalogSource = true;
-                }
-
-                foreach (var contract in type.AllInterfaces)
-                {
-                    if (!contract.IsGenericType)
-                    {
-                        continue;
-                    }
-
-                    if (symbols.DefinitionContract is not null &&
-                        SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, symbols.DefinitionContract) &&
-                        contract.TypeArguments.Length == 2 &&
-                        SymbolEqualityComparer.Default.Equals(contract.TypeArguments[1], valueType) &&
-                        contract.TypeArguments[0] is INamedTypeSymbol described)
-                    {
-                        builder.Add(described);
-                        continue;
-                    }
-
-                    if (symbols.DescribingContract is not null &&
-                        symbols.Declarations is not null &&
-                        SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, symbols.DescribingContract) &&
-                        contract.TypeArguments.Length == 1 &&
-                        contract.TypeArguments[0] is INamedTypeSymbol describedByBody &&
-                        DescribeDeclares(type, valueType, symbols, collector, cancellationToken))
-                    {
-                        builder.Add(describedByBody);
-                    }
-                }
+                builder.Add(described);
             }
         }
 
-        if (!hasReferencedCatalogSource)
+        foreach (var describing in index.DescribingDefinitions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (DescribeDeclares(describing.Definition, valueType, symbols, collector, cancellationToken))
+            {
+                builder.Add(describing.Described);
+            }
+        }
+
+        if (!index.HasCatalogSource)
         {
             return;
         }
@@ -1280,10 +1195,9 @@ internal static class DeclarationAnalysis
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            foreach (var message in CollectReferencedMessages(compilation, symbols, kind, cancellationToken))
+            foreach (var message in index.MessagesFor(kind))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-
                 builder.Add(message);
             }
         }
@@ -1350,31 +1264,21 @@ internal static class DeclarationAnalysis
             return true;
         }
 
-        var describe = definition
-            .GetMembers(DescribeMethodName)
-            .OfType<IMethodSymbol>()
-            .FirstOrDefault(method => method.Parameters.Length == 1 &&
-                                      SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, symbols.Declarations));
+        var describe = FindDescribeMethod(definition, symbols.Declarations);
 
-        var reference = describe?.DeclaringSyntaxReferences.FirstOrDefault();
-
-        if (describe is null || reference is null)
+        if (describe is null || describe.DeclaringSyntaxReferences.IsEmpty)
         {
             return true;
         }
 
-        var syntax = reference.GetSyntax(cancellationToken);
+        if (!collector.TryGetDescribeBodies(describe, out var bodies))
+        {
+            return true;
+        }
 
-        foreach (var body in collector.DescribeBodies)
+        foreach (var body in bodies)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            if (!MethodMatches(body.Method, describe) ||
-                !ReferenceEquals(body.Tree, syntax.SyntaxTree) ||
-                body.Span != syntax.Span)
-            {
-                continue;
-            }
 
             if (body.PassesCollector)
             {
@@ -1386,29 +1290,39 @@ internal static class DeclarationAnalysis
                 return true;
             }
 
-            return body.StatesAuditPosition &&
-                   symbols.AuditDeclaration is not null &&
-                   SymbolEqualityComparer.Default.Equals(valueType, symbols.AuditDeclaration);
+            if (body.StatesAuditPosition &&
+                symbols.AuditDeclaration is not null &&
+                SymbolEqualityComparer.Default.Equals(valueType, symbols.AuditDeclaration))
+            {
+                return true;
+            }
         }
 
-        return true;
+        return false;
     }
 
     /// <summary>
-    ///     Determines whether a recorded body belongs to the <c>Describe</c> method the definition resolves to.
+    ///     Resolves the <c>Describe(IMessageDeclarations)</c> method declared on or inherited by <paramref name="definition" />.
     /// </summary>
-    /// <param name="recorded">The method the body was recorded from.</param>
-    /// <param name="resolved">The method the definition resolves to.</param>
-    /// <returns><see langword="true" /> when the body is the resolved method's body.</returns>
-    /// <remarks>
-    ///     A definition can inherit <c>Describe</c> from a generic base, in which case the resolved method is the
-    ///     constructed closing and the recorded one is the open definition; comparing original definitions keeps that
-    ///     body readable.
-    /// </remarks>
-    private static bool MethodMatches(IMethodSymbol recorded, IMethodSymbol resolved)
+    /// <param name="definition">The definition type symbol.</param>
+    /// <param name="declarations">The <c>IMessageDeclarations</c> interface symbol.</param>
+    /// <returns>The matching <c>Describe</c> method, or <see langword="null" /> when not found.</returns>
+    private static IMethodSymbol? FindDescribeMethod(INamedTypeSymbol definition, INamedTypeSymbol declarations)
     {
-        return SymbolEqualityComparer.Default.Equals(recorded, resolved) ||
-               SymbolEqualityComparer.Default.Equals(recorded.OriginalDefinition, resolved.OriginalDefinition);
+        for (var current = definition; current is not null; current = current.BaseType)
+        {
+            foreach (var member in current.GetMembers(DescribeMethodName))
+            {
+                if (member is IMethodSymbol method &&
+                    method.Parameters.Length == 1 &&
+                    SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, declarations))
+                {
+                    return method;
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1593,93 +1507,17 @@ internal static class DeclarationAnalysis
             }
         }
 
-        foreach (var reference in compilation.References)
+        var referencedByValueType = LiteBusCompilationCache.Get(compilation)
+            .GetDeclaringAttributesByValueType(cancellationToken);
+
+        if (referencedByValueType.TryGetValue(valueType, out var referencedAttributes))
         {
-            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol referenced)
+            foreach (var attributeClass in referencedAttributes)
             {
-                continue;
-            }
-
-            foreach (var module in referenced.Modules)
-            {
-                foreach (var type in EnumerateTypes(module.GlobalNamespace, cancellationToken))
-                {
-                    foreach (var attribute in type.GetAttributes())
-                    {
-                        if (!SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.MessageDeclarationAnnotation) ||
-                            attribute.ConstructorArguments.Length == 0)
-                        {
-                            continue;
-                        }
-
-                        if (attribute.ConstructorArguments[0].Value is INamedTypeSymbol declared &&
-                            SymbolEqualityComparer.Default.Equals(declared, valueType))
-                        {
-                            builder.Add(type);
-                        }
-                    }
-                }
+                builder.Add(attributeClass);
             }
         }
 
         return builder.ToImmutable();
-    }
-
-    /// <summary>
-    ///     Walks a namespace and yields every type it contains, nested types included.
-    /// </summary>
-    /// <param name="namespaceSymbol">The namespace to walk.</param>
-    /// <param name="cancellationToken">The analysis cancellation token.</param>
-    /// <returns>Every type reachable from the namespace.</returns>
-    private static IEnumerable<INamedTypeSymbol> EnumerateTypes(
-        INamespaceSymbol namespaceSymbol,
-        CancellationToken cancellationToken)
-    {
-        foreach (var member in namespaceSymbol.GetMembers())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            switch (member)
-            {
-                case INamespaceSymbol nested:
-                    foreach (var type in EnumerateTypes(nested, cancellationToken))
-                    {
-                        yield return type;
-                    }
-
-                    break;
-
-                case INamedTypeSymbol type:
-                    foreach (var nestedType in EnumerateTypeAndNested(type, cancellationToken))
-                    {
-                        yield return nestedType;
-                    }
-
-                    break;
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Yields a type and every type nested inside it.
-    /// </summary>
-    /// <param name="type">The outer type.</param>
-    /// <param name="cancellationToken">The analysis cancellation token.</param>
-    /// <returns>The type and its nested types.</returns>
-    private static IEnumerable<INamedTypeSymbol> EnumerateTypeAndNested(
-        INamedTypeSymbol type,
-        CancellationToken cancellationToken)
-    {
-        yield return type;
-
-        foreach (var nested in type.GetTypeMembers())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            foreach (var inner in EnumerateTypeAndNested(nested, cancellationToken))
-            {
-                yield return inner;
-            }
-        }
     }
 }

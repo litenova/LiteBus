@@ -255,13 +255,15 @@ public sealed class CommandSettlementFailureReleaseTests
     }
 
     /// <summary>
-    ///     Declares an idempotency key for <see cref="PlainReceiptCommand" /> without replaying the result.
+    ///     Declares a replayable idempotency key for <see cref="PlainReceiptCommand" />.
     /// </summary>
     private sealed class PlainReceiptCommandDefinition : IIdempotencyDefinition<PlainReceiptCommand>
     {
         /// <inheritdoc />
         public IdempotencyDeclaration Idempotency =>
-            IdempotencyDeclaration.KeyedBy<PlainReceiptCommand>(command => command.Reference);
+            IdempotencyDeclaration.KeyedBy<PlainReceiptCommand>(command => command.Reference)
+                with
+            { ReplayResult = true };
     }
 
     /// <summary>

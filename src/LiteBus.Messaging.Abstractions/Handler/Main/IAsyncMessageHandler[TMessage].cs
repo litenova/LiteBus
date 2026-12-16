@@ -27,7 +27,7 @@ public interface IAsyncMessageHandler<in TMessage> : IMessageHandler<TMessage, T
     /// </remarks>
     Task IMessageHandler<TMessage, Task>.Handle(TMessage message)
     {
-        return HandleAsync(message, AmbientExecutionContext.Current.CancellationToken);
+        return HandleAsync(message, AmbientExecutionContext.GetCurrentOrDefault()?.CancellationToken ?? CancellationToken.None);
     }
 
     /// <summary>

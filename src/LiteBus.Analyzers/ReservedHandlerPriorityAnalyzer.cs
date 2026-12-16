@@ -36,35 +36,35 @@ public sealed class ReservedHandlerPriorityAnalyzer : DiagnosticAnalyzer
     /// </summary>
     private const int ReservedCeiling = 2_000_000;
 
-    /// <summary>
-    ///     The metadata name of the attribute that carries a handler's priority.
-    /// </summary>
-    private const string HandlerPriorityAttribute = "LiteBus.Messaging.Abstractions.HandlerPriorityAttribute";
-
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-        ImmutableArray.Create(DiagnosticDescriptors.ReservedHandlerPriority);
+        [DiagnosticDescriptors.ReservedHandlerPriority];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(static compilationStart =>
+        context.RegisterCompilationStartAction(RegisterPriorityAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-type analysis when the compilation references the priority attribute and a handler contract.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    private static void RegisterPriorityAnalysis(CompilationStartAnalysisContext context)
+    {
+        var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+        var attributeSymbol = knownSymbols.HandlerPriorityAttribute;
+
+        if (attributeSymbol is null || !knownSymbols.HasAnyHandlerInterface)
         {
-            var attributeSymbol = compilationStart.Compilation.GetTypeByMetadataName(HandlerPriorityAttribute);
+            return;
+        }
 
-            if (attributeSymbol is null)
-            {
-                return;
-            }
-
-            var typeCache = new LiteBusTypeCache(compilationStart.Compilation);
-
-            compilationStart.RegisterSymbolAction(
-                symbolContext => AnalyzeType(symbolContext, attributeSymbol, typeCache),
-                SymbolKind.NamedType);
-        });
+        context.RegisterSymbolAction(
+            symbolContext => AnalyzeType(symbolContext, attributeSymbol, knownSymbols),
+            SymbolKind.NamedType);
     }
 
     /// <summary>
@@ -72,25 +72,28 @@ public sealed class ReservedHandlerPriorityAnalyzer : DiagnosticAnalyzer
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
     /// <param name="attributeSymbol">The resolved <c>HandlerPriorityAttribute</c> symbol.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
+    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
     /// <remarks>
     ///     Types that implement no handler interface are skipped: the attribute is inert there, so reporting an
     ///     ordering effect that does not exist would mislead.
     /// </remarks>
-    private static void AnalyzeType(SymbolAnalysisContext context, INamedTypeSymbol attributeSymbol, LiteBusTypeCache typeCache)
+    private static void AnalyzeType(
+        SymbolAnalysisContext context,
+        INamedTypeSymbol attributeSymbol,
+        LiteBusKnownSymbols knownSymbols)
     {
         var type = (INamedTypeSymbol) context.Symbol;
-
-        if (!HandlerAnalysis.IsHandlerType(type, typeCache))
-        {
-            return;
-        }
 
         var attribute = type
             .GetAttributes()
             .FirstOrDefault(candidate => SymbolEqualityComparer.Default.Equals(candidate.AttributeClass, attributeSymbol));
 
         if (attribute is null || attribute.ConstructorArguments.Length == 0)
+        {
+            return;
+        }
+
+        if (!HandlerAnalysis.IsHandlerType(type, knownSymbols))
         {
             return;
         }

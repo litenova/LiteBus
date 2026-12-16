@@ -35,7 +35,31 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+        context.RegisterCompilationStartAction(RegisterContractAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-invocation analysis when the compilation references a contract writer surface and the
+    ///     <c>[MessageContract]</c> attribute.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    private static void RegisterContractAnalysis(CompilationStartAnalysisContext context)
+    {
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (symbols.MessageContractAttribute is null ||
+            (symbols.IContractWriter is null &&
+             symbols.IMessageContractRegistry is null &&
+             symbols.MessageContractBuilder is null))
+        {
+            return;
+        }
+
+        var contracts = new ContractRegistrationCollector(symbols);
+
+        context.RegisterSyntaxNodeAction(
+            nodeContext => AnalyzeInvocation(nodeContext, contracts, symbols),
+            SyntaxKind.InvocationExpression);
     }
 
     /// <summary>
@@ -43,12 +67,17 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
     ///     <c>[MessageContract]</c> attribute.
     /// </summary>
     /// <param name="context">The syntax node analysis context.</param>
+    /// <param name="contracts">The contract registration collector built from the cached symbols.</param>
+    /// <param name="symbols">The per-compilation cached symbols shared by every analyzer.</param>
     /// <remarks>
     ///     The receiver is matched by <see cref="ContractRegistrationCollector" />, the helper the explicit
     ///     registration rule uses, so only contract writer surfaces are checked. A type argument that is not a named
     ///     type, a type without the attribute, and non-constant name or version arguments are skipped.
     /// </remarks>
-    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeInvocation(
+        SyntaxNodeAnalysisContext context,
+        ContractRegistrationCollector contracts,
+        LiteBusKnownSymbols symbols)
     {
         var invocation = (InvocationExpressionSyntax) context.Node;
 
@@ -65,13 +94,17 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!IsContractRegistration(context, invocation, messageType))
+        if (!contracts.IsRegisterInvocationForType(
+                context.SemanticModel,
+                invocation,
+                messageType,
+                context.CancellationToken))
         {
             return;
         }
 
         if (!TryReadRegistrationArguments(operation, out var name, out var version) ||
-            !TryReadDeclaredContract(messageType, out var declaredName, out var declaredVersion))
+            !TryReadDeclaredContract(messageType, symbols.MessageContractAttribute, out var declaredName, out var declaredVersion))
         {
             return;
         }
@@ -89,28 +122,6 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
             version,
             declaredName,
             declaredVersion));
-    }
-
-    /// <summary>
-    ///     Determines whether the invocation registers contracts on a contract writer surface.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="invocation">The invocation node.</param>
-    /// <param name="messageType">The registered message type symbol.</param>
-    /// <returns><see langword="true" /> when the invocation is a contract registration.</returns>
-    /// <remarks>
-    ///     A fresh collector decides only this invocation, so a nearby <c>Register</c> on an unrelated surface cannot
-    ///     make it match. <see cref="ContractRegistrationCollector.AddInvocation" /> performs the receiver matching.
-    /// </remarks>
-    private static bool IsContractRegistration(
-        SyntaxNodeAnalysisContext context,
-        InvocationExpressionSyntax invocation,
-        ITypeSymbol messageType)
-    {
-        var collector = new ContractRegistrationCollector(context.SemanticModel.Compilation);
-        collector.AddInvocation(context.SemanticModel, invocation, context.CancellationToken);
-
-        return collector.ToRegisteredTypes().Contains(messageType);
     }
 
     /// <summary>
@@ -172,21 +183,30 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
     ///     Reads the name and version declared by the message type's <c>[MessageContract]</c> attribute.
     /// </summary>
     /// <param name="messageType">The registered message type symbol.</param>
+    /// <param name="messageContractAttribute">The cached <c>[MessageContract]</c> attribute symbol.</param>
     /// <param name="name">The declared contract name when the method returns <see langword="true" />.</param>
     /// <param name="version">The declared contract version when the method returns <see langword="true" />.</param>
     /// <returns><see langword="true" /> when the type carries the attribute.</returns>
-    private static bool TryReadDeclaredContract(INamedTypeSymbol messageType, out string name, out int version)
+    private static bool TryReadDeclaredContract(
+        INamedTypeSymbol messageType,
+        INamedTypeSymbol? messageContractAttribute,
+        out string name,
+        out int version)
     {
         name = string.Empty;
         version = DefaultVersion;
+
+        if (messageContractAttribute is null)
+        {
+            return false;
+        }
 
         foreach (var attribute in messageType.GetAttributes())
         {
             var attributeClass = attribute.AttributeClass;
 
-            if (attributeClass?.Name != "MessageContractAttribute" ||
-                attributeClass.ContainingNamespace?.ToDisplayString() is not
-                    ("LiteBus.Messaging.Abstractions" or "LiteBus.Analyzers"))
+            if (attributeClass is null ||
+                !SymbolEqualityComparer.Default.Equals(attributeClass.OriginalDefinition, messageContractAttribute))
             {
                 continue;
             }

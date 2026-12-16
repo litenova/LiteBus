@@ -6,14 +6,17 @@ using System.Globalization;
 namespace LiteBus.Auditing.Storage.PostgreSql;
 
 /// <summary>
-///     Assigns a <see cref="PostgreSqlAuditRecord" /> to the segment for its category and year.
+///     Assigns a <see cref="PostgreSqlAuditRecord" /> to the segment for its category, year, and tenant.
 /// </summary>
 /// <remarks>
-///     The default segmenter the PostgreSQL audit store registers: a record lands in <c>{category}/{year}</c>, and a
-///     record without a category lands in the <c>uncategorized</c> segment for its year, so the selector never
-///     returns a blank segment. Segments open without a genesis document. The described segment metadata carries
-///     the record tenant and the <c>category</c> and <c>year</c> attributes, so listing, expiry, and erasure can
-///     select segments without parsing keys.
+///     The default segmenter the PostgreSQL audit store registers: a record with a tenant lands in
+///     <c>{category}/{year}/{tenant}</c>, so one tenant never shares a segment with another, and a record
+///     without a tenant lands in <c>{category}/{year}</c> as before. A record without a category lands in the
+///     <c>uncategorized</c> segment for its year, so the selector never returns a blank segment. Segments open
+///     without a genesis document. The described segment metadata carries the record tenant and the
+///     <c>category</c> and <c>year</c> attributes, so listing, expiry, and erasure can select segments without
+///     parsing keys. Because the tenant is part of the key when present, the tenant described for a head
+///     covers every document in the segment.
 /// </remarks>
 public sealed class PostgreSqlAuditRecordSegmenter : IAuditSegmenter<PostgreSqlAuditRecord>
 {
@@ -27,10 +30,14 @@ public sealed class PostgreSqlAuditRecordSegmenter : IAuditSegmenter<PostgreSqlA
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        return string.Concat(
+        var categoryAndYear = string.Concat(
             CategoryOf(document),
             "/",
             document.OccurredAt.Year.ToString(CultureInfo.InvariantCulture));
+
+        return TenantOf(document) is { } tenantId
+            ? string.Concat(categoryAndYear, "/", tenantId)
+            : categoryAndYear;
     }
 
     /// <inheritdoc />
@@ -52,13 +59,23 @@ public sealed class PostgreSqlAuditRecordSegmenter : IAuditSegmenter<PostgreSqlA
 
         return new AuditSegmentInfo(
             segment,
-            string.IsNullOrWhiteSpace(first.TenantId) ? null : first.TenantId,
+            TenantOf(first),
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["category"] = category,
                 ["year"] = first.OccurredAt.Year.ToString(CultureInfo.InvariantCulture)
             },
             first.OccurredAt);
+    }
+
+    /// <summary>
+    ///     Returns the tenant a document segments by, or <see langword="null" /> when the record carries none.
+    /// </summary>
+    /// <param name="document">The document about to be appended.</param>
+    /// <returns>The tenant used in the segment key, or <see langword="null" /> for an unscoped record.</returns>
+    private static string? TenantOf(PostgreSqlAuditRecord document)
+    {
+        return string.IsNullOrWhiteSpace(document.TenantId) ? null : document.TenantId;
     }
 
     /// <summary>

@@ -591,6 +591,12 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
                     $"full type name of handler '{owner.FullName ?? owner.Name}' for message '{messageName}'.");
             }
         }
+
+        foreach (var collision in MessageModule.FindCrossAssemblyHandlerNameCollisions(descriptor))
+        {
+            violations.Add(
+                $"  {collision}. Delete the duplicate handler or disambiguate with [SubscriberName(...)].");
+        }
     }
 
     /// <summary>

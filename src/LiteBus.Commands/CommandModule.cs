@@ -117,6 +117,9 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
             configuration.RegisterDiagnosticCheck(
                 typeof(IdempotencyStoreDiagnosticCheck),
                 IdempotencyStoreDiagnosticCheck.CheckName);
+
+            configuration.RegisterCompositionValidation(
+                () => ValidateIdempotencyReplayResults(messageRegistry));
         }
 
         RegisterCommandServices(configuration, moduleBuilder);
@@ -128,6 +131,149 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
         }
 
         ModuleRegistration.RegisterNewHandlers(configuration, messageRegistry, startIndex);
+    }
+
+    /// <summary>
+    ///     Validates that every keyed idempotent command producing a result enables replay or places a custom typed
+    ///     shortcut ahead of the built-in idempotency shortcut.
+    /// </summary>
+    /// <param name="reader">The message reader holding all registered message descriptors and metadata.</param>
+    /// <exception cref="LiteBusConfigurationException">
+    ///     One or more keyed result commands have <see cref="KeyedIdempotencyDeclaration.ReplayResult" /> set to
+    ///     <see langword="false" /> without a custom typed shortcut running ahead of
+    ///     <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />.
+    /// </exception>
+    private static void ValidateIdempotencyReplayResults(IMessageReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        List<string>? violations = null;
+
+        foreach (var descriptor in reader)
+        {
+            if (descriptor.MessageType.IsAbstract ||
+                descriptor.MessageType.IsInterface ||
+                descriptor.MessageType.ContainsGenericParameters)
+            {
+                continue;
+            }
+
+            if (!ImplementsCommandWithResult(descriptor.MessageType))
+            {
+                continue;
+            }
+
+            if (!descriptor.Metadata.TryGet<IdempotencyDeclaration>(out var declaration) ||
+                declaration is not KeyedIdempotencyDeclaration { ReplayResult: false })
+            {
+                continue;
+            }
+
+            if (HasCustomTypedShortcutBeforeIdempotency(descriptor))
+            {
+                continue;
+            }
+
+            violations ??= [];
+            violations.Add(descriptor.MessageType.FullName ?? descriptor.MessageType.Name);
+        }
+
+        if (violations is not { Count: > 0 })
+        {
+            return;
+        }
+
+        violations.Sort(StringComparer.Ordinal);
+
+        throw new LiteBusConfigurationException(
+            "The following keyed idempotent commands produce a result without setting ReplayResult = true or registering a custom ICommandShortcut<TCommand, TResult> ahead of IdempotentCommandShortcut<,>: "
+            + string.Join(", ", violations)
+            + ". Set ReplayResult = true on each KeyedIdempotencyDeclaration, or register a custom ICommandShortcut<TCommand, TResult> ahead of IdempotentCommandShortcut<,> to handle repeats.");
+    }
+
+    /// <summary>
+    ///     Determines whether a message type implements <see cref="ICommand{TCommandResult}" />.
+    /// </summary>
+    /// <param name="messageType">The message type to inspect.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the message produces a result; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool ImplementsCommandWithResult(Type messageType)
+    {
+        foreach (var @interface in messageType.GetInterfaces())
+        {
+            if (@interface.IsGenericType && @interface.GetGenericTypeDefinition() == typeof(ICommand<>))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Determines whether the shortcut pipeline for <paramref name="descriptor" /> runs a custom typed shortcut before
+    ///     <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />, or omits the built-in typed shortcut.
+    /// </summary>
+    /// <param name="descriptor">The message descriptor whose shortcut pipeline is inspected.</param>
+    /// <returns>
+    ///     <see langword="true" /> when a custom typed shortcut precedes the built-in idempotency shortcut or the built-in
+    ///     shortcut is absent; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool HasCustomTypedShortcutBeforeIdempotency(IMessageDescriptor descriptor)
+    {
+        var shortcuts = descriptor.IndirectPreStageHandlers
+            .Where(static handler => handler.Stage == PreStage.Shortcut)
+            .OrderBy(static handler => handler.Priority)
+            .ThenBy(static handler => handler.RegistrationSequence)
+            .Concat(descriptor.PreStageHandlers
+                .Where(static handler => handler.Stage == PreStage.Shortcut)
+                .OrderBy(static handler => handler.Priority)
+                .ThenBy(static handler => handler.RegistrationSequence));
+
+        foreach (var shortcut in shortcuts)
+        {
+            if (IsIdempotentResultShortcut(shortcut.HandlerType))
+            {
+                return false;
+            }
+
+            if (IsCustomTypedShortcut(shortcut))
+            {
+                return true;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Determines whether a handler type is a closed or open <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />.
+    /// </summary>
+    /// <param name="handlerType">The handler implementation type.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the type is <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />;
+    ///     otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool IsIdempotentResultShortcut(Type handlerType)
+    {
+        return handlerType.IsGenericType &&
+               handlerType.GetGenericTypeDefinition() == typeof(IdempotentCommandShortcut<,>);
+    }
+
+    /// <summary>
+    ///     Determines whether a pre-stage descriptor represents a custom typed shortcut implementing
+    ///     <see cref="IMessageShortcut{TMessage, TMessageResult}" />.
+    /// </summary>
+    /// <param name="shortcut">The pre-stage handler descriptor to inspect.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the descriptor is a custom typed shortcut; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool IsCustomTypedShortcut(IPreStageHandlerDescriptor shortcut)
+    {
+        return shortcut.ContractType.IsGenericType &&
+               shortcut.ContractType.GetGenericTypeDefinition() == typeof(IMessageShortcut<,>) &&
+               !IsIdempotentResultShortcut(shortcut.HandlerType);
     }
 
     /// <summary>

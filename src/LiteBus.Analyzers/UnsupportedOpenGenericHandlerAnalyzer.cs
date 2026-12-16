@@ -23,23 +23,49 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
-        context.RegisterSyntaxNodeAction(AnalyzeTypeOfExpression, SyntaxKind.TypeOfExpression);
+        context.RegisterCompilationStartAction(RegisterHandlerAnalysis);
+    }
+
+    /// <summary>
+    ///     Registers the per-type and <c>typeof</c> analyses when the compilation references a handler contract.
+    /// </summary>
+    /// <param name="context">The compilation start analysis context.</param>
+    private static void RegisterHandlerAnalysis(CompilationStartAnalysisContext context)
+    {
+        var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (!knownSymbols.HasAnyHandlerInterface)
+        {
+            return;
+        }
+
+        context.RegisterSymbolAction(
+            symbolContext => AnalyzeNamedType(symbolContext, knownSymbols),
+            SymbolKind.NamedType);
+        context.RegisterSyntaxNodeAction(
+            nodeContext => AnalyzeTypeOfExpression(nodeContext, knownSymbols),
+            SyntaxKind.TypeOfExpression);
     }
 
     /// <summary>
     ///     Reports unsupported open generic handler type declarations.
     /// </summary>
     /// <param name="context">The symbol analysis context.</param>
-    private static void AnalyzeNamedType(SymbolAnalysisContext context)
+    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
+    private static void AnalyzeNamedType(SymbolAnalysisContext context, LiteBusKnownSymbols knownSymbols)
     {
         if (context.Symbol is not INamedTypeSymbol handlerType)
         {
             return;
         }
 
-        if (!HandlerAnalysis.IsHandlerType(handlerType, context.Compilation) ||
-            !HandlerAnalysis.IsUnsupportedOpenGenericHandler(handlerType, context.Compilation))
+        if (!handlerType.IsGenericType)
+        {
+            return;
+        }
+
+        if (!HandlerAnalysis.IsHandlerType(handlerType, knownSymbols) ||
+            !IsUnsupportedOpenGenericHandler(handlerType, knownSymbols))
         {
             return;
         }
@@ -65,9 +91,15 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
     ///     Reports unsupported open generic handler registrations through <c>typeof</c> expressions.
     /// </summary>
     /// <param name="context">The syntax node analysis context.</param>
-    private static void AnalyzeTypeOfExpression(SyntaxNodeAnalysisContext context)
+    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
+    private static void AnalyzeTypeOfExpression(SyntaxNodeAnalysisContext context, LiteBusKnownSymbols knownSymbols)
     {
         if (context.Node is not TypeOfExpressionSyntax typeOfExpression)
+        {
+            return;
+        }
+
+        if (!ContainsGenericNameSyntax(typeOfExpression.Type))
         {
             return;
         }
@@ -83,8 +115,9 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
             ? handlerType
             : handlerType.OriginalDefinition;
 
-        if (!HandlerAnalysis.IsHandlerType(openDefinition, context.Compilation) ||
-            !HandlerAnalysis.IsUnsupportedOpenGenericHandler(openDefinition, context.Compilation))
+        if (!openDefinition.IsGenericType ||
+            !HandlerAnalysis.IsHandlerType(openDefinition, knownSymbols) ||
+            !IsUnsupportedOpenGenericHandler(openDefinition, knownSymbols))
         {
             return;
         }
@@ -94,5 +127,67 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
             typeOfExpression.GetLocation(),
             openDefinition.Name,
             openDefinition.TypeParameters.Length));
+    }
+
+    /// <summary>
+    ///     Determines whether the handler type is an unsupported open generic handler shape.
+    /// </summary>
+    /// <param name="handlerType">The handler type symbol.</param>
+    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the open generic shape is unsupported; otherwise, <see langword="false" />.</returns>
+    /// <remarks>
+    ///     This mirrors <see cref="HandlerAnalysis.IsUnsupportedOpenGenericHandler" />
+    ///     but takes the shared <see cref="LiteBusKnownSymbols" /> directly, so per-candidate analysis does not resolve
+    ///     compilation symbols again.
+    /// </remarks>
+    private static bool IsUnsupportedOpenGenericHandler(INamedTypeSymbol handlerType, LiteBusKnownSymbols knownSymbols)
+    {
+        if (!handlerType.IsGenericType)
+        {
+            return false;
+        }
+
+        var openDefinition = HandlerAnalysis.IsGenericTypeDefinition(handlerType)
+            ? handlerType
+            : handlerType.OriginalDefinition;
+
+        if (!HandlerAnalysis.UsesBareMessageTypeParameter(openDefinition, knownSymbols))
+        {
+            return false;
+        }
+
+        return openDefinition.TypeParameters.Length switch
+        {
+            1 => false,
+
+            // Two parameters are closable only when the handler implements a contract taking both, in which case the
+            // second binds to the result type the message declares. A second parameter the handler invented, a
+            // TContext or a TStore, has nothing to bind to.
+            2 => !HandlerAnalysis.BindsBothParametersToATypedContract(openDefinition, knownSymbols),
+            _ => true
+        };
+    }
+
+    /// <summary>
+    ///     Determines whether a type syntax is, or contains, a generic name syntax node.
+    /// </summary>
+    /// <param name="type">The type syntax to inspect.</param>
+    /// <returns><see langword="true" /> when the type syntax is or contains a <see cref="GenericNameSyntax" />; otherwise, <see langword="false" />.</returns>
+    private static bool ContainsGenericNameSyntax(TypeSyntax type)
+    {
+        if (type is GenericNameSyntax)
+        {
+            return true;
+        }
+
+        foreach (var descendant in type.DescendantNodes())
+        {
+            if (descendant is GenericNameSyntax)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

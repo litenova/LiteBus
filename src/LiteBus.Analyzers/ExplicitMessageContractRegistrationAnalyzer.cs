@@ -34,12 +34,14 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
     /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
-        if (!ContractRegistrationAnalysis.AnyDurableMarkerResolves(context.Compilation))
+        var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
+
+        if (!symbols.HasAnyDurableMarker)
         {
             return;
         }
 
-        var contracts = new ContractRegistrationCollector(context.Compilation);
+        var contracts = new ContractRegistrationCollector(symbols);
         var candidates = new ConcurrentBag<INamedTypeSymbol>();
 
         context.RegisterSyntaxNodeAction(
@@ -50,10 +52,11 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
             nodeContext => AnalyzeTypeDeclaration(nodeContext, candidates),
             SyntaxKind.ClassDeclaration,
             SyntaxKind.StructDeclaration,
-            SyntaxKind.RecordDeclaration);
+            SyntaxKind.RecordDeclaration,
+            SyntaxKind.RecordStructDeclaration);
 
         context.RegisterCompilationEndAction(
-            endContext => AnalyzeCompilationEnd(endContext, contracts, candidates));
+            endContext => AnalyzeCompilationEnd(endContext, contracts, candidates, symbols));
     }
 
     /// <summary>
@@ -75,13 +78,21 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
     /// <param name="context">The syntax node analysis context.</param>
     /// <param name="candidates">The declared types, one entry per declaration node.</param>
     /// <remarks>
-    ///     One entry is recorded per declaration node; the compilation-end action deduplicates by symbol so a partial
-    ///     type with two declarations reports once, at its first location.
+    ///     Declarations without any attribute list are skipped before binding, because only an attributed type can
+    ///     miss explicit registration. One entry is recorded per attributed declaration node; the compilation-end
+    ///     action deduplicates by symbol so a partial type with two declarations reports once, at its first location.
     /// </remarks>
     private static void AnalyzeTypeDeclaration(SyntaxNodeAnalysisContext context, ConcurrentBag<INamedTypeSymbol> candidates)
     {
+        var declaration = (TypeDeclarationSyntax) context.Node;
+
+        if (declaration.AttributeLists.Count == 0)
+        {
+            return;
+        }
+
         if (context.SemanticModel.GetDeclaredSymbol(
-                (TypeDeclarationSyntax) context.Node,
+                declaration,
                 context.CancellationToken) is not INamedTypeSymbol symbol)
         {
             return;
@@ -96,6 +107,7 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
     /// <param name="context">The compilation analysis context.</param>
     /// <param name="contracts">The contract registration collector.</param>
     /// <param name="candidates">The declared types, one entry per declaration node.</param>
+    /// <param name="symbols">The per-compilation cached symbols shared by every analyzer.</param>
     /// <remarks>
     ///     A declared type whose assembly carries <c>[assembly: MessageContractsRegisteredIn("X")]</c> is trusted
     ///     when the analyzed compilation is not <c>X</c>. When the analyzed compilation is <c>X</c>, every
@@ -105,7 +117,8 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
         ContractRegistrationCollector contracts,
-        ConcurrentBag<INamedTypeSymbol> candidates)
+        ConcurrentBag<INamedTypeSymbol> candidates,
+        LiteBusKnownSymbols symbols)
     {
         var registeredTypes = contracts.ToRegisteredTypes();
         var registeredAssemblies = contracts.ToRegisteredAssemblies();
@@ -127,7 +140,7 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
                 if (symbol.TypeKind == TypeKind.TypeParameter ||
                     HandlerAnalysis.IsGenericTypeDefinition(symbol) ||
                     !ContractRegistrationAnalysis.HasMessageContractAttribute(symbol) ||
-                    !ContractRegistrationAnalysis.IsDurableMessageType(symbol, context.Compilation))
+                    !symbols.IsDurableMessageType(symbol))
                 {
                     continue;
                 }

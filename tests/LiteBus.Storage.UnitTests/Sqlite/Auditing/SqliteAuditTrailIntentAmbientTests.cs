@@ -207,7 +207,8 @@ public sealed class SqliteAuditTrailIntentAmbientTests
         var segment = new SqliteAuditRecordSegmenter().SegmentOf(new SqliteAuditRecord
         {
             Category = record.Category,
-            OccurredAt = record.OccurredAt
+            OccurredAt = record.OccurredAt,
+            TenantId = record.TenantId
         });
 
         List<SqliteAuditRecord> items = [];

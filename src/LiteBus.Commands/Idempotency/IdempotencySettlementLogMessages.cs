@@ -54,6 +54,15 @@ internal static class IdempotencySettlementLogMessages
             "Idempotency key {Key} could not be released after its settlement failed. The settlement exception is preserved; the key stays claimed until the store's claim timeout, after which a repeat runs again.");
 
     /// <summary>
+    ///     The delegate that writes a release failure event after the unit of work committed.
+    /// </summary>
+    private static readonly Action<ILogger, string, Exception> AfterUnitOfWorkCommitReleaseFailedMessage =
+        LoggerMessage.Define<string>(
+            LogLevel.Warning,
+            new EventId(2206, nameof(AfterUnitOfWorkCommitReleaseFailed)),
+            "Idempotency key {Key} could not be released after the unit of work committed. The data is committed; the key stays claimed until the store's claim timeout, after which a repeat runs again.");
+
+    /// <summary>
     ///     Writes a post-commit completion failure event.
     /// </summary>
     /// <param name="logger">The logger receiving the event.</param>
@@ -106,5 +115,16 @@ internal static class IdempotencySettlementLogMessages
     internal static void SettlementReleaseFailed(ILogger logger, string key, Exception exception)
     {
         SettlementReleaseFailedMessage(logger, key, exception);
+    }
+
+    /// <summary>
+    ///     Writes a release failure event after the unit of work committed.
+    /// </summary>
+    /// <param name="logger">The logger receiving the event.</param>
+    /// <param name="key">The idempotency key that could not be released.</param>
+    /// <param name="exception">The exception the final release attempt threw.</param>
+    internal static void AfterUnitOfWorkCommitReleaseFailed(ILogger logger, string key, Exception exception)
+    {
+        AfterUnitOfWorkCommitReleaseFailedMessage(logger, key, exception);
     }
 }

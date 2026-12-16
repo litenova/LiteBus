@@ -538,6 +538,7 @@ public sealed class SqliteAuditTrailAndWalTests
         var segment = new SqliteAuditRecordSegmenter().SegmentOf(new SqliteAuditRecord
         {
             Category = record.Category,
+            TenantId = record.TenantId,
             OccurredAt = record.OccurredAt
         });
         var documents = await CollectAsync(store.ListUnlinkedAsync(segment, null, CancellationToken.None)).ConfigureAwait(false);
