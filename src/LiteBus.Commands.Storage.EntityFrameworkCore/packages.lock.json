@@ -134,37 +134,37 @@
       "litebus.commands": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.durablemessaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.14, )"
         }
       },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -173,8 +173,8 @@
       "litebus.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.14, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.14, )"
         }
@@ -297,36 +297,36 @@
       "litebus.commands": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Commands.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Commands.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.commands.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.durablemessaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -335,8 +335,8 @@
       "litebus.storage.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.DurableMessaging.Abstractions": "[8.0.0, )",
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )",
+          "LiteBus.DurableMessaging.Abstractions": "[8.2.0, )",
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )",
           "Microsoft.EntityFrameworkCore": "[11.0.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )"
         }

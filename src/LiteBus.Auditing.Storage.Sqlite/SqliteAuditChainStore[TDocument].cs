@@ -856,7 +856,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                     }
                 }
 
-                if (filter.Attributes is not { Count: > 0 })
+                if (filter.TenantId is not null || filter.Attributes is not { Count: > 0 })
                 {
                     var sql = new StringBuilder();
                     sql.Append(

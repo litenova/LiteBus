@@ -138,7 +138,7 @@ public sealed class SqliteAuditChainStoreHeadlessEraseTests
     }
 
     /// <summary>
-    ///     Verifies that a filter with attributes never erases headless staged rows because attributes live on heads.
+    ///     Verifies that an attribute-only filter without a tenant preserves headless staged rows because attributes live on heads.
     /// </summary>
     /// <returns>A task that completes after headless staged rows are verified preserved.</returns>
     [Fact]
@@ -160,7 +160,6 @@ public sealed class SqliteAuditChainStoreHeadlessEraseTests
 
                 await store.EraseAsync(
                         new AuditSegmentFilter(
-                            TenantId: "tenant-a",
                             Attributes: new Dictionary<string, string>(StringComparer.Ordinal) { ["category"] = "orders" }),
                         CancellationToken.None)
                     .ConfigureAwait(false);

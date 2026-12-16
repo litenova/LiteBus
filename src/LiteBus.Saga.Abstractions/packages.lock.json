@@ -48,19 +48,19 @@
       "litebus.commands.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -114,19 +114,19 @@
       "litebus.commands.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.events.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Messaging.Abstractions": "[8.0.0, )"
+          "LiteBus.Messaging.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.0.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
         }
       },
       "litebus.runtime.abstractions": {
