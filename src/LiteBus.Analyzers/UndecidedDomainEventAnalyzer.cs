@@ -213,9 +213,8 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            if (state.Projection is not null &&
-                contributesSubscription &&
-                SymbolEqualityComparer.Default.Equals(definition, state.Projection) &&
+            if (contributesSubscription &&
+                state.IsProjectionContract(definition) &&
                 contract is INamedTypeSymbol projection &&
                 projection.TypeArguments.Length > 2 &&
                 !ContainsTypeParameter(projection.TypeArguments[2]))
@@ -390,6 +389,9 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
             OutboxModuleBuilder = knownSymbols.OutboxModuleBuilder;
             EventHandler = knownSymbols.IEventHandler;
             Projection = cache.GetTypeByMetadataName("LiteBus.Projections.Abstractions.IProjection`3");
+            StatefulProjection = cache.GetTypeByMetadataName("LiteBus.Projections.Abstractions.IStatefulProjection`3");
+            EnrichedProjection = cache.GetTypeByMetadataName("LiteBus.Projections.Abstractions.IEnrichedProjection`4");
+            EnrichedStatefulProjection = cache.GetTypeByMetadataName("LiteBus.Projections.Abstractions.IEnrichedStatefulProjection`4");
             Translator = knownSymbols.IDomainEventTranslator;
             DomainEvent = knownSymbols.IEvent;
         }
@@ -405,9 +407,37 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         internal readonly INamedTypeSymbol? EventHandler;
 
         /// <summary>
-        ///     The projection symbol, when the compilation references it.
+        ///     The stateless projection symbol, when the compilation references it.
         /// </summary>
         internal readonly INamedTypeSymbol? Projection;
+
+        /// <summary>
+        ///     The stateful projection symbol, when the compilation references it.
+        /// </summary>
+        internal readonly INamedTypeSymbol? StatefulProjection;
+
+        /// <summary>
+        ///     The enriched stateless projection symbol, when the compilation references it.
+        /// </summary>
+        internal readonly INamedTypeSymbol? EnrichedProjection;
+
+        /// <summary>
+        ///     The enriched stateful projection symbol, when the compilation references it.
+        /// </summary>
+        internal readonly INamedTypeSymbol? EnrichedStatefulProjection;
+
+        /// <summary>
+        ///     Determines whether an open generic interface definition is one of the four LiteBus projection contracts.
+        /// </summary>
+        /// <param name="definition">The open generic interface definition to test.</param>
+        /// <returns><see langword="true" /> when the definition is a projection contract; otherwise, <see langword="false" />.</returns>
+        internal bool IsProjectionContract(ITypeSymbol definition)
+        {
+            return (Projection is not null && SymbolEqualityComparer.Default.Equals(definition, Projection)) ||
+                   (StatefulProjection is not null && SymbolEqualityComparer.Default.Equals(definition, StatefulProjection)) ||
+                   (EnrichedProjection is not null && SymbolEqualityComparer.Default.Equals(definition, EnrichedProjection)) ||
+                   (EnrichedStatefulProjection is not null && SymbolEqualityComparer.Default.Equals(definition, EnrichedStatefulProjection));
+        }
 
         /// <summary>
         ///     The domain event translator symbol, when the compilation references it.

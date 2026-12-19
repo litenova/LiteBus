@@ -51,7 +51,15 @@ internal static class HandlerAnalysis
         ("LiteBus.Commands.Abstractions.ICommandCompletionHandler`2", "command completion-handler"),
         ("LiteBus.Queries.Abstractions.IQueryCompletionHandler`1", "query completion-handler"),
         ("LiteBus.Queries.Abstractions.IQueryCompletionHandler`2", "query completion-handler"),
-        ("LiteBus.Events.Abstractions.IEventCompletionHandler`1", "event completion-handler")
+        ("LiteBus.Events.Abstractions.IEventCompletionHandler`1", "event completion-handler"),
+        ("LiteBus.Messaging.Abstractions.IMessageParser`2", "message parser"),
+        ("LiteBus.Commands.Abstractions.ICommandParser`2", "command parser"),
+        ("LiteBus.Queries.Abstractions.IQueryParser`2", "query parser"),
+        ("LiteBus.Events.Abstractions.IEventParser`2", "event parser"),
+        ("LiteBus.Messaging.Abstractions.IMessageContextLoader`2", "message context-loader"),
+        ("LiteBus.Commands.Abstractions.ICommandContextLoader`2", "command context-loader"),
+        ("LiteBus.Queries.Abstractions.IQueryContextLoader`2", "query context-loader"),
+        ("LiteBus.Events.Abstractions.IEventContextLoader`2", "event context-loader")
     ];
 
     /// <summary>

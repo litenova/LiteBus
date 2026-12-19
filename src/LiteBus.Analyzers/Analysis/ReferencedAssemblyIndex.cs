@@ -79,6 +79,11 @@ internal sealed class ReferencedAssemblyIndex
     internal ImmutableHashSet<INamedTypeSymbol> CustomTypedShortcutMessages { get; }
 
     /// <summary>
+    ///     Gets all context loader registrations declared in eligible referenced assemblies.
+    /// </summary>
+    internal ImmutableArray<ContextLoaderRegistration> ContextLoaders { get; }
+
+    /// <summary>
     ///     Gets the number of eligible referenced assemblies walked when building this index.
     /// </summary>
     internal int ScannedAssemblyCount { get; }
@@ -97,6 +102,7 @@ internal sealed class ReferencedAssemblyIndex
     /// <param name="describingDefinitions">Referenced describing definitions.</param>
     /// <param name="hasCatalogSource">Whether any referenced catalog source was discovered.</param>
     /// <param name="customTypedShortcutMessages">Referenced custom typed shortcut target messages.</param>
+    /// <param name="contextLoaders">Referenced context loader registrations.</param>
     /// <param name="scannedAssemblyCount">The number of referenced assemblies scanned.</param>
     private ReferencedAssemblyIndex(
         ImmutableArray<HandlerRegistration> handlers,
@@ -110,6 +116,7 @@ internal sealed class ReferencedAssemblyIndex
         ImmutableArray<(INamedTypeSymbol Definition, INamedTypeSymbol Described)> describingDefinitions,
         bool hasCatalogSource,
         ImmutableHashSet<INamedTypeSymbol> customTypedShortcutMessages,
+        ImmutableArray<ContextLoaderRegistration> contextLoaders,
         int scannedAssemblyCount)
     {
         Handlers = handlers;
@@ -123,6 +130,7 @@ internal sealed class ReferencedAssemblyIndex
         DescribingDefinitions = describingDefinitions;
         HasCatalogSource = hasCatalogSource;
         CustomTypedShortcutMessages = customTypedShortcutMessages;
+        ContextLoaders = contextLoaders;
         ScannedAssemblyCount = scannedAssemblyCount;
     }
 
@@ -182,6 +190,7 @@ internal sealed class ReferencedAssemblyIndex
         var keyedDefinitions = new Dictionary<ITypeSymbol, ImmutableHashSet<INamedTypeSymbol>.Builder>(SymbolEqualityComparer.Default);
         var describingDefinitions = ImmutableArray.CreateBuilder<(INamedTypeSymbol Definition, INamedTypeSymbol Described)>();
         var customShortcuts = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        var contextLoaders = ImmutableArray.CreateBuilder<ContextLoaderRegistration>();
         var hasCatalogSource = false;
 
         var declarations = symbols.Declarations;
@@ -229,6 +238,7 @@ internal sealed class ReferencedAssemblyIndex
                                     keyedDefinitions,
                                     describingDefinitions,
                                     customShortcuts,
+                                    contextLoaders,
                                     ref hasCatalogSource);
 
                                 foreach (var nestedType in currentType.GetTypeMembers())
@@ -261,6 +271,7 @@ internal sealed class ReferencedAssemblyIndex
             describingDefinitions.ToImmutable(),
             hasCatalogSource,
             customShortcuts.ToImmutable(),
+            contextLoaders.ToImmutable(),
             assemblies.Length);
     }
 
@@ -298,6 +309,7 @@ internal sealed class ReferencedAssemblyIndex
         Dictionary<ITypeSymbol, ImmutableHashSet<INamedTypeSymbol>.Builder> keyedDefinitions,
         ImmutableArray<(INamedTypeSymbol Definition, INamedTypeSymbol Described)>.Builder describingDefinitions,
         ImmutableHashSet<INamedTypeSymbol>.Builder customShortcuts,
+        ImmutableArray<ContextLoaderRegistration>.Builder contextLoaders,
         ref bool hasCatalogSource)
     {
         var interfaces = type.AllInterfaces;
@@ -317,6 +329,7 @@ internal sealed class ReferencedAssemblyIndex
         var hasBareCommandOpenHandler = false;
         var hasBareQueryOpenHandler = false;
         var hasBareStreamQueryOpenHandler = false;
+        List<(ITypeSymbol MessageType, ITypeSymbol ContextType)>? seenLoaderPairs = null;
 
         foreach (var iface in interfaces)
         {
@@ -355,6 +368,18 @@ internal sealed class ReferencedAssemblyIndex
                     !IsBuiltInIdempotencyShortcut(type))
                 {
                     customShortcuts.Add(shortcutMessage);
+                }
+
+                if (!type.IsAbstract &&
+                    iface.TypeArguments.Length == 2 &&
+                    IsContextLoaderContract(original, symbols) &&
+                    TryAddLoaderPair(ref seenLoaderPairs, iface.TypeArguments[0], iface.TypeArguments[1]))
+                {
+                    contextLoaders.Add(new ContextLoaderRegistration(
+                        type,
+                        iface.TypeArguments[0],
+                        iface.TypeArguments[1],
+                        Location.None));
                 }
             }
 
@@ -438,6 +463,47 @@ internal sealed class ReferencedAssemblyIndex
         {
             openStreamQueryHandlers.Add(LiteBusSymbols.RetargetToCompilation(compilation, type));
         }
+    }
+
+    /// <summary>
+    ///     Determines whether an open generic interface definition is a LiteBus context loader contract.
+    /// </summary>
+    /// <param name="originalDefinition">The open generic interface definition.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the interface is a context loader contract; otherwise, <see langword="false" />.</returns>
+    private static bool IsContextLoaderContract(INamedTypeSymbol originalDefinition, LiteBusKnownSymbols symbols)
+    {
+        return (symbols.IMessageContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IMessageContextLoader)) ||
+               (symbols.ICommandContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.ICommandContextLoader)) ||
+               (symbols.IQueryContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IQueryContextLoader)) ||
+               (symbols.IEventContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IEventContextLoader));
+    }
+
+    /// <summary>
+    ///     Records a <c>(messageType, contextType)</c> pair once per loader type so axis and base interfaces do not duplicate it.
+    /// </summary>
+    /// <param name="seen">The pairs already recorded for the current loader type.</param>
+    /// <param name="messageType">The loader message type argument.</param>
+    /// <param name="contextType">The loader context type argument.</param>
+    /// <returns><see langword="true" /> when the pair was not yet recorded; otherwise, <see langword="false" />.</returns>
+    private static bool TryAddLoaderPair(
+        ref List<(ITypeSymbol MessageType, ITypeSymbol ContextType)>? seen,
+        ITypeSymbol messageType,
+        ITypeSymbol contextType)
+    {
+        seen ??= new List<(ITypeSymbol, ITypeSymbol)>(1);
+
+        foreach (var existing in seen)
+        {
+            if (SymbolEqualityComparer.Default.Equals(existing.MessageType, messageType) &&
+                SymbolEqualityComparer.Default.Equals(existing.ContextType, contextType))
+            {
+                return false;
+            }
+        }
+
+        seen.Add((messageType, contextType));
+        return true;
     }
 
     /// <summary>

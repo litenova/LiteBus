@@ -137,17 +137,13 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
 
         foreach (var descriptor in registry.List())
         {
-            var serviceType = (descriptor.IsStateful
-                ? typeof(IStatefulProjection<,,>)
-                : typeof(IProjection<,,>)).MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
+            var serviceType = ResolveServiceType(descriptor);
 
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
                 serviceType,
                 descriptor.ProjectionType));
 
-            var handlerType = (descriptor.IsStateful
-                ? typeof(StatefulProjectionHandler<,,>)
-                : typeof(StatelessProjectionHandler<,,>)).MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
+            var handlerType = ResolveHandlerType(descriptor);
 
             messageRegistry.Register(handlerType, descriptor.SubscriberName);
             configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -155,6 +151,48 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
                 handlerType,
                 InstanceLifetime.Scoped));
         }
+    }
+
+    /// <summary>
+    ///     Resolves the closed projection interface contract for a descriptor.
+    /// </summary>
+    /// <param name="descriptor">The projection descriptor.</param>
+    /// <returns>The closed projection service contract type.</returns>
+    private static Type ResolveServiceType(ProjectionDescriptor descriptor)
+    {
+        if (descriptor.ContextType is not null)
+        {
+            return (descriptor.IsStateful
+                ? typeof(IEnrichedStatefulProjection<,,,>)
+                : typeof(IEnrichedProjection<,,,>))
+                .MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType, descriptor.ContextType);
+        }
+
+        return (descriptor.IsStateful
+            ? typeof(IStatefulProjection<,,>)
+            : typeof(IProjection<,,>))
+            .MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
+    }
+
+    /// <summary>
+    ///     Resolves the closed event handler adapter type for a descriptor.
+    /// </summary>
+    /// <param name="descriptor">The projection descriptor.</param>
+    /// <returns>The closed event handler type registered into the message registry.</returns>
+    private static Type ResolveHandlerType(ProjectionDescriptor descriptor)
+    {
+        if (descriptor.ContextType is not null)
+        {
+            return (descriptor.IsStateful
+                ? typeof(EnrichedStatefulProjectionHandler<,,,>)
+                : typeof(EnrichedStatelessProjectionHandler<,,,>))
+                .MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType, descriptor.ContextType);
+        }
+
+        return (descriptor.IsStateful
+            ? typeof(StatefulProjectionHandler<,,>)
+            : typeof(StatelessProjectionHandler<,,>))
+            .MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
     }
 
     /// <summary>

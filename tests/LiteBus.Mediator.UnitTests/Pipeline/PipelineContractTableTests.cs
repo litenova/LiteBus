@@ -69,7 +69,8 @@ public sealed class PipelineContractTableTests
             PreStage.Guard,
             PreStage.Validator,
             PreStage.Shortcut,
-            PreStage.PreHandler);
+            PreStage.PreHandler,
+            PreStage.ContextLoad);
     }
 
     [Fact]

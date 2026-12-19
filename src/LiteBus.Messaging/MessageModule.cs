@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Composition;
+using LiteBus.Messaging.ContextLoading;
 using LiteBus.Messaging.Idempotency;
 using LiteBus.Messaging.Mediator;
 using LiteBus.Messaging.Parsing;
@@ -134,6 +135,9 @@ public sealed class MessageModule : IModule
 
         configuration.RegisterCompositionValidation(
             () => ParsedMessageCompositionValidator.Validate(messageRegistry));
+
+        configuration.RegisterCompositionValidation(
+            () => MessageContextCompositionValidator.Validate(messageRegistry));
 
         // Deferred for the same reason. The model is built once here and shared by every check, so ten checks
         // cost one traversal of the registry. It is built even when no check was registered, so a misregistered
@@ -529,6 +533,11 @@ public sealed class MessageModule : IModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IParsedMessage<>),
             typeof(ParsedMessage<>),
+            InstanceLifetime.Scoped));
+
+        configuration.DependencyRegistry.Register(new DependencyDescriptor(
+            typeof(IMessageContext<>),
+            typeof(MessageContext<>),
             InstanceLifetime.Scoped));
 
         // The key resolver reads a declaration resolved once at registration, so it holds no state and a singleton is

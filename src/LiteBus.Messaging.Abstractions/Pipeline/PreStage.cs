@@ -1,7 +1,7 @@
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Names the four roles of the pre stage, in the order the framework runs them.
+///     Names the five roles of the pre stage, in the order the framework runs them.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -19,7 +19,9 @@ namespace LiteBus.Messaging.Abstractions;
 ///         The order encodes what each stage may assume about its input. A guard sees every message. A validator sees
 ///         only messages the caller is allowed to send. A shortcut sees only well-formed messages the caller is allowed
 ///         to send, so a malformed message cannot claim an idempotency key or collect a cached answer. A pre-handler
-///         sees only messages that are going to be handled.
+///         sees only messages that are going to be handled. A context loader sees only messages that are going to be
+///         handled too, after every pre-handler has prepared the message, so it may read what a parser published and
+///         what a pre-handler stored.
 ///     </para>
 /// </remarks>
 public enum PreStage
@@ -43,5 +45,11 @@ public enum PreStage
     /// <summary>
     ///     Prepares a message that is going to be handled. Cannot stop the pipeline by returning.
     /// </summary>
-    PreHandler = 3
+    PreHandler = 3,
+
+    /// <summary>
+    ///     Loads the context a handled message needs, after every pre-handler has prepared the message. Cannot stop
+    ///     the pipeline by returning.
+    /// </summary>
+    ContextLoad = 4
 }

@@ -514,4 +514,77 @@ public sealed class UndecidedDomainEventAnalyzerTests
 
         return AnalyzerTest.VerifyNoDiagnosticsAsync<UndecidedDomainEventAnalyzer>(source);
     }
+
+    /// <summary>
+    ///     Verifies that stateful, enriched stateless, and enriched stateful projections count as subscriptions and
+    ///     suppress LB1031.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task StatefulAndEnrichedProjections_SuppressLB1031()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using LiteBus.Events.Abstractions;
+
+            """ + BuilderStub + """
+            namespace LiteBus.Projections.Abstractions
+            {
+                public sealed record ProjectionWrite<TReadModel, TKey>;
+
+                public interface IStatefulProjection<TReadModel, TKey, in TEvent>
+                    where TReadModel : class where TKey : notnull where TEvent : notnull
+                {
+                    IReadOnlyList<TKey> KeysFor(TEvent message);
+                    TReadModel? Apply(TKey key, TReadModel? current, TEvent message);
+                }
+
+                public interface IEnrichedProjection<TReadModel, TKey, in TEvent, in TContext>
+                    where TReadModel : class where TKey : notnull where TEvent : notnull
+                {
+                    IReadOnlyList<ProjectionWrite<TReadModel, TKey>> Project(TEvent message, TContext context);
+                }
+
+                public interface IEnrichedStatefulProjection<TReadModel, TKey, in TEvent, in TContext>
+                    where TReadModel : class where TKey : notnull where TEvent : notnull
+                {
+                    IReadOnlyList<TKey> KeysFor(TEvent message, TContext context);
+                    TReadModel? Apply(TKey key, TReadModel? current, TEvent message, TContext context);
+                }
+            }
+
+            public sealed record StatefulEvent(int Id) : IEvent;
+            public sealed record EnrichedEvent(int Id) : IEvent;
+            public sealed record EnrichedStatefulEvent(int Id) : IEvent;
+            public sealed record SummaryRow(int Id);
+            public sealed record LookupContext(string Name);
+
+            public sealed class StatefulHandler : LiteBus.Projections.Abstractions.IStatefulProjection<SummaryRow, int, StatefulEvent>
+            {
+                public IReadOnlyList<int> KeysFor(StatefulEvent message) => [message.Id];
+                public SummaryRow? Apply(int key, SummaryRow? current, StatefulEvent message) => new(key);
+            }
+
+            public sealed class EnrichedHandler : LiteBus.Projections.Abstractions.IEnrichedProjection<SummaryRow, int, EnrichedEvent, LookupContext>
+            {
+                public IReadOnlyList<LiteBus.Projections.Abstractions.ProjectionWrite<SummaryRow, int>> Project(EnrichedEvent message, LookupContext context) => [];
+            }
+
+            public sealed class EnrichedStatefulHandler : LiteBus.Projections.Abstractions.IEnrichedStatefulProjection<SummaryRow, int, EnrichedStatefulEvent, LookupContext>
+            {
+                public IReadOnlyList<int> KeysFor(EnrichedStatefulEvent message, LookupContext context) => [message.Id];
+                public SummaryRow? Apply(int key, SummaryRow? current, EnrichedStatefulEvent message, LookupContext context) => new(key);
+            }
+
+            public static class ModuleConfiguration
+            {
+                public static void Configure(LiteBus.Outbox.Abstractions.OutboxModuleBuilder outbox)
+                {
+                    outbox.RequireDomainEventDecision();
+                }
+            }
+            """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<UndecidedDomainEventAnalyzer>(source);
+    }
 }

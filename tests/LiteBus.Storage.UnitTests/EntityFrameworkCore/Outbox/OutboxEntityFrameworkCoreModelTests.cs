@@ -119,4 +119,40 @@ public sealed class OutboxEntityFrameworkCoreModelTests
         leaseGeneration.Should().NotBeNull();
         leaseGeneration.IsConcurrencyToken.Should().BeTrue();
     }
+
+    [Fact]
+    public void GetModelBuilderConfiguration_ShouldBoundTenantAndIdempotencyColumnsOnSqlServer()
+    {
+        var modelBuilder = new ModelBuilder();
+        modelBuilder.GetModelBuilderConfiguration(provider: EfCoreStorageProvider.SqlServer);
+
+        var entity = modelBuilder.Model.FindEntityType(typeof(OutboxMessageEntity));
+        entity.Should().NotBeNull();
+
+        var tenantId = entity!.FindProperty(nameof(OutboxMessageEntity.TenantId));
+        var idempotencyKey = entity.FindProperty(nameof(OutboxMessageEntity.IdempotencyKey));
+
+        tenantId.Should().NotBeNull();
+        idempotencyKey.Should().NotBeNull();
+        tenantId!.GetMaxLength().Should().Be(256);
+        idempotencyKey!.GetMaxLength().Should().Be(450);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(EfCoreStorageProvider.PostgreSql)]
+    [InlineData(EfCoreStorageProvider.Sqlite)]
+    [InlineData(EfCoreStorageProvider.MySql)]
+    public void GetModelBuilderConfiguration_ShouldLeaveTenantAndIdempotencyColumnsUnboundedOutsideSqlServer(
+        EfCoreStorageProvider? provider)
+    {
+        var modelBuilder = new ModelBuilder();
+        modelBuilder.GetModelBuilderConfiguration(provider: provider);
+
+        var entity = modelBuilder.Model.FindEntityType(typeof(OutboxMessageEntity));
+        entity.Should().NotBeNull();
+
+        entity!.FindProperty(nameof(OutboxMessageEntity.TenantId))!.GetMaxLength().Should().BeNull();
+        entity.FindProperty(nameof(OutboxMessageEntity.IdempotencyKey))!.GetMaxLength().Should().BeNull();
+    }
 }

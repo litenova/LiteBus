@@ -67,19 +67,13 @@ public sealed class ProjectionModuleBuilder
         where TKey : notnull
         where TEvent : notnull
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
-
-        _registry.Register(new ProjectionDescriptor(
+        return RegisterCore<TProjection, TEvent>(
             projectionName,
             typeof(TReadModel),
             typeof(TKey),
-            typeof(TEvent),
-            typeof(TProjection),
             isStateful: false,
-            ResolveSubscriberName<TProjection>(projectionName),
-            IsImmediateDispatch<TProjection>(),
-            WrapSelector(eventIdSelector)));
-        return this;
+            contextType: null,
+            eventIdSelector);
     }
 
     /// <summary>
@@ -110,23 +104,93 @@ public sealed class ProjectionModuleBuilder
         where TKey : notnull
         where TEvent : notnull
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
-
-        _registry.Register(new ProjectionDescriptor(
+        return RegisterCore<TProjection, TEvent>(
             projectionName,
             typeof(TReadModel),
             typeof(TKey),
-            typeof(TEvent),
-            typeof(TProjection),
             isStateful: true,
-            ResolveSubscriberName<TProjection>(projectionName),
-            IsImmediateDispatch<TProjection>(),
-            WrapSelector(eventIdSelector)));
-        return this;
+            contextType: null,
+            eventIdSelector);
     }
 
     /// <summary>
-    ///     Registers every concrete stateless and stateful projection from the specified assembly.
+    ///     Registers a pure enriched stateless projection under one stable projection name.
+    /// </summary>
+    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <typeparam name="TEvent">The event type projected by this registration.</typeparam>
+    /// <typeparam name="TContext">The loaded context type supplied to the projection.</typeparam>
+    /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
+    /// <param name="eventIdSelector">
+    ///     The optional selector that extracts the durable event identifier from an event. When <see langword="null" />,
+    ///     the handler reads the identifier from the execution context, which carries the outbox envelope identifier
+    ///     when the event runs as an outbox dispatch.
+    /// </param>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The subscriber name recorded for per-handler outbox delivery comes from
+    ///     <see cref="SubscriberNameAttribute" /> on <typeparamref name="TProjection" />, falling back to
+    ///     <paramref name="projectionName" /> when the projection carries none. Immediate dispatch follows
+    ///     <see cref="DispatchImmediatelyAttribute" /> on <typeparamref name="TProjection" />.
+    /// </remarks>
+    public ProjectionModuleBuilder RegisterEnrichedStateless<TProjection, TReadModel, TKey, TEvent, TContext>(
+        string projectionName,
+        Func<TEvent, string>? eventIdSelector = null)
+        where TProjection : class, IEnrichedProjection<TReadModel, TKey, TEvent, TContext>
+        where TReadModel : class
+        where TKey : notnull
+        where TEvent : notnull
+    {
+        return RegisterCore<TProjection, TEvent>(
+            projectionName,
+            typeof(TReadModel),
+            typeof(TKey),
+            isStateful: false,
+            contextType: typeof(TContext),
+            eventIdSelector);
+    }
+
+    /// <summary>
+    ///     Registers a pure enriched stateful projection under one stable projection name.
+    /// </summary>
+    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
+    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
+    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
+    /// <typeparam name="TEvent">The event type applied by this registration.</typeparam>
+    /// <typeparam name="TContext">The loaded context type supplied to the projection.</typeparam>
+    /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
+    /// <param name="eventIdSelector">
+    ///     The optional selector that extracts the durable event identifier from an event. When <see langword="null" />,
+    ///     the handler reads the identifier from the execution context, which carries the outbox envelope identifier
+    ///     when the event runs as an outbox dispatch.
+    /// </param>
+    /// <returns>The current builder.</returns>
+    /// <remarks>
+    ///     The subscriber name recorded for per-handler outbox delivery comes from
+    ///     <see cref="SubscriberNameAttribute" /> on <typeparamref name="TProjection" />, falling back to
+    ///     <paramref name="projectionName" /> when the projection carries none. Immediate dispatch follows
+    ///     <see cref="DispatchImmediatelyAttribute" /> on <typeparamref name="TProjection" />.
+    /// </remarks>
+    public ProjectionModuleBuilder RegisterEnrichedStateful<TProjection, TReadModel, TKey, TEvent, TContext>(
+        string projectionName,
+        Func<TEvent, string>? eventIdSelector = null)
+        where TProjection : class, IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext>
+        where TReadModel : class
+        where TKey : notnull
+        where TEvent : notnull
+    {
+        return RegisterCore<TProjection, TEvent>(
+            projectionName,
+            typeof(TReadModel),
+            typeof(TKey),
+            isStateful: true,
+            contextType: typeof(TContext),
+            eventIdSelector);
+    }
+
+    /// <summary>
+    ///     Registers every concrete stateless, stateful, enriched stateless, and enriched stateful projection from the specified assembly.
     /// </summary>
     /// <param name="assembly">The assembly to scan for projection implementations.</param>
     /// <returns>The current builder.</returns>
@@ -149,15 +213,7 @@ public sealed class ProjectionModuleBuilder
 
             foreach (var contract in type.GetInterfaces())
             {
-                if (!contract.IsGenericType)
-                {
-                    continue;
-                }
-
-                var definition = contract.GetGenericTypeDefinition();
-                var isStateful = definition == typeof(IStatefulProjection<,,>);
-
-                if (!isStateful && definition != typeof(IProjection<,,>))
+                if (!TryParseProjectionContract(contract, out var isStateful, out var contextType))
                 {
                     continue;
                 }
@@ -177,7 +233,8 @@ public sealed class ProjectionModuleBuilder
                     isStateful,
                     name,
                     type.IsDefined(typeof(DispatchImmediatelyAttribute), inherit: false),
-                    eventIdSelector: null));
+                    eventIdSelector: null,
+                    contextType: contextType));
             }
         }
 
@@ -285,6 +342,96 @@ public sealed class ProjectionModuleBuilder
     private static bool IsImmediateDispatch<TProjection>()
     {
         return typeof(TProjection).IsDefined(typeof(DispatchImmediatelyAttribute), inherit: false);
+    }
+
+    /// <summary>
+    ///     Records one projection descriptor for an explicit generic registration method.
+    /// </summary>
+    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
+    /// <typeparam name="TEvent">The event type projected or applied by the registration.</typeparam>
+    /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
+    /// <param name="readModelType">The read-model document or row type.</param>
+    /// <param name="keyType">The primary key type of the read model.</param>
+    /// <param name="isStateful">Whether the projection loads current state before applying an event.</param>
+    /// <param name="contextType">The loaded context type for enriched projections, or <see langword="null" />.</param>
+    /// <param name="eventIdSelector">The optional durable event identifier selector.</param>
+    /// <returns>The current builder.</returns>
+    private ProjectionModuleBuilder RegisterCore<TProjection, TEvent>(
+        string projectionName,
+        Type readModelType,
+        Type keyType,
+        bool isStateful,
+        Type? contextType,
+        Func<TEvent, string>? eventIdSelector)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
+
+        _registry.Register(new ProjectionDescriptor(
+            projectionName,
+            readModelType,
+            keyType,
+            typeof(TEvent),
+            typeof(TProjection),
+            isStateful,
+            ResolveSubscriberName<TProjection>(projectionName),
+            IsImmediateDispatch<TProjection>(),
+            WrapSelector(eventIdSelector),
+            contextType));
+        return this;
+    }
+
+    /// <summary>
+    ///     Classifies a closed interface implemented by a scanned type as one of the supported projection contracts.
+    /// </summary>
+    /// <param name="contract">The implemented interface to inspect.</param>
+    /// <param name="isStateful">When returning <see langword="true" />, whether the contract is stateful.</param>
+    /// <param name="contextType">When returning <see langword="true" />, the loaded context type for enriched contracts, or <see langword="null" />.</param>
+    /// <returns><see langword="true" /> when <paramref name="contract" /> is a supported projection interface.</returns>
+    private static bool TryParseProjectionContract(
+        Type contract,
+        out bool isStateful,
+        out Type? contextType)
+    {
+        if (!contract.IsGenericType)
+        {
+            isStateful = false;
+            contextType = null;
+            return false;
+        }
+
+        var definition = contract.GetGenericTypeDefinition();
+
+        if (definition == typeof(IProjection<,,>))
+        {
+            isStateful = false;
+            contextType = null;
+            return true;
+        }
+
+        if (definition == typeof(IStatefulProjection<,,>))
+        {
+            isStateful = true;
+            contextType = null;
+            return true;
+        }
+
+        if (definition == typeof(IEnrichedProjection<,,,>))
+        {
+            isStateful = false;
+            contextType = contract.GetGenericArguments()[3];
+            return true;
+        }
+
+        if (definition == typeof(IEnrichedStatefulProjection<,,,>))
+        {
+            isStateful = true;
+            contextType = contract.GetGenericArguments()[3];
+            return true;
+        }
+
+        isStateful = false;
+        contextType = null;
+        return false;
     }
 
     /// <summary>

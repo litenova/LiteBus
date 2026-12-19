@@ -107,6 +107,16 @@ internal sealed class LiteBusKnownSymbols
         IMessageShortcutUntyped = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageShortcut`1");
         IMessageShortcutTyped = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageShortcut`2");
         IMessageRefusalMapper = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageRefusalMapper`2");
+        IMessageParser = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageParser`2");
+        ICommandParser = ResolveAndTrack(compilation, "LiteBus.Commands.Abstractions.ICommandParser`2");
+        IQueryParser = ResolveAndTrack(compilation, "LiteBus.Queries.Abstractions.IQueryParser`2");
+        IEventParser = ResolveAndTrack(compilation, "LiteBus.Events.Abstractions.IEventParser`2");
+        IParsedMessage = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IParsedMessage`1");
+        IMessageContextLoader = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageContextLoader`2");
+        ICommandContextLoader = ResolveAndTrack(compilation, "LiteBus.Commands.Abstractions.ICommandContextLoader`2");
+        IQueryContextLoader = ResolveAndTrack(compilation, "LiteBus.Queries.Abstractions.IQueryContextLoader`2");
+        IEventContextLoader = ResolveAndTrack(compilation, "LiteBus.Events.Abstractions.IEventContextLoader`2");
+        IMessageContext = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageContext`1");
 
         IdempotencyDeclaration = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IdempotencyDeclaration");
         KeyedIdempotencyDeclaration = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.KeyedIdempotencyDeclaration");
@@ -155,6 +165,7 @@ internal sealed class LiteBusKnownSymbols
 
         SystemAttribute = compilation.GetTypeByMetadataName("System.Attribute");
         SystemType = compilation.GetTypeByMetadataName("System.Type");
+        SystemIServiceProvider = compilation.GetTypeByMetadataName("System.IServiceProvider");
         SystemReflectionAssembly = compilation.GetTypeByMetadataName("System.Reflection.Assembly");
         EfCoreDbContext = compilation.GetTypeByMetadataName("Microsoft.EntityFrameworkCore.DbContext");
 
@@ -330,6 +341,56 @@ internal sealed class LiteBusKnownSymbols
     ///     Gets <c>LiteBus.Messaging.Abstractions.IMessageRefusalMapper&lt;TMessage, TResult&gt;</c>, when referenced.
     /// </summary>
     internal INamedTypeSymbol? IMessageRefusalMapper { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IMessageParser&lt;TMessage, TParsed&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IMessageParser { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Commands.Abstractions.ICommandParser&lt;TCommand, TParsed&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? ICommandParser { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Queries.Abstractions.IQueryParser&lt;TQuery, TParsed&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IQueryParser { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Events.Abstractions.IEventParser&lt;TEvent, TParsed&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IEventParser { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IParsedMessage&lt;TParsed&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IParsedMessage { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IMessageContextLoader&lt;TMessage, TContext&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IMessageContextLoader { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Commands.Abstractions.ICommandContextLoader&lt;TCommand, TContext&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? ICommandContextLoader { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Queries.Abstractions.IQueryContextLoader&lt;TQuery, TContext&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IQueryContextLoader { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Events.Abstractions.IEventContextLoader&lt;TEvent, TContext&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IEventContextLoader { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IMessageContext&lt;TContext&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IMessageContext { get; }
 
     /// <summary>
     ///     Gets <c>LiteBus.Messaging.Abstractions.IdempotencyDeclaration</c>, when referenced.
@@ -525,6 +586,11 @@ internal sealed class LiteBusKnownSymbols
     ///     Gets <c>System.Type</c>, when referenced.
     /// </summary>
     internal INamedTypeSymbol? SystemType { get; }
+
+    /// <summary>
+    ///     Gets <c>System.IServiceProvider</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? SystemIServiceProvider { get; }
 
     /// <summary>
     ///     Gets <c>System.Reflection.Assembly</c>, when referenced.

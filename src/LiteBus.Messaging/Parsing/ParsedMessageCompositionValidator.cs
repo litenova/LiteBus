@@ -60,6 +60,11 @@ internal static class ParsedMessageCompositionValidator
 
         foreach (var descriptor in reader.OrderBy(static entry => entry.MessageType.FullName, StringComparer.Ordinal))
         {
+            if (descriptor.MessageType.IsAbstract)
+            {
+                continue;
+            }
+
             foreach (var requested in RequestedParsedTypes(descriptor).OrderBy(static type => type.FullName, StringComparer.Ordinal))
             {
                 var matches = MatchingParsers(descriptor, requested).ToList();

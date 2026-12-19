@@ -114,6 +114,7 @@ public sealed class ProjectionRegistry : IProjectionRegistry, ICompositionSectio
                 ["subscriberName"] = descriptor.SubscriberName,
                 ["dispatchImmediately"] = descriptor.DispatchImmediately,
                 ["hasEventIdSelector"] = descriptor.EventIdSelector is not null,
+                ["contextType"] = descriptor.ContextType?.FullName ?? descriptor.ContextType?.Name,
             });
         }
 
