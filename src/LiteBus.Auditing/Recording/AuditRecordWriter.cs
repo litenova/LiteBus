@@ -21,7 +21,9 @@ namespace LiteBus.Auditing.Recording;
 ///         It reads the constant half of the record from the message's <see cref="AuditDeclaration" />, resolved once at
 ///         registration from an attribute or a definition. It reads the variable half from <see cref="IAuditScope" />,
 ///         which the handler populated while it ran, falling back to the declaration's selectors where the scope is
-///         silent and the value can be read off the message itself.
+///         silent and the value can be read off the message itself. Where the value can be read off the result of a
+///         successful mediation, the declaration's result selectors supply it instead, evaluated only when the
+///         mediation succeeded or was answered and produced a result.
 ///     </para>
 ///     <para>
 ///         Inside a command batch, the record is added to the batch's <see cref="AuditRecordBuffer" /> instead of being
@@ -125,12 +127,20 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
 
         var scope = AmbientAuditScope.Find();
         var outcome = _outcomeMapper.Map(context);
-        var reason = scope?.Reason ?? context.Reason ?? ResolveSelector(declaration.ReasonSelector, context.Message);
+        var reason = NonBlankOrNull(scope?.Reason)
+            ?? NonBlankOrNull(context.Reason)
+            ?? ResolveResultSelector(declaration.ResultReasonSelector, context)
+            ?? ResolveSelector(declaration.ReasonSelector, context.Message);
 
         if (declaration.ReasonRequired && outcome == AuditOutcome.Succeeded && string.IsNullOrWhiteSpace(reason))
         {
             throw new AuditReasonMissingException(declaration.Action, messageType);
         }
+
+        var targetId = NonBlankOrNull(scope?.TargetId)
+            ?? ResolveResultSelector(declaration.ResultTargetSelector, context)
+            ?? ResolveSelector(declaration.TargetSelector, context.Message);
+        var properties = ResolveProperties(declaration, context, scope);
 
         var record = new AuditRecord
         {
@@ -143,15 +153,13 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
             Duration = context.Duration,
             Category = declaration.Category,
             TargetKind = declaration.TargetKind,
-            TargetId = scope?.TargetId ?? ResolveSelector(declaration.TargetSelector, context.Message),
+            TargetId = targetId,
             Reason = reason,
             FailureCode = _outcomeMapper.MapFailureCode(context),
             MessageType = messageType.FullName,
             CorrelationId = ReadTraceItem(MessageTraceContextKeys.CorrelationId),
             TenantId = ReadTraceItem(MessageTraceContextKeys.TenantId),
-            Properties = scope is null
-                ? new Dictionary<string, string>(StringComparer.Ordinal)
-                : new Dictionary<string, string>(scope.Properties, StringComparer.Ordinal)
+            Properties = properties
         };
 
         var mapping = _services is null
@@ -295,6 +303,107 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
 
         var selected = selector(message);
         return string.IsNullOrWhiteSpace(selected) ? null : selected;
+    }
+
+    /// <summary>
+    ///     Reads a declared value off the message and the mediation result, treating a missing or blank result as
+    ///     no value.
+    /// </summary>
+    /// <param name="selector">The declared projection, or <see langword="null" /> when the message declares none.</param>
+    /// <param name="context">How the mediation ended, carrying the message and the result the selector reads.</param>
+    /// <returns>The selected value, or <see langword="null" /> when the result carries none.</returns>
+    /// <remarks>
+    ///     The selector runs only when the mediation succeeded or was answered and produced a result, so a refused
+    ///     or faulted mediation never reads a value off a result it does not have. A selector that throws is not
+    ///     caught here, for the same reason <see cref="ResolveSelector" /> does not catch: a projection bug that
+    ///     silently produces evidence without its target or justification is worse than a failed mediation.
+    /// </remarks>
+    private static string? ResolveResultSelector(
+        Func<object, object?, string?>? selector,
+        MessageCompletionContext context)
+    {
+        if (selector is null || !HasUsableResult(context))
+        {
+            return null;
+        }
+
+        var selected = selector(context.Message, context.MessageResult);
+        return string.IsNullOrWhiteSpace(selected) ? null : selected;
+    }
+
+    /// <summary>
+    ///     Merges the properties projected from the result with the properties the handler pushed through the
+    ///     scope.
+    /// </summary>
+    /// <param name="declaration">The declaration carrying the result properties selector.</param>
+    /// <param name="context">How the mediation ended, carrying the message and the result the selector reads.</param>
+    /// <param name="scope">The scope state the handler pushed, when it pushed any.</param>
+    /// <returns>The merged properties, keyed with ordinal comparison.</returns>
+    /// <remarks>
+    ///     Entries whose key is <see langword="null" /> or blank are ignored. Where both sources supply the same
+    ///     key, the scope value stands, because the handler knows what it did and the result only knows what it
+    ///     returned. A selector that throws is not caught here, for the same reason
+    ///     <see cref="ResolveResultSelector" /> does not catch.
+    /// </remarks>
+    private static Dictionary<string, string> ResolveProperties(
+        AuditedDeclaration declaration,
+        MessageCompletionContext context,
+        AuditScopeState? scope)
+    {
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (declaration.ResultPropertiesSelector is not null && HasUsableResult(context))
+        {
+            var selected = declaration.ResultPropertiesSelector(context.Message, context.MessageResult);
+
+            if (selected is not null)
+            {
+                foreach (var pair in selected)
+                {
+                    if (pair.Value is not null && !string.IsNullOrWhiteSpace(pair.Key))
+                    {
+                        properties[pair.Key] = pair.Value;
+                    }
+                }
+            }
+        }
+
+        if (scope is not null)
+        {
+            foreach (var pair in scope.Properties)
+            {
+                if (pair.Value is not null && !string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    properties[pair.Key] = pair.Value;
+                }
+            }
+        }
+
+        return properties;
+    }
+
+    /// <summary>
+    ///     Gets whether the mediation ended in a way that produced a result the result selectors may read.
+    /// </summary>
+    /// <param name="context">How the mediation ended.</param>
+    /// <returns>
+    ///     <see langword="true" /> when the outcome is <see cref="MediationOutcome.Succeeded" /> or
+    ///     <see cref="MediationOutcome.Answered" /> and a result is present.
+    /// </returns>
+    private static bool HasUsableResult(MessageCompletionContext context)
+    {
+        return context.Outcome is MediationOutcome.Succeeded or MediationOutcome.Answered
+            && context.MessageResult is not null;
+    }
+
+    /// <summary>
+    ///     Treats a missing or blank value as no value.
+    /// </summary>
+    /// <param name="value">The value to test.</param>
+    /// <returns>The value, or <see langword="null" /> when it is <see langword="null" /> or blank.</returns>
+    private static string? NonBlankOrNull(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     /// <summary>

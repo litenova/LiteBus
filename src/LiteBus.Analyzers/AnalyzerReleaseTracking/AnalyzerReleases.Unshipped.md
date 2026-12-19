@@ -32,3 +32,6 @@
 | LB1030  | LiteBus.Contracts     | Warning  | Contract registration disagrees with [MessageContract]
 | LB1031  | LiteBus.Outbox        | Warning  | Domain event states no outbox decision
 | LB1032  | LiteBus.Handlers      | Warning  | Keyed idempotency declaration for result command omits ReplayResult
+| LB1033  | LiteBus.Handlers      | Warning  | Missing context loader
+| LB1034  | LiteBus.Handlers      | Warning  | Duplicate context loader
+| LB1035  | LiteBus.Handlers      | Warning  | Avoid service locator resolution of LiteBus mediators

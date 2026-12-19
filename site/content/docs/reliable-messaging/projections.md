@@ -24,7 +24,7 @@ services.AddLiteBus(builder =>
 });
 ```
 
-`RegisterFromAssembly` discovers every concrete `IProjection<TReadModel, TKey, TEvent>` and `IStatefulProjection<TReadModel, TKey, TEvent>` implementation in the assembly. Each projection is named from its `[SubscriberName]` attribute, falling back to the type name. Abstract types and open generic definitions are skipped because the container cannot instantiate them. Register one projection once: the same projection type under two names fails composition with `LiteBusConfigurationException` because its handler cannot choose between them.
+`RegisterFromAssembly` discovers every concrete `IProjection<TReadModel, TKey, TEvent>`, `IStatefulProjection<TReadModel, TKey, TEvent>`, `IEnrichedProjection<TReadModel, TKey, TEvent, TContext>`, and `IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext>` implementation in the assembly. Each projection is named from its `[SubscriberName]` attribute, falling back to the type name. Abstract types and open generic definitions are skipped because the container cannot instantiate them. Register one projection once: the same projection type under two names fails composition with `LiteBusConfigurationException` because its handler cannot choose between them.
 
 To name a registration explicitly, or to pass an event identifier selector, register it by hand instead:
 
@@ -32,7 +32,9 @@ To name a registration explicitly, or to pass an event identifier selector, regi
 builder.AddProjections(projections => projections
     .UseEntityFrameworkCoreStorage<ShopContext>()
     .RegisterStateless<OrderBalanceProjection, OrderBalance, Guid, OrderPlacedEvent>("shop.orders.balance")
-    .RegisterStateful<OrderHistoryProjection, OrderHistory, Guid, OrderPlacedEvent>("shop.orders.history"));
+    .RegisterStateful<OrderHistoryProjection, OrderHistory, Guid, OrderPlacedEvent>("shop.orders.history")
+    .RegisterEnrichedStateless<InvoiceSummaryProjection, InvoiceSummary, string, InvoiceIssuedEvent, CustomerContext>("shop.invoices.summary")
+    .RegisterEnrichedStateful<AccountBalanceProjection, AccountBalance, string, LedgerEntryPostedEvent, AccountContext>("shop.accounts.balance"));
 ```
 
 The subscriber name recorded for per-handler outbox delivery comes from `[SubscriberName]` on the projection type, falling back to the registration name. Immediate dispatch follows `[DispatchImmediately]` on the projection type. Each projection keeps its processed-event tracking under its own name, so renaming a projection replays its events.
@@ -68,6 +70,27 @@ public sealed class OrderHistoryProjection : IStatefulProjection<OrderHistory, G
 ```
 
 `Apply` returns the updated row, or `null` to delete the row when it exists. Return an empty write list from a stateless projection when the event produces no writes; a `null` list fails the handler instead. When the event arrives through the outbox or through immediate dispatch, the handler runs after the business write commits, so a projection failure does not roll back the producing command. Published directly in process before the commit, a projection failure propagates to the publisher.
+
+## Enriched Projections
+
+When a pure projection needs reference data loaded for the event before computing writes, implement `IEnrichedProjection<TReadModel, TKey, TEvent, TContext>` or `IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext>` alongside an `IEventContextLoader<TEvent, TContext>`:
+
+```csharp
+public sealed class InvoiceSummaryProjection
+    : IEnrichedProjection<InvoiceSummary, string, InvoiceIssuedEvent, CustomerContext>
+{
+    public IReadOnlyList<ProjectionWrite<InvoiceSummary, string>> Project(
+        InvoiceIssuedEvent message,
+        CustomerContext context)
+    {
+        return [new ProjectionWrite<InvoiceSummary, string>.Upsert(
+            message.InvoiceId,
+            new InvoiceSummary(message.InvoiceId, context.CustomerName, message.Total))];
+    }
+}
+```
+
+LiteBus wraps enriched projections in `EnrichedStatelessProjectionHandler` and `EnrichedStatefulProjectionHandler`, which take `IMessageContext<TContext>` through their constructors. That keeps the projection pure while letting startup composition validation (`PipelineContractException`) and compile-time analyzers (`LB1033`, `LB1034`) verify that an unambiguous context loader exists for `(TEvent, TContext)`, and ensures transactional retries reuse the same loaded context.
 
 ## Writes and Redelivery
 

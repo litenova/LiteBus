@@ -173,6 +173,32 @@ registry.AddCommands(commands => commands
 
 Return `RecurringCommandBatch.Empty` when there is nothing to send; an empty `Items` list sends nothing and the loop waits `Interval`. Returning `null` instead fails the pass, so prefer `Empty`. A batch whose `HasMoreWork` is true starts the next pass without waiting and reuses the held lease, unless the batch failed; see `AddRecurringBatch` for the busy-period contract.
 
+When a batch source emits a single command type without per-item identities, implement `IRecurringCommandBatchSource<TCommand>` and return `RecurringCommandBatch<TCommand>` to avoid casting each item to `ICommand`:
+
+```csharp
+public sealed class DueInvoiceBatchSource : IRecurringCommandBatchSource<SendInvoiceReminderCommand>
+{
+    private readonly BillingContext _context;
+
+    public DueInvoiceBatchSource(BillingContext context) => _context = context;
+
+    public async Task<RecurringCommandBatch<SendInvoiceReminderCommand>> CreateBatchAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var due = await _context.Invoices
+            .Where(invoice => invoice.DueDate <= DateTimeOffset.UtcNow)
+            .Take(50)
+            .Select(invoice => new SendInvoiceReminderCommand(invoice.Id))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return RecurringCommandBatch<SendInvoiceReminderCommand>.From(due, hasMoreWork: due.Count >= 50);
+    }
+}
+```
+
+Register a typed source with `commands.AddRecurringBatch<DueInvoiceBatchSource, SendInvoiceReminderCommand>(...)` (or `commands.AddRecurringBatch<DueInvoiceBatchSource>(...)`, since `IRecurringCommandBatchSource<TCommand>` implements `IRecurringCommandBatchSource`). `RecurringCommandBatch<TCommand>.From(commands, hasMoreWork, isolation)` also accepts `RecurringBatchIsolation.PerItem`, and `RecurringCommandBatch<TCommand>` converts implicitly to `RecurringCommandBatch`.
+
 The source scope, lease arbitration, and command registration requirements are documented on `AddRecurringBatch`. `LeaseName` defaults to the source type full name. See `RecurringCommandHostOptions.RequireLease` for the lease composition requirement and the duplicate-module rule.
 
 ## Sending One Command per Tenant

@@ -383,4 +383,45 @@ public static class DiagnosticDescriptors
         true,
         description: "KeyedIdempotencyDeclaration.ReplayResult defaults to false, so a result-producing command stores no payload on its first run and throws PipelineContractException when a duplicate arrives. Set ReplayResult = true on the declaration, or register a custom typed shortcut for the command.",
         customTags: WellKnownDiagnosticTags.CompilationEnd);
+
+    /// <summary>
+    ///     Reports a handler that injects <c>IMessageContext&lt;TContext&gt;</c> without a matching context loader in
+    ///     the compilation.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor MissingContextLoader = new(
+        DiagnosticIds.MissingContextLoader,
+        "Missing context loader",
+        "Handler '{0}' injects IMessageContext<{1}> for message '{2}', but no matching IMessageContextLoader<{2}, {1}> (or base-type or marker-interface loader) exists in this compilation",
+        "LiteBus.Handlers",
+        DiagnosticSeverity.Warning,
+        true,
+        description: "Every IMessageContext<TContext> injected by a handler requires a matching IMessageContextLoader<TMessage, TContext> (or axis variant) covering that message type through direct, base-type, or marker-interface assignment.",
+        customTags: WellKnownDiagnosticTags.CompilationEnd);
+
+    /// <summary>
+    ///     Reports a handler requesting <c>IMessageContext&lt;TContext&gt;</c> when multiple context loaders match the
+    ///     same <c>(TMessage, TContext)</c> pair.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor DuplicateContextLoader = new(
+        DiagnosticIds.DuplicateContextLoader,
+        "Duplicate context loader",
+        "Multiple context loaders ('{0}' and '{1}') match ({2}, {3}) requested by handler '{4}'. Keep exactly one loader per (TMessage, TContext) pair.",
+        "LiteBus.Handlers",
+        DiagnosticSeverity.Warning,
+        true,
+        description: "Multiple context loaders matching the same (TMessage, TContext) pair conflict at composition or runtime. Keep one loader per (TMessage, TContext) pair.",
+        customTags: WellKnownDiagnosticTags.CompilationEnd);
+
+    /// <summary>
+    ///     Reports code inside a handler or application service that resolves a LiteBus mediator from
+    ///     <c>IServiceProvider</c> instead of constructor injection.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor ServiceLocatorMediatorResolution = new(
+        DiagnosticIds.ServiceLocatorMediatorResolution,
+        "Avoid service locator resolution of LiteBus mediators",
+        "'{0}' resolves '{1}' through IServiceProvider.{2}. Inject '{1}' through the constructor instead.",
+        "LiteBus.Handlers",
+        DiagnosticSeverity.Warning,
+        true,
+        description: "Resolving ICommandMediator, IQueryMediator, IEventMediator, or IMessageMediator from IServiceProvider hides dependencies and bypasses static composition checks. Inject the mediator through the constructor instead.");
 }

@@ -37,6 +37,7 @@ internal static class PipelineContracts
         new(typeof(IMessageShortcut<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeShortcut), PreStage.Shortcut),
         new(typeof(IMessageShortcut<,>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeTypedShortcut), PreStage.Shortcut),
         new(typeof(IMessagePreHandler<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokePreHandler), PreStage.PreHandler),
+        new(typeof(IMessageContextLoader<,>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeContextLoader), PreStage.ContextLoad),
         new(typeof(IMessagePostHandler<,>), PipelineFamily.PostHandler, nameof(PipelineDispatch.InvokePostHandler)),
         new(typeof(IMessageCompletionHandler<>), PipelineFamily.CompletionHandler, nameof(PipelineDispatch.InvokeCompletionHandler)),
         new(typeof(IMessageCompletionHandler<,>), PipelineFamily.CompletionHandler, nameof(PipelineDispatch.InvokeTypedCompletionHandler)),

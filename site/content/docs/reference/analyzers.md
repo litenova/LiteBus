@@ -12,7 +12,7 @@
 
 Analyzers have no runtime dependency on LiteBus libraries.
 
-## Rule Inventory (LB1001-LB1032)
+## Rule Inventory (LB1001-LB1035)
 
 | ID | Severity | Category | Summary |
 | --- | --- | --- | --- |
@@ -48,10 +48,13 @@ Analyzers have no runtime dependency on LiteBus libraries.
 | LB1030 | Warning | Contracts | Explicit `Register<TMessage>(name, version)` name or version differs from the message type's `[MessageContract]` |
 | LB1031 | Warning | Outbox | Domain event states no outbox decision while required decisions are on |
 | LB1032 | Warning | Handlers | Keyed idempotency declaration for a result-producing command omits `ReplayResult = true` |
+| LB1033 | Warning | Handlers | Handler injecting `IMessageContext<TContext>` or enriched projection has no matching context loader in the compilation |
+| LB1034 | Warning | Handlers | Multiple context loaders match the same `(TMessage, TContext)` pair requested by a handler or enriched projection |
+| LB1035 | Warning | Handlers | Handler or application service resolves `ICommandMediator`, `IQueryMediator`, `IEventMediator`, or `IMessageMediator` from `IServiceProvider` instead of constructor injection |
 
 ## Build-Only Rules
 
-LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, LB1021, LB1026, LB1027, LB1029, LB1031, and LB1032 need facts from the whole compilation. A handler in one file satisfies a command declared in another, and a `Register` call in a module satisfies a contract declared elsewhere. These rules gather facts as each file is analyzed and report once at compilation end. Their descriptors carry the `CompilationEnd` tag.
+LB1001, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, LB1017, LB1018, LB1020, LB1021, LB1026, LB1027, LB1029, LB1031, LB1032, LB1033, and LB1034 need facts from the whole compilation. A handler in one file satisfies a command declared in another, and a `Register` call in a module satisfies a contract declared elsewhere. These rules gather facts as each file is analyzed and report once at compilation end. Their descriptors carry the `CompilationEnd` tag.
 
 `dotnet build` and CI report them as usual. Visual Studio and other hosts that analyze one open file at a time do not show them inline while you edit. They appear in the error list after a build, or with full solution analysis enabled. The remaining rules inspect one type or one invocation and report live while you type.
 
@@ -189,6 +192,14 @@ public sealed class SubmitRefundCommandIdempotency : IIdempotencyDefinition<Subm
 ```
 
 Startup validation is the runtime counterpart. When `EnableIdempotency()` is active, `CommandModule` fails composition with `LiteBusConfigurationException` for every registered concrete result command whose resolved keyed declaration omits replay, however the declaration was produced. A custom typed shortcut suppresses startup validation only when it runs ahead of `IdempotentCommandShortcut<TCommand, TCommandResult>` in the effective shortcut order. See [Missing Idempotency Replay Result](../catalog/analyzers/idempotency-replay-result.md) and [Commands That Produce a Result](../concepts/idempotency.md#commands-that-produce-a-result).
+
+## Context Loaders (LB1033 and LB1034)
+
+LB1033 reports a handler injecting `IMessageContext<TContext>` or an enriched projection (`IEnrichedProjection` or `IEnrichedStatefulProjection`) when no matching `IMessageContextLoader<TMessage, TContext>` (or axis variant) covers `(TMessage, TContext)` through direct, base-type, marker-interface, or open-generic assignment in the compilation or eligible referenced assemblies. LB1034 reports when more than one loader matches the same `(TMessage, TContext)` pair. Both rules report once at compilation end and mirror startup validation in `MessageContextCompositionValidator`. See [Context Loading](../catalog/analyzers/context-loading.md) and [The Handler Pipeline](../concepts/handler-pipeline.md#context-loading).
+
+## Service Locator Mediator Resolution (LB1035)
+
+LB1035 reports calls to `IServiceProvider.GetService` or `GetRequiredService` resolving `ICommandMediator`, `IQueryMediator`, `IEventMediator`, or `IMessageMediator` inside handlers, pipeline stages, and application services, so mediator dependencies stay visible to constructor inspection and static rules such as `LB1003` and `LB1023`. Composition roots, hosting and DI registration helpers, infrastructure and platform contexts, and test assemblies are excluded. See [Service Locator Mediator Resolution](../catalog/analyzers/service-locator-mediator.md).
 
 ## Contract Registration Split (LB1007 vs LB1017)
 

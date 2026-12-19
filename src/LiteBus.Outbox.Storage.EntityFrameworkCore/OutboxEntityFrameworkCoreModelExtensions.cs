@@ -16,8 +16,9 @@ public static class OutboxEntityFrameworkCoreModelExtensions
     /// <param name="modelBuilder">The model builder used by the application <see cref="DbContext" />.</param>
     /// <param name="options">Optional store options that control schema and table names.</param>
     /// <param name="provider">
-    ///     An optional storage provider used to apply store-specific JSON column types. When omitted, payload and
-    ///     trace columns remain provider-neutral strings and applications should set column types explicitly if needed.
+    ///     An optional storage provider used to apply store-specific JSON column types, timestamp mappings, and
+    ///     SQL Server index key length limits. When omitted, payload and trace columns remain provider-neutral
+    ///     strings and applications should set column types and lengths explicitly if needed.
     /// </param>
     /// <returns>The same <paramref name="modelBuilder" /> for chaining.</returns>
     public static ModelBuilder GetModelBuilderConfiguration(
@@ -38,7 +39,8 @@ public static class OutboxEntityFrameworkCoreModelExtensions
     /// <param name="entity">The entity type builder.</param>
     /// <param name="options">Store options that control schema and table names.</param>
     /// <param name="provider">
-    ///     An optional storage provider used to apply store-specific JSON column types.
+    ///     An optional storage provider used to apply store-specific JSON column types, timestamp mappings, and
+    ///     SQL Server index key length limits.
     /// </param>
     internal static void ConfigureOutboxMessageEntity(
         EntityTypeBuilder<OutboxMessageEntity> entity,
@@ -120,6 +122,12 @@ public static class OutboxEntityFrameworkCoreModelExtensions
 
         entity.Property(message => message.IdempotencyKey)
             .HasColumnName("idempotency_key");
+
+        if (provider == EfCoreStorageProvider.SqlServer)
+        {
+            entity.Property(message => message.TenantId).HasMaxLength(256);
+            entity.Property(message => message.IdempotencyKey).HasMaxLength(450);
+        }
 
         entity.HasIndex(message => new { message.TenantId, message.IdempotencyKey })
             .IsUnique()

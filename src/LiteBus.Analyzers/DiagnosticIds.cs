@@ -155,4 +155,21 @@ internal static class DiagnosticIds
     ///     A keyed idempotency declaration for a result-producing command does not set <c>ReplayResult = true</c>.
     /// </summary>
     internal const string MissingIdempotencyReplayResult = "LB1032";
+
+    /// <summary>
+    ///     A handler injects <c>IMessageContext&lt;TContext&gt;</c> without a matching context loader in the compilation.
+    /// </summary>
+    internal const string MissingContextLoader = "LB1033";
+
+    /// <summary>
+    ///     Multiple context loaders in the compilation match the same <c>(TMessage, TContext)</c> pair requested by a
+    ///     handler.
+    /// </summary>
+    internal const string DuplicateContextLoader = "LB1034";
+
+    /// <summary>
+    ///     Handler or application service code resolves a LiteBus mediator from <c>IServiceProvider</c> instead of
+    ///     constructor injection.
+    /// </summary>
+    internal const string ServiceLocatorMediatorResolution = "LB1035";
 }

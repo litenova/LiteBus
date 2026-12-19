@@ -121,7 +121,16 @@ public sealed class PostgreSqlReliableMessagingEndToEndTests : LiteBusTestBase, 
 
 
                     await WaitUntilAsync(
-                        () => recorder.Commands.Count >= 1,
+                        async () =>
+                        {
+                            if (recorder.Commands.Count < 1)
+                            {
+                                return false;
+                            }
+
+                            var currentInbox = await PostgreSqlTableReaders.ReadInboxAsync(_postgresFixture.DataSource, inboxOptions, messageId).ConfigureAwait(false);
+                            return currentInbox?.Status == InboxStatus.Completed;
+                        },
                         EndToEndTimeout,
                         runCts.Token).ConfigureAwait(false);
 
@@ -337,7 +346,16 @@ public sealed class PostgreSqlReliableMessagingEndToEndTests : LiteBusTestBase, 
 
 
                 await WaitUntilAsync(
-                    () => recorder.Commands.Count >= 1,
+                    async () =>
+                    {
+                        if (recorder.Commands.Count < 1)
+                        {
+                            return false;
+                        }
+
+                        var currentInbox = await PostgreSqlTableReaders.ReadInboxAsync(_postgresFixture.DataSource, inboxOptions, messageId).ConfigureAwait(false);
+                        return currentInbox?.Status == InboxStatus.Completed;
+                    },
                     EndToEndTimeout,
                     runCts.Token).ConfigureAwait(false);
 
@@ -541,7 +559,7 @@ public sealed class PostgreSqlReliableMessagingEndToEndTests : LiteBusTestBase, 
     /// <param name="cancellationToken">The token used to cancel waiting.</param>
     /// <returns>A task that completes when the condition is satisfied.</returns>
     private static async Task WaitUntilAsync(
-        Func<bool> condition,
+        Func<Task<bool>> condition,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
@@ -551,7 +569,7 @@ public sealed class PostgreSqlReliableMessagingEndToEndTests : LiteBusTestBase, 
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (condition())
+            if (await condition().ConfigureAwait(false))
             {
                 return;
             }
@@ -559,7 +577,7 @@ public sealed class PostgreSqlReliableMessagingEndToEndTests : LiteBusTestBase, 
             await Task.Delay(200, cancellationToken).ConfigureAwait(false);
         }
 
-        condition().Should().BeTrue($"condition was not satisfied within {timeout}");
+        (await condition().ConfigureAwait(false)).Should().BeTrue($"condition was not satisfied within {timeout}");
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ namespace LiteBus.Projections;
 public sealed record ProjectionDescriptor
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionDescriptor" /> class.
+    ///     Initializes a new instance of the <see cref="ProjectionDescriptor" /> class for a plain projection.
     /// </summary>
     /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
     /// <param name="readModelType">The read-model document or row type.</param>
@@ -30,6 +30,44 @@ public sealed record ProjectionDescriptor
         string subscriberName,
         bool dispatchImmediately,
         Func<object, string>? eventIdSelector)
+        : this(
+            projectionName,
+            readModelType,
+            keyType,
+            eventType,
+            projectionType,
+            isStateful,
+            subscriberName,
+            dispatchImmediately,
+            eventIdSelector,
+            contextType: null)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ProjectionDescriptor" /> class.
+    /// </summary>
+    /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
+    /// <param name="readModelType">The read-model document or row type.</param>
+    /// <param name="keyType">The primary key type of the read model.</param>
+    /// <param name="eventType">The event type projected by this registration.</param>
+    /// <param name="projectionType">The projection implementation type.</param>
+    /// <param name="isStateful">The value indicating whether the projection loads current state before applying an event.</param>
+    /// <param name="subscriberName">The stable subscriber name declared for the projection.</param>
+    /// <param name="dispatchImmediately">The value indicating whether the projection type carries <see cref="LiteBus.Messaging.Abstractions.DispatchImmediatelyAttribute" />.</param>
+    /// <param name="eventIdSelector">The optional selector that extracts the durable event identifier from an event, or <see langword="null" /> to read it from the execution context.</param>
+    /// <param name="contextType">The loaded context type supplied to an enriched projection, or <see langword="null" /> for a plain projection.</param>
+    public ProjectionDescriptor(
+        string projectionName,
+        Type readModelType,
+        Type keyType,
+        Type eventType,
+        Type projectionType,
+        bool isStateful,
+        string subscriberName,
+        bool dispatchImmediately,
+        Func<object, string>? eventIdSelector,
+        Type? contextType)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectionName);
         ArgumentNullException.ThrowIfNull(readModelType);
@@ -47,6 +85,7 @@ public sealed record ProjectionDescriptor
         SubscriberName = subscriberName;
         DispatchImmediately = dispatchImmediately;
         EventIdSelector = eventIdSelector;
+        ContextType = contextType;
     }
 
     /// <summary>
@@ -111,4 +150,10 @@ public sealed record ProjectionDescriptor
     ///     invokes it only with the registered event type, so the cast cannot fail.
     /// </value>
     public Func<object, string>? EventIdSelector { get; init; }
+
+    /// <summary>
+    ///     Gets the loaded context type supplied to an enriched projection, or <see langword="null" /> for a plain projection.
+    /// </summary>
+    /// <value>The context type loaded via <see cref="LiteBus.Messaging.Abstractions.IMessageContext{TContext}" />, or <see langword="null" />.</value>
+    public Type? ContextType { get; init; }
 }

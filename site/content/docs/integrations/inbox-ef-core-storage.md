@@ -116,7 +116,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 | MySQL / MariaDB | `MySql.EntityFrameworkCore`. `Pomelo.EntityFrameworkCore.MySql` is recognized but untested: it has no release for EF Core 10 or later | Current connection database | `longtext` |
 | SQLite | `Microsoft.EntityFrameworkCore.Sqlite` | None | `TEXT` |
 
-When the provider argument is omitted, LiteBus leaves payload and trace columns for application-owned fluent configuration. PostgreSQL tables created from LiteBus scripts use `text` for `payload` and `jsonb` for `trace_context`. The EF model must use the same types when it shares those tables.
+When the provider argument is omitted, LiteBus leaves payload, trace, and string lengths for application-owned fluent configuration. When `EfCoreStorageProvider.SqlServer` is supplied, LiteBus bounds `tenant_id` to `nvarchar(256)` (`HasMaxLength(256)`) and `idempotency_key` to `nvarchar(450)` (`HasMaxLength(450)`) so the composite unique index stays at 1,412 bytes, within SQL Server's 1,700-byte nonclustered index key limit. PostgreSQL tables created from LiteBus scripts use `text` for `payload` and `jsonb` for `trace_context`. The EF model must use the same types when it shares those tables.
 
 Set an optional lease override when inference from the active `DbContext` is not enough:
 

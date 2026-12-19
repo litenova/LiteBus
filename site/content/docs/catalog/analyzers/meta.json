@@ -3,6 +3,7 @@
   "pages": [
     "README",
     "audit-declaration",
+    "context-loading",
     "contract-registration",
     "cross-assembly-handlers",
     "definition-concerns",
@@ -19,6 +20,7 @@
     "query-handler-purity",
     "required-declarations",
     "reserved-handler-priority",
+    "service-locator-mediator",
     "shortcut-contracts",
     "subscriber-names",
     "transactional-ef-interceptor",

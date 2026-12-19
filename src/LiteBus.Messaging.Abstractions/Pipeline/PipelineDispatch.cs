@@ -92,7 +92,8 @@ public sealed class PipelineDispatch
     /// <param name="contractType">The pre-stage contract discovered on the handler during registration.</param>
     /// <returns>
     ///     <see cref="PreStage.Guard" /> for a guard contract, <see cref="PreStage.Validator" /> for a
-    ///     validator or parser contract, <see cref="PreStage.Shortcut" /> for a shortcut contract, and
+    ///     validator or parser contract, <see cref="PreStage.Shortcut" /> for a shortcut contract,
+    ///     <see cref="PreStage.ContextLoad" /> for a context loader contract, and
     ///     <see cref="PreStage.PreHandler" /> for anything else.
     /// </returns>
     /// <remarks>
@@ -420,6 +421,74 @@ public sealed class PipelineDispatch
                           + "one before the pre stages run.");
 
         context.Data.Set<ParseResult<TParsed>>(ParseResult.Valid(value));
+    }
+
+    /// <summary>
+    ///     Runs a context loader and publishes its value for the downstream handlers of this mediation.
+    /// </summary>
+    /// <typeparam name="TMessage">The registered message type.</typeparam>
+    /// <typeparam name="TContext">The loaded context type the loader produces.</typeparam>
+    /// <param name="handler">The loader instance.</param>
+    /// <param name="message">The message being mediated.</param>
+    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <returns>
+    ///     Always <see cref="PipelineDecision.Continue" />, because a loader prepares a message that is going to be
+    ///     handled and cannot stop the pipeline by returning.
+    /// </returns>
+    /// <remarks>
+    ///     The loader runs at <see cref="PreStage.ContextLoad" />, after the pre-handler stage, so it sees the parsed
+    ///     value a parser published during validation and runs after the shipped pre-handlers, such as the
+    ///     unit-of-work boundary and the hold acquisition. On return the value is stored on the ambient execution
+    ///     context under <see cref="LoadedContext{TContext}" />, where the scoped
+    ///     <see cref="IMessageContext{TContext}" /> carrier reads it when a downstream handler is constructed.
+    /// </remarks>
+    /// <exception cref="MessageFaultException">
+    ///     The loader produced a value but no execution context is ambient, so there is nowhere to publish it. Every
+    ///     mediation the framework runs opens one; reaching this means a custom strategy ran the stage outside any.
+    /// </exception>
+    internal static async Task<PipelineDecision> InvokeContextLoader<TMessage, TContext>(
+        IMessagePreStageHandler handler,
+        object message,
+        CancellationToken cancellationToken)
+        where TMessage : notnull
+    {
+        var value = await ((IMessageContextLoader<TMessage, TContext>) handler)
+            .LoadAsync((TMessage) message, cancellationToken)
+            .ConfigureAwait(false);
+
+        PublishLoadedContext<TMessage, TContext>(value, handler.GetType());
+
+        return PipelineDecision.Continue;
+    }
+
+    /// <summary>
+    ///     Publishes a loaded context value on the ambient execution context for the downstream handlers of this
+    ///     mediation.
+    /// </summary>
+    /// <typeparam name="TMessage">The registered message type.</typeparam>
+    /// <typeparam name="TContext">The loaded context type being published.</typeparam>
+    /// <param name="value">The context value the loader produced.</param>
+    /// <param name="loaderType">The loader that produced the value, named when there is nowhere to publish it.</param>
+    /// <exception cref="MessageFaultException">
+    ///     No execution context is ambient, so the value cannot reach the downstream handlers.
+    /// </exception>
+    /// <remarks>
+    ///     Stored under <see cref="LoadedContext{TContext}" /> rather than under <typeparamref name="TContext" />
+    ///     directly, so a pre-handler that hands a resolved value of the same type forward through
+    ///     <see cref="IHandleContextData" /> cannot collide with the loaded slot.
+    /// </remarks>
+    private static void PublishLoadedContext<TMessage, TContext>(TContext value, Type loaderType)
+        where TMessage : notnull
+    {
+        var context = AmbientExecutionContext.GetCurrentOrDefault()
+                      ?? throw new MessageFaultException(
+                          typeof(TMessage),
+                          "litebus.context-loading.ambient-scope",
+                          $"'{loaderType.Name}' loaded the context but no execution context is ambient, so the loaded "
+                          + "value cannot reach the downstream handlers. Run the stage inside a mediation, which opens "
+                          + "one before the pre stages run.");
+
+        context.Data.Set(new LoadedContext<TContext>(value));
     }
 
     /// <summary>

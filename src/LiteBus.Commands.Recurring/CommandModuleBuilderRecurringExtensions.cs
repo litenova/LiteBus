@@ -386,6 +386,36 @@ public static class CommandModuleBuilderRecurringExtensions
     }
 
     /// <summary>
+    ///     Sends one batch from a typed source on a fixed interval for the life of the host.
+    /// </summary>
+    /// <typeparam name="TSource">The typed batch source type the loop resolves on each pass.</typeparam>
+    /// <typeparam name="TCommand">The command type the source produces.</typeparam>
+    /// <param name="builder">The command module builder.</param>
+    /// <param name="configure">An optional action that adjusts the loop's timing and lifecycle.</param>
+    /// <returns>The command module builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The typed counterpart of
+    ///         <see cref="AddRecurringBatch{TSource}(CommandModuleBuilder, System.Action{RecurringCommandHostOptions})" />.
+    ///         A source implementing <see cref="IRecurringCommandBatchSource{TCommand}" /> returns
+    ///         <see cref="RecurringCommandBatch{TCommand}" /> directly, with no manual <see cref="ICommand" /> casts. The
+    ///         non-generic contract is satisfied through a default interface implementation, so this overload wires
+    ///         the source into the same loop as the non-generic one.
+    ///     </para>
+    /// </remarks>
+    public static CommandModuleBuilder AddRecurringBatch<TSource, TCommand>(
+        this CommandModuleBuilder builder,
+        Action<RecurringCommandHostOptions>? configure = null)
+        where TSource : class, IRecurringCommandBatchSource<TCommand>
+        where TCommand : ICommand
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.AddRecurringBatch<TSource>(configure);
+    }
+
+    /// <summary>
     ///     Registers the child module that sweeps one command across every tenant.
     /// </summary>
     /// <typeparam name="TCommand">The command type sent once per tenant on each pass.</typeparam>
