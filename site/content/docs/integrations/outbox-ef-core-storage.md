@@ -108,7 +108,7 @@ Override names with `EntityFrameworkCoreOutboxStoreOptions` when needed.
 
 ## Provider-Specific Model Configuration
 
-Pass `EfCoreStorageProvider` to `GetModelBuilderConfiguration()` so payload and trace columns use the correct store types. LiteBus maps `payload` as unbounded Unicode text because protected payloads are opaque strings: `TEXT` on PostgreSQL and SQLite, `nvarchar(max)` on SQL Server, and `longtext` on MySQL. SQL Server `text` is a deprecated non-Unicode type and MySQL `text` holds at most 64 KB, so neither is used. PostgreSQL maps `trace_context` as nullable `jsonb` when `EfCoreStorageProvider.PostgreSql` is supplied. Omitting the provider leaves both properties for application-owned column configuration.
+Pass `EfCoreStorageProvider` to `GetModelBuilderConfiguration()` so payload, trace, and indexed columns use the correct store types and limits. LiteBus maps `payload` as unbounded Unicode text because protected payloads are opaque strings: `TEXT` on PostgreSQL and SQLite, `nvarchar(max)` on SQL Server, and `longtext` on MySQL. SQL Server `text` is a deprecated non-Unicode type and MySQL `text` holds at most 64 KB, so neither is used. PostgreSQL maps `trace_context` as nullable `jsonb` when `EfCoreStorageProvider.PostgreSql` is supplied. When `EfCoreStorageProvider.SqlServer` is supplied, LiteBus bounds `tenant_id` to `nvarchar(256)` (`HasMaxLength(256)`) and `idempotency_key` to `nvarchar(450)` (`HasMaxLength(450)`) so the composite unique index stays at 1,412 bytes, within SQL Server's 1,700-byte nonclustered index key limit. Omitting the provider leaves payload, trace, and string lengths for application-owned column configuration.
 
 ```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)

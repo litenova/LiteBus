@@ -109,7 +109,7 @@
       "litebus.runtime.extensions.hosting": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.2.0, )",
+          "LiteBus.Runtime.Abstractions": "[8.3.0, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.14, )"
         }
       },
@@ -191,7 +191,7 @@
       "litebus.runtime.extensions.hosting": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.3.0, )"
         }
       }
     }

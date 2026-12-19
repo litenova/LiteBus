@@ -1,6 +1,6 @@
 # The Handler Pipeline
 
-Every message you send through LiteBus passes through the same pipeline: guards, validators, shortcuts, pre-handlers, main handlers, post-handlers, error handlers, and completion handlers. This page shows the stage order, how global and specific handlers interleave, and how a pre-stage decision stops the mediation before the main handler runs.
+Every message you send through LiteBus passes through the same pipeline: guards, validators, shortcuts, pre-handlers, context loaders, main handlers, post-handlers, error handlers, and completion handlers. This page shows the stage order, how global and specific handlers interleave, and how a pre-stage decision stops the mediation before the main handler runs.
 
 > **This page is for** a developer who registers a pipeline handler and wants to know where it runs.
 >
@@ -14,10 +14,11 @@ For one message, mediation runs these stages in this order:
 2. **Validators** decide whether the message is well-formed. A validator reports failures by returning a validity.
 3. **Shortcuts** decide whether the answer is already known. A shortcut answers by returning a result, or denies when the refusal can only be decided at the shortcut stage. Either way the main handler never runs.
 4. **Pre-handlers** prepare a message that is going to be handled. Throwing here stops the pipeline. Returning cannot stop it.
-5. **Main handler** does the work. It runs one handler for commands and queries, and all matching handlers for events.
-6. **Post-handlers** react to success. They receive the message and the result.
-7. **Error handlers** run only if an earlier stage threw. They receive the message, any partial result, and the exception.
-8. **Completion handlers** run on every path, exactly once, and observe how the mediation ended.
+5. **Context loaders** (`PreStage.ContextLoad`) load shared state once per mediation after pre-handlers (including unit-of-work start and hold acquisition) and publish it through `IMessageContext<TContext>` for downstream handlers. Throwing stops the pipeline and routes through error handlers and fault refusal classification; returning cannot stop it.
+6. **Main handler** does the work. It runs one handler for commands and queries, and all matching handlers for events.
+7. **Post-handlers** react to success. They receive the message and the result.
+8. **Error handlers** run only if an earlier stage threw. They receive the message, any partial result, and the exception.
+9. **Completion handlers** run on every path, exactly once, and observe how the mediation ended.
 
 ```mermaid
 flowchart LR
@@ -25,7 +26,8 @@ flowchart LR
     G1 --> V1[Validators]
     V1 --> S1[Shortcuts]
     S1 --> B[Pre-handlers]
-    B --> C[Main handler]
+    B --> CL[Context loaders]
+    CL --> C[Main handler]
     C --> D[Post-handlers]
     D --> E[Result returned]
     G1 -. denies .-> I[Denied]
@@ -33,6 +35,7 @@ flowchart LR
     S1 -. answers .-> J[Answered]
     S1 -. denies .-> I
     B -. throws .-> F[Error-handlers]
+    CL -. throws .-> F
     C -. throws .-> F
     D -. throws .-> F
     F -. no error-handler .-> K[Exception rethrown]
@@ -60,6 +63,7 @@ The two kinds run in a fixed order around the main handler:
 | Validators | Global (indirect) first, then specific (direct); every validator runs |
 | Shortcuts | Global (indirect) first, then specific (direct) |
 | Pre-handlers | Global (indirect) first, then specific (direct) |
+| Context loaders | Global (indirect) first, then specific (direct); never run during `EvaluateAsync` |
 | Main handler | The handler(s) for the message |
 | Post-handlers | Specific (direct) first, then global (indirect) |
 | Error-handlers | Global (indirect) first, then specific (direct) |
@@ -111,12 +115,44 @@ A command or query must resolve to exactly one main handler. Mediation throws `N
 The flow for a result-returning message is:
 
 ```text
-decision = RunAsyncPreStages(message) // guards, validators, shortcuts, pre-handlers; stops on the first decision
+decision = RunAsyncPreStages(message) // guards, validators, shortcuts, pre-handlers, context loaders; stops on the first decision
 result = handler.HandleAsync(...)   // the one main handler
 RunAsyncPostHandlers(message, result) // direct post, then indirect post
 RunAsyncCompletionHandlers(context)   // one priority-ordered pass, always, in a finally
 return result
 ```
+
+## Context Loading
+
+Implement `IMessageContextLoader<TMessage, TContext>` (or the axis variants `ICommandContextLoader<TCommand, TContext>`, `IQueryContextLoader<TQuery, TContext>`, and `IEventContextLoader<TEvent, TContext>`) when several handlers or a pure handler need state loaded once per mediation after parsers, unit-of-work start, and hold acquisition. A handler takes the scoped `IMessageContext<TContext>` carrier through its constructor and reads `.Value` without changing its handler signature.
+
+```csharp
+public sealed class OrderContextLoader : ICommandContextLoader<ShipOrderCommand, OrderContext>
+{
+    private readonly IOrderRepository _orders;
+
+    public OrderContextLoader(IOrderRepository orders) => _orders = orders;
+
+    public Task<OrderContext> LoadAsync(ShipOrderCommand message, CancellationToken cancellationToken = default)
+        => _orders.LoadContextAsync(message.OrderId, cancellationToken);
+}
+
+public sealed class ShipOrderCommandHandler : ICommandHandler<ShipOrderCommand>
+{
+    private readonly IMessageContext<OrderContext> _context;
+
+    public ShipOrderCommandHandler(IMessageContext<OrderContext> context) => _context = context;
+
+    public Task HandleAsync(ShipOrderCommand message, CancellationToken cancellationToken = default)
+    {
+        var order = _context.Value;
+        // Work with the loaded context inside the active unit of work and holds.
+        return Task.CompletedTask;
+    }
+}
+```
+
+Loaders run at `PreStage.ContextLoad` and do not run during `EvaluateAsync`. Composition fails with `PipelineContractException` when any registered handler injects `IMessageContext<TContext>` without exactly one matching loader (direct, base-type, or marker-interface) for its message type; `LB1033` and `LB1034` report the same wiring mistakes at compile time.
 
 ### Post Stage Purpose
 

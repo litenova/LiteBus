@@ -135,6 +135,28 @@ Some actions are only accountable with a justification. Declare `ReasonRequired 
 
 The throw happens at `HandlerPriorities.Observability`, which is before the commit at `HandlerPriorities.UnitOfWork`, so the work is rolled back rather than standing without its justification. That rollback is the point of the flag. Set it only where you want that trade-off, and supply a reason on every path the handler can return through, either by calling `WithReason` or by declaring a reason selector on the message.
 
+### Declaring What the Result Supplies
+
+When a command creates a resource and returns its identifier or summary as the mediation result, project the audit target, reason, or additional properties from the result instead of injecting `IAuditScope` in the handler:
+
+```csharp
+public sealed class PlaceOrderCommandAuditDefinition : IAuditDefinition<PlaceOrderCommand>
+{
+    public AuditDeclaration Audit => AuditDeclaration.Audited(
+            "orders.place-order",
+            category: "money",
+            targetKind: "order")
+        .WithTargetFromResult<PlaceOrderCommand, CreatedOrder>((_, result) => result.OrderId.ToString())
+        .WithReasonFromResult<CreatedOrder>(result => result.Note)
+        .WithPropertiesFromResult<CreatedOrder>(result =>
+        [
+            new KeyValuePair<string, string>("currency", result.Currency)
+        ]);
+}
+```
+
+Both single-type (`<TResult>`) and message-and-result (`<TMessage, TResult>`) overloads exist for `WithTargetFromResult`, `WithReasonFromResult`, and `WithPropertiesFromResult`. Result selectors run only when the mediation ends as `MediationOutcome.Succeeded` or `MediationOutcome.Answered` and produced a non-null result matching `TResult`; on denied, invalid, failed, or canceled mediations they are skipped and message selectors (`WithTargetFrom`, `WithReasonFrom`) still apply. Precedence stays consistent with message selectors: `IAuditScope` wins first, the pipeline decision reason sits ahead of result and message reason selectors, a blank or null result selector value falls back to the message selector, and scope properties win on key collisions with result properties.
+
 ## Audit Configuration
 
 Auditing is one decision, made in one place: the auditing module in the `LiteBus.Auditing` package. Message assemblies that declare audit positions reference `LiteBus.Auditing.Abstractions`, which holds `[Audited]`, `[AuditExempt]`, the declarations and the record types.

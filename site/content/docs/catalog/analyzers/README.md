@@ -41,8 +41,10 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | [analyzers.unattributed-contract-in-registered-assembly](contract-registration.md) | Unattributed contract in registered assembly | GA |
 | [analyzers.contract-registration-mismatch](contract-registration.md) | Contract registration disagrees with [MessageContract] | GA |
 | [analyzers.domain-event-decision](domain-event-decisions.md) | Domain event states no outbox decision | GA |
+| [analyzers.context-loading](context-loading.md) | Missing or duplicate context loader for requested context | GA |
+| [analyzers.service-locator-mediator](service-locator-mediator.md) | Avoid service locator resolution of LiteBus mediators | GA |
 
-## Diagnostic Inventory (LB1001-LB1032)
+## Diagnostic Inventory (LB1001-LB1035)
 
 | ID | Severity | Category | Rule | Capability page |
 | --- | --- | --- | --- | --- |
@@ -78,6 +80,9 @@ This page is the contributor contract reference for the rule inventory. Readers 
 | `LB1030` | Warning | `LiteBus.Contracts` | Explicit registration name or version disagrees with `[MessageContract]` | [contract-registration.md](contract-registration.md) |
 | `LB1031` | Warning | `LiteBus.Outbox` | Domain event type states no outbox decision while required decisions are on | [domain-event-decisions.md](domain-event-decisions.md) |
 | `LB1032` | Warning | `LiteBus.Handlers` | Keyed idempotency declaration for a result command omits `ReplayResult = true` | [idempotency-replay-result.md](idempotency-replay-result.md) |
+| `LB1033` | Warning | `LiteBus.Handlers` | Handler or enriched projection requests `TContext` with no matching context loader | [context-loading.md](context-loading.md) |
+| `LB1034` | Warning | `LiteBus.Handlers` | Multiple context loaders match the same `(TMessage, TContext)` pair | [context-loading.md](context-loading.md) |
+| `LB1035` | Warning | `LiteBus.Handlers` | Handler or application service resolves a LiteBus mediator from `IServiceProvider` | [service-locator-mediator.md](service-locator-mediator.md) |
 
 ## Suppression Policy
 

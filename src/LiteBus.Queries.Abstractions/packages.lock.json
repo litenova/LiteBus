@@ -48,7 +48,7 @@
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.3.0, )"
         }
       },
       "litebus.runtime.abstractions": {
@@ -102,7 +102,7 @@
       "litebus.messaging.abstractions": {
         "type": "Project",
         "dependencies": {
-          "LiteBus.Runtime.Abstractions": "[8.2.0, )"
+          "LiteBus.Runtime.Abstractions": "[8.3.0, )"
         }
       },
       "litebus.runtime.abstractions": {
