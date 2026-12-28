@@ -49,16 +49,20 @@ public sealed class MartenAuditTrail<TDocument> : IAuditTrail
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenAuditTrail{TDocument}" /> class.
+    ///     Creates an audit trail that writes records as Marten documents.
     /// </summary>
-    /// <param name="store">The chain store that stages documents.</param>
-    /// <param name="session">The scoped business session the handler change is written on.</param>
-    /// <param name="mapper">The mapper from an audit record to a new stored document.</param>
-    /// <param name="segmenter">The segmenter that assigns a stored document to its segment.</param>
+    /// <param name="store">Chain store that stages documents.</param>
+    /// <param name="session">Scoped business session the handler change is written on.</param>
+    /// <param name="mapper">Mapper from an audit record to a new stored document.</param>
+    /// <param name="segmenter">Segmenter that assigns a stored document to its segment.</param>
     /// <param name="serviceProvider">
-    ///     The dispatch-scope provider the staged-segment holder is resolved from, or <see langword="null" />
-    ///     when the composition links nothing after commit.
+    ///     Dispatch-scope provider the staged-segment holder is resolved from, or <see langword="null" /> when the
+    ///     composition links nothing after commit.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" />, <paramref name="session" />, <paramref name="mapper" />, or <paramref name="segmenter" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public MartenAuditTrail(
         MartenAuditChainStore<TDocument> store,
         IDocumentSession session,
@@ -80,6 +84,8 @@ public sealed class MartenAuditTrail<TDocument> : IAuditTrail
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="record" /> is <see langword="null" />.</exception>
+    /// <exception cref="InvalidOperationException">The segmenter returned no segment for the record.</exception>
     /// <remarks>
     ///     The mapper runs through <see cref="IAuditRecordMapper{TDocument}.MapAsync" /> with the session the record is
     ///     written on, offered as the <see cref="IDocumentSession" /> feature, so a document the mapper stores commits

@@ -7,6 +7,13 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 /// <summary>
 ///     Configures the SQLite recurring command lease module.
 /// </summary>
+/// <example>
+///     Point the recurring lease at an orders database:
+///     <code>
+///         var builder = new SqliteRecurringLeaseModuleBuilder();
+///         builder.UseConnectionString("Data Source=orders.db");
+///     </code>
+/// </example>
 public sealed class SqliteRecurringLeaseModuleBuilder
 {
     /// <summary>
@@ -20,8 +27,11 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     internal bool OwnsConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets the recurring lease options.
+    ///     Gets the lease table, timing, and schema options for the module.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="SqliteRecurringLeaseOptions" /> instance.
+    /// </value>
     public SqliteRecurringLeaseOptions Options { get; private set; } = new();
 
     /// <summary>
@@ -32,8 +42,8 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     /// <summary>
     ///     Uses an existing application-owned <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="connectionFactory">The application-owned SQLite connection factory. The module does not dispose factories supplied through this method.</param>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteRecurringLeaseModuleBuilder UseConnectionFactory(SqliteConnectionFactory connectionFactory)
     {
@@ -46,9 +56,9 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from a SQLite connection string.
     /// </summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="connectionString">The SQLite connection string for the lease and occurrence tables.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <exception cref="ArgumentException"><paramref name="connectionString" /> is null, empty, or whitespace.</exception>
     public SqliteRecurringLeaseModuleBuilder UseConnectionString(
         string connectionString,
@@ -63,8 +73,8 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from explicit connection options.
     /// </summary>
-    /// <param name="options">The SQLite connection and pragma options.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="options">The SQLite connection and pragma options for the lease and occurrence tables.</param>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteRecurringLeaseModuleBuilder UseConnectionOptions(SqliteConnectionOptions options)
     {
@@ -83,7 +93,7 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     /// </remarks>
     /// <param name="connection">The open SQLite connection supplied by the caller, which remains caller-owned.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>
     public SqliteRecurringLeaseModuleBuilder UseExistingConnection(
         SqliteConnection connection,
@@ -103,7 +113,7 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     ///     Replaces the default recurring lease options.
     /// </summary>
     /// <param name="options">The recurring lease options.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteRecurringLeaseModuleBuilder UseOptions(SqliteRecurringLeaseOptions options)
     {
@@ -115,7 +125,7 @@ public sealed class SqliteRecurringLeaseModuleBuilder
     /// <summary>
     ///     Disables automatic schema initialization on host startup.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     public SqliteRecurringLeaseModuleBuilder DisableSchemaInitialization()
     {
         IsSchemaInitializationEnabled = false;

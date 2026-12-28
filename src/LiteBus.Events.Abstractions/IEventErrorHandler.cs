@@ -3,12 +3,10 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during any event processing.
+///     Handles a fault raised while any event is being processed.
 /// </summary>
 /// <remarks>
-///     Event error handlers provide centralized exception handling for the event pipeline.
-///     They execute when any exception occurs during event processing (in pre-handlers, handlers, or post-handlers).
-///     Multiple error handlers can be registered to implement different error handling strategies such as
-///     logging, retries, or custom recovery logic for all events.
+///     Runs when a pre-handler, handler, or post-handler throws. Several error handlers can be registered for the
+///     same event; each observes the fault through the mediation context.
 /// </remarks>
 public interface IEventErrorHandler : IMessageErrorHandler<IEvent, object>;

@@ -7,7 +7,7 @@ namespace LiteBus.Commands.Recurring;
 /// </summary>
 /// <typeparam name="TSource">The source that produces the commands of each pass.</typeparam>
 /// <remarks>
-///     <see cref="CommandModuleBuilderRecurringExtensions.AddRecurringBatch{TSource}" /> registers one declaration per
+///     <see cref="CommandModuleBuilderRecurringExtensions.AddRecurringBatch{TSource}(CommandModuleBuilder, System.Action{RecurringCommandHostOptions})" /> registers one declaration per
 ///     source as a singleton instance, and <see cref="RecurringCommandBatchBackgroundService{TSource}" /> takes it
 ///     through its constructor. Keying the options by the source type lets several recurring batches keep their own
 ///     options, and the host can construct the background service from its constructor alone.
@@ -16,9 +16,10 @@ public sealed class RecurringCommandBatchDeclaration<TSource>
     where TSource : class, IRecurringCommandBatchSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandBatchDeclaration{TSource}" /> class.
+    ///     Stores the host options keyed by batch source type.
     /// </summary>
     /// <param name="hostOptions">The lifecycle and timing settings of the loop.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="hostOptions" /> is <see langword="null" />.</exception>
     public RecurringCommandBatchDeclaration(RecurringCommandHostOptions hostOptions)
     {
         ArgumentNullException.ThrowIfNull(hostOptions);
@@ -26,7 +27,8 @@ public sealed class RecurringCommandBatchDeclaration<TSource>
     }
 
     /// <summary>
-    ///     Gets the lifecycle and timing settings of the loop.
+    ///     Lifecycle and timing settings of the loop.
     /// </summary>
+    /// <value>The host options supplied for this source at registration.</value>
     public RecurringCommandHostOptions HostOptions { get; }
 }

@@ -11,18 +11,17 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Events;
 
 /// <summary>
-///     Module for configuring event handling infrastructure.
-///     Depends on the messaging module for core messaging functionality.
+///     Registers event handlers and event services. Requires the messaging module.
 /// </summary>
 public sealed class EventModule : IModule, IRequires<MessageModule>
 {
     private readonly List<Action<EventModuleBuilder>> _builders = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventModule" /> class.
+    ///     Collects builder actions that <c>Build</c> runs against one event builder.
     /// </summary>
-    /// <param name="builder">The configuration action for the event module.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <param name="builder">Runs at <c>Build</c> to register event types on the event builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public EventModule(Action<EventModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -42,10 +41,10 @@ public sealed class EventModule : IModule, IRequires<MessageModule>
     }
 
     /// <summary>
-    ///     Builds the event module by configuring event handlers and registering event-specific services.
+    ///     Applies the builder registrations and registers event services.
     /// </summary>
     /// <param name="configuration">The module configuration containing dependency registry and shared context.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="configuration" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration" /> is <see langword="null" />.</exception>
     public void Build(IModuleConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

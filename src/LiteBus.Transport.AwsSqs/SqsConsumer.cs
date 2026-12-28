@@ -11,7 +11,7 @@ using LiteBus.Transport.Abstractions;
 namespace LiteBus.Transport.AwsSqs;
 
 /// <summary>
-///     Consumes Amazon SQS deliveries using long polling with manual delete semantics.
+///     Consumes Amazon SQS deliveries by long polling and deletes each message on acknowledgement.
 /// </summary>
 public sealed class SqsConsumer : IMessageConsumer
 {
@@ -34,11 +34,17 @@ public sealed class SqsConsumer : IMessageConsumer
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqsConsumer" /> class.
+    ///     Creates an SQS consumer from the client, transport options, and optional time provider.
     /// </summary>
-    /// <param name="sqsClient">The SQS client used to receive and acknowledge messages.</param>
-    /// <param name="options">The transport options controlling poll and visibility behavior.</param>
-    /// <param name="timeProvider">The time source used for visibility extension delays while handlers run.</param>
+    /// <param name="sqsClient">SQS client used to receive and acknowledge messages.</param>
+    /// <param name="options">Transport options controlling poll and visibility behavior.</param>
+    /// <param name="timeProvider">
+    ///     Time source used for visibility extension delays while handlers run, or
+    ///     <see langword="null" /> to use <see cref="TimeProvider.System" />.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="sqsClient" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public SqsConsumer(IAmazonSQS sqsClient, AwsSqsTransportOptions options, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(sqsClient);
@@ -83,10 +89,10 @@ public sealed class SqsConsumer : IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     A faulted consume loop is captured into the stop signal instead of thrown here, so the terminal failure
-    ///     surfaces through <see cref="WaitUntilStoppedAsync" />. When the caller cancels the stop wait while the
-    ///     loop is still running, the loop handles are kept and the stopped signal is not raised, so a later
-    ///     <see cref="StopAsync" /> call can finish the drain instead of racing the abandoned loop.
+    ///     A faulted consume loop is captured into the stop signal and surfaces through
+    ///     <see cref="WaitUntilStoppedAsync" /> instead of being thrown here. When the caller cancels the stop wait
+    ///     while the loop is still running, the loop handles are kept so a later <see cref="StopAsync" /> call can
+    ///     finish the drain.
     /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
@@ -165,8 +171,8 @@ public sealed class SqsConsumer : IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     When the consume loop is still running after the stop wait, the lifecycle gate stays alive instead of
-    ///     being disposed underneath the abandoned loop.
+    ///     When the consume loop is still running after the stop wait, disposal is deferred and a later call retries
+    ///     the stop and cleanup.
     /// </remarks>
     public async ValueTask DisposeAsync()
     {
@@ -196,11 +202,11 @@ public sealed class SqsConsumer : IMessageConsumer
     ///     <see cref="TimeProvider" />. The requeue delay computed at receive time is unchanged and still applies
     ///     when the handler requests requeue.
     /// </remarks>
-    /// <param name="handler">The bounded handler invoked for the delivery.</param>
-    /// <param name="transportMessage">The transport delivery passed to the handler.</param>
-    /// <param name="brokerMessage">The received SQS message supplying the receipt handle.</param>
-    /// <param name="queueUrl">The queue URL owning the receipt handle.</param>
-    /// <param name="cancellationToken">The token used to cancel handler execution.</param>
+    /// <param name="handler">Bounded handler invoked for the delivery.</param>
+    /// <param name="transportMessage">Transport delivery passed to the handler.</param>
+    /// <param name="brokerMessage">Received SQS message supplying the receipt handle.</param>
+    /// <param name="queueUrl">Queue URL owning the receipt handle.</param>
+    /// <param name="cancellationToken">Cancels handler execution and visibility extension.</param>
     /// <returns>The settlement outcome observed by the caller.</returns>
     private async Task<TransportConsumerInvocationOutcome> InvokeHandlerWithVisibilityExtensionAsync(
         Func<TransportMessage, CancellationToken, Task<TransportConsumerInvocationOutcome>> handler,
@@ -233,18 +239,14 @@ public sealed class SqsConsumer : IMessageConsumer
     ///     Long-polls the configured queue until cancellation is requested.
     /// </summary>
     /// <remarks>
-    ///     While a handler runs, message visibility is extended once per half visibility timeout so the receipt
-    ///     handle cannot expire mid-handler. When a handler throws, the message visibility is extended using
-    ///     exponential backoff derived from <c>ApproximateReceiveCount</c>. When an entire received batch fails,
-    ///     poll backoff is applied before the next <c>ReceiveMessage</c> call. A transient receive failure, such as
-    ///     throttling, a request timeout, or a broker-side 5xx response, delays with the same poll backoff and the
-    ///     loop keeps polling; a permanent service failure faults the loop. A message that cannot be mapped
-    ///     because its body or packed headers are malformed is deleted as poison and skipped, so one bad delivery
-    ///     cannot stall the loop or every restart after it.
+    ///     Visibility extends once per half visibility timeout while a handler runs. Handler failures extend
+    ///     visibility with backoff derived from <c>ApproximateReceiveCount</c>, and a fully failed batch applies
+    ///     poll backoff before the next receive. Transient receive failures delay and keep polling. Permanent
+    ///     service failures fault the loop. A message that cannot be mapped is deleted as poison and skipped.
     /// </remarks>
-    /// <param name="options">The consumer options for the active subscription.</param>
-    /// <param name="handler">The handler invoked for each delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel the consume loop.</param>
+    /// <param name="options">Consumer options for the active subscription.</param>
+    /// <param name="handler">Handler invoked for each delivery.</param>
+    /// <param name="cancellationToken">Cancels the consume loop.</param>
     /// <returns>A task that completes when the consume loop stops.</returns>
     private async Task RunConsumeLoopAsync(
         TransportConsumerOptions options,
@@ -434,7 +436,7 @@ public sealed class SqsConsumer : IMessageConsumer
     ///     Throttling responses, broker-side 5xx responses, and SDK-marked throttling are transient. Other service
     ///     responses, such as a missing queue or an access denial, are configuration faults that retrying cannot fix.
     /// </remarks>
-    /// <param name="exception">The service failure raised by the receive call.</param>
+    /// <param name="exception">Service failure raised by the receive call.</param>
     /// <returns><see langword="true" /> when the receive call should be retried after a delay.</returns>
     private static bool IsTransientReceiveFailure(AmazonServiceException exception)
     {
@@ -454,9 +456,9 @@ public sealed class SqsConsumer : IMessageConsumer
     ///     best-effort: a failed delete leaves the message queued for redelivery, and the loop continues with the
     ///     next delivery either way.
     /// </remarks>
-    /// <param name="message">The received SQS message that failed mapping.</param>
-    /// <param name="queueUrl">The queue URL owning the receipt handle.</param>
-    /// <param name="cancellationToken">The token used to cancel the consume loop.</param>
+    /// <param name="message">Received SQS message that failed mapping.</param>
+    /// <param name="queueUrl">Queue URL owning the receipt handle.</param>
+    /// <param name="cancellationToken">Cancels the poison delete attempt.</param>
     /// <returns>A task that completes when the poison delete has been attempted.</returns>
     private async Task DeletePoisonMessageAsync(Message message, string queueUrl, CancellationToken cancellationToken)
     {

@@ -26,7 +26,7 @@ namespace LiteBus.Auditing.Verification;
 ///     <para>
 ///         The list overloads accept the whole segment in ascending sequence order. A partial page reports its missing
 ///         head as gaps, and an unordered list reports the misplaced documents as duplicates. The streaming overloads
-///         read documents by pages through <see cref="IAsyncEnumerable{T}" /> in ascending sequence order, so a large
+///         read documents by pages through <see cref="IAsyncEnumerable{TDocument}" /> in ascending sequence order, so a large
 ///         segment verifies with bounded memory. The trusted-checkpoint overloads check only the records after the
 ///         checkpoint and report no gap for the trusted prefix.
 ///     </para>
@@ -44,13 +44,14 @@ public sealed class AuditChainVerifier<TDocument>
     private readonly ICheckpointSigner? _signer;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditChainVerifier{TDocument}" /> class.
+    ///     Creates a verifier that accepts the schemes in <paramref name="schemesByName" />.
     /// </summary>
     /// <param name="schemesByName">The accepted hash schemes by the name documents store.</param>
     /// <param name="signer">
     ///     The signer checkpoint signatures are verified with, or <see langword="null" /> when the chain cuts unsigned
     ///     checkpoints.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="schemesByName" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException"><paramref name="schemesByName" /> holds a <see langword="null" /> scheme.</exception>
     public AuditChainVerifier(
         IReadOnlyDictionary<string, AuditHashScheme<TDocument>> schemesByName,
@@ -72,13 +73,14 @@ public sealed class AuditChainVerifier<TDocument>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditChainVerifier{TDocument}" /> class.
+    ///     Creates a verifier that accepts the schemes in <paramref name="schemes" />.
     /// </summary>
     /// <param name="schemes">The accepted hash schemes. Each scheme name may appear once.</param>
     /// <param name="signer">
     ///     The signer checkpoint signatures are verified with, or <see langword="null" /> when the chain cuts unsigned
     ///     checkpoints.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="schemes" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="schemes" /> contains a <see langword="null" /> entry or lists a scheme name twice.
     /// </exception>
@@ -128,8 +130,10 @@ public sealed class AuditChainVerifier<TDocument>
     /// <param name="latestCheckpoint">
     ///     The latest checkpoint cut for the segment, or <see langword="null" /> when none was cut.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
+    /// <param name="cancellationToken">Cancels verification before every break is reported.</param>
     /// <returns>Every break found, the head, and the checkpoint comparison.</returns>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="documents" /> is <see langword="null" />.</exception>
     public async Task<AuditChainVerification> VerifyAsync(
         string segment,
         IReadOnlyList<TDocument> documents,
@@ -193,8 +197,10 @@ public sealed class AuditChainVerifier<TDocument>
     /// <param name="latestCheckpoint">
     ///     The latest checkpoint cut for the segment, or <see langword="null" /> when none was cut.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
+    /// <param name="cancellationToken">Cancels verification before every break is reported.</param>
     /// <returns>Every break found, the head, and the checkpoint comparison.</returns>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="documents" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The documents must arrive in ascending sequence order. A document arriving late is reported as a duplicate
     ///     and may also have produced a gap when the later sequence arrived first, because the streaming pass holds no
@@ -295,7 +301,7 @@ public sealed class AuditChainVerifier<TDocument>
     /// <param name="segment">The segment the documents were read from.</param>
     /// <param name="documents">The records after the trusted checkpoint, in ascending sequence order.</param>
     /// <param name="trustedCheckpoint">The verified checkpoint the records after it are checked against.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
+    /// <param name="cancellationToken">Cancels verification before every break after the checkpoint is reported.</param>
     /// <returns>Every break found after the checkpoint, the head, and the trusted checkpoint.</returns>
     /// <remarks>
     ///     The trusted prefix is not checked: no gap is reported for sequences up to
@@ -303,7 +309,13 @@ public sealed class AuditChainVerifier<TDocument>
     ///     <see cref="AuditCheckpoint.Hash" />. A record at or below the trusted sequence is reported as a duplicate
     ///     because it lies outside the checked suffix.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="trustedCheckpoint" /> covers another segment.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="segment" /> is null, empty, or whitespace, or <paramref name="trustedCheckpoint" /> covers
+    ///     another segment.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="documents" /> or <paramref name="trustedCheckpoint" /> is <see langword="null" />.
+    /// </exception>
     public async Task<AuditChainVerification> VerifyFromAsync(
         string segment,
         IReadOnlyList<TDocument> documents,
@@ -369,14 +381,20 @@ public sealed class AuditChainVerifier<TDocument>
     /// <param name="segment">The segment the documents are read from.</param>
     /// <param name="documents">The records after the trusted checkpoint, in ascending sequence order.</param>
     /// <param name="trustedCheckpoint">The verified checkpoint the records after it are checked against.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
+    /// <param name="cancellationToken">Cancels verification before every break after the checkpoint is reported.</param>
     /// <returns>Every break found after the checkpoint, the head, and the trusted checkpoint.</returns>
     /// <remarks>
     ///     The documents must arrive in ascending sequence order. The trusted prefix is not checked: the first record
     ///     after the checkpoint links against <see cref="AuditCheckpoint.Hash" />, and a record at or below the
     ///     trusted sequence is reported as a duplicate because it lies outside the checked suffix.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="trustedCheckpoint" /> covers another segment.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="segment" /> is null, empty, or whitespace, or <paramref name="trustedCheckpoint" /> covers
+    ///     another segment.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="documents" /> or <paramref name="trustedCheckpoint" /> is <see langword="null" />.
+    /// </exception>
     public async Task<AuditChainVerification> VerifyFromAsync(
         string segment,
         IAsyncEnumerable<TDocument> documents,
@@ -731,8 +749,8 @@ public sealed class AuditChainVerifier<TDocument>
     /// <param name="segment">The segment under verification, named in each break.</param>
     /// <param name="documents">The documents read from the segment, in ascending sequence order.</param>
     /// <param name="breaks">The breaks collected so far.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>A task representing the asynchronous verification.</returns>
+    /// <param name="cancellationToken">Cancels the link and hash checks before every break is reported.</param>
+    /// <returns>A task that completes when every document has been checked.</returns>
     /// <remarks>
     ///     The link of a document is compared against the hash stored before it, so a gap breaks the positional link
     ///     of the document after it beside the gap itself. The hash is recomputed with the scheme the document names;

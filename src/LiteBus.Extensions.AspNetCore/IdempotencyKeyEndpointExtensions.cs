@@ -16,8 +16,11 @@ public static class IdempotencyKeyEndpointExtensions
     /// </summary>
     /// <typeparam name="TBuilder">The endpoint convention builder type.</typeparam>
     /// <param name="builder">The route or group builder the filter is added to.</param>
-    /// <param name="configure">Adjusts the filter options.</param>
-    /// <returns>The builder for chaining.</returns>
+    /// <param name="configure">An optional callback that adjusts the filter options.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">The configured header name is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The configured maximum key length is zero or negative.</exception>
     /// <remarks>
     ///     <para>
     ///         The filter runs before the endpoint. It reads the configured header, answers a missing required header
@@ -25,16 +28,8 @@ public static class IdempotencyKeyEndpointExtensions
     ///         stores the validated key in <c>HttpContext.Items</c> for the duration of the invocation. The endpoint
     ///         carries it into the mediation with <see cref="CommandMediationSettingsExtensions" />, and
     ///         <see cref="IdempotencyKeyGuard" /> hands it to the idempotency shortcut as a
-    ///         <see cref="LiteBus.Messaging.Abstractions.SuppliedIdempotencyKey" />:
+    ///         <see cref="LiteBus.Messaging.Abstractions.SuppliedIdempotencyKey" />.
     ///     </para>
-    ///     <code><![CDATA[
-    /// endpoints.MapPost("/orders", async (HttpContext context, ICommandMediator mediator, PlaceOrder command, CancellationToken cancellationToken) =>
-    /// {
-    ///     var settings = new CommandMediationSettings().WithIdempotencyKey(context);
-    ///     var result = await mediator.TrySendAsync(command, settings, cancellationToken).ConfigureAwait(false);
-    ///     return result.ToHttpResult(context, () => Results.Ok());
-    /// }).WithIdempotencyKey();
-    /// ]]></code>
     ///     <para>
     ///         The command must declare
     ///         <see cref="LiteBus.Messaging.Abstractions.IdempotencyDeclaration.KeyedByContext" />, the application must
@@ -53,6 +48,16 @@ public static class IdempotencyKeyEndpointExtensions
     ///         <see cref="CommandMediationSettingsExtensions" />.
     ///     </para>
     /// </remarks>
+    /// <example>
+    ///     <code><![CDATA[
+    /// endpoints.MapPost("/orders", async (HttpContext context, ICommandMediator mediator, PlaceOrder command, CancellationToken cancellationToken) =>
+    /// {
+    ///     var settings = new CommandMediationSettings().WithIdempotencyKey(context);
+    ///     var result = await mediator.TrySendAsync(command, settings, cancellationToken).ConfigureAwait(false);
+    ///     return result.ToHttpResult(context, () => Results.Ok());
+    /// }).WithIdempotencyKey();
+    /// ]]></code>
+    /// </example>
     public static TBuilder WithIdempotencyKey<TBuilder>(
         this TBuilder builder,
         Action<IdempotencyKeyFilterOptions>? configure = null)

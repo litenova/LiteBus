@@ -17,24 +17,22 @@ using Microsoft.EntityFrameworkCore;
 namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Entity Framework Core inbox store that implements writer, lease, and state roles.
+///     Persists inbox envelopes, leases pending envelopes, and applies terminal states through Entity Framework Core.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Relational providers use provider-specific skip-locked lease SQL for PostgreSQL, SQL Server, and MySQL.
-///         The in-memory and SQLite providers use a process-wide lock with translatable queries and the same
-///         visibility rules so unit tests and local SQLite deployments can run without skip-locked SQL.
+///         Relational providers lease with provider-specific skip-locked SQL for PostgreSQL, SQL Server, and MySQL.
+///         The in-memory and SQLite providers lease under a process-wide lock with the same visibility rules.
 ///     </para>
 ///     <para>
 ///         Applications own the <see cref="DbContext" /> and migrations. Call
 ///         <see cref="InboxEntityFrameworkCoreModelExtensions.GetModelBuilderConfiguration" /> from
-///         <c>OnModelCreating</c> to align schema with this store.
+///         <c>OnModelCreating</c> to align the schema with this store.
 ///     </para>
 ///     <para>
 ///         The default <see cref="IInboxStore" /> registration creates a <see cref="DbContext" /> per store call through
-///         <see cref="IDbContextFactory{TContext}" /> and commits inbox rows immediately inside
-///         <see cref="AddAsync(InboxEnvelope, CancellationToken)" />. To
-///         participate in the caller's unit of work, call
+///         <c>IDbContextFactory</c> and commits inbox rows immediately inside
+///         <see cref="AddAsync(InboxEnvelope, CancellationToken)" />. To participate in the caller's unit of work, call
 ///         <see cref="UseExistingDbContext{TContext}(TContext)" /> or stage envelopes with
 ///         <see cref="LiteBusInboxSaveChangesInterceptor" /> before <c>SaveChanges</c>.
 ///     </para>
@@ -62,15 +60,18 @@ public sealed class EfCoreInboxStore :
     private readonly bool _useExplicitClock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxStore" /> class using an EF Core context factory.
+    ///     Creates the store with a context factory that supplies one database context per store operation.
     /// </summary>
-    /// <param name="operationContextFactory">The factory that creates one database context per store operation.</param>
-    /// <param name="options">The store options.</param>
+    /// <param name="operationContextFactory">Factory that creates and disposes one database context per store operation.</param>
+    /// <param name="options">Store table, schema, and lease provider options.</param>
     /// <param name="timeProvider">
     ///     Optional clock for deterministic lease visibility and fallback terminal timestamps; when
     ///     <see langword="null" /> or <see cref="TimeProvider.System" />, relational providers read the authoritative
     ///     database clock.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="operationContextFactory" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     internal EfCoreInboxStore(
         IEfCoreInboxDbContextFactory operationContextFactory,
         EntityFrameworkCoreInboxStoreOptions options,
@@ -85,7 +86,7 @@ public sealed class EfCoreInboxStore :
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxStore" /> class using a custom context factory.
+    ///     Creates the store with a custom context factory delegate.
     /// </summary>
     /// <param name="contextFactory">
     ///     A factory that returns the context for one store operation. The store does not dispose the returned context:
@@ -93,12 +94,15 @@ public sealed class EfCoreInboxStore :
     ///     creates a new context per call must track and dispose those contexts itself; the storage module registration
     ///     avoids this by creating and disposing one context per operation through <c>IDbContextFactory</c>.
     /// </param>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">Store table, schema, and lease provider options.</param>
     /// <param name="timeProvider">
     ///     Optional clock for deterministic lease visibility and fallback terminal timestamps; when
     ///     <see langword="null" /> or <see cref="TimeProvider.System" />, relational providers read the authoritative
     ///     database clock.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contextFactory" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public EfCoreInboxStore(
         Func<CancellationToken, Task<IInboxDbContext>> contextFactory,
         EntityFrameworkCoreInboxStoreOptions options,
@@ -752,12 +756,13 @@ public sealed class EfCoreInboxStore :
     /// <summary>
     ///     Returns a store instance that writes through an existing application <see cref="DbContext" />.
     /// </summary>
-    /// <typeparam name="TContext">The concrete context type.</typeparam>
-    /// <param name="context">The existing context that owns the ambient transaction.</param>
+    /// <typeparam name="TContext">Application database context type that implements <see cref="IInboxDbContext" />.</typeparam>
+    /// <param name="context">Existing context that owns the ambient transaction.</param>
     /// <returns>
     ///     A store bound to <paramref name="context" /> where <see cref="AddAsync(InboxEnvelope, CancellationToken)" />
     ///     stages inserts and defers commit to the caller's <c>SaveChanges</c> call.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
     public ITransactionalInboxStore UseExistingDbContext<TContext>(TContext context)
         where TContext : DbContext, IInboxDbContext
     {
@@ -817,8 +822,8 @@ public sealed class EfCoreInboxStore :
     ///     Applies completed status using tracked entities for providers without bulk update support.
     /// </summary>
     /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The completed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
+    /// <param name="envelopes">Completed envelopes to persist.</param>
+    /// <param name="cancellationToken">Cancels the update before it completes.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
     /// <remarks>
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
@@ -912,8 +917,8 @@ public sealed class EfCoreInboxStore :
     ///     Applies failed status using tracked entities for providers without bulk update support.
     /// </summary>
     /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
+    /// <param name="envelopes">Failed envelopes to persist.</param>
+    /// <param name="cancellationToken">Cancels the update before it completes.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
     /// <remarks>
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
@@ -1005,8 +1010,8 @@ public sealed class EfCoreInboxStore :
     ///     Applies dead-letter status using tracked entities for providers without bulk update support.
     /// </summary>
     /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
+    /// <param name="envelopes">Dead-lettered envelopes to persist.</param>
+    /// <param name="cancellationToken">Cancels the update before it completes.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
     /// <remarks>
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
@@ -1058,7 +1063,7 @@ public sealed class EfCoreInboxStore :
     /// </summary>
     /// <param name="context">The database context.</param>
     /// <param name="entity">The tracked entity carrying the terminal state.</param>
-    /// <param name="cancellationToken">A token that cancels the save.</param>
+    /// <param name="cancellationToken">Cancels the save before it completes.</param>
     /// <returns><see langword="true" /> when the update committed; otherwise, <see langword="false" />.</returns>
     /// <remarks>
     ///     The lease generation is an Entity Framework concurrency token, so a re-lease committed after the tracked
@@ -1484,7 +1489,7 @@ public sealed class EfCoreInboxStore :
     /// <param name="results">The batch results receiving one outcome per missing envelope.</param>
     /// <param name="seenIds">The message identifiers already resolved in the batch.</param>
     /// <param name="seenIdempotencyScopes">The tenant-scoped idempotency keys already resolved in the batch.</param>
-    /// <param name="cancellationToken">A token that cancels the re-insert.</param>
+    /// <param name="cancellationToken">Cancels the re-insert before it completes.</param>
     /// <returns>A task that completes when every missing envelope has a batch result.</returns>
     /// <remarks>
     ///     A failed <c>SaveChanges</c> rolls back every row of the batch, so envelopes that are still missing are
@@ -1807,138 +1812,138 @@ public sealed class EfCoreInboxStore :
     }
 
     /// <summary>
-    ///     Represents one row returned by relational lease SQL.
+    ///     One row returned by relational lease SQL.
     /// </summary>
     private sealed class InboxMessageLeaseRow
     {
         /// <summary>
-        ///     Gets or sets the message identifier column.
+        ///     Message identifier column.
         /// </summary>
         [Column("message_id")]
         public Guid Id { get; set; }
 
         /// <summary>
-        ///     Gets or sets the contract name column.
+        ///     Contract name column.
         /// </summary>
         [Column("contract_name")]
         public string ContractName { get; set; } = string.Empty;
 
         /// <summary>
-        ///     Gets or sets the contract version column.
+        ///     Contract version column.
         /// </summary>
         [Column("contract_version")]
         public int ContractVersion { get; set; }
 
         /// <summary>
-        ///     Gets or sets the payload column.
+        ///     Payload column.
         /// </summary>
         [Column("payload")]
         public string Payload { get; set; } = string.Empty;
 
         /// <summary>
-        ///     Gets or sets the created timestamp column.
+        ///     Created timestamp column.
         /// </summary>
         [Column("created_at")]
         public DateTimeOffset CreatedAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the visible-after column.
+        ///     Visible-after column.
         /// </summary>
         [Column("visible_after")]
         public DateTimeOffset? VisibleAfter { get; set; }
 
         /// <summary>
-        ///     Gets or sets the attempt count column.
+        ///     Attempt count column.
         /// </summary>
         [Column("attempt_count")]
         public int AttemptCount { get; set; }
 
         /// <summary>
-        ///     Gets or sets the status column stored as an integer.
+        ///     Status column stored as an integer.
         /// </summary>
         [Column("status")]
         public int Status { get; set; }
 
         /// <summary>
-        ///     Gets or sets the idempotency key column.
+        ///     Idempotency key column.
         /// </summary>
         [Column("idempotency_key")]
         public string? IdempotencyKey { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lease owner column.
+        ///     Lease owner column.
         /// </summary>
         [Column("lease_owner")]
         public string? LeaseOwner { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lease fencing generation column.
+        ///     Lease fencing generation column.
         /// </summary>
         [Column("lease_generation")]
         public long LeaseGeneration { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lease expiration column.
+        ///     Lease expiration column.
         /// </summary>
         [Column("lease_expires_at")]
         public DateTimeOffset? LeaseExpiresAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the last error column.
+        ///     Last error column.
         /// </summary>
         [Column("last_error")]
         public string? LastError { get; set; }
 
         /// <summary>
-        ///     Gets or sets the correlation identifier column.
+        ///     Correlation identifier column.
         /// </summary>
         [Column("correlation_id")]
         public string? CorrelationId { get; set; }
 
         /// <summary>
-        ///     Gets or sets the causation identifier column.
+        ///     Causation identifier column.
         /// </summary>
         [Column("causation_id")]
         public string? CausationId { get; set; }
 
         /// <summary>
-        ///     Gets or sets the tenant identifier column.
+        ///     Tenant identifier column.
         /// </summary>
         [Column("tenant_id")]
         public string? TenantId { get; set; }
 
         /// <summary>
-        ///     Gets or sets the trace context column stored as JSON text.
+        ///     Trace context column stored as JSON text.
         /// </summary>
         [Column("trace_context")]
         public string? TraceContext { get; set; }
 
         /// <summary>
-        ///     Gets or sets the last attempt timestamp column.
+        ///     Last attempt timestamp column.
         /// </summary>
         [Column("last_attempted_at")]
         public DateTimeOffset? LastAttemptedAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the first failure timestamp column.
+        ///     First failure timestamp column.
         /// </summary>
         [Column("first_failed_at")]
         public DateTimeOffset? FirstFailedAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the dead-letter timestamp column.
+        ///     Dead-letter timestamp column.
         /// </summary>
         [Column("dead_lettered_at")]
         public DateTimeOffset? DeadLetteredAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the most recent lease owner column.
+        ///     Most recent lease owner column.
         /// </summary>
         [Column("last_lease_owner")]
         public string? LastLeaseOwner { get; set; }
 
         /// <summary>
-        ///     Gets or sets the failure type column.
+        ///     Failure type column.
         /// </summary>
         [Column("error_type")]
         public string? ErrorType { get; set; }

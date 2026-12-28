@@ -5,14 +5,12 @@ using System.Threading.Tasks;
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Leases specific outbox messages by identifier, for immediate dispatch of the envelopes a mediation just
-///     committed.
+///     Leases specific outbox messages by identifier for immediate dispatch of envelopes a mediation committed.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A separate interface from <see cref="IOutboxLeaseStore" />, so stores written outside LiteBus keep compiling.
-///         The shipped PostgreSQL, Entity Framework Core and in-memory stores implement it. Immediate dispatch requires
-///         it and fails at composition when the registered store does not.
+///         Immediate dispatch leases through this interface in addition to <see cref="IOutboxLeaseStore" />.
+///         Composition fails when the registered store does not implement it.
 ///     </para>
 ///     <para>
 ///         The lease is atomic and has the same side effects as <see cref="IOutboxLeaseStore.LeasePendingAsync" />:
@@ -28,8 +26,9 @@ public interface IOutboxTargetedLeaseStore
     ///     Leases the listed messages that are still claimable.
     /// </summary>
     /// <param name="request">The identifiers to lease, the owner, the lease duration and the current time.</param>
-    /// <param name="cancellationToken">A token that cancels the lease operation before ownership is recorded.</param>
+    /// <param name="cancellationToken">Cancels the lease operation before ownership is recorded.</param>
     /// <returns>The envelopes claimed by the caller, in no guaranteed order.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="request" /> is <see langword="null" />.</exception>
     Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdAsync(
         OutboxTargetedLeaseRequest request,
         CancellationToken cancellationToken = default);
@@ -39,11 +38,12 @@ public interface IOutboxTargetedLeaseStore
     ///     requested time.
     /// </summary>
     /// <param name="request">The message, the lease owner and generation that fence the release, and the visibility.</param>
-    /// <param name="cancellationToken">A token that cancels the release before it is written.</param>
+    /// <param name="cancellationToken">Cancels the release before it is written.</param>
     /// <returns>
     ///     <see langword="true" /> when the message was still leased by the owner and generation and was released;
     ///     otherwise, <see langword="false" />.
     /// </returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="request" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     Like <c>ReleaseLeaseAsync</c>, the message returns to pending (or failed when it already carries an error),
     ///     its lease is cleared and its attempt count decremented; unlike it, <see cref="OutboxEnvelope.VisibleAfter" />

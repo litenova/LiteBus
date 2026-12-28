@@ -4,51 +4,49 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents the configuration settings that control query mediation behavior.
+///     Per-invocation settings that control how one query mediation runs.
 /// </summary>
 /// <remarks>
-///     QueryMediationSettings allows customizing how queries are processed in the pipeline,
-///     including filtering which handlers participate in query processing.
-///     These settings can be provided when sending queries through the IQueryMediator.
+///     Pass these settings to <see cref="IQueryMediator.QueryAsync{TQueryResult}" /> and the other query mediator
+///     methods to control routing, context items, execution identity, and cause for that one mediation. They do not
+///     change module registration.
 /// </remarks>
 public sealed class QueryMediationSettings
 {
     /// <summary>
-    ///     Gets or initializes the query routing configuration that determines which handlers should execute.
+    ///     Routing configuration deciding which handlers execute for this mediation.
     /// </summary>
     /// <value>
-    ///     A <see cref="QueryRoutingSettings" /> instance containing routing configuration.
+    ///     Default is a new <see cref="QueryRoutingSettings" /> instance.
     /// </value>
     public QueryRoutingSettings Routing { get; init; } = new();
 
     /// <summary>
-    ///     Gets a key-value collection that can be used to pass contextual data through the mediation pipeline.
+    ///     Shared items carried through the pipeline for this mediation, keyed by name.
     /// </summary>
-    /// <remarks>
-    ///     This collection provides a mechanism for different components in the pipeline (such as pre-handlers,
-    ///     post-handlers, or custom middleware) to share state or influence behavior without modifying the
-    ///     command contract itself. For instance, a flag could be set to bypass a certain validation
-    ///     step under specific, controlled conditions.
-    /// </remarks>
+    /// <value>
+    ///     Empty dictionary by default. Pipeline stages read and write entries to share state for this mediation
+    ///     without changing the query contract.
+    /// </value>
     public IDictionary<string, object> Items { get; init; } = new Dictionary<string, object>();
 
     /// <summary>
-    ///     Gets the identity the mediation runs for: the calling principal and the tenant.
+    ///     Identity this mediation runs for: calling principal and tenant.
     /// </summary>
-    /// <remarks>
-    ///     Leave it <see langword="null" /> to inherit the identity of an enclosing mediation or to read it from the
-    ///     registered <see cref="IExecutionIdentityProvider" />. Set it when the caller is known only here, such as a
-    ///     job that runs on behalf of one tenant.
-    /// </remarks>
+    /// <value>
+    ///     <see langword="null" /> by default. The mediator then inherits an enclosing mediation's identity or reads
+    ///     it from the registered <see cref="IExecutionIdentityProvider" />. Set it when the caller is known only
+    ///     here, such as a job running for one tenant.
+    /// </value>
     public ExecutionIdentity? Identity { get; init; }
 
     /// <summary>
-    ///     Gets the committed fact that caused this mediation, or <see langword="null" /> for an application-started or nested mediation.
+    ///     Committed fact that caused this mediation.
     /// </summary>
-    /// <remarks>
-    ///     Leave it <see langword="null" /> when the application starts the mediation. Dispatchers set it from envelope
-    ///     fields when a boundary starts a root mediation, and the mediator copies it into the created execution context.
-    /// </remarks>
+    /// <value>
+    ///     <see langword="null" /> by default, for an application-started or nested mediation. Dispatchers set it
+    ///     from envelope fields for a root mediation, and the mediator copies it into the created execution context.
+    /// </value>
     public MediationCause? Cause { get; init; }
 
     /// <summary>

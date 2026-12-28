@@ -20,9 +20,10 @@ public sealed class InboxModule : ICompositeModule, IRequires<MessageModule>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxModule" /> class.
+    ///     Creates an inbox module from the supplied configuration action.
     /// </summary>
-    /// <param name="configure">The module configuration action.</param>
+    /// <param name="configure">Configures the inbox module builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
     public InboxModule(Action<InboxModuleBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);

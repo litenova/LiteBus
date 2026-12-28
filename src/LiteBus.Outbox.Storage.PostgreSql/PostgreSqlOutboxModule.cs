@@ -12,16 +12,18 @@ using Npgsql;
 namespace LiteBus.Outbox.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL outbox store.
+///     Registers the PostgreSQL outbox store and its schema startup and diagnostic services.
 /// </summary>
 public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<OutboxModule>
 {
     private readonly Action<PostgreSqlOutboxModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlOutboxModule" /> class.
+    ///     Creates a <see cref="PostgreSqlOutboxModule" /> that applies <paramref name="builder" /> when the module
+    ///     builds.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the PostgreSQL outbox store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlOutboxModule(Action<PostgreSqlOutboxModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -287,10 +289,14 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
         private PostgreSqlOutboxStoreRegistration? _registration;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="OutboxStoreHolder" /> class.
+        ///     Creates a holder that lazily creates the shared store and registration from
+        ///     <paramref name="dataSource" /> and <paramref name="options" />.
         /// </summary>
         /// <param name="dataSource">The PostgreSQL data source used by the shared store and registration.</param>
         /// <param name="options">The store options used by the shared store and registration.</param>
+        /// <exception cref="ArgumentNullException">
+        ///     <paramref name="dataSource" /> or <paramref name="options" /> is <see langword="null" />.
+        /// </exception>
         public OutboxStoreHolder(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions options)
         {
             ArgumentNullException.ThrowIfNull(dataSource);
@@ -301,7 +307,7 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
         }
 
         /// <summary>
-        ///     Gets the shared outbox store, creating it with the provider clock on first call.
+        ///     Returns the shared outbox store, creating it with the provider clock on first call.
         /// </summary>
         /// <param name="services">The service provider consulted for a <see cref="TimeProvider" />.</param>
         /// <returns>The singleton store.</returns>
@@ -317,7 +323,7 @@ public sealed class PostgreSqlOutboxModule : IOutboxStorageModule, IRequires<Out
         }
 
         /// <summary>
-        ///     Gets the shared outbox store registration, creating it with the provider clock on first call.
+        ///     Returns the shared outbox store registration, creating it with the provider clock on first call.
         /// </summary>
         /// <param name="services">The service provider consulted for a <see cref="TimeProvider" />.</param>
         /// <returns>The singleton registration.</returns>

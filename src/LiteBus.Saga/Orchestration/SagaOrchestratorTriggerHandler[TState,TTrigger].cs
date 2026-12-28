@@ -9,10 +9,9 @@ namespace LiteBus.Saga.Orchestration;
 /// <typeparam name="TState">The orchestrator state type.</typeparam>
 /// <typeparam name="TTrigger">The message type that starts or resumes the orchestrated workflow.</typeparam>
 /// <remarks>
-///     The framework registers one closed handler per <c>AddOrchestrator</c> call, so an application handler is never
-///     needed: the trigger the outbox delivers, or the event mediator publishes, reaches the runner directly. The
-///     tenant is read from the ambient saga correlation the processor hook stored for the processed envelope, or from
-///     the ambient execution identity when the trigger arrives without an envelope.
+///     One closed handler is registered per <c>AddOrchestrator</c> call; no application handler is needed. The tenant
+///     comes from the ambient saga correlation stored for the processed envelope, or from the ambient execution
+///     identity when the trigger arrives without an envelope.
 /// </remarks>
 public sealed class SagaOrchestratorTriggerHandler<TState, TTrigger> : IEventHandler<TTrigger>
     where TState : class
@@ -23,10 +22,13 @@ public sealed class SagaOrchestratorTriggerHandler<TState, TTrigger> : IEventHan
     private readonly ISagaContext _sagaContext;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaOrchestratorTriggerHandler{TState, TTrigger}" /> class.
+    ///     Creates a trigger handler that runs the orchestrator pass for each delivered trigger.
     /// </summary>
     /// <param name="runner">The runner that executes the orchestration pass for the trigger.</param>
     /// <param name="sagaContext">The ambient saga context that carries the processed envelope tenant.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="runner" /> or <paramref name="sagaContext" /> is <see langword="null" />.
+    /// </exception>
     public SagaOrchestratorTriggerHandler(
         SagaOrchestratorRunner<TState, TTrigger> runner,
         ISagaContext sagaContext)

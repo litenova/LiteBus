@@ -14,11 +14,11 @@ namespace LiteBus.Runtime.Extensions.Microsoft.Hosting;
 public sealed class LiteBusHostValidationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusHostValidationException" /> class with the collected failures.
+    ///     Creates the exception thrown when host validation finds one or more failed registrations.
     /// </summary>
-    /// <param name="failures">The descriptions of the registrations that failed validation.</param>
+    /// <param name="failures">Descriptions of the registrations that failed validation.</param>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="failures" /> is <see langword="null" />.
+    ///     <paramref name="failures" /> is <see langword="null" />.
     /// </exception>
     public LiteBusHostValidationException(IReadOnlyList<string> failures)
         : base(BuildMessage(failures))
@@ -27,7 +27,7 @@ public sealed class LiteBusHostValidationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusHostValidationException" /> class.
+    ///     Creates the exception with an empty <see cref="Failures" /> list.
     /// </summary>
     public LiteBusHostValidationException()
     {
@@ -35,9 +35,9 @@ public sealed class LiteBusHostValidationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusHostValidationException" /> class with a message.
+    ///     Creates the exception with <paramref name="message" /> and an empty <see cref="Failures" /> list.
     /// </summary>
-    /// <param name="message">The exception message.</param>
+    /// <param name="message">Text describing the validation failure.</param>
     public LiteBusHostValidationException(string message)
         : base(message)
     {
@@ -45,11 +45,11 @@ public sealed class LiteBusHostValidationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusHostValidationException" /> class with a message and the
-    ///     exception that caused it.
+    ///     Creates the exception with <paramref name="message" />, <paramref name="innerException" /> as its cause,
+    ///     and an empty <see cref="Failures" /> list.
     /// </summary>
-    /// <param name="message">The exception message.</param>
-    /// <param name="innerException">The exception that caused this validation failure.</param>
+    /// <param name="message">Text describing the validation failure.</param>
+    /// <param name="innerException">The underlying exception that caused the validation failure.</param>
     public LiteBusHostValidationException(string message, Exception innerException)
         : base(message, innerException)
     {
@@ -57,7 +57,7 @@ public sealed class LiteBusHostValidationException : Exception
     }
 
     /// <summary>
-    ///     Gets the descriptions of the registrations that failed validation.
+    ///     Descriptions of the registrations that failed validation.
     /// </summary>
     /// <value>One entry for every problem found during the validation run.</value>
     public IReadOnlyList<string> Failures { get; }

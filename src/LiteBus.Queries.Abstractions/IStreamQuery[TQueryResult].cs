@@ -3,13 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a query that returns a stream of results of type <typeparamref name="TQueryResult" />.
+///     Requests a stream of results of type <typeparamref name="TQueryResult" /> when handled.
 /// </summary>
-/// <typeparam name="TQueryResult">The type of elements in the result stream.</typeparam>
+/// <typeparam name="TQueryResult">The element type yielded when the query is handled.</typeparam>
 /// <remarks>
-///     Stream queries are a specialized type of query that produces multiple results over time
-///     rather than a single result. They're typically used for retrieving large datasets, real-time data,
-///     or implementing pagination patterns. Stream queries are handled by implementing the appropriate
-///     stream query handler and are executed using the StreamAsync method of the IQueryMediator.
+///     Register exactly one stream handler for each stream query type and execute the query through
+///     <c>StreamAsync</c> on <see cref="IQueryMediator" />.
 /// </remarks>
 public interface IStreamQuery<out TQueryResult> : IQuery, IStreamMessage<TQueryResult>;

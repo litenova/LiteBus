@@ -20,9 +20,9 @@ namespace LiteBus.Testing.Projections;
 ///         idempotency means redelivering the same event identifier is a deduplicated no-op.
 ///     </para>
 ///     <para>
-///         Row comparison uses <see cref="EqualityComparer{T}.Default" /> unless a <c>valueComparer</c> is supplied,
-///         so read models should implement value equality (records are the usual choice). Rows are ordered by their
-///         key text before comparison, so insertion order never affects the verdict.
+///         Row comparison uses the default comparer for the read-model type unless a <c>valueComparer</c> is
+///         supplied, so read models should implement value equality (records are the usual choice). Rows are
+///         ordered by their key text before comparison, so insertion order never affects the verdict.
 ///     </para>
 /// </remarks>
 public static class ProjectionAssertions
@@ -37,8 +37,10 @@ public static class ProjectionAssertions
     /// <param name="message">The event to project twice.</param>
     /// <param name="projectionName">The stable projection name used for deduplication.</param>
     /// <param name="valueComparer">The optional read-model comparer; defaults to value equality.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels the assertion run before it completes.</param>
     /// <returns>A task that completes when the projection proves idempotent.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="projection" /> or <paramref name="message" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is <see langword="null" /> or blank.</exception>
     /// <exception cref="ProjectionAssertionException">Repeating the event changed the read-model rows.</exception>
     public static async Task AssertIdempotent<TReadModel, TKey, TEvent>(
         IProjection<TReadModel, TKey, TEvent> projection,
@@ -88,8 +90,10 @@ public static class ProjectionAssertions
     /// <param name="message">The event to redeliver.</param>
     /// <param name="projectionName">The stable projection name used for deduplication.</param>
     /// <param name="valueComparer">The optional read-model comparer; defaults to value equality.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels the assertion run before it completes.</param>
     /// <returns>A task that completes when redelivery proves to be a no-op.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="projection" /> or <paramref name="message" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is <see langword="null" /> or blank.</exception>
     /// <exception cref="ProjectionAssertionException">Redelivery changed the read-model rows.</exception>
     /// <remarks>
     ///     Accumulating projections intentionally change state on every new event, so this helper redelivers the
@@ -134,8 +138,13 @@ public static class ProjectionAssertions
     /// <param name="older">The older event, retried after the newer one in the out-of-order run.</param>
     /// <param name="projectionName">The stable projection name used for deduplication.</param>
     /// <param name="valueComparer">The optional read-model comparer; defaults to value equality.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels the assertion run before it completes.</param>
     /// <returns>A task that completes when the out-of-order retry proves safe.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="projection" />, <paramref name="newer" />, or <paramref name="older" /> is
+    ///     <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is <see langword="null" /> or blank.</exception>
     /// <exception cref="ProjectionAssertionException">The out-of-order retry regressed the read-model rows.</exception>
     /// <remarks>
     ///     The helper compares older-then-newer against newer-then-older. Rows guarded by
@@ -177,8 +186,13 @@ public static class ProjectionAssertions
     /// <param name="older">The older event, retried after the newer one.</param>
     /// <param name="projectionName">The stable projection name used for deduplication.</param>
     /// <param name="valueComparer">The optional read-model comparer; defaults to value equality.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels the assertion run before it completes.</param>
     /// <returns>A task that completes when the out-of-order retry proves safe.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="projection" />, <paramref name="newer" />, or <paramref name="older" /> is
+    ///     <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is <see langword="null" /> or blank.</exception>
     /// <exception cref="ProjectionAssertionException">The out-of-order retry regressed the read-model rows.</exception>
     /// <remarks>
     ///     The helper compares newer-alone against newer-then-older. Read models that implement
@@ -219,8 +233,12 @@ public static class ProjectionAssertions
     /// <param name="events">The event stream applied to both stores.</param>
     /// <param name="projectionName">The stable projection name used for deduplication.</param>
     /// <param name="valueComparer">The optional read-model comparer; defaults to value equality.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels the assertion run before it completes.</param>
     /// <returns>A task that completes when live and rebuilt rows match.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="projection" /> or <paramref name="events" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is <see langword="null" /> or blank.</exception>
     /// <exception cref="ProjectionAssertionException">Live and rebuilt rows differ.</exception>
     /// <remarks>
     ///     Both runs share the same projection instance, so a projection that depends on hidden ambient state
@@ -258,8 +276,12 @@ public static class ProjectionAssertions
     /// <param name="events">The event stream applied to both stores.</param>
     /// <param name="projectionName">The stable projection name used for deduplication.</param>
     /// <param name="valueComparer">The optional read-model comparer; defaults to value equality.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels the assertion run before it completes.</param>
     /// <returns>A task that completes when live and rebuilt rows match.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="projection" /> or <paramref name="events" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is <see langword="null" /> or blank.</exception>
     /// <exception cref="ProjectionAssertionException">Live and rebuilt rows differ.</exception>
     /// <remarks>
     ///     Both runs share the same projection instance, so a projection that depends on hidden ambient state

@@ -26,14 +26,15 @@ public sealed class SqliteTransactionalIdempotencyStore : IIdempotencyStore
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteTransactionalIdempotencyStore" /> class.
+    ///     Creates a scoped idempotency store that writes on the active SQLite transaction, or falls back to an
+    ///     immediate commit when <paramref name="writeMode" /> allows it.
     /// </summary>
     /// <param name="connectionFactory">
     ///     The SQLite connection factory used for immediate-commit fallback, or <see langword="null" /> when
     ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured.
     /// </param>
     /// <param name="transactionProvider">The optional ambient SQLite transaction provider for the current scope.</param>
-    /// <param name="options">The optional idempotency store options.</param>
+    /// <param name="options">The idempotency store options, or <see langword="null" /> for defaults.</param>
     /// <param name="writeMode">Controls behavior when no ambient SQLite transaction is active.</param>
     /// <param name="timeProvider">The optional clock used for claim timestamps and expiration.</param>
     /// <exception cref="ArgumentNullException">

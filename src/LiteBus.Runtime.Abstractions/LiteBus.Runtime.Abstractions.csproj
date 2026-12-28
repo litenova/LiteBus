@@ -1,1 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk"/>
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Description>Module composition, dependency registry, application module, hosting manifest, and diagnostic probe contracts for LiteBus.</Description>
+    </PropertyGroup>
+
+</Project>

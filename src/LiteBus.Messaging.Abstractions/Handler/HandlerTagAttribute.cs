@@ -3,16 +3,14 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Attribute to tag a handler with a specific operational context or scenario.
-///     This helps in selecting the appropriate handler based on the context in which a command or query is executed.
+///     Assigns a single tag that selects the annotated handler for matching mediations.
 /// </summary>
 /// <example>
-///     This example shows how to use the HandlerTagAttribute:
 ///     <code><![CDATA[
 /// [HandlerTag("FrontEnd")]
 /// public class CreateProductCommandValidator : ICommandPreHandler<CreateProductCommand>
 /// {
-///     // validator implementation for frontend-specific validations
+///     // Runs only for mediations that request the FrontEnd tag.
 /// }
 /// ]]></code>
 /// </example>
@@ -20,16 +18,17 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class HandlerTagAttribute : Attribute
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HandlerTagAttribute" /> class.
+    ///     Stores the tag that selects the annotated handler for matching mediations.
     /// </summary>
-    /// <param name="tag">The tag representing the operational context or scenario.</param>
+    /// <param name="tag">The tag that selects the annotated handler for matching mediations.</param>
     public HandlerTagAttribute(string tag)
     {
         Tag = tag;
     }
 
     /// <summary>
-    ///     Gets the tag associated with this attribute.
+    ///     Gets the tag assigned to the annotated handler class.
     /// </summary>
+    /// <value>The operational context tag that selects this handler for a mediation.</value>
     public string Tag { get; }
 }

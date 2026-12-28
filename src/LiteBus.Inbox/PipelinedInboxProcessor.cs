@@ -38,16 +38,21 @@ public sealed class PipelinedInboxProcessor : IInboxProcessor
     private readonly PipelinedMessageProcessor<InboxEnvelope, InboxProcessorOptions> _processor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PipelinedInboxProcessor" /> class.
+    ///     Creates a pipelined processor from lease store, state writer, dispatcher, options, clock, and hooks.
     /// </summary>
-    /// <param name="leaseStore">The lease store used to claim and renew envelope ownership during processing.</param>
-    /// <param name="stateWriter">The state writer used to persist terminal envelope transitions.</param>
-    /// <param name="dispatcher">The dispatcher used to execute each leased envelope.</param>
-    /// <param name="options">The batch, lease, owner, and retry settings for this processor instance.</param>
-    /// <param name="clock">The time provider used for leasing and retry timestamps.</param>
-    /// <param name="hooks">The processor envelope hooks invoked around dispatch.</param>
-    /// <param name="logger">The optional logger for lease, pass, and dispatch diagnostics.</param>
-    /// <param name="dispatchScopeFactory">The optional scope factory used to resolve scoped handlers per message.</param>
+    /// <param name="leaseStore">Lease store that claims and renews envelope ownership during processing.</param>
+    /// <param name="stateWriter">State writer that persists terminal envelope transitions.</param>
+    /// <param name="dispatcher">Dispatcher that executes each leased envelope.</param>
+    /// <param name="options">Batch, lease, owner, and retry settings for the processor.</param>
+    /// <param name="clock">Clock used for leasing and retry timestamps.</param>
+    /// <param name="hooks">Processor envelope hooks invoked around dispatch.</param>
+    /// <param name="logger">Optional logger for lease, pass, and dispatch diagnostics.</param>
+    /// <param name="dispatchScopeFactory">Optional scope factory used to resolve scoped handlers per message.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="leaseStore" />, <paramref name="stateWriter" />, <paramref name="dispatcher" />,
+    ///     <paramref name="options" />, <paramref name="clock" />, or <paramref name="hooks" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public PipelinedInboxProcessor(
         IInboxLeaseStore leaseStore,
         IInboxStateWriter stateWriter,

@@ -25,18 +25,19 @@ public sealed class PostgreSqlHoldProvider : IHoldProvider
     private readonly Func<PostgreSqlHoldLockRequest, CancellationToken, Task>? _lockExecutor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlHoldProvider" /> class.
+    ///     Creates a <see cref="PostgreSqlHoldProvider" /> that runs hold keys as advisory locks on the ambient
+    ///     transaction supplied by <paramref name="transactionProvider" />.
     /// </summary>
-    /// <param name="transactionProvider">The ambient transaction provider bound by the current unit of work.</param>
+    /// <param name="transactionProvider">The ambient transaction provider bound by the current unit of work, or <see langword="null" /> when none is bound.</param>
     public PostgreSqlHoldProvider(IPostgreSqlTransactionProvider? transactionProvider)
         : this(transactionProvider, null)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlHoldProvider" /> class with a lock execution seam.
+    ///     Creates a <see cref="PostgreSqlHoldProvider" /> with a lock execution seam for tests.
     /// </summary>
-    /// <param name="transactionProvider">The ambient transaction provider bound by the current unit of work.</param>
+    /// <param name="transactionProvider">The ambient transaction provider bound by the current unit of work, or <see langword="null" /> when none is bound.</param>
     /// <param name="lockExecutor">Executes one lock request instead of running Npgsql commands on the ambient transaction.</param>
     internal PostgreSqlHoldProvider(
         IPostgreSqlTransactionProvider? transactionProvider,

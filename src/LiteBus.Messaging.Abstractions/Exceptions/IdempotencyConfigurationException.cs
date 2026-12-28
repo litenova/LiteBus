@@ -8,33 +8,28 @@ namespace LiteBus.Messaging.Abstractions;
 ///     or the message declares a context-supplied key and no stage supplied one.
 /// </summary>
 /// <remarks>
-///     <para>
-///         A blank key is a declaration mistake, not a message failure: every message with a blank key shares one key
-///         space, so the first would answer all the others. A missing context-supplied key is a pipeline wiring
-///         mistake, because no guard stored one before the idempotency shortcut ran. Both are reported rather than
-///         defaulted, so the declaration cannot appear to work while doing nothing.
-///     </para>
-///     <para>
-///         This is a configuration error rather than a message failure, so it propagates unchanged instead of reaching
-///         error handlers. See <see cref="MediationExceptionFilters.IsRecoverableMediationException" />.
-///     </para>
+///     A blank key or a missing context-supplied key is a configuration error, not a message failure. The exception
+///     propagates unchanged instead of reaching error handlers. See
+///     <see cref="MediationExceptionFilters.IsRecoverableMediationException" />.
 /// </remarks>
 public sealed class IdempotencyConfigurationException : LiteBusConfigurationException
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyConfigurationException" /> class.
+    ///     Creates the exception with the configuration error message.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
+    /// <param name="message">The message that names the unresolvable idempotency key.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public IdempotencyConfigurationException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyConfigurationException" /> class.
+    ///     Creates the exception with the configuration error message and the causing exception.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
+    /// <param name="message">The message that names the unresolvable idempotency key.</param>
     /// <param name="innerException">The exception that caused this configuration failure.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public IdempotencyConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

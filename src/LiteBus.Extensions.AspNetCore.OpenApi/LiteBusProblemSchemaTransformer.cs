@@ -16,27 +16,18 @@ namespace LiteBus.Extensions.AspNetCore.OpenApi;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The generated <c>ProblemDetails</c> schema carries only <c>type</c>, <c>title</c>, <c>status</c>,
-///         <c>detail</c> and <c>instance</c>, while LiteBus answers refusals with a <c>traceId</c> and, when a
-///         refusal carries a code and <see cref="RefusalProblemOptions.IncludeRefusalCode" /> is
-///         <see langword="true" />, with a <c>code</c> member. For validation refusals written by the default
-///         validation errors writer, it also writes an <c>errors</c> member beside an <c>errorCodes</c> member.
-///         The transformer adds those members to every component schema named in
-///         <see cref="LiteBusProblemSchemaOptions.ProblemSchemaNames" />, so generated clients type the members
-///         the service actually sends. The fixed <c>errors</c> and <c>errorCodes</c> dictionary schemas assume
-///         the default writer; a host that configures another validation errors writer sends a different shape
-///         for those members.
+///         Adds <c>code</c>, <c>traceId</c>, <c>errors</c> and <c>errorCodes</c> members to every component schema
+///         named in <see cref="LiteBusProblemSchemaOptions.ProblemSchemaNames" />. The <c>errors</c> and
+///         <c>errorCodes</c> dictionary schemas assume the default validation errors writer; a host that configures
+///         another writer sends a different shape for those members.
 ///     </para>
 ///     <para>
-///         When <see cref="LiteBusProblemSchemaOptions.IncludeRefusalCodes" /> is set, an
-///         <c>x-litebus-refusal-codes</c> extension is attached to each problem response whose status code has
-///         catalog mappings, listing the refusal codes the catalog answers at that status code, ordered by code.
-///         Only catalogs derived from <see cref="RefusalProblemCatalog" /> expose their mappings; any other
-///         <see cref="IRefusalProblemCatalog" /> implementation leaves responses unannotated.
-///     </para>
-///     <para>
-///         Properties and extensions the document already defines are left untouched: enriching a document twice
-///         changes nothing the second time.
+///         When <see cref="LiteBusProblemSchemaOptions.IncludeRefusalCodes" /> is set, each problem response whose
+///         status code has catalog mappings carries an <c>x-litebus-refusal-codes</c> extension listing the refusal
+///         codes answered at that status code, ordered by code. Only catalogs derived from
+///         <see cref="RefusalProblemCatalog" /> expose their mappings; any other
+///         <see cref="IRefusalProblemCatalog" /> implementation leaves responses unannotated. Members and extensions
+///         the document already defines are left untouched, so enriching a document twice changes nothing.
 ///     </para>
 /// </remarks>
 public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransformer
@@ -67,9 +58,12 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
     private readonly LiteBusProblemSchemaOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusProblemSchemaTransformer" /> class.
+    ///     Creates a transformer that adds LiteBus problem members to problem schemas.
     /// </summary>
     /// <param name="options">The configured problem schema names and refusal code policy.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="options" /> or its value is <see langword="null" />.
+    /// </exception>
     public LiteBusProblemSchemaTransformer(IOptions<LiteBusProblemSchemaOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -99,6 +93,7 @@ public sealed class LiteBusProblemSchemaTransformer : IOpenApiDocumentTransforme
     /// </summary>
     /// <param name="document">The OpenAPI document to enrich.</param>
     /// <param name="catalog">The catalog refusal codes are read from, or <see langword="null" /> to skip refusal codes.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         Applies the same enrichment <see cref="TransformAsync" /> applies, without needing the document

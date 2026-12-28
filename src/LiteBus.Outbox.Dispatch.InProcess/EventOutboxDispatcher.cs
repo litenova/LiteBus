@@ -19,13 +19,9 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This dispatcher is useful when the outbox should replay events into the local LiteBus event pipeline instead
-///         of an external broker. It resolves the stored contract, deserializes the payload, then publishes the event
-///         with the same event mediator semantics as an immediate <c>PublishAsync</c> call.
-///     </para>
-///     <para>
-///         Events that implement <see cref="IEvent" /> are sent through the non-generic publisher overload. POCO events
-///         are published through a closed generic helper cached per event type.
+///         Replays events into the local LiteBus event pipeline rather than an external broker. It resolves the
+///         stored contract, deserializes the payload, then publishes the event with the same event mediator
+///         semantics as an immediate <c>PublishAsync</c> call.
 ///     </para>
 ///     <para>
 ///         An envelope that records one handler publishes to that handler alone; an envelope without a recorded
@@ -73,13 +69,14 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
     private readonly ILogger<EventOutboxDispatcher> _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventOutboxDispatcher" /> class.
+    ///     Creates an <see cref="EventOutboxDispatcher" /> for in-process event publication from stored outbox
+    ///     envelopes.
     /// </summary>
-    /// <param name="eventPublisher">The LiteBus event publisher used as the dispatch target.</param>
-    /// <param name="contractRegistry">The registry used to resolve persisted contracts back to event types.</param>
-    /// <param name="messageSerializer">The serializer used to hydrate the persisted payload.</param>
-    /// <param name="payloadProtector">The optional outbox protector used to decrypt stored payloads before deserialization.</param>
-    /// <param name="options">The dispatch options, or null to require a handler for every dispatched message.</param>
+    /// <param name="eventPublisher">LiteBus event publisher used as the dispatch target.</param>
+    /// <param name="contractRegistry">Registry used to resolve persisted contracts back to event types.</param>
+    /// <param name="messageSerializer">Serializer used to hydrate the persisted payload.</param>
+    /// <param name="payloadProtector">Optional outbox protector used to decrypt stored payloads before deserialization.</param>
+    /// <param name="options">Dispatch options, or <see langword="null" /> to require a handler for every dispatched message.</param>
     /// <param name="dispatchScopeFactory">
     ///     The factory used to create the scope a retry policy evaluation resolves from, or <see langword="null" />
     ///     to evaluate the default policy without a scope.
@@ -87,6 +84,10 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
     /// <param name="clock">The clock retry delays are waited against, or <see langword="null" /> for the system clock.</param>
     /// <param name="reactionRetryOptions">The bound and delay curve for in-dispatch retries, or <see langword="null" /> for the defaults.</param>
     /// <param name="logger">The logger used for reaction retry diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="eventPublisher" />, <paramref name="contractRegistry" />, or
+    ///     <paramref name="messageSerializer" /> is <see langword="null" />.
+    /// </exception>
     public EventOutboxDispatcher(
         IEventMediator eventPublisher,
         IContractReader contractRegistry,
@@ -289,7 +290,7 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
     /// <param name="messageType">The runtime message type resolved from the outbox contract.</param>
     /// <param name="dispatch">The delivery the failed attempt belongs to.</param>
     /// <param name="failure">The exception that ended the attempt.</param>
-    /// <param name="reactionAttempt">The 1-based in-dispatch attempt that just failed.</param>
+    /// <param name="reactionAttempt">The 1-based in-dispatch attempt that failed.</param>
     /// <param name="cancellationToken">A token used to cancel dispatch before the target observes the message.</param>
     /// <returns>
     ///     The policy decision, or <see langword="null" /> when the policy threw and the dispatch must end without

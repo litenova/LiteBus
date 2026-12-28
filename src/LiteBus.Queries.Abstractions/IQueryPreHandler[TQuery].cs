@@ -3,13 +3,10 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a pre-handler that executes before a specific query type <typeparamref name="TQuery" /> is processed.
+///     Runs before the main handler for <typeparamref name="TQuery" />.
 /// </summary>
-/// <typeparam name="TQuery">The specific query type this pre-handler targets.</typeparam>
+/// <typeparam name="TQuery">The query type this pre-handler runs for.</typeparam>
 /// <remarks>
-///     Type-specific query pre-handlers run before the main query handler for the specified query type.
-///     They can be used for query-specific validation, caching, or other cross-cutting concerns that apply
-///     only to the specified query type. Multiple type-specific pre-handlers can be registered for each query type
-///     and will execute in sequence before the actual query handler.
+///     Multiple pre-handlers may be registered for one query type and run in sequence before the main handler.
 /// </remarks>
 public interface IQueryPreHandler<in TQuery> : IMessagePreHandler<TQuery> where TQuery : IQuery;

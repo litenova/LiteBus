@@ -3,8 +3,8 @@ using System;
 namespace LiteBus.Auditing.Storage.Marten;
 
 /// <summary>
-///     The Marten document that records when one audit document was staged but not linked yet, so the linker can
-///     assign chain positions in commit order.
+///     Marten document recording one staged audit document that is not linked yet. The linker assigns chain
+///     positions to staged documents in commit order from these entries.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,30 +21,29 @@ namespace LiteBus.Auditing.Storage.Marten;
 ///         by the unlinked listing, after the entries in storage order.
 ///     </para>
 ///     <para>
-///         The properties are settable rather than init-only because Marten materializes documents through their
-///         setters, the same documented exception the entity types of the relational adapters rely on.
+///         Properties are settable because Marten materializes documents through setters.
 ///     </para>
 /// </remarks>
 public sealed class MartenAuditUnlinkedEntry
 {
     /// <summary>
-    ///     Gets or sets the entry identity, assigned when the document is staged.
+    ///     Entry identity, assigned when the document is staged.
     /// </summary>
     public Guid Id { get; set; }
 
     /// <summary>
-    ///     Gets or sets the segment the staged document belongs to.
+    ///     Segment the staged document belongs to.
     /// </summary>
     public string Segment { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the staged document identity as text, converted with the invariant culture.
+    ///     Staged document identity as text, converted with the invariant culture.
     /// </summary>
     public string DocumentKey { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the tenant the staged document belongs to, or <see langword="null" /> when the stored
-    ///     document type carries no tenant.
+    ///     Tenant the staged document belongs to, or <see langword="null" /> when the stored document type carries
+    ///     no tenant.
     /// </summary>
     /// <remarks>
     ///     Read best-effort from the <c>TenantId</c> property of the staged document when it has one, so erasure by
@@ -53,7 +52,7 @@ public sealed class MartenAuditUnlinkedEntry
     public string? TenantId { get; set; }
 
     /// <summary>
-    ///     Gets or sets when the document was staged.
+    ///     Time the document was staged.
     /// </summary>
     public DateTimeOffset StagedAt { get; set; }
 }

@@ -86,12 +86,16 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
     private readonly RecurringCommandDueRun _dueRun;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandBatchBackgroundService{TSource}" /> class.
+    ///     Sends one batch from a source on each pass for the life of the host.
     /// </summary>
     /// <param name="declaration">The registered declaration carrying the lifecycle and timing settings for the loop.</param>
     /// <param name="scopeFactory">Opens the loop scope once, and a fresh scope for the source on each pass.</param>
     /// <param name="timeProvider">Supplies the delay between passes.</param>
-    /// <param name="logger">Records pass failures and lifecycle transitions, or null to discard them.</param>
+    /// <param name="logger">Records pass failures and lifecycle transitions, or <see langword="null" /> to discard them.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="declaration" />, <paramref name="scopeFactory" />, or <paramref name="timeProvider" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public RecurringCommandBatchBackgroundService(
         RecurringCommandBatchDeclaration<TSource> declaration,
         IMessageDispatchScopeFactory scopeFactory,

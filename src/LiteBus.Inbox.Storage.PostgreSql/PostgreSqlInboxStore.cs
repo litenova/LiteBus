@@ -18,7 +18,7 @@ using NpgsqlTypes;
 namespace LiteBus.Inbox.Storage.PostgreSql;
 
 /// <summary>
-///     PostgreSQL inbox store backed by raw Npgsql commands.
+///     Stores inbox messages in PostgreSQL and leases them to processors with raw Npgsql commands.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -27,9 +27,9 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 ///         processors, and tests can use the smallest required capability.
 ///     </para>
 ///     <para>
-///         Leasing uses `FOR UPDATE SKIP LOCKED` to let multiple processors claim different messages concurrently.
-///         Expired processing leases are eligible for another worker, which gives at-least-once execution after worker
-///         failure.
+///         Leasing selects rows with <c>FOR UPDATE SKIP LOCKED</c>, so processors claim different messages
+///         concurrently. An expired processing lease becomes eligible for another worker, which gives at-least-once
+///         execution after a worker failure.
 ///     </para>
 /// </remarks>
 public sealed class PostgreSqlInboxStore :
@@ -104,15 +104,16 @@ public sealed class PostgreSqlInboxStore :
     private readonly bool _useExplicitClock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlInboxStore" /> class.
+    ///     Creates a store that reads and writes inbox rows on the PostgreSQL data source.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The store options.</param>
+    /// <param name="dataSource">The data source store statements run on.</param>
+    /// <param name="options">The store options. When <see langword="null" />, default options apply.</param>
     /// <param name="timeProvider">
     ///     Optional clock for lease visibility, lease expiration, and terminal timestamp fallbacks. When
     ///     <see langword="null" /> or <see cref="TimeProvider.System" />, leasing reads the authoritative PostgreSQL
     ///     database clock.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     public PostgreSqlInboxStore(
         NpgsqlDataSource dataSource,
         PostgreSqlInboxStoreOptions? options = null,
@@ -833,6 +834,13 @@ public sealed class PostgreSqlInboxStore :
     /// <param name="connection">The existing open connection owned by the caller.</param>
     /// <param name="transaction">The transaction that should contain inbox writes.</param>
     /// <returns>A store instance bound to the supplied connection and transaction.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="transaction" /> does not belong to <paramref name="connection" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException"><paramref name="connection" /> is not open.</exception>
     public ITransactionalInboxStore UseExistingConnection(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(connection);

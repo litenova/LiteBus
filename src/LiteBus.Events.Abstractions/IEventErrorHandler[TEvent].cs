@@ -3,14 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during the processing of a specific
-///     event type <typeparamref name="TEvent" />.
+///     Handles a fault raised while an event of type <typeparamref name="TEvent" /> is being processed.
 /// </summary>
-/// <typeparam name="TEvent">The specific event type this error handler targets.</typeparam>
+/// <typeparam name="TEvent">The event type whose faults this error handler observes.</typeparam>
 /// <remarks>
-///     Event type-specific error handlers provide targeted exception handling for particular event types.
-///     They execute when an exception occurs during the processing of the specified event type.
-///     This allows for implementing specialized error handling strategies for different event types,
-///     such as custom recovery logic, retry policies, or specific error reporting for critical events.
+///     Runs when a pre-handler, handler, or post-handler for <typeparamref name="TEvent" /> throws. Several error
+///     handlers can be registered for the same event type; each observes the fault through the mediation context.
 /// </remarks>
 public interface IEventErrorHandler<TEvent> : IMessageErrorHandler<TEvent, object> where TEvent : notnull;

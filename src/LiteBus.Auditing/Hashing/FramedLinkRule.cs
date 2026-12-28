@@ -33,7 +33,7 @@ public sealed class FramedLinkRule : IAuditLinkRule
     private readonly string _schemeName;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="FramedLinkRule" /> class for the current shipped scheme.
+    ///     Creates a framed link rule for the shipped <see cref="AuditHashSchemeNames.Sha256V2" /> scheme.
     /// </summary>
     /// <remarks>
     ///     The rule frames <see cref="AuditHashSchemeNames.Sha256V2" />. A scheme under any other name is framed by
@@ -46,9 +46,10 @@ public sealed class FramedLinkRule : IAuditLinkRule
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="FramedLinkRule" /> class for the named scheme.
+    ///     Creates a framed link rule for the scheme named <paramref name="schemeName" />.
     /// </summary>
     /// <param name="schemeName">The stable scheme name this rule frames, stored on every document.</param>
+    /// <exception cref="ArgumentException"><paramref name="schemeName" /> is null, empty, or whitespace.</exception>
     public FramedLinkRule(string schemeName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schemeName);

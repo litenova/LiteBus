@@ -13,9 +13,10 @@ public sealed class OutboxWriterCore
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxWriterCore" /> class.
+    ///     Creates an <see cref="OutboxWriterCore" /> from the supplied <paramref name="envelopeFactory" />.
     /// </summary>
-    /// <param name="envelopeFactory">The factory used to create envelopes before persistence.</param>
+    /// <param name="envelopeFactory">Factory used to create envelopes before persistence.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="envelopeFactory" /> is <see langword="null" />.</exception>
     public OutboxWriterCore(IOutboxEnvelopeFactory envelopeFactory)
     {
         ArgumentNullException.ThrowIfNull(envelopeFactory);
@@ -29,8 +30,12 @@ public sealed class OutboxWriterCore
     /// <typeparam name="TEvent">The compile-time event type associated with the enqueue command.</typeparam>
     /// <param name="item">The enqueue item describing the event and metadata.</param>
     /// <param name="persistAsync">The delegate that persists or stages the created envelope.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The typed enqueue receipt returned to callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="item" /> or <paramref name="persistAsync" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The envelope factory returned no envelopes for the enqueue item.</exception>
     /// <remarks>
     ///     Under per-handler delivery the factory returns one envelope per subscribed main handler. Every envelope is
     ///     persisted in handler-name order and the returned receipt describes the first one; the remaining envelopes
@@ -73,8 +78,15 @@ public sealed class OutboxWriterCore
     /// <typeparam name="TEvent">The compile-time event type associated with the enqueue command.</typeparam>
     /// <param name="item">The enqueue item describing the event and metadata.</param>
     /// <param name="persistBatchAsync">The delegate that persists or stages the created envelopes atomically.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The typed enqueue receipt returned to callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="item" /> or <paramref name="persistBatchAsync" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The envelope factory returned no envelopes for the enqueue item, or the append delegate returned a result
+    ///     count that differs from the envelope count.
+    /// </exception>
     /// <remarks>
     ///     Under per-handler delivery the factory returns one envelope per subscribed main handler. Every envelope is
     ///     persisted in handler-name order through one batch call and the returned receipt describes the first one; the
@@ -116,8 +128,12 @@ public sealed class OutboxWriterCore
     /// </summary>
     /// <param name="item">The enqueue item describing the event, message type, and metadata.</param>
     /// <param name="persistAsync">The delegate that persists or stages the created envelope.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The enqueue receipt returned to callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="item" /> or <paramref name="persistAsync" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The envelope factory returned no envelopes for the enqueue item.</exception>
     /// <remarks>
     ///     Under per-handler delivery the factory returns one envelope per subscribed main handler. Every envelope is
     ///     persisted in handler-name order and the returned receipt describes the first one; the remaining envelopes
@@ -158,8 +174,15 @@ public sealed class OutboxWriterCore
     /// </summary>
     /// <param name="item">The enqueue item describing the event, message type, and metadata.</param>
     /// <param name="persistBatchAsync">The delegate that persists or stages the created envelopes atomically.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The enqueue receipt returned to callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="item" /> or <paramref name="persistBatchAsync" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The envelope factory returned no envelopes for the enqueue item, or the append delegate returned a result
+    ///     count that differs from the envelope count.
+    /// </exception>
     /// <remarks>
     ///     Under per-handler delivery the factory returns one envelope per subscribed main handler. Every envelope is
     ///     persisted in handler-name order through one batch call and the returned receipt describes the first one; the
@@ -200,8 +223,14 @@ public sealed class OutboxWriterCore
     /// </summary>
     /// <param name="items">The enqueue items describing each event, message type, and metadata pair.</param>
     /// <param name="persistBatchAsync">The delegate that persists or stages the created envelopes.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The enqueue receipts returned to batch callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> or <paramref name="persistBatchAsync" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The append delegate returned a result count that differs from the envelope count.
+    /// </exception>
     /// <remarks>
     ///     Under per-handler delivery each item fans out to one envelope per subscribed main handler and receipts are
     ///     flattened in item order, then handler-name order within each item.

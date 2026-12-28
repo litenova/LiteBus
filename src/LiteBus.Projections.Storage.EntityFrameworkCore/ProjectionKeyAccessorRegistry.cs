@@ -24,7 +24,8 @@ public sealed class ProjectionKeyAccessorRegistry
     private readonly object _sync = new();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionKeyAccessorRegistry" /> class.
+    ///     Creates an empty registry. Keys without a registered accessor are decomposed by matching
+    ///     primary-key property names on the key type.
     /// </summary>
     public ProjectionKeyAccessorRegistry()
     {
@@ -35,7 +36,12 @@ public sealed class ProjectionKeyAccessorRegistry
     /// </summary>
     /// <typeparam name="TKey">The read-model primary key type.</typeparam>
     /// <param name="accessor">The accessor that decomposes the key.</param>
-    /// <returns>The current registry so registrations chain.</returns>
+    /// <returns>The same registry, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="accessor" /> is <see langword="null" />.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     A different accessor is already registered for <typeparamref name="TKey" />. Call
+    ///     <see cref="Replace{TKey}(IProjectionKeyAccessor{TKey})" /> to override it deliberately.
+    /// </exception>
     public ProjectionKeyAccessorRegistry Register<TKey>(IProjectionKeyAccessor<TKey> accessor)
         where TKey : notnull
     {
@@ -66,7 +72,8 @@ public sealed class ProjectionKeyAccessorRegistry
     /// </summary>
     /// <typeparam name="TKey">The read-model primary key type.</typeparam>
     /// <param name="accessor">The accessor that replaces the current registration.</param>
-    /// <returns>The current registry so registrations chain.</returns>
+    /// <returns>The same registry, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="accessor" /> is <see langword="null" />.</exception>
     public ProjectionKeyAccessorRegistry Replace<TKey>(IProjectionKeyAccessor<TKey> accessor)
         where TKey : notnull
     {

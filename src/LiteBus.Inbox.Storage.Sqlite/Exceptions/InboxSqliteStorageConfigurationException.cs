@@ -8,9 +8,10 @@ namespace LiteBus.Inbox.Storage.Sqlite.Exceptions;
 public sealed class InboxSqliteStorageConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxSqliteStorageConfigurationException" /> class.
+    ///     Creates the exception for an invalid SQLite inbox storage configuration.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The message describing the invalid SQLite inbox storage configuration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public InboxSqliteStorageConfigurationException(string message)
         : base(message)
     {

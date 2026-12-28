@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace LiteBus.Transport.AzureServiceBus;
 
 /// <summary>
-///     Consumes Azure Service Bus deliveries with manual completion support and structured recovery on processor errors.
+///     Consumes Azure Service Bus deliveries with manual completion and restart with backoff after processor errors.
 /// </summary>
 public sealed class AzureServiceBusConsumer : IMessageConsumer
 {
@@ -54,11 +54,16 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureServiceBusConsumer" /> class.
+    ///     Creates a Service Bus consumer from the shared client, transport options, and optional logger.
     /// </summary>
-    /// <param name="client">The shared Service Bus client used to create processors.</param>
-    /// <param name="options">The transport options controlling reconnect backoff.</param>
-    /// <param name="logger">The optional logger for processor recovery diagnostics.</param>
+    /// <param name="client">Shared Service Bus client used to create processors.</param>
+    /// <param name="options">Transport options controlling reconnect backoff.</param>
+    /// <param name="logger">
+    ///     Logger for processor recovery diagnostics, or <see langword="null" /> to discard recovery diagnostics.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public AzureServiceBusConsumer(
         ServiceBusClient client,
         AzureServiceBusTransportOptions options,
@@ -109,10 +114,10 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     A faulted recovery loop is captured into the stop signal instead of thrown here, so the terminal failure
-    ///     surfaces through <see cref="WaitUntilStoppedAsync" />. When the caller cancels the stop wait while the
-    ///     loop is still running, the loop handles are kept and the stopped signal is not raised, so a later
-    ///     <see cref="StopAsync" /> call can finish the drain instead of racing the abandoned loop.
+    ///     A faulted recovery loop is captured into the stop signal and surfaces through
+    ///     <see cref="WaitUntilStoppedAsync" /> instead of being thrown here. When the caller cancels the stop wait
+    ///     while the loop is still running, the loop handles are kept so a later <see cref="StopAsync" /> call can
+    ///     finish the drain.
     /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
@@ -191,8 +196,8 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     When the recovery loop is still running after the stop wait, the lifecycle gate stays alive instead of
-    ///     being disposed underneath the abandoned loop.
+    ///     When the recovery loop is still running after the stop wait, disposal is deferred and a later call retries
+    ///     the stop and cleanup.
     /// </remarks>
     public async ValueTask DisposeAsync()
     {
@@ -218,18 +223,15 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
     ///     Runs the Service Bus processor until cancellation, restarting with exponential backoff after recoverable errors.
     /// </summary>
     /// <remarks>
-    ///     <see cref="ServiceBusException" /> and <see cref="ObjectDisposedException" /> are handled explicitly before
-    ///     the final <see cref="Exception" /> handler, which logs unexpected processor failures and retries with
-    ///     exponential backoff because SDK-specific fault types cannot enumerate every recoverable session failure.
-    ///     A transient <see cref="ServiceBusException" /> is logged with its reason and entity path and the session
-    ///     restarts with backoff. A non-transient <see cref="ServiceBusException" /> is logged as a terminal failure
-    ///     and faults the loop instead of restarting forever. An <see cref="ObjectDisposedException" /> raised while
-    ///     shutdown is cancelling the loop is a clean stop; the same exception without cancellation means the client
-    ///     was disposed underneath the running consumer and faults the loop.
+    ///     A transient <see cref="ServiceBusException" /> is logged with its reason and entity path, and the session
+    ///     restarts with exponential backoff. A non-transient <see cref="ServiceBusException" /> is logged as terminal
+    ///     and faults the loop. An <see cref="ObjectDisposedException" /> during cancellation is a clean stop. The
+    ///     same exception without cancellation faults the loop. Unexpected processor failures are logged and restart
+    ///     the session with backoff.
     /// </remarks>
-    /// <param name="options">The consumer options for the active subscription.</param>
-    /// <param name="handler">The handler invoked for each delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel the recovery loop.</param>
+    /// <param name="options">Consumer options for the active subscription.</param>
+    /// <param name="handler">Handler invoked for each delivery.</param>
+    /// <param name="cancellationToken">Cancels the recovery loop.</param>
     /// <returns>A task that completes when the recovery loop stops.</returns>
     private async Task RunWithRecoveryAsync(
         TransportConsumerOptions options,

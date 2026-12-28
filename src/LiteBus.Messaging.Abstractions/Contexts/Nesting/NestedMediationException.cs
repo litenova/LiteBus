@@ -3,7 +3,7 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents the denial of a nested mediation by a registered <see cref="IMediationNestingRule" />.
+///     Thrown when a registered <see cref="IMediationNestingRule" /> denies a nested mediation.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,7 +20,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class NestedMediationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="NestedMediationException" /> class with a default message.
+    ///     Creates the exception with the default denial message.
     /// </summary>
     public NestedMediationException()
         : base("Nested mediation was denied.")
@@ -30,7 +30,7 @@ public sealed class NestedMediationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="NestedMediationException" /> class with the given message.
+    ///     Creates the exception with a message that describes the denial.
     /// </summary>
     /// <param name="message">The message that describes the denial.</param>
     public NestedMediationException(string message)
@@ -41,8 +41,7 @@ public sealed class NestedMediationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="NestedMediationException" /> class with the given message and
-    ///     inner exception.
+    ///     Creates the exception with a denial message and the causing exception.
     /// </summary>
     /// <param name="message">The message that describes the denial.</param>
     /// <param name="innerException">The exception that caused the denial.</param>
@@ -54,13 +53,14 @@ public sealed class NestedMediationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="NestedMediationException" /> class for a nested mediation a
-    ///     rule denied.
+    ///     Creates the exception for a nested mediation a rule denied.
     /// </summary>
     /// <param name="outer">The message type of the enclosing mediation.</param>
     /// <param name="inner">The message type of the denied nested mediation.</param>
-    /// <param name="reason">Why the rule denied the nested mediation, written for a person.</param>
+    /// <param name="reason">Why the nesting rule denied the nested mediation.</param>
     /// <param name="code">A machine-readable code a boundary can switch on, when the rule supplied one.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="outer" /> or <paramref name="inner" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="reason" /> is blank.</exception>
     public NestedMediationException(Type outer, Type inner, string reason, string? code)
         : base($"Mediation of '{inner?.FullName ?? inner?.Name}' nested inside '{outer?.FullName ?? outer?.Name}' was denied: {reason}")
     {
@@ -93,10 +93,17 @@ public sealed class NestedMediationException : Exception
     /// <summary>
     ///     Gets why the rule denied the nested mediation.
     /// </summary>
+    /// <value>
+    ///     The reason the rule gave, or <see langword="null" /> when the exception was created with a plain message.
+    /// </value>
     public string? Reason { get; }
 
     /// <summary>
     ///     Gets the code the rule supplied, when it supplied one.
     /// </summary>
+    /// <value>
+    ///     The code the rule supplied, or <see langword="null" /> when the rule supplied none or the exception
+    ///     was created with a plain message.
+    /// </value>
     public string? Code { get; }
 }

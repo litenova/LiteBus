@@ -3,13 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a post-handler that executes after a specific command type <typeparamref name="TCommand" /> is
-///     processed.
+///     Runs after <typeparamref name="TCommand" /> succeeds.
 /// </summary>
-/// <typeparam name="TCommand">The specific command type this post-handler targets.</typeparam>
+/// <typeparam name="TCommand">The command type this post-handler runs for.</typeparam>
 /// <remarks>
-///     Type-specific command post-handlers run after the main command handler for the specified command type.
-///     They can be used for command-specific logging, notification, or other cross-cutting concerns that apply
-///     only to the specified command type. Multiple type-specific post-handlers can be registered for each command type.
+///     Runs after the main handler for the command succeeds. Register several post-handlers for logging or
+///     notification scoped to this command type. It does not run on denial, invalid input, or failure.
 /// </remarks>
 public interface ICommandPostHandler<in TCommand> : IMessagePostHandler<TCommand, object> where TCommand : ICommand;

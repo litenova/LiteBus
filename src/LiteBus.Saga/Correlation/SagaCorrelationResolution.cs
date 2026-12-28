@@ -8,7 +8,7 @@ namespace LiteBus.Saga.Correlation;
 public sealed record SagaCorrelationResolution
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaCorrelationResolution" /> class.
+    ///     Creates a correlation resolution from the business key resolved for one message.
     /// </summary>
     /// <param name="correlation">The saga correlation built from the business key.</param>
     /// <param name="canStart">Whether the message may create the saga instance when no row exists.</param>
@@ -19,12 +19,12 @@ public sealed record SagaCorrelationResolution
     }
 
     /// <summary>
-    ///     Gets the saga correlation built from the business key.
+    ///     The saga correlation built from the business key.
     /// </summary>
     public SagaCorrelation Correlation { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the message may create the saga instance when no row exists.
+    ///     <see langword="true" /> when the message may create the saga instance when no row exists.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> for a message registered through <c>StartsWith</c>; <see langword="false" />

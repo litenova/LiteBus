@@ -9,7 +9,8 @@ using LiteBus.Messaging.Abstractions.Processing;
 namespace LiteBus.Testing;
 
 /// <summary>
-///     Chaos fixture that expires a lease while dispatch is in progress.
+///     Forces lease renewal to fail for one message while dispatch is in progress, so the lease expires
+///     mid-dispatch.
 /// </summary>
 public sealed class ChaosLeaseExpiryFixture
 {
@@ -18,10 +19,11 @@ public sealed class ChaosLeaseExpiryFixture
     private readonly Guid _targetMessageId;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ChaosLeaseExpiryFixture" /> class.
+    ///     Creates a fixture over <paramref name="inner" /> that fails lease renewal for <paramref name="targetMessageId" />.
     /// </summary>
     /// <param name="inner">The backing in-memory store that owns envelope state.</param>
     /// <param name="targetMessageId">The message identifier whose lease should expire mid-dispatch.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="inner" /> is <see langword="null" />.</exception>
     public ChaosLeaseExpiryFixture(InMemoryInboxStore inner, Guid targetMessageId)
     {
         ArgumentNullException.ThrowIfNull(inner);
@@ -48,10 +50,11 @@ public sealed class ChaosLeaseExpiryFixture
         private readonly Guid _targetMessageId;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="ChaosLeaseStore" /> class.
+        ///     Creates a lease store over <paramref name="inner" /> that reports renewal failure for <paramref name="targetMessageId" />.
         /// </summary>
         /// <param name="inner">The backing store used for leasing operations.</param>
         /// <param name="targetMessageId">The message whose lease renewal should fail.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="inner" /> is <see langword="null" />.</exception>
         public ChaosLeaseStore(InMemoryInboxStore inner, Guid targetMessageId)
         {
             ArgumentNullException.ThrowIfNull(inner);

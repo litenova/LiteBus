@@ -15,7 +15,7 @@ namespace LiteBus.Auditing.Anchors.Timestamping;
 public sealed class Rfc3161TimestampException : InvalidOperationException
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Rfc3161TimestampException" /> class.
+    ///     Creates an exception thrown when an audit checkpoint cannot be time-stamped with RFC 3161.
     /// </summary>
     /// <param name="message">The message describing which checkpoint could not be time-stamped and why.</param>
     public Rfc3161TimestampException(string message)
@@ -24,7 +24,7 @@ public sealed class Rfc3161TimestampException : InvalidOperationException
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Rfc3161TimestampException" /> class.
+    ///     Creates an exception thrown when an audit checkpoint cannot be time-stamped with RFC 3161.
     /// </summary>
     /// <param name="message">The message describing which checkpoint could not be time-stamped and why.</param>
     /// <param name="innerException">The transport or protocol exception the authority exchange failed with.</param>

@@ -14,8 +14,7 @@ namespace LiteBus.Outbox.Abstractions;
 public sealed class OutboxReactionRetryOptions
 {
     /// <summary>
-    ///     Gets or sets a value indicating whether a reaction that met a storage conflict publishes again inside
-    ///     the same dispatch.
+    ///     Whether a reaction that met a storage conflict publishes again inside the same dispatch.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> by default. <see langword="false" /> keeps conflicts on the ordinary envelope
@@ -24,7 +23,7 @@ public sealed class OutboxReactionRetryOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    ///     Gets or sets the total in-dispatch attempts per delivery, including the first one.
+    ///     Total in-dispatch attempts per delivery, including the first attempt.
     /// </summary>
     /// <value>
     ///     Three by default. The dispatcher enforces this bound for every policy, including replacements, so a
@@ -34,19 +33,19 @@ public sealed class OutboxReactionRetryOptions
     public int MaxAttempts { get; set; } = 3;
 
     /// <summary>
-    ///     Gets or sets the delay before the first in-dispatch retry. Subsequent delays double per attempt.
+    ///     Delay before the first in-dispatch retry; later delays double per attempt.
     /// </summary>
     /// <value>One hundred milliseconds by default. Must not be negative.</value>
     public TimeSpan InitialDelay { get; set; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
-    ///     Gets or sets the upper bound on a calculated in-dispatch retry delay.
+    ///     Upper bound on a calculated in-dispatch retry delay.
     /// </summary>
     /// <value>Five seconds by default. Must not be negative.</value>
     public TimeSpan MaxDelay { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    ///     Gets or sets a value indicating whether in-dispatch retry delays include jitter.
+    ///     Whether in-dispatch retry delays include jitter.
     /// </summary>
     /// <value>
     ///     When <see langword="true" /> (the default), applies a random plus or minus 20% jitter factor to the calculated

@@ -14,23 +14,12 @@ namespace LiteBus.Projections;
 ///     Registers projection execution services and wires one event handler per projection into the shared message registry.
 /// </summary>
 /// <remarks>
-///     <para>
-///         For every registered projection the module registers the closed
-///         <c>StatelessProjectionHandler</c> or <c>StatefulProjectionHandler</c> type into the shared
-///         <see cref="IMessageRegistry" /> with the projection's <see cref="ProjectionDescriptor.SubscriberName" />,
-///         so the event mediator fans a published event out to each projection and the outbox dispatches and retries
-///         each projection with per-handler delivery under the projection's name rather than the adapter's full type
-///         name. The adapter types carry no per-projection attributes themselves; the handler descriptor carries the
-///         projection's <c>SubscriberName</c>, and the immediate dispatch flag travels on its
-///         <see cref="ProjectionDescriptor" />.
-///     </para>
-///     <para>
-///         Handler types are registered in dependency injection by plain type, the same shape
-///         <c>ModuleRegistration.RegisterNewHandlers</c> uses, so a snapshot taken by a module that builds later
-///         repeats an identical descriptor instead of conflicting with it. The handlers resolve everything they
-///         need from the container: the projection, the transaction runner, the ambient execution context, and the
-///         projection registry that names them.
-///     </para>
+///     For every registered projection the module registers the closed projection handler type into
+///     the shared <see cref="IMessageRegistry" /> with the projection's
+///     <see cref="ProjectionDescriptor.SubscriberName" />, so the event mediator fans a published event
+///     out to each projection and the outbox dispatches and retries each one under the projection's
+///     name. Handlers resolve the projection, the transaction runner, the execution context, and the
+///     projection registry from the container.
 /// </remarks>
 public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule>
 {
@@ -41,10 +30,12 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
     private ProjectionModuleBuilder? _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionModule" /> class.
+    ///     Creates the module with one projection configuration callback. Calling
+    ///     <c>AddProjections</c> again on a registered module adds configuration instead of
+    ///     registering a second module.
     /// </summary>
     /// <param name="configure">The projection configuration callback.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="configure" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
     public ProjectionModule(Action<ProjectionModuleBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -76,7 +67,7 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
     /// <param name="builderAction">The additional projection configuration callback.</param>
     /// <param name="registerChild">Registers each newly declared child module with the module registry.</param>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="builderAction" /> or <paramref name="registerChild" /> is <see langword="null" />.
+    ///     <paramref name="builderAction" /> or <paramref name="registerChild" /> is <see langword="null" />.
     /// </exception>
     /// <remarks>
     ///     Called by the registration extensions when <c>AddProjections</c> configures an already registered

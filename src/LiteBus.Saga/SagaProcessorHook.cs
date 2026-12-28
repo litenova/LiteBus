@@ -57,7 +57,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     private readonly ILogger<SagaProcessorHook>? _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaProcessorHook" /> class.
+    ///     Creates a processor hook that loads and persists saga state around durable message dispatch.
     /// </summary>
     /// <param name="sagaStore">The durable saga store.</param>
     /// <param name="stateTypeRegistry">The registry that maps saga definition identifiers to state types.</param>
@@ -65,7 +65,14 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     /// <param name="serializer">The serializer used to snapshot saga state for change detection.</param>
     /// <param name="context">The ambient saga context exposed to handlers.</param>
     /// <param name="contractReader">The contract reader used to resolve message types for business-key correlation.</param>
-    /// <param name="logger">The logger used for skipped continuer diagnostics.</param>
+    /// <param name="logger">
+    ///     Logger for skipped continuer and blank business-key diagnostics, or <see langword="null" /> for no logging.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="sagaStore" />, <paramref name="stateTypeRegistry" />, <paramref name="correlationResolver" />,
+    ///     <paramref name="serializer" />, <paramref name="context" />, or <paramref name="contractReader" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public SagaProcessorHook(
         ISagaStore sagaStore,
         ISagaStateTypeRegistry stateTypeRegistry,
@@ -263,7 +270,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     /// </summary>
     /// <param name="envelope">The processor envelope.</param>
     /// <param name="messageType">The registered CLR message type resolved from the envelope contract.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels business-key resolution before completion.</param>
     /// <returns>
     ///     The business-key resolution, or <see langword="null" /> when the selector returned a blank key. The caller
     ///     then logs a warning and suppresses the dispatch, so the handler never runs without a saga scope. The
@@ -458,7 +465,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     /// <summary>
     ///     Persists completion intent, reloading only when a concurrent writer advanced the saga version.
     /// </summary>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels completion persistence before completion.</param>
     /// <returns>A task that completes when the saga is completed or already completed.</returns>
     /// <remarks>
     ///     Completion is idempotent and can be retried against a newer version. Dirty state is never retried here because
@@ -543,7 +550,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     /// </summary>
     /// <param name="stateType">The saga state type that closes the generic serializer call.</param>
     /// <param name="state">The state object.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels serialization before completion.</param>
     /// <returns>The serialized state JSON.</returns>
     /// <remarks>
     ///     The generic call is closed over the runtime state type so serializers that depend on the compile-time
@@ -626,7 +633,7 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     /// </summary>
     /// <param name="serializer">The message serializer.</param>
     /// <param name="state">The state object.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels serialization before completion.</param>
     /// <returns>The serialized state JSON.</returns>
     private delegate Task<string> SerializeStateInvoker(
         IMessageSerializer serializer,
@@ -639,12 +646,12 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
     private sealed class CorrelationGate
     {
         /// <summary>
-        ///     Gets the semaphore that serializes one saga correlation.
+        ///     Semaphore that serializes one saga correlation.
         /// </summary>
         internal SemaphoreSlim Semaphore { get; } = new(1, 1);
 
         /// <summary>
-        ///     Gets or sets the number of active owners and waiters.
+        ///     Number of active owners and waiters.
         /// </summary>
         internal int WaiterCount { get; set; }
 

@@ -9,7 +9,7 @@ using Npgsql;
 namespace LiteBus.Commands.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL idempotency store.
+///     Registers the PostgreSQL idempotency store as a child of the commands module.
 /// </summary>
 /// <remarks>
 ///     Declared as a child of <see cref="CommandModule" /> through
@@ -21,9 +21,10 @@ public sealed class PostgreSqlIdempotencyModule : IModule, IRequires<CommandModu
     private readonly Action<PostgreSqlIdempotencyModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlIdempotencyModule" /> class.
+    ///     Creates the module. The configuration action runs during composition and sets the data source and options.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configures the data source, options, and schema initialization for this module.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlIdempotencyModule(Action<PostgreSqlIdempotencyModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

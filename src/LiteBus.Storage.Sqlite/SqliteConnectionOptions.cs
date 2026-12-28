@@ -3,22 +3,31 @@ using Microsoft.Data.Sqlite;
 namespace LiteBus.Storage.Sqlite;
 
 /// <summary>
-///     Supplies the connection string or existing connection used by a LiteBus SQLite storage module.
+///     Connection string or existing connection, plus pragma settings, for a SQLite storage module.
 /// </summary>
 public sealed record SqliteConnectionOptions
 {
     /// <summary>
-    ///     Gets the SQLite connection string used when the module opens its own connections.
+    ///     Connection string the module uses to open its own connections.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default. Set it when <see cref="ExistingConnection" /> is unset.
+    /// </value>
     public string? ConnectionString { get; init; }
 
     /// <summary>
-    ///     Gets a caller-supplied open connection that the module shares without taking ownership.
+    ///     Caller-supplied open connection the module shares without taking ownership.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default, which makes the module open its own connections.
+    /// </value>
     public SqliteConnection? ExistingConnection { get; init; }
 
     /// <summary>
-    ///     Gets the pragma and concurrency retry options applied to connections.
+    ///     Pragma and concurrency retry options applied to opened connections.
     /// </summary>
+    /// <value>
+    ///     A new <see cref="SqlitePragmaOptions" /> instance by default.
+    /// </value>
     public SqlitePragmaOptions PragmaOptions { get; init; } = new();
 }

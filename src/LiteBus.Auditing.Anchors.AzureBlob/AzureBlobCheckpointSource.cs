@@ -17,10 +17,18 @@ public sealed class AzureBlobCheckpointSource : ICheckpointSource
     private readonly AzureBlobCheckpointAnchorOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureBlobCheckpointSource" /> class.
+    ///     Creates a source that reads the latest checkpoint of a segment back from Azure Blob Storage.
     /// </summary>
     /// <param name="client">The shared blob service client checkpoints are read with.</param>
     /// <param name="options">The anchor settings naming the container and the blob name prefix.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     The connection string is blank or malformed, the container name breaks Azure naming rules, or the blob
+    ///     name prefix starts with a slash.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The immutability retention is set without being positive.</exception>
     public AzureBlobCheckpointSource(BlobServiceClient client, AzureBlobCheckpointAnchorOptions options)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -37,6 +45,10 @@ public sealed class AzureBlobCheckpointSource : ICheckpointSource
     ///     <see cref="AzureBlobCheckpointAnchorException" /> instead of being skipped, so a damaged anchor cannot
     ///     pass as the latest checkpoint. Storage I/O failures surface as the Azure SDK exception.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
+    /// <exception cref="AzureBlobCheckpointAnchorException">
+    ///     A checkpoint blob is unreadable or carries a format the anchor does not recognize.
+    /// </exception>
     public async ValueTask<AuditCheckpoint?> GetLatestAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);

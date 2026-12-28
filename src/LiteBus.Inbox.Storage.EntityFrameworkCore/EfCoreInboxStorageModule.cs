@@ -9,16 +9,18 @@ using LiteBus.Runtime.Abstractions.Extensions;
 namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Registers the Entity Framework Core inbox store with LiteBus dependency injection.
+///     Registers the Entity Framework Core inbox store, its context factory, and its startup check as a child of
+///     <see cref="InboxModule" />.
 /// </summary>
 public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<InboxModule>
 {
     private readonly Action<EfCoreInboxStorageModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxStorageModule" /> class.
+    ///     Creates the module from the action that configures the inbox database context type and store options.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Action that configures the inbox storage builder at module build time.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public EfCoreInboxStorageModule(Action<EfCoreInboxStorageModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

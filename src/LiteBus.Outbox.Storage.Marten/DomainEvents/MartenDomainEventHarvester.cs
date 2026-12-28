@@ -29,10 +29,13 @@ public sealed class MartenDomainEventHarvester : IDomainEventHarvester
     private readonly IDocumentSession _session;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenDomainEventHarvester" /> class.
+    ///     Creates the harvester over a scoped document session with the supplied domain event accessors.
     /// </summary>
-    /// <param name="session">The document session whose pending inserts, updates, and deletions are harvested.</param>
-    /// <param name="accessors">The shared accessor pairs that read one tracked document.</param>
+    /// <param name="session">Document session whose pending inserts, updates, and deletions are harvested.</param>
+    /// <param name="accessors">Shared accessor pairs that read domain events from one tracked document.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="session" /> or <paramref name="accessors" /> is <see langword="null" />.
+    /// </exception>
     public MartenDomainEventHarvester(IDocumentSession session, DomainEventAccessors accessors)
     {
         ArgumentNullException.ThrowIfNull(session);

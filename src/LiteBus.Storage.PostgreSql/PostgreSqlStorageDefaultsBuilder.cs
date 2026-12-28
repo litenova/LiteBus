@@ -8,28 +8,42 @@ namespace LiteBus.Storage.PostgreSql;
 ///     Configures the shared PostgreSQL defaults applied to every PostgreSQL storage bridge without its own
 ///     data source.
 /// </summary>
+/// <example>
+///     Register shared defaults once, before the storage bridges that should share them:
+///     <code>
+///         liteBus.UsePostgreSqlDefaults(postgres =>
+///         {
+///             postgres.UseConnectionString(configuration.GetConnectionString("OrdersDb")!);
+///         });
+///     </code>
+/// </example>
 public sealed class PostgreSqlStorageDefaultsBuilder
 {
     /// <summary>
-    ///     Gets the shared data source the defaults carry, or <see langword="null" /> when none is configured yet.
+    ///     Shared data source the defaults carry.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> until <see cref="UseDataSource(NpgsqlDataSource)" /> or
+    ///     <see cref="UseConnectionString(string)" /> is called.
+    /// </value>
     public NpgsqlDataSource? DataSource { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether the defaults module disposes <see cref="DataSource" /> on shutdown.
+    ///     Whether the defaults module disposes <see cref="DataSource" /> on shutdown.
     /// </summary>
     internal bool OwnsDataSource { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether bridges that did not disable schema initialization register their
-    ///     schema initializers.
+    ///     Whether bridges that did not disable schema initialization register their schema initializers.
     /// </summary>
+    /// <value>Default is <see langword="true" />.</value>
     public bool EnableSchemaInitialization { get; private set; } = true;
 
     /// <summary>
-    ///     Gets the ambient transaction mode a bridge adopts when it enables ambient registration without naming
-    ///     a different mode.
+    ///     Ambient transaction mode a bridge adopts when it enables ambient registration without naming a
+    ///     different mode.
     /// </summary>
+    /// <value>Default is <see cref="TransactionalWriteMode.RequireActiveTransaction" />.</value>
     public TransactionalWriteMode AmbientTransactionMode { get; private set; } =
         TransactionalWriteMode.RequireActiveTransaction;
 

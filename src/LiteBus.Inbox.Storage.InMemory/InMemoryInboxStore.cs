@@ -13,7 +13,7 @@ using LiteBus.Runtime.Abstractions.Diagnostics;
 namespace LiteBus.Inbox.Storage.InMemory;
 
 /// <summary>
-///     Thread-safe in-memory inbox store for unit tests and local development.
+///     Holds inbox envelopes in a process-local dictionary for unit tests and local development.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -42,13 +42,17 @@ public sealed class InMemoryInboxStore :
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryInboxStore" /> class.
+    ///     Creates an empty store with the supplied capacity and lease options.
     /// </summary>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">Store capacity and lease options, or <see langword="null" /> for the defaults.</param>
     /// <param name="timeProvider">
-    ///     The clock used for lease expiry when a lease request omits
-    ///     <see cref="InboxLeaseRequest.Now" />, and for terminal timestamps on envelopes that carry none.
+    ///     Clock used for lease expiry when a lease request omits <see cref="InboxLeaseRequest.Now" />,
+    ///     and for terminal timestamps on envelopes that carry none. <see langword="null" /> selects
+    ///     <see cref="TimeProvider.System" />.
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="options" /> carries a negative capacity or a default lease duration of zero or less.
+    /// </exception>
     public InMemoryInboxStore(InMemoryInboxStoreOptions? options = null, TimeProvider? timeProvider = null)
     {
         _options = options ?? new InMemoryInboxStoreOptions();
@@ -69,9 +73,11 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets the number of commands currently stored.
+    ///     Counts the envelopes currently stored, read under the store lock.
     /// </summary>
-    /// <returns>The stored command count.</returns>
+    /// <value>
+    ///     The stored envelope count at the time of the call.
+    /// </value>
     public int Count
     {
         get
@@ -388,10 +394,11 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets the stored envelope for the given message identifier.
+    ///     Returns the stored envelope for a message identifier.
     /// </summary>
-    /// <param name="messageId">The message identifier.</param>
+    /// <param name="messageId">Identifier of the envelope to return.</param>
     /// <returns>The stored envelope.</returns>
+    /// <exception cref="KeyNotFoundException">No envelope with <paramref name="messageId" /> is stored.</exception>
     public InboxEnvelope Get(Guid messageId)
     {
         lock (_sync)
@@ -401,7 +408,7 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of all stored envelopes.
+    ///     Returns a snapshot of all stored envelopes.
     /// </summary>
     /// <returns>All envelopes currently held by the store.</returns>
     public IReadOnlyList<InboxEnvelope> GetAll()
@@ -413,10 +420,10 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of stored envelopes filtered by status.
+    ///     Returns a snapshot of stored envelopes with a given status.
     /// </summary>
-    /// <param name="status">The status value to match.</param>
-    /// <returns>All envelopes with the supplied status.</returns>
+    /// <param name="status">Status an envelope must carry to be included.</param>
+    /// <returns>All envelopes with the given status.</returns>
     public IReadOnlyList<InboxEnvelope> GetAll(InboxStatus status)
     {
         lock (_sync)
@@ -426,10 +433,11 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of stored envelopes filtered by contract name.
+    ///     Returns a snapshot of stored envelopes with a given contract name.
     /// </summary>
-    /// <param name="contractName">The contract name to match.</param>
-    /// <returns>All envelopes with the supplied contract name.</returns>
+    /// <param name="contractName">Contract name an envelope must carry to be included.</param>
+    /// <returns>All envelopes with the given contract name.</returns>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" />, empty, or whitespace.</exception>
     public IReadOnlyList<InboxEnvelope> GetAll(string contractName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -441,11 +449,12 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of stored envelopes filtered by status and contract name.
+    ///     Returns a snapshot of stored envelopes matching both a given status and contract name.
     /// </summary>
-    /// <param name="status">The status value to match.</param>
-    /// <param name="contractName">The contract name to match.</param>
-    /// <returns>All envelopes matching both filters.</returns>
+    /// <param name="status">Status an envelope must carry to be included.</param>
+    /// <param name="contractName">Contract name an envelope must carry to be included.</param>
+    /// <returns>All envelopes matching both values.</returns>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" />, empty, or whitespace.</exception>
     public IReadOnlyList<InboxEnvelope> GetAll(InboxStatus status, string contractName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -459,7 +468,7 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Removes every stored command so a test can start from an empty store.
+    ///     Removes every stored envelope and idempotency entry, so a test can start from an empty store.
     /// </summary>
     public void Clear()
     {

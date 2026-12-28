@@ -13,7 +13,7 @@ public static class SqliteAmbientTransaction
     private static readonly AsyncLocal<ScopeSlot?> FlowSlot = new();
 
     /// <summary>
-    ///     Gets the currently active ambient SQLite transaction scope, or <see langword="null" /> when none is active.
+    ///     Active ambient SQLite transaction scope for the current flow, or <see langword="null" /> when none is active.
     /// </summary>
     public static SqliteAmbientTransactionScope? Current
     {
@@ -54,11 +54,12 @@ public static class SqliteAmbientTransaction
     ///     Starts a new active ambient SQLite transaction scope and returns it for deterministic deactivation and
     ///     disposal.
     /// </summary>
-    /// <param name="connection">The open SQLite connection owning the transaction.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
+    /// <param name="connection">Open connection that owns <paramref name="transaction" />.</param>
+    /// <param name="transaction">Active transaction that enlisted writes join.</param>
     /// <param name="scopeServices">Optional DI scope services of the outer transaction owner.</param>
     /// <param name="databaseKey">Optional normalized database key identifying which SQLite database the transaction belongs to.</param>
     /// <returns>The pushed <see cref="SqliteAmbientTransactionScope" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.</exception>
     public static SqliteAmbientTransactionScope Push(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -119,7 +120,7 @@ public static class SqliteAmbientTransaction
     private sealed class ScopeSlot
     {
         /// <summary>
-        ///     Gets or sets the active ambient scope for the slot.
+        ///     Active ambient scope held for the current flow.
         /// </summary>
         public SqliteAmbientTransactionScope? Current { get; set; }
     }

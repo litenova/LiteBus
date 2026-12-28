@@ -10,16 +10,19 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Outbox.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite outbox store.
+///     Registers the SQLite outbox store, its schema diagnostic check, and its schema startup task when schema
+///     initialization is enabled.
 /// </summary>
 public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxModule>
 {
     private readonly Action<SqliteOutboxModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxModule" /> class.
+    ///     Creates the module with a builder action that configures the SQLite outbox connection, options, and
+    ///     transaction mode.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the SQLite outbox module builder before services are registered.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public SqliteOutboxModule(Action<SqliteOutboxModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

@@ -43,7 +43,7 @@ internal static class MediationTelemetry
         Meter.CreateCounter<long>(LiteBusMediationTelemetry.DecisionsInstrumentName);
 
     /// <summary>
-    ///     Gets or sets what is recorded.
+    ///     Telemetry options configured once at composition.
     /// </summary>
     /// <remarks>
     ///     Set once by the messaging module during composition. A process hosting two LiteBus compositions shares one

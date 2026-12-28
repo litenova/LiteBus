@@ -22,9 +22,10 @@ public sealed class PostgreSqlStorageDefaultsModule : IModule
     private readonly Action<PostgreSqlStorageDefaultsBuilder> _configure;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlStorageDefaultsModule" /> class.
+    ///     Creates a <see cref="PostgreSqlStorageDefaultsModule" /> that applies <paramref name="configure" /> when
+    ///     the module builds.
     /// </summary>
-    /// <param name="configure">The shared defaults configuration action.</param>
+    /// <param name="configure">The action that configures the shared PostgreSQL defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
     public PostgreSqlStorageDefaultsModule(Action<PostgreSqlStorageDefaultsBuilder> configure)
     {

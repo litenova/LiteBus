@@ -14,17 +14,23 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 public sealed record AzureBlobCheckpointAnchorOptions
 {
     /// <summary>
-    ///     Gets or sets the Azure Storage connection string used to create the shared blob service client.
+    ///     Azure Storage connection string used to create the shared blob service client.
     /// </summary>
+    /// <value>
+    ///     Required. No default; the property must be set before the options are used.
+    /// </value>
     public required string ConnectionString { get; set; }
 
     /// <summary>
-    ///     Gets or sets the blob container holding checkpoint blobs. It is created with the first published checkpoint.
+    ///     Blob container holding checkpoint blobs. The container is created with the first published checkpoint.
     /// </summary>
+    /// <value>
+    ///     Required. No default; the property must be set before the options are used.
+    /// </value>
     public required string ContainerName { get; set; }
 
     /// <summary>
-    ///     Gets or sets the blob name prefix checkpoint blobs are written under.
+    ///     Blob name prefix checkpoint blobs are written under.
     /// </summary>
     /// <value>
     ///     The prefix with a trailing slash appended when missing. Empty by default, which writes checkpoints at the
@@ -33,7 +39,7 @@ public sealed record AzureBlobCheckpointAnchorOptions
     public string BlobNamePrefix { get; set; } = "";
 
     /// <summary>
-    ///     Gets or sets how long an unlocked immutability policy protects a checkpoint blob after it is written.
+    ///     Duration an unlocked immutability policy protects a checkpoint blob after it is written.
     /// </summary>
     /// <value>
     ///     The retention counted from each publish, or <see langword="null" /> when blobs carry no immutability
@@ -47,7 +53,7 @@ public sealed record AzureBlobCheckpointAnchorOptions
     public TimeSpan? ImmutabilityRetention { get; set; }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether a legal hold protects a checkpoint blob after it is written.
+    ///     Whether a legal hold protects a checkpoint blob after it is written.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> when every published blob carries a legal hold until it is explicitly cleared;
@@ -59,7 +65,7 @@ public sealed record AzureBlobCheckpointAnchorOptions
     public bool LegalHold { get; set; }
 
     /// <summary>
-    ///     Returns a string representation of these options with the connection string redacted.
+    ///     Returns these options as a string with the connection string redacted.
     /// </summary>
     /// <returns>
     ///     A string naming the non-secret settings, with <see cref="ConnectionString" /> replaced by a redaction

@@ -34,12 +34,17 @@ public sealed class CheckpointPublishBackgroundService : IBackgroundService
     private readonly CheckpointPublishHostOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CheckpointPublishBackgroundService" /> class.
+    ///     Creates a background service that publishes pending checkpoints and cuts due ones on the provider in
+    ///     <paramref name="serviceProvider" />.
     /// </summary>
     /// <param name="serviceProvider">Resolves the checkpoint lifecycle the passes run on.</param>
     /// <param name="timeProvider">The clock that measures delays, or <see langword="null" /> for the system clock.</param>
     /// <param name="logger">The logger failed passes are reported to, or <see langword="null" /> for none.</param>
     /// <param name="options">How often passes run, or <see langword="null" /> for the defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="options" /> carries a zero or negative poll or retry delay.
+    /// </exception>
     public CheckpointPublishBackgroundService(
         IServiceProvider serviceProvider,
         TimeProvider? timeProvider = null,

@@ -8,17 +8,20 @@ namespace LiteBus.Runtime.Dependencies;
 ///     Creates dispatch scopes that resolve dependencies from an explicitly supplied root provider.
 /// </summary>
 /// <remarks>
-///     Custom hosts use this implementation only when they intentionally accept scopeless dispatch.
-///     Container adapters register scope-producing implementations instead.
+///     Use this factory only when dispatch may resolve scoped services from the root provider.
+///     Container adapters register a scoped factory instead.
 /// </remarks>
 public sealed class RootMessageDispatchScopeFactory : IMessageDispatchScopeFactory
 {
     private readonly IServiceProvider _rootServiceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RootMessageDispatchScopeFactory" /> class.
+    ///     Creates a factory that returns scopes backed by <paramref name="rootServiceProvider" />.
     /// </summary>
     /// <param name="rootServiceProvider">The root provider used for every dispatch.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="rootServiceProvider" /> is <see langword="null" />.
+    /// </exception>
     public RootMessageDispatchScopeFactory(IServiceProvider rootServiceProvider)
     {
         ArgumentNullException.ThrowIfNull(rootServiceProvider);
@@ -39,9 +42,12 @@ public sealed class RootMessageDispatchScopeFactory : IMessageDispatchScopeFacto
         private readonly IServiceProvider _serviceProvider;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="RootMessageDispatchScope" /> class.
+        ///     Creates a scope that exposes <paramref name="serviceProvider" /> without owning it.
         /// </summary>
         /// <param name="serviceProvider">The provider exposed by this scope.</param>
+        /// <exception cref="ArgumentNullException">
+        ///     <paramref name="serviceProvider" /> is <see langword="null" />.
+        /// </exception>
         public RootMessageDispatchScope(IServiceProvider serviceProvider)
         {
             ArgumentNullException.ThrowIfNull(serviceProvider);

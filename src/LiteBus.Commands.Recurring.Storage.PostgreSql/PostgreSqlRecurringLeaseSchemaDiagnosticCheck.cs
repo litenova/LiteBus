@@ -13,16 +13,18 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 public sealed class PostgreSqlRecurringLeaseSchemaDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     The stable probe name reported to operators.
+    ///     Probe name reported for the PostgreSQL recurring leases schema check: <c>recurring.postgresql.schema</c>.
     /// </summary>
     public const string CheckName = "recurring.postgresql.schema";
 
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringLeaseSchemaDiagnosticCheck" /> class.
+    ///     Creates a check over <paramref name="registration" /> that validates the configured leases table against
+    ///     the current schema version.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL recurring lease configuration.</param>
+    /// <param name="registration">The data source and options that name the leases table to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlRecurringLeaseSchemaDiagnosticCheck(PostgreSqlRecurringLeaseRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -30,7 +32,7 @@ public sealed class PostgreSqlRecurringLeaseSchemaDiagnosticCheck : IDiagnosticC
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Gets <see cref="CheckName" />.
     /// </summary>
     public string Name => CheckName;
 

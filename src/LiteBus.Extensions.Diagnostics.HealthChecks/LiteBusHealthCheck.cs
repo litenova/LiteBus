@@ -21,11 +21,15 @@ public sealed class LiteBusHealthCheck : IHealthCheck
     private readonly IServiceProvider _services;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusHealthCheck" /> class.
+    ///     Creates a health check that runs the diagnostic probes listed in the host manifest.
     /// </summary>
     /// <param name="manifest">The host manifest that lists diagnostic probe descriptors.</param>
     /// <param name="services">The service provider used to resolve probe implementations.</param>
     /// <param name="options">The options controlling probe execution and zero-probe policy.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="manifest" />, <paramref name="services" />, or <paramref name="options" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public LiteBusHealthCheck(
         LiteBusHostManifest manifest,
         IServiceProvider services,

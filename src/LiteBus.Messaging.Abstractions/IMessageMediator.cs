@@ -22,6 +22,13 @@ namespace LiteBus.Messaging.Abstractions;
 ///         <see cref="MessageMediationRequest{TMessage, TMessageResult}" />.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Send a command and charge a payment through direct mediation:
+///     <code>
+///         await mediator.MediateAsync(new PlaceOrderCommand(orderId, total));
+///         var receipt = await mediator.MediateAsync(new ChargePaymentCommand(orderId, total));
+///     </code>
+/// </example>
 public interface IMessageMediator
 {
     /// <summary>
@@ -63,6 +70,7 @@ public interface IMessageMediator
     /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
     /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
     /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
+    /// <exception cref="NotSupportedException">The default implementation is not overridden by this mediator.</exception>
     /// <remarks>
     ///     When <paramref name="message" /> implements a single <see cref="IProducesResult{TMessageResult}" /> contract,
     ///     its result-producing pipeline runs and the result is discarded.
@@ -89,6 +97,7 @@ public interface IMessageMediator
     /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
     /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
     /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
+    /// <exception cref="NotSupportedException">The default implementation is not overridden by this mediator.</exception>
     Task<TMessageResult> MediateAsync<TMessageResult>(
         IProducesResult<TMessageResult> message,
         MessageMediationSettings? messageMediationSettings = null,
@@ -108,6 +117,7 @@ public interface IMessageMediator
     /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
     /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
     /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
+    /// <exception cref="NotSupportedException">The default implementation is not overridden by this mediator.</exception>
     Task<MediationResult> TryMediateAsync(
         object message,
         MessageMediationSettings? messageMediationSettings = null,
@@ -128,6 +138,7 @@ public interface IMessageMediator
     /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
     /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
     /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
+    /// <exception cref="NotSupportedException">The default implementation is not overridden by this mediator.</exception>
     Task<MediationResult<TMessageResult>> TryMediateAsync<TMessageResult>(
         IProducesResult<TMessageResult> message,
         MessageMediationSettings? messageMediationSettings = null,
@@ -146,6 +157,7 @@ public interface IMessageMediator
     /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     /// <exception cref="NoHandlerFoundException">No registered stream handler matches <paramref name="message" />.</exception>
     /// <exception cref="MultipleHandlerFoundException">More than one stream handler matches <paramref name="message" />.</exception>
+    /// <exception cref="NotSupportedException">This mediator does not override the default streaming implementation.</exception>
     /// <remarks>
     ///     The returned sequence may be enumerated only once; a second <c>GetAsyncEnumerator</c> call throws
     ///     <see cref="InvalidOperationException" />. The dispatch scope is created lazily on first resolution and
@@ -167,6 +179,7 @@ public interface IMessageMediator
     /// <param name="cancellationToken">Cancels evaluation before all decision stages complete.</param>
     /// <returns>The <see cref="MediationDecision" /> reached by the guard and validator stages.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
+    /// <exception cref="NotSupportedException">This mediator does not override the default evaluation implementation.</exception>
     /// <remarks>
     ///     Shortcuts, pre-handlers, context loaders, main handlers, post-handlers, completion handlers, and audit
     ///     capture do not run during evaluation, so idempotency keys and holds are never claimed.

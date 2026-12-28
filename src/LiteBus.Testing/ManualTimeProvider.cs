@@ -3,7 +3,7 @@ using System;
 namespace LiteBus.Testing;
 
 /// <summary>
-///     A controllable UTC clock for deterministic inbox, outbox, and storage tests.
+///     Supplies a controllable UTC clock for deterministic inbox, outbox, and storage tests.
 /// </summary>
 /// <remarks>
 ///     All members are thread-safe, so a test thread may advance the clock while processor passes read it.
@@ -15,18 +15,18 @@ public sealed class ManualTimeProvider : TimeProvider
     private readonly object _sync = new();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ManualTimeProvider" /> class.
+    ///     Creates a clock whose current UTC time is <paramref name="initial" />.
     /// </summary>
-    /// <param name="initial">The initial UTC timestamp.</param>
+    /// <param name="initial">The UTC timestamp the clock starts from.</param>
     public ManualTimeProvider(DateTimeOffset initial)
     {
         _utcNow = initial;
     }
 
     /// <summary>
-    ///     Advances the clock by the supplied duration.
+    ///     Moves the current UTC timestamp forward by <paramref name="amount" />.
     /// </summary>
-    /// <param name="amount">The duration to add.</param>
+    /// <param name="amount">The duration added to the current UTC timestamp.</param>
     public void Advance(TimeSpan amount)
     {
         lock (_sync)
@@ -36,9 +36,9 @@ public sealed class ManualTimeProvider : TimeProvider
     }
 
     /// <summary>
-    ///     Replaces the current UTC timestamp.
+    ///     Replaces the current UTC timestamp with <paramref name="value" />.
     /// </summary>
-    /// <param name="value">The new UTC timestamp.</param>
+    /// <param name="value">The timestamp that replaces the current UTC timestamp.</param>
     public void SetUtcNow(DateTimeOffset value)
     {
         lock (_sync)

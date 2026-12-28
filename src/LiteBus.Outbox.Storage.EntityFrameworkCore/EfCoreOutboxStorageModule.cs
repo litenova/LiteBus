@@ -19,9 +19,10 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
     private readonly Action<EfCoreOutboxStorageModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxStorageModule" /> class.
+    ///     Creates an outbox storage module configured by <paramref name="builder" />.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The module configuration action applied during <c>Build</c>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public EfCoreOutboxStorageModule(Action<EfCoreOutboxStorageModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

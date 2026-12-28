@@ -39,9 +39,9 @@ public interface ITenantIdentifierValidator
     ///     Determines whether a tenant identifier is well formed.
     /// </summary>
     /// <param name="tenantId">The tenant identifier to check.</param>
-    /// <param name="services">The service provider the check resolves its dependencies from.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns><see langword="true" /> when the identifier is well formed.</returns>
+    /// <param name="services">Services the implementation resolves its dependencies from while checking the identifier.</param>
+    /// <param name="cancellationToken">Cancels the tenant identifier check before it completes.</param>
+    /// <returns><see langword="true" /> when the identifier is well formed; otherwise, <see langword="false" />.</returns>
     ValueTask<bool> IsValidAsync(
         string tenantId,
         IServiceProvider services,

@@ -24,9 +24,10 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxModule" /> class.
+    ///     Creates an <see cref="OutboxModule" /> from the supplied configuration <paramref name="configure" /> action.
     /// </summary>
-    /// <param name="configure">The module configuration action.</param>
+    /// <param name="configure">Configuration action applied to the outbox builder during <c>DeclareChildren</c>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
     public OutboxModule(Action<OutboxModuleBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);

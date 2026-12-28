@@ -12,9 +12,15 @@ using LiteBus.Messaging.MediationStrategies;
 namespace LiteBus.Commands;
 
 /// <summary>
-///     The primary implementation of <see cref="ICommandMediator" />. It orchestrates the command execution
-///     pipeline for immediate, in-process command handling.
+///     Sends commands to their registered handler through the mediation pipeline for immediate, in-process
+///     handling.
 /// </summary>
+/// <example>
+///     Send an order command through its registered handler:
+///     <code><![CDATA[
+///         await mediator.SendAsync(new PlaceOrderCommand(orderId, total));
+///     ]]></code>
+/// </example>
 public sealed class CommandMediator : ICommandMediator
 {
     private static readonly ConcurrentDictionary<Type, Func<CommandMediator, ICommand, CommandMediationSettings, CancellationToken, Task>> SendDispatchers = new();
@@ -28,9 +34,10 @@ public sealed class CommandMediator : ICommandMediator
     private readonly IMessageMediator _messageMediator;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandMediator" /> class.
+    ///     Delegates command mediation to the core message mediator.
     /// </summary>
-    /// <param name="messageMediator">The core message mediator for immediate command execution.</param>
+    /// <param name="messageMediator">The core message mediator that runs the command pipeline.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
     public CommandMediator(IMessageMediator messageMediator)
     {
         ArgumentNullException.ThrowIfNull(messageMediator);

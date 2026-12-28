@@ -25,7 +25,7 @@ namespace LiteBus.Auditing.Abstractions;
 public abstract record AuditCapture
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditCapture" /> class.
+    ///     Creates the capture hierarchy closed to the three modes LiteBus defines.
     /// </summary>
     /// <remarks>
     ///     The hierarchy is closed to the three modes LiteBus defines, so the constructor is not accessible outside

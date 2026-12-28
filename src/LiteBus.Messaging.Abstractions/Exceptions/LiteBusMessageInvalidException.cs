@@ -5,7 +5,7 @@ using System.Linq;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a message rejected by a validator, raised when no refusal mapper supplies a value for the caller.
+///     Thrown when a validator rejects a message and no refusal mapper supplies a value for the caller.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -29,7 +29,7 @@ public sealed class LiteBusMessageInvalidException : Exception
     private static readonly IReadOnlyList<ValidationFailure> NoFailures = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageInvalidException" /> class.
+    ///     Creates the exception for a message a validator rejected, with every collected failure.
     /// </summary>
     /// <param name="messageType">The type of the message that was rejected.</param>
     /// <param name="failures">The failures the validator stage collected.</param>
@@ -43,8 +43,7 @@ public sealed class LiteBusMessageInvalidException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageInvalidException" /> class for a fault a
-    ///     classifier recognized as invalid input, keeping the fault as the inner exception.
+    ///     Creates the exception for a fault a classifier recognized as invalid input, keeping the fault as the inner exception.
     /// </summary>
     /// <param name="messageType">The type of the message that was rejected.</param>
     /// <param name="reason">What is wrong with the message, written for a person.</param>
@@ -64,7 +63,7 @@ public sealed class LiteBusMessageInvalidException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageInvalidException" /> class with a default message.
+    ///     Creates the exception with the default message that the message is invalid.
     /// </summary>
     public LiteBusMessageInvalidException()
         : base("The message is invalid.")
@@ -73,7 +72,7 @@ public sealed class LiteBusMessageInvalidException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageInvalidException" /> class with the given message.
+    ///     Creates the exception with a message that describes the validation failure.
     /// </summary>
     /// <param name="message">The message that describes the failure.</param>
     public LiteBusMessageInvalidException(string message)
@@ -83,8 +82,7 @@ public sealed class LiteBusMessageInvalidException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageInvalidException" /> class with the given message
-    ///     and inner exception.
+    ///     Creates the exception with a validation failure message and the causing exception.
     /// </summary>
     /// <param name="message">The message that describes the failure.</param>
     /// <param name="innerException">The exception that caused the failure.</param>
@@ -97,11 +95,19 @@ public sealed class LiteBusMessageInvalidException : Exception
     /// <summary>
     ///     Gets the type of the message that was rejected, when the rejection came from a validator.
     /// </summary>
+    /// <value>
+    ///     The rejected message type, or <see langword="null" /> when the exception was created with a plain
+    ///     message.
+    /// </value>
     public Type? MessageType { get; }
 
     /// <summary>
     ///     Gets every failure the validator stage collected.
     /// </summary>
+    /// <value>
+    ///     Every collected failure, one failure for a classified fault, or an empty list when the exception was
+    ///     created with a plain message.
+    /// </value>
     public IReadOnlyList<ValidationFailure> Failures { get; }
 
     /// <summary>

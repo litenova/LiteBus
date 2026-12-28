@@ -34,7 +34,7 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed class AuditedAttribute : Attribute, IMessageDeclarationSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditedAttribute" /> class.
+    ///     Creates an audit attribute that declares the annotated message audited under <paramref name="action" />.
     /// </summary>
     /// <param name="action">The use-case identity written to the audit record, such as <c>orders.place-order</c>.</param>
     public AuditedAttribute(string action)
@@ -48,18 +48,17 @@ public sealed class AuditedAttribute : Attribute, IMessageDeclarationSource
     public string Action { get; }
 
     /// <summary>
-    ///     Gets or sets the category used to group the record for review and retention.
+    ///     The category used to group the record for review and retention.
     /// </summary>
     public string? Category { get; set; }
 
     /// <summary>
-    ///     Gets or sets the kind of resource the message acts on.
+    ///     The kind of resource the message acts on.
     /// </summary>
     public string? TargetKind { get; set; }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the handler must supply a reason through
-    ///     <see cref="IAuditScope.WithReason" />.
+    ///     Whether the handler must supply a reason through <see cref="IAuditScope.WithReason" />.
     /// </summary>
     public bool ReasonRequired { get; set; }
 

@@ -13,7 +13,7 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 public sealed class AzureBlobCheckpointAnchorException : InvalidOperationException
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureBlobCheckpointAnchorException" /> class.
+    ///     Creates an exception thrown when the Azure Blob checkpoint anchor cannot publish or read back a checkpoint.
     /// </summary>
     /// <param name="message">The message describing which checkpoint or blob failed.</param>
     public AzureBlobCheckpointAnchorException(string message)
@@ -22,7 +22,7 @@ public sealed class AzureBlobCheckpointAnchorException : InvalidOperationExcepti
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureBlobCheckpointAnchorException" /> class.
+    ///     Creates an exception thrown when the Azure Blob checkpoint anchor cannot publish or read back a checkpoint.
     /// </summary>
     /// <param name="message">The message describing which checkpoint or blob failed.</param>
     /// <param name="innerException">The exception that reported the failure.</param>

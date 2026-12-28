@@ -7,7 +7,7 @@ using LiteBus.Inbox.Abstractions;
 namespace LiteBus.Inbox;
 
 /// <summary>
-///     Default implementation of <see cref="IInbox" /> that serializes a message and writes it to the inbox store.
+///     Serializes a message and writes it to the inbox store as the default <see cref="IInbox" /> implementation.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,6 +20,12 @@ namespace LiteBus.Inbox;
 ///         registered for that closed type.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Accept an order event into the inbox:
+///     <code>
+///         await inbox.AcceptAsync(InboxAcceptItem.From(new OrderPlaced(orderId)));
+///     </code>
+/// </example>
 public sealed class Inbox : IInbox
 {
     private readonly InboxAcceptanceService _acceptanceService;
@@ -27,10 +33,13 @@ public sealed class Inbox : IInbox
     private readonly IInboxStore _store;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Inbox" /> class.
+    ///     Creates an inbox writer from a store and an envelope factory.
     /// </summary>
-    /// <param name="store">The inbox store used to persist newly accepted envelopes.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before store writes.</param>
+    /// <param name="store">Inbox store that persists newly accepted envelopes.</param>
+    /// <param name="envelopeFactory">Factory that creates envelopes before store writes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" /> or <paramref name="envelopeFactory" /> is <see langword="null" />.
+    /// </exception>
     public Inbox(
         IInboxStore store,
         IInboxEnvelopeFactory envelopeFactory)

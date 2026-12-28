@@ -12,7 +12,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace LiteBus.Analyzers;
 
 /// <summary>
-///     Reports domain event types with no outbox decision while required decisions are on.
+///     Reports concrete event types that have no outbox decision when required domain event decisions are on.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -344,7 +344,7 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
     private sealed class CompilationState
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="CompilationState" /> class.
+        ///     Creates the per-compilation decision and subscription state from the shared compilation cache.
         /// </summary>
         /// <param name="cache">The shared compilation cache for the compilation being analyzed.</param>
         internal CompilationState(LiteBusCompilationCache cache)

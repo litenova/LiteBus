@@ -5,20 +5,21 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Provides fixed JSON serializer options for message payloads.
+///     Supplies one shared <see cref="JsonSerializerOptions" /> instance to every durable feature.
 /// </summary>
 /// <remarks>
-///     The provider <see cref="MessageModuleBuilder.UseSerializerOptions" /> registers: one options instance shared
-///     by every durable feature for the life of the process.
+///     The provider <see cref="MessageModuleBuilder.UseSerializerOptions" /> registers, shared for the life of the
+///     process.
 /// </remarks>
 public sealed class FixedMessageJsonSerializerOptionsProvider : IMessageJsonSerializerOptionsProvider
 {
     private readonly JsonSerializerOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="FixedMessageJsonSerializerOptionsProvider" /> class.
+    ///     Creates a provider exposing the shared options instance supplied.
     /// </summary>
-    /// <param name="options">The shared JSON serializer options used for message payloads.</param>
+    /// <param name="options">Shared JSON serializer options used for message payloads.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public FixedMessageJsonSerializerOptionsProvider(JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

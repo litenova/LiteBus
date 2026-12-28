@@ -17,11 +17,11 @@ namespace LiteBus.Saga.OutboxIntegration;
 ///     <para>
 ///         Each wakeup is an ordinary outbox event deferred through outbox visibility and stamped with its schedule
 ///         key. Scheduling a key again purges its pending rows before enqueueing the replacement, and cancelling a
-///         key purges its pending rows, so a superseded or cancelled key never delivers. Rows are the durable record:
-///         the in-memory map only avoids a store scan on the fast path, and a restart falls back to the scan.
+///         key purges its pending rows, so a superseded or cancelled key never delivers. Storage rows are the durable record;
+///         the in-memory map avoids a store scan on the fast path, and a restart falls back to the scan.
 ///     </para>
 ///     <para>
-///         A leased row cannot be purged, so a wakeup leased by a processor pass just before a supersede or cancel
+///         A leased row cannot be purged, so a wakeup leased by a processor pass before a supersede or cancel
 ///         still delivers once. The delivery hook still suppresses it when its saga already completed.
 ///     </para>
 /// </remarks>
@@ -45,11 +45,15 @@ public sealed class SagaScheduler : ISagaScheduler
     private readonly IOutboxPurgeStore _purgeStore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaScheduler" /> class.
+    ///     Creates a scheduler that enqueues wakeups through the outbox and purges them by schedule key.
     /// </summary>
     /// <param name="outbox">The writer used to enqueue scheduled wakeups.</param>
     /// <param name="messageQuery">The query used to find stored rows for one schedule key after a restart.</param>
     /// <param name="purgeStore">The store used to remove superseded and cancelled wakeups.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="outbox" />, <paramref name="messageQuery" />, or <paramref name="purgeStore" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public SagaScheduler(
         IOutbox outbox,
         IOutboxMessageQuery messageQuery,
@@ -244,12 +248,12 @@ public sealed class SagaScheduler : ISagaScheduler
     private sealed class KeyGate
     {
         /// <summary>
-        ///     Gets the semaphore that serializes operations for one schedule key.
+        ///     Semaphore that serializes operations for one schedule key.
         /// </summary>
         internal SemaphoreSlim Semaphore { get; } = new(1, 1);
 
         /// <summary>
-        ///     Gets or sets the number of active owners and waiters for this gate.
+        ///     Number of active owners and waiters.
         /// </summary>
         internal int WaiterCount { get; set; }
     }

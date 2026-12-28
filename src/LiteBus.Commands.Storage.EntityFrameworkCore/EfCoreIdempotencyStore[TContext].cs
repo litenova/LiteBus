@@ -15,8 +15,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace LiteBus.Commands.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Entity Framework Core command idempotency store supporting both ambient <see cref="DbContext" /> transactions
-///     and standalone factory-per-operation execution.
+///     Stores command idempotency claims over Entity Framework Core, joining an ambient transaction or using one
+///     context per standalone operation.
 /// </summary>
 /// <typeparam name="TContext">The application database context type implementing <see cref="IIdempotencyDbContext" />.</typeparam>
 public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
@@ -35,12 +35,15 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     private readonly ConcurrentDictionary<string, byte> _claimsOutsideTransaction = new(StringComparer.Ordinal);
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyStore{TContext}" /> class bound to a scoped
-    ///     <typeparamref name="TContext" /> for ambient transaction participation.
+    ///     Creates the store bound to a scoped <typeparamref name="TContext" /> so claims join the ambient transaction
+    ///     when one is active on that context.
     /// </summary>
-    /// <param name="dbContext">The scoped database context.</param>
-    /// <param name="options">Optional store options.</param>
-    /// <param name="timeProvider">Optional clock used for claim timestamps and timeouts.</param>
+    /// <param name="dbContext">Scoped database context shared with the ambient transaction.</param>
+    /// <param name="options">Store table and claim timeout options; a new default instance when <see langword="null" />.</param>
+    /// <param name="timeProvider">Clock for claim timestamps and timeouts; <see cref="TimeProvider.System" /> when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContext" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.TableName" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.ClaimTimeout" /> is zero or negative.</exception>
     public EfCoreIdempotencyStore(
         TContext dbContext,
         EntityFrameworkCoreIdempotencyStoreOptions? options = null,
@@ -51,12 +54,14 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyStore{TContext}" /> class using a context
-    ///     factory for standalone operations.
+    ///     Creates the store with a context factory that supplies one context per standalone store operation.
     /// </summary>
-    /// <param name="dbContextFactory">The factory that creates one context per store operation.</param>
-    /// <param name="options">Optional store options.</param>
-    /// <param name="timeProvider">Optional clock used for claim timestamps and timeouts.</param>
+    /// <param name="dbContextFactory">Factory that creates one context per store operation.</param>
+    /// <param name="options">Store table and claim timeout options; a new default instance when <see langword="null" />.</param>
+    /// <param name="timeProvider">Clock for claim timestamps and timeouts; <see cref="TimeProvider.System" /> when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.TableName" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.ClaimTimeout" /> is zero or negative.</exception>
     public EfCoreIdempotencyStore(
         IDbContextFactory<TContext> dbContextFactory,
         EntityFrameworkCoreIdempotencyStoreOptions? options = null,
@@ -67,13 +72,13 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyStore{TContext}" /> class with an optional
-    ///     scoped context and optional factory.
+    ///     Creates the store from an optional scoped context, an optional context factory, or both.
     /// </summary>
-    /// <param name="dbContext">The optional scoped database context.</param>
-    /// <param name="dbContextFactory">The optional database context factory.</param>
-    /// <param name="options">Optional store options.</param>
-    /// <param name="timeProvider">Optional clock used for claim timestamps and timeouts.</param>
+    /// <param name="dbContext">Scoped database context, or <see langword="null" /> when every operation uses the factory.</param>
+    /// <param name="dbContextFactory">Factory for standalone operations, or <see langword="null" /> when every operation uses the scoped context.</param>
+    /// <param name="options">Store table and claim timeout options; a new default instance when <see langword="null" />.</param>
+    /// <param name="timeProvider">Clock for claim timestamps and timeouts; <see cref="TimeProvider.System" /> when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContext" /> and <paramref name="dbContextFactory" /> are both <see langword="null" />.</exception>
     internal EfCoreIdempotencyStore(
         TContext? dbContext,
         IDbContextFactory<TContext>? dbContextFactory,
@@ -444,7 +449,7 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     /// <param name="dbContext">The database context.</param>
     /// <param name="key">The scoped idempotency key.</param>
     /// <param name="fingerprint">The optional content fingerprint.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the claim attempt before it completes.</param>
     /// <returns>The claim outcome.</returns>
     /// <remarks>
     ///     When the insert runs inside an ambient transaction, the attempt runs under a savepoint that is rolled back

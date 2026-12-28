@@ -59,10 +59,11 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     private readonly PropertyInfo? _occurredAtProperty;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenAuditChainStore{TDocument}" /> class.
+    ///     Creates a chain store that stores hash-chained audit documents as Marten documents.
     /// </summary>
     /// <param name="documentStore">The application-owned Marten document store.</param>
     /// <param name="clock">The clock that stamps staged entries, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documentStore" /> is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException"><typeparamref name="TDocument" /> carries no readable <c>Id</c> property.</exception>
     public MartenAuditChainStore(
         IDocumentStore documentStore,
@@ -101,6 +102,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     an expired segment accepts no further records.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment expired, or a document belongs to another segment.</exception>
+    /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the commit.</exception>
     public async ValueTask AppendAsync(
         string segment,
         AuditSegmentHead expected,
@@ -191,14 +193,18 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="session">The scoped business session the handler change is written on.</param>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is stored.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <remarks>
     ///     Staged, not saved: the unit-of-work completion handler commits the session, so the document and its
     ///     staged entry commit in the same <c>SaveChangesAsync</c> as the handler change, and the linker assigns the
     ///     document its position after commit. Staging the same document twice replaces its entry rather than
     ///     duplicating it, so a redelivered record overwrites rather than duplicates.
     /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="session" /> or <paramref name="document" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     public ValueTask StageAsync(
         IDocumentSession session,
@@ -223,14 +229,16 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is saved.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <remarks>
     ///     The unit of work rolls the handler session back on a denial, failure, cancellation, or invalid
     ///     message, so staging such a record on that session would lose it. This method writes the document and
     ///     its staged entry on a short session instead, so the record survives the rollback it describes and the
     ///     linker still positions it in commit order.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     public async ValueTask StageOutOfBandAsync(string segment, TDocument document, CancellationToken cancellationToken)
     {
@@ -261,8 +269,8 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="session">The out-of-band session from <see cref="OpenOutOfBandSession" />.</param>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is saved.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     internal async ValueTask StageOutOfBandAsync(
         IDocumentSession session,
@@ -841,6 +849,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     A concurrent writer that commits first fails the save, which reports a head conflict.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment has no head, holds no records, or has already expired.</exception>
+    /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the commit.</exception>
     public async ValueTask ExpireAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);

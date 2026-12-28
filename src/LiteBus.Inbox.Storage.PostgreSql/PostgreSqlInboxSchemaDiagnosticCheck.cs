@@ -15,9 +15,10 @@ public sealed class PostgreSqlInboxSchemaDiagnosticCheck : IDiagnosticCheck
     private readonly PostgreSqlInboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlInboxSchemaDiagnosticCheck" /> class.
+    ///     Creates the check with the inbox store configuration it validates.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL inbox store configuration.</param>
+    /// <param name="registration">The data source and options that name the inbox table to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlInboxSchemaDiagnosticCheck(PostgreSqlInboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

@@ -32,13 +32,15 @@ public sealed class OutboxReactionRetryCompositionSection : ICompositionSectionS
     private readonly bool _useJitter;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxReactionRetryCompositionSection" /> class.
+    ///     Creates an <see cref="OutboxReactionRetryCompositionSection" /> from the supplied retry
+    ///     <paramref name="options" /> and <paramref name="policy" />.
     /// </summary>
-    /// <param name="options">The reaction retry options collected from the outbox builder.</param>
+    /// <param name="options">Reaction retry options collected from the outbox builder.</param>
     /// <param name="policy">
     ///     The configured policy as an implementation type or a pre-created instance, or
     ///     <see langword="null" /> when the application registered none.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     internal OutboxReactionRetryCompositionSection(OutboxReactionRetryOptions options, object? policy)
     {
         ArgumentNullException.ThrowIfNull(options);

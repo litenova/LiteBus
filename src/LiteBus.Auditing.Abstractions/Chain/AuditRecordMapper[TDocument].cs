@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace LiteBus.Auditing.Abstractions;
 
 /// <summary>
-///     Base class for audit record mappers that need no services and map synchronously.
+///     Maps an audit record to a stored document synchronously, without services.
 /// </summary>
 /// <typeparam name="TDocument">The stored audit document type.</typeparam>
 /// <remarks>
@@ -27,8 +27,9 @@ public abstract class AuditRecordMapper<TDocument> : IAuditRecordMapper<TDocumen
     /// </summary>
     /// <param name="record">The audit record LiteBus produced.</param>
     /// <param name="context">The evaluation the mapping runs in.</param>
-    /// <param name="cancellationToken">The token used to cancel the mapping.</param>
+    /// <param name="cancellationToken">Cancels the mapping before a document is produced.</param>
     /// <returns>A new document; the chain writer fills its chain fields afterwards.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
     public ValueTask<TDocument> MapAsync(
         AuditRecord record,
         AuditMappingContext context,

@@ -27,9 +27,10 @@ public sealed class DefaultOutboxReactionRetryPolicy : IOutboxReactionRetryPolic
     private readonly OutboxReactionRetryOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultOutboxReactionRetryPolicy" /> class.
+    ///     Creates a <see cref="DefaultOutboxReactionRetryPolicy" /> from the supplied retry <paramref name="options" />,
+    ///     or the default options when <paramref name="options" /> is <see langword="null" />.
     /// </summary>
-    /// <param name="options">The bound and delay curve, or <see langword="null" /> for the defaults.</param>
+    /// <param name="options">Bound and delay curve, or <see langword="null" /> for the defaults.</param>
     public DefaultOutboxReactionRetryPolicy(OutboxReactionRetryOptions? options = null)
     {
         _options = options ?? new OutboxReactionRetryOptions();

@@ -11,26 +11,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// <typeparam name="TException">The exception type the validation body throws to report failure.</typeparam>
 /// <remarks>
 ///     <para>
-///         This is migration scaffolding, and it is meant to be deleted. A validator derived from this class returns
-///         <see cref="Task" /> and reports a problem by throwing, which means the first throw wins and the caller sees
-///         one failure at a time. The <see cref="IMessageValidator{TMessage}" /> contract returns every failure the
-///         stage collected. The change is worth making, but a codebase with a hundred validators cannot make it in
-///         one commit and still be reviewable.
+///         Migration base for validators that report failure by throwing <typeparamref name="TException" />. Only the first thrown failure is reported. Convert derived validators to <see cref="IMessageValidator{TMessage}" /> returning a <see cref="Validity" /> built from every failure found, then delete the last derived type.
 ///     </para>
 ///     <para>
-///         Derive from this, move the old body into <see cref="ValidateOrThrowAsync" /> unchanged, and translate the
-///         exception once in <see cref="Describe" />. Convert validators to <see cref="IMessageValidator{TMessage}" />
-///         one at a time, then delete the last derived type and this base goes unused.
-///     </para>
-///     <para>
-///         What it cannot recover is the point of the change. A validation body that throws stops at the first problem,
-///         so a message with three malformed fields still reports one. Only a converted validator returning a
-///         <see cref="Validity" /> built from every failure it found gives the caller all of them.
-///     </para>
-///     <para>
-///         Use the axis-specific base instead where one exists, such as <c>ThrowingCommandValidator</c>. A validator
-///         implementing only <see cref="IMessageValidator{TMessage}" /> is not a command construct and the command
-///         module will refuse to register it.
+///         Only <typeparamref name="TException" /> is caught; any other exception propagates as a fault. Use the axis-specific base instead where one exists, such as <c>ThrowingCommandValidator</c>. A validator implementing only <see cref="IMessageValidator{TMessage}" /> is not a command construct and the command module refuses to register it.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -74,7 +58,7 @@ public abstract class ThrowingValidator<TMessage, TException> : IMessageValidato
     ///     Runs the validation body, throwing <typeparamref name="TException" /> to report a failure.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels validation before completion.</param>
     /// <returns>A task that completes when the message is found well-formed.</returns>
     /// <remarks>
     ///     Only <typeparamref name="TException" /> is caught. Anything else propagates and ends the mediation as a

@@ -10,6 +10,11 @@ namespace LiteBus.Messaging.Registry.Builders;
 /// <summary>
 ///     Discovers <see cref="IMainHandlerDescriptor" /> instances from main handler types.
 /// </summary>
+/// <example>
+///     <code><![CDATA[
+/// var descriptors = new HandlerDescriptorBuilder().Build(typeof(PlaceOrderHandler));
+/// ]]></code>
+/// </example>
 public sealed class HandlerDescriptorBuilder : IHandlerDescriptorBuilder
 {
     /// <inheritdoc />

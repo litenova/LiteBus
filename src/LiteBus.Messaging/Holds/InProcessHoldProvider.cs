@@ -104,13 +104,13 @@ public sealed class InProcessHoldProvider : IHoldProvider
         /// <summary>
         ///     Acquires the gate in the requested mode, waiting until the deadline before reporting a conflict.
         /// </summary>
-        /// <param name="mode">The acquisition mode requested for the key.</param>
+        /// <param name="mode">The hold mode requested for the key.</param>
         /// <param name="key">The hold key being acquired, named in the conflict description.</param>
         /// <param name="deadline">The instant after which acquisition reports a conflict instead of waiting.</param>
         /// <param name="keys">The ordered hold keys carried by the reported conflict.</param>
         /// <param name="conflictRefusalCode">The refusal code carried by the reported conflict.</param>
-        /// <param name="cancellationToken">The cancellation token for the acquisition attempt.</param>
-        /// <returns>A task representing the asynchronous acquisition operation.</returns>
+        /// <param name="cancellationToken">Cancels waiting for the gate before the deadline.</param>
+        /// <returns>Completes when the gate admits the request in <paramref name="mode" />.</returns>
         /// <exception cref="HoldConflictException">The deadline passed before the gate admitted the request.</exception>
         internal async Task AcquireAsync(
             HoldMode mode,

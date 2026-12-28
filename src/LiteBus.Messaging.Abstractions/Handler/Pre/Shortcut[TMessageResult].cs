@@ -4,30 +4,23 @@ using System.Collections.Generic;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     The answer a shortcut returns for a message that produces a result: here is the result, deny the message when
-///     the refusal can only be decided here, or carry on.
+///     Answer returned by a shortcut for a result-producing message: the supplied result, a denial, or no answer.
 /// </summary>
-/// <typeparam name="TMessageResult">The type of result the message produces.</typeparam>
+/// <typeparam name="TMessageResult">The result type the message produces.</typeparam>
 /// <remarks>
 ///     <para>
-///         <see cref="None" /> is the default, so a shortcut that has no answer returns it without allocating.
+///         <see cref="None" /> is the default, so a shortcut with no answer returns it without allocating. Answering always supplies the result, because the caller is owed the value the main handler would have produced.
 ///     </para>
 ///     <para>
-///         Answering always supplies the result, because a shortcut is standing in for the main handler and the caller
-///         is owed the value that handler would have produced. There is no way to answer a result-returning message
-///         without one; a stream query that means "no items" answers with an empty sequence, which says the same thing
-///         explicitly:
-///     </para>
-///     <code>
-///     Shortcut&lt;IAsyncEnumerable&lt;Product&gt;&gt;.Answer(AsyncEnumerable.Empty&lt;Product&gt;())
-///     </code>
-///     <para>
-///         Answering reports <see cref="MediationOutcome.Answered" />, which an audit trail records as a success, because
-///         nothing was denied. A shortcut may also deny, which reports <see cref="MediationOutcome.Denied" /> exactly
-///         as a guard denial does, but only when the refusal can only be decided at the shortcut stage, such as an
-///         idempotency claim. Anything a guard could decide belongs to a guard.
+///         Answering reports <see cref="MediationOutcome.Answered" />. A shortcut may also deny, which reports <see cref="MediationOutcome.Denied" /> exactly as a guard denial does, but only when the refusal can only be decided at the shortcut stage, such as an idempotency claim. Anything a guard could decide belongs to a guard.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Answer a stream query with no items by supplying an empty sequence:
+///     <code><![CDATA[
+/// Shortcut<IAsyncEnumerable<Product>>.Answer(AsyncEnumerable.Empty<Product>())
+///     ]]></code>
+/// </example>
 public readonly struct Shortcut<TMessageResult> : IEquatable<Shortcut<TMessageResult>>
 {
     private Shortcut(bool isAnswered, bool isDenied, TMessageResult? result, string? reason, string? code)
@@ -40,7 +33,7 @@ public readonly struct Shortcut<TMessageResult> : IEquatable<Shortcut<TMessageRe
     }
 
     /// <summary>
-    ///     Gets the answer a shortcut returns when it has none, letting the mediation proceed.
+    ///     Gets the shortcut returned when the message should proceed to the main handler.
     /// </summary>
     /// <value>The default value, so returning it allocates nothing.</value>
     public static Shortcut<TMessageResult> None => default;
@@ -80,10 +73,7 @@ public readonly struct Shortcut<TMessageResult> : IEquatable<Shortcut<TMessageRe
     ///     Gets the machine-readable code for the answer or the denial.
     /// </summary>
     /// <value>
-    ///     The code, or <see langword="null" /> when the shortcut supplied none. It means the same thing here as it
-    ///     does on <see cref="Verdict.Code" />: something a later stage can switch on, where <see cref="Reason" /> is
-    ///     prose written for a person. A cache shortcut and an idempotency shortcut both answer, and a code is how a
-    ///     metric tells them apart without agreeing on wording. A refusal mapper switches on a denial code the same way.
+    ///     The code, or <see langword="null" /> when the shortcut supplied none. Refusal mappers and metrics switch on the code instead of parsing <see cref="Reason" />.
     /// </value>
     public string? Code { get; }
 
@@ -110,7 +100,7 @@ public readonly struct Shortcut<TMessageResult> : IEquatable<Shortcut<TMessageRe
     ///     produced, so the value a refused caller receives comes from a registered refusal mapper, exactly as for a
     ///     guard denial. Reach for it only when the decision needs the shortcut stage, such as an idempotency claim.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="reason" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentException"><paramref name="reason" /> is <see langword="null" />, empty, or whitespace.</exception>
     public static Shortcut<TMessageResult> Deny(string reason, string? code = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);

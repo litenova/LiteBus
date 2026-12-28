@@ -18,10 +18,13 @@ public sealed class InMemorySagaStore : ISagaStore
     private readonly IMessageSerializer _serializer;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemorySagaStore" /> class.
+    ///     Creates an in-memory saga store using the specified serializer and clock.
     /// </summary>
     /// <param name="serializer">The serializer used to convert state objects to JSON.</param>
-    /// <param name="clock">The optional clock used to stamp saga row timestamps.</param>
+    /// <param name="clock">
+    ///     Clock used to stamp saga row timestamps, or <see langword="null" /> to use <see cref="TimeProvider.System" />.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="serializer" /> is <see langword="null" />.</exception>
     public InMemorySagaStore(IMessageSerializer serializer, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(serializer);

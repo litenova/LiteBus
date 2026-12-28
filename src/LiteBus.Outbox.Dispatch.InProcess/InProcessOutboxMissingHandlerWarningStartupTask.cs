@@ -24,10 +24,12 @@ public sealed class InProcessOutboxMissingHandlerWarningStartupTask : IStartupTa
     private readonly ILogger<InProcessOutboxMissingHandlerWarningStartupTask> _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InProcessOutboxMissingHandlerWarningStartupTask" /> class.
+    ///     Creates an <see cref="InProcessOutboxMissingHandlerWarningStartupTask" /> from the supplied dispatch
+    ///     <paramref name="options" /> and <paramref name="logger" />.
     /// </summary>
-    /// <param name="options">The dispatch options that record whether envelopes without a handler are allowed.</param>
-    /// <param name="logger">The optional logger for the startup warning.</param>
+    /// <param name="options">Dispatch options that record whether envelopes without a handler are allowed.</param>
+    /// <param name="logger">Logger that receives the startup warning, or <see langword="null" /> to discard it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public InProcessOutboxMissingHandlerWarningStartupTask(
         InProcessOutboxDispatchOptions options,
         ILogger<InProcessOutboxMissingHandlerWarningStartupTask>? logger = null)

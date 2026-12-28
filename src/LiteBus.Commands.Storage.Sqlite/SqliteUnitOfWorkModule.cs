@@ -8,17 +8,19 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Commands.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite <see cref="SqliteUnitOfWork" /> connection factory, owner, and transaction
-///     provider interfaces.
+///     Registers the SQLite unit of work connection factory, database owner, and transaction provider interfaces.
 /// </summary>
 public sealed class SqliteUnitOfWorkModule : IModule, IRequires<CommandModule>
 {
     private readonly Action<SqliteUnitOfWorkModuleBuilder>? _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteUnitOfWorkModule" /> class.
+    ///     Creates the module with an optional builder action that configures the SQLite unit-of-work connection.
     /// </summary>
-    /// <param name="builder">The optional module configuration action.</param>
+    /// <param name="builder">
+    ///     The optional action that configures the unit-of-work module builder, or <see langword="null" /> to apply
+    ///     builder defaults and shared SQLite defaults.
+    /// </param>
     public SqliteUnitOfWorkModule(Action<SqliteUnitOfWorkModuleBuilder>? builder = null)
     {
         _builder = builder;

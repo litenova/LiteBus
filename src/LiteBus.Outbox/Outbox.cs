@@ -22,6 +22,12 @@ namespace LiteBus.Outbox;
 ///         <see cref="OutboxEnqueueMetadata.Identity" />.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Enqueue an event for later publication:
+///     <code>
+///         await outbox.EnqueueAsync(new OrderPlaced(orderId, total));
+///     </code>
+/// </example>
 public sealed class Outbox : IOutbox
 {
     private readonly IOutboxStore _store;
@@ -31,10 +37,14 @@ public sealed class Outbox : IOutbox
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Outbox" /> class.
+    ///     Creates an <see cref="Outbox" /> writer from the supplied <paramref name="store" /> and
+    ///     <paramref name="envelopeFactory" />.
     /// </summary>
-    /// <param name="store">The outbox writer store used to persist newly accepted envelopes.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before store writes.</param>
+    /// <param name="store">Outbox writer store used to persist newly accepted envelopes.</param>
+    /// <param name="envelopeFactory">Factory used to create envelopes before store writes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" /> or <paramref name="envelopeFactory" /> is <see langword="null" />.
+    /// </exception>
     public Outbox(
         IOutboxStore store,
         IOutboxEnvelopeFactory envelopeFactory)

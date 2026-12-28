@@ -8,6 +8,12 @@ namespace LiteBus.Inbox.Abstractions;
 /// <summary>
 ///     Accepts messages through a bound <see cref="ITransactionalInboxStore" /> without committing the caller transaction.
 /// </summary>
+/// <example>
+///     Accept an order event inside a caller transaction:
+///     <code>
+///         await transactionalInbox.AcceptAsync(InboxAcceptItem.From(new OrderPlaced(orderId)));
+///     </code>
+/// </example>
 public sealed class StoreBoundTransactionalInbox : ITransactionalInbox
 {
     private readonly InboxAcceptanceService _acceptanceService;
@@ -15,10 +21,13 @@ public sealed class StoreBoundTransactionalInbox : ITransactionalInbox
     private readonly ITransactionalInboxStore _store;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="StoreBoundTransactionalInbox" /> class.
+    ///     Creates a transactional inbox bound to a store that participates in the caller transaction.
     /// </summary>
-    /// <param name="store">The bound inbox store participating in the caller transaction.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before store writes.</param>
+    /// <param name="store">Bound inbox store that participates in the caller transaction.</param>
+    /// <param name="envelopeFactory">Factory that creates envelopes before store writes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" /> or <paramref name="envelopeFactory" /> is <see langword="null" />.
+    /// </exception>
     public StoreBoundTransactionalInbox(
         ITransactionalInboxStore store,
         IInboxEnvelopeFactory envelopeFactory)

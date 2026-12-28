@@ -12,7 +12,7 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed class AuditHeadConflictException : InvalidOperationException
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditHeadConflictException" /> class.
+    ///     Creates a head conflict exception with <paramref name="message" /> describing the segment that raced.
     /// </summary>
     /// <param name="message">The message describing which segment raced.</param>
     public AuditHeadConflictException(string message)
@@ -21,7 +21,8 @@ public sealed class AuditHeadConflictException : InvalidOperationException
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditHeadConflictException" /> class.
+    ///     Creates a head conflict exception with <paramref name="message" /> and the store exception
+    ///     <paramref name="innerException" /> that reported the version mismatch.
     /// </summary>
     /// <param name="message">The message describing which segment raced.</param>
     /// <param name="innerException">The store exception that reported the version mismatch.</param>

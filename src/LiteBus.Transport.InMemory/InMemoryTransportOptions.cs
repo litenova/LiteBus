@@ -11,8 +11,12 @@ public sealed record InMemoryTransportOptions
     public const int DefaultDestinationCapacity = 1024;
 
     /// <summary>
-    ///     Gets the maximum number of queued and in-flight deliveries admitted for each destination.
+    ///     Maximum number of queued and in-flight deliveries admitted for each destination.
     /// </summary>
+    /// <value>
+    ///     Default is <c>1024</c> deliveries (<see cref="DefaultDestinationCapacity" />). Values less than 1 are rejected
+    ///     at broker and module construction.
+    /// </value>
     /// <remarks>
     ///     Publishers wait asynchronously when a destination reaches this limit. A delivery releases its capacity
     ///     only after it is accepted or discarded; requeue retains the existing capacity reservation.

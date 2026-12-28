@@ -7,42 +7,35 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace LiteBus.Analyzers;
 
 /// <summary>
-///     Reports command and query types that state no position on a metadata value type the project requires.
+///     Reports command and query types that neither declare a required metadata value nor carry an
+///     exemption for it.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This is the general form of <c>LB1018</c>. Auditing was the first cross-cutting declaration worth enforcing
-///         at compile time, but it is not the only one: a required permission, a tenancy scope, a retention class and
-///         an idempotency key are all facts a message either states or silently omits, and an application should be
-///         able to make the omission a build failure without writing its own reflection test.
+///         This rule generalizes <c>LB1018</c> to any metadata value type the project requires. Name the value
+///         types in <c>.editorconfig</c> and enable the rule, as shown in the example.
 ///     </para>
 ///     <para>
-///         Name the value types in <c>.editorconfig</c> and enable the rule:
+///         A message satisfies the requirement with a definition class or a catalog source declaring the value, with
+///         an attribute annotated <c>[MessageDeclaration(typeof(TValue))]</c>, or with an exemption annotated
+///         <c>[DeclarationExempt(typeof(TValue), "rationale")]</c>. A declaration written for a base type or a marker
+///         interface covers the messages beneath it.
 ///     </para>
+///     <para>
+///         Each message is judged in the compilation that declares its main handler. A referenced message handled
+///         here is reported at its handler. A message with no handler in any compilation is left to
+///         <c>RequireDeclaration&lt;TValue&gt;()</c> at composition, which also covers messages registered from an
+///         assembly this compilation never saw.
+///     </para>
+/// </remarks>
+/// <example>
+///     Require two declaration values for every command and query message:
 ///     <code>
 /// [*.cs]
 /// litebus_required_declarations = Entro.Security.RequiredPermission, Entro.Compliance.RetentionClass
 /// dotnet_diagnostic.LB1020.severity = warning
 ///     </code>
-///     <para>
-///         A message satisfies the requirement with a definition class or a catalog source declaring the value, with an
-///         attribute annotated <c>[MessageDeclaration(typeof(TValue))]</c>, or with
-///         <c>[DeclarationExempt(typeof(TValue), "rationale")]</c>. A declaration written for a base type or a marker
-///         interface covers the messages beneath it.
-///     </para>
-///     <para>
-///         Each message is judged in the compilation that declares its main handler, whether the message type itself
-///         is declared there or in a referenced contracts assembly. A message with no main handler in the compilation
-///         is not reported there: the handling assembly judges it, and a message with no handler anywhere is left to
-///         <c>RequireDeclaration&lt;TValue&gt;()</c> at composition. A referenced message handled here is reported at
-///         its handler, because the message has no source location in this compilation.
-///     </para>
-///     <para>
-///         <c>RequireDeclaration&lt;TValue&gt;()</c> on the messaging module enforces the same rule at composition
-///         time. Use both: this reports the omission where it can be fixed, and the composition check covers messages
-///         registered from an assembly this compilation never saw.
-///     </para>
-/// </remarks>
+/// </example>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MissingDeclarationAnalyzer : DiagnosticAnalyzer
 {

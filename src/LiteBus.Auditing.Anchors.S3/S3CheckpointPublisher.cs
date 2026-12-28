@@ -29,11 +29,22 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
     private readonly TimeProvider _clock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="S3CheckpointPublisher" /> class.
+    ///     Creates a publisher that writes audit chain checkpoints to S3-compatible object storage as write-once objects.
     /// </summary>
     /// <param name="client">The shared S3 client checkpoints are written with.</param>
     /// <param name="options">The anchor settings naming the bucket and the object key prefix.</param>
     /// <param name="clock">The clock retention expiries are counted from, or <see langword="null" /> for the system clock.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     The bucket name is blank or breaks S3 naming rules, the key prefix starts with a slash, only one of the
+    ///     credential pair is supplied, the service URL is not an absolute HTTP or HTTPS address, or a retention
+    ///     mode is set without a retention period and vice versa.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The retention mode is not defined or the retention period is set without being positive.
+    /// </exception>
     public S3CheckpointPublisher(
         IAmazonS3 client,
         S3CheckpointAnchorOptions options,
@@ -53,6 +64,11 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
     ///     configured. A storage failure throws and leaves the stored checkpoint pending, so the background retrier
     ///     publishes it again.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
+    /// <exception cref="S3CheckpointAnchorException">
+    ///     A different checkpoint is already stored under the checkpoint identifier.
+    /// </exception>
+    /// <exception cref="AmazonS3Exception">The storage operation failed.</exception>
     public async ValueTask PublishAsync(AuditCheckpoint checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
@@ -121,8 +137,8 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
     /// <summary>
     ///     Creates the checkpoint bucket when it does not exist yet.
     /// </summary>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>A task representing the asynchronous creation.</returns>
+    /// <param name="cancellationToken">Cancels creating the bucket before it completes.</param>
+    /// <returns>A task that completes when creation finishes.</returns>
     /// <remarks>
     ///     A conflict on creation means another publisher created the bucket concurrently, so creation is skipped and
     ///     the write below verifies the bucket is usable.

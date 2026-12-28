@@ -28,14 +28,17 @@ public sealed class TransportInboxDispatcher : IInboxDispatcher
     private readonly ITransportPublisher _transport;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportInboxDispatcher" /> class.
+    ///     Creates a dispatcher that publishes leased inbox envelopes through <paramref name="transport" /> using <paramref name="options" />.
     /// </summary>
     /// <param name="transport">The transport used as the dispatch target.</param>
     /// <param name="contractRegistry">The registry used to resolve persisted contracts back to CLR types.</param>
     /// <param name="messageSerializer">The serializer used to validate envelope payloads before publication.</param>
     /// <param name="options">The dispatcher options that control destination settings and routing conventions.</param>
-    /// <param name="payloadProtector">The optional inbox protector used to decrypt stored payloads before deserialization.</param>
-    /// <param name="tenantRoutingStrategy">The optional tenant routing strategy used to resolve transport routes.</param>
+    /// <param name="payloadProtector">The inbox protector used to decrypt stored payloads before deserialization, or <see langword="null" /> when payloads are stored unprotected.</param>
+    /// <param name="tenantRoutingStrategy">The tenant routing strategy used to resolve transport routes, or <see langword="null" /> to use <paramref name="options" /> or the contract name.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="transport" />, <paramref name="contractRegistry" />, <paramref name="messageSerializer" />, or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public TransportInboxDispatcher(
         ITransportPublisher transport,
         IContractReader contractRegistry,

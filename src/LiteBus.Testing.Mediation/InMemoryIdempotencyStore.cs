@@ -8,31 +8,21 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Testing.Mediation;
 
 /// <summary>
-///     An <see cref="IIdempotencyStore" /> that remembers keys in process memory.
+///     Remembers idempotency keys in process memory.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A test double, and only a test double. It is shipped from the testing package rather than the runtime one so
-///         that reaching for it in production takes a package reference nobody adds by accident.
+///         Test use only. The store forgets every key when the process restarts, shares nothing across processes, and
+///         claims no key transactionally with the work it guards, so a production idempotency claim needs a durable
+///         store.
 ///     </para>
 ///     <para>
-///         Two reasons it cannot be used for real. It forgets everything when the process restarts, so a redelivery
-///         after a deploy is applied twice. And it is per-process, so a second instance behind a load balancer shares
-///         nothing and both apply the same message. Idempotency is a claim about the system, and a store that only
-///         knows about one process cannot make it.
-///     </para>
-///     <para>
-///         It is also not transactional. A real store claims the key through the same unit of work that applies the
-///         change, so a crash between the two cannot leave a key claimed for work that never happened.
-///     </para>
-///     <para>
-///         It does answer like a durable store: a key held by an unsettled claim reports
+///         Within one process it answers like a durable store: a key held by an unsettled claim reports
 ///         <see cref="IdempotencyClaimOutcome.InFlight" /> until the claim is older than <see cref="ClaimTimeout" />,
 ///         when the new caller takes it over, and an applied key whose stored fingerprint differs from the incoming one
 ///         reports <see cref="IdempotencyClaimOutcome.FingerprintMismatch" />. Pass a controlled
-///         <see cref="TimeProvider" /> to drive the takeover deterministically. A granted claim is fenced by its token
-///         exactly like the durable stores: a settle carrying another token, or a settle for a key the caller does not
-///         hold, is a no-op.
+///         <see cref="TimeProvider" /> to drive the takeover deterministically. A granted claim is fenced by its token:
+///         a settle carrying another token, or for a key the caller does not hold, is a no-op.
 ///     </para>
 /// </remarks>
 public sealed class InMemoryIdempotencyStore : IIdempotencyStore
@@ -59,7 +49,7 @@ public sealed class InMemoryIdempotencyStore : IIdempotencyStore
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryIdempotencyStore" /> class.
+    ///     Creates a store with the supplied clock and claim timeout, defaulting to the system clock and five minutes.
     /// </summary>
     /// <param name="timeProvider">Supplies the clock claims are aged against. Defaults to the system clock.</param>
     /// <param name="claimTimeout">
@@ -76,6 +66,7 @@ public sealed class InMemoryIdempotencyStore : IIdempotencyStore
     /// <summary>
     ///     Gets how long an unsettled claim blocks its key before a new caller takes it over.
     /// </summary>
+    /// <value>Default is five minutes.</value>
     public TimeSpan ClaimTimeout { get; }
 
     /// <summary>

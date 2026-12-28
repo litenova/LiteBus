@@ -68,9 +68,10 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
     private AuditCapture? _defaultCapture;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditingModule" /> class.
+    ///     Creates the auditing module with <paramref name="configure" /> as its configuration action.
     /// </summary>
     /// <param name="configure">The module configuration action.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
     public AuditingModule(Action<AuditingModuleBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);

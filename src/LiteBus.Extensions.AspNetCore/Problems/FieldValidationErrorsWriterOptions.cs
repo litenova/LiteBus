@@ -14,25 +14,25 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class FieldValidationErrorsWriterOptions
 {
     /// <summary>
-    ///     Gets or sets the problem extension that carries the per-field entries.
+    ///     Problem extension that carries the per-field entries.
     /// </summary>
     /// <value>The default is <c>fields</c>.</value>
     public string ExtensionName { get; set; } = "fields";
 
     /// <summary>
-    ///     Gets or sets the entry member that carries the failure member.
+    ///     Entry member that carries the failure member.
     /// </summary>
     /// <value>The default is <c>field</c>.</value>
     public string FieldMemberName { get; set; } = "field";
 
     /// <summary>
-    ///     Gets or sets the entry member that carries the failure code.
+    ///     Entry member that carries the failure code.
     /// </summary>
     /// <value>The default is <c>code</c>.</value>
     public string CodeMemberName { get; set; } = "code";
 
     /// <summary>
-    ///     Gets or sets the entry member that carries the failure message.
+    ///     Entry member that carries the failure message.
     /// </summary>
     /// <value>The default is <c>message</c>.</value>
     public string MessageMemberName { get; set; } = "message";

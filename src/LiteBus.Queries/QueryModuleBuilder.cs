@@ -10,8 +10,14 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Queries;
 
 /// <summary>
-///     Builder class for registering query types in the message registry.
+///     Registers query types and contracts for the query axis.
 /// </summary>
+/// <example>
+///     Register the order query handler:
+///     <code><![CDATA[
+///         queries.Register<GetOrderQueryHandler>();
+///     ]]></code>
+/// </example>
 public sealed class QueryModuleBuilder
 {
     private static readonly HashSet<Type> HandlerContracts =
@@ -41,10 +47,11 @@ public sealed class QueryModuleBuilder
     private readonly IMessageRegistry _messageRegistry;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="QueryModuleBuilder" /> class.
+    ///     Registers query types immediately on the shared message registry.
     /// </summary>
-    /// <param name="messageRegistry">The message registry to which queries will be registered.</param>
-    /// <param name="contracts">The contract writer used during module configuration.</param>
+    /// <param name="messageRegistry">Receives each query registration immediately.</param>
+    /// <param name="contracts">Collects persisted query contract registrations.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contracts" /> is <see langword="null" />.</exception>
     public QueryModuleBuilder(IMessageRegistry messageRegistry, IContractWriter contracts)
     {
         _messageRegistry = messageRegistry;
@@ -53,7 +60,7 @@ public sealed class QueryModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the message contract writer for persisted query contracts.
+    ///     Contract writer for persisted query contracts.
     /// </summary>
     public IContractWriter Contracts { get; }
 
@@ -71,7 +78,7 @@ public sealed class QueryModuleBuilder
     ///     Registers the application's unit of work, committed once per successful query mediation.
     /// </summary>
     /// <typeparam name="TUnitOfWork">The unit of work implementation, constructed by the container once per mediation scope.</typeparam>
-    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
     /// <exception cref="LiteBusConfigurationException"><c>UseUnitOfWork</c> was already called on this builder.</exception>
     /// <remarks>
     ///     <para>
@@ -126,7 +133,7 @@ public sealed class QueryModuleBuilder
     /// <summary>
     ///     Registers the built-in unit of work whose commit performs no storage operation.
     /// </summary>
-    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
     /// <exception cref="LiteBusConfigurationException">A unit of work was already registered on this builder.</exception>
     /// <remarks>
     ///     Use this when a query pipeline requires an <see cref="IUnitOfWork" /> registration but the query handlers
@@ -142,7 +149,8 @@ public sealed class QueryModuleBuilder
     ///     Registers a query type for the message registry.
     /// </summary>
     /// <typeparam name="T">The query or query handler type to register.</typeparam>
-    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
+    /// <exception cref="LiteBusNotSupportedException"><typeparamref name="T" /> is not a query construct.</exception>
     public QueryModuleBuilder Register<T>()
     {
         return Register(typeof(T));
@@ -152,7 +160,9 @@ public sealed class QueryModuleBuilder
     ///     Registers a query type for the message registry.
     /// </summary>
     /// <param name="type">The query or query handler type to register.</param>
-    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type" /> is <see langword="null" />.</exception>
+    /// <exception cref="LiteBusNotSupportedException">The type is not a query construct.</exception>
     public QueryModuleBuilder Register(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -170,8 +180,8 @@ public sealed class QueryModuleBuilder
     ///     Registers all concrete query and query handler types from the specified assembly.
     /// </summary>
     /// <param name="assembly">The assembly from which to register query types.</param>
-    /// <returns>The current <see cref="QueryModuleBuilder" /> instance for method chaining.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="assembly" /> is <see langword="null" />.</exception>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assembly" /> is <see langword="null" />.</exception>
     public QueryModuleBuilder RegisterFromAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);

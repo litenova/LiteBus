@@ -35,13 +35,17 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
     private Task? _activeBatchFlushTask;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportInboxIngressConsumer" /> class.
+    ///     Creates an ingress consumer from a transport source, inbox handler, destination options, and host options.
     /// </summary>
-    /// <param name="consumer">The transport consumer used to subscribe to the ingress destination.</param>
-    /// <param name="handler">The handler that maps deliveries to inbox acceptance.</param>
-    /// <param name="options">The ingress destination and consumer settings.</param>
-    /// <param name="hostOptions">The hosting options that control whether the ingress loop is enabled.</param>
-    /// <param name="logger">The optional logger for ingress restart diagnostics.</param>
+    /// <param name="consumer">Transport consumer that subscribes to the ingress destination.</param>
+    /// <param name="handler">Handler that maps deliveries to inbox acceptance.</param>
+    /// <param name="options">Destination and safety settings for accepted deliveries.</param>
+    /// <param name="hostOptions">Loop timing and enablement settings for the ingress consumer.</param>
+    /// <param name="logger">Optional logger for ingress restart diagnostics.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="consumer" />, <paramref name="handler" />, <paramref name="options" />, or
+    ///     <paramref name="hostOptions" /> is <see langword="null" />.
+    /// </exception>
     public TransportInboxIngressConsumer(
         IMessageConsumer consumer,
         TransportInboxIngressHandler handler,
@@ -162,7 +166,7 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
     }
 
     /// <summary>
-    ///     Releases the batch timer and admission gate owned by this consumer instance.
+    ///     Releases the batch timer and admission gate owned by the consumer.
     /// </summary>
     public void Dispose()
     {
@@ -348,7 +352,7 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
     ///     Accepts one delivery into the inbox and acknowledges the broker delivery.
     /// </summary>
     /// <param name="message">The received transport delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel acceptance.</param>
+    /// <param name="cancellationToken">Cancels acceptance before the delivery is acknowledged.</param>
     /// <returns>A task that completes when the delivery has been acknowledged.</returns>
     /// <remarks>
     ///     Non-requeue acceptance failures use a broad <see cref="Exception" /> handler because store, contract, and
@@ -401,7 +405,7 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
     ///     Acknowledges a broker delivery after the inbox store has accepted it.
     /// </summary>
     /// <param name="message">The transport delivery whose broker acknowledgement should be sent.</param>
-    /// <param name="cancellationToken">The token used to cancel the acknowledgement.</param>
+    /// <param name="cancellationToken">Cancels the acknowledgement before completion.</param>
     /// <returns>A task that completes when the delivery has been acknowledged or returned to the queue.</returns>
     /// <remarks>
     ///     When acknowledgement fails after a successful store accept, the delivery is returned to the queue so broker
@@ -430,7 +434,7 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
     ///     Accepts a buffered batch into the inbox and acknowledges every broker delivery on success.
     /// </summary>
     /// <param name="messages">The buffered transport deliveries.</param>
-    /// <param name="cancellationToken">The token used to cancel acceptance.</param>
+    /// <param name="cancellationToken">Cancels acceptance before deliveries are acknowledged.</param>
     /// <returns>A task that completes when the batch has been accepted and acknowledged.</returns>
     /// <remarks>
     ///     Batch accept and settlement failures use broad <see cref="Exception" /> handlers because store and broker

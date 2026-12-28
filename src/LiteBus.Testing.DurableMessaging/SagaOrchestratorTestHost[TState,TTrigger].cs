@@ -55,10 +55,11 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     private string? _pendingCrashAfter;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaOrchestratorTestHost{TState, TTrigger}" /> class.
+    ///     Creates a test host around <paramref name="orchestrator" />.
     /// </summary>
     /// <param name="orchestrator">The orchestrator that defines the workflow under test.</param>
     /// <param name="clock">The controllable clock; a new clock at a fixed initial time is used when omitted.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="orchestrator" /> is <see langword="null" />.</exception>
     public SagaOrchestratorTestHost(ISagaOrchestrator<TState, TTrigger> orchestrator, ManualTimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(orchestrator);
@@ -111,8 +112,9 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </summary>
     /// <param name="trigger">The trigger message that starts or resumes the workflow.</param>
     /// <param name="tenantId">The optional tenant identifier stored on the saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the pass.</param>
     /// <returns>A task that completes when the pass checkpoints, completes, schedules its wakeup, or simulates a crash.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="trigger" /> is <see langword="null" />.</exception>
     public async Task StartAsync(TTrigger trigger, string? tenantId = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(trigger);
@@ -133,8 +135,9 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </summary>
     /// <param name="correlationKey">The business key that identifies the saga instance to resume.</param>
     /// <param name="tenantId">The optional tenant identifier stored on the saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the resumed pass.</param>
     /// <returns>A task that completes when the pass checkpoints, completes, schedules its wakeup, or simulates a crash.</returns>
+    /// <exception cref="ArgumentException"><paramref name="correlationKey" /> is <see langword="null" /> or blank.</exception>
     public async Task ResumeAsync(string correlationKey, string? tenantId = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(correlationKey);
@@ -157,8 +160,10 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </summary>
     /// <param name="delay">The non-negative duration to advance the fake clock.</param>
     /// <param name="tenantId">The optional tenant identifier used when resuming due wakeups.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels resuming due wakeups.</param>
     /// <returns>A task that completes when every due wakeup has been resumed.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delay" /> is negative.</exception>
+    /// <exception cref="InvalidOperationException">Due wakeups remain after 100 passes.</exception>
     /// <remarks>
     ///     Wakeups scheduled by a resumed pass with a due time inside the same window are also resumed, so a chain
     ///     of immediately due retries settles in one call. A chain that never settles fails after
@@ -204,6 +209,9 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     ///     Arms a one-shot crash after one step key for the next pass that runs it.
     /// </summary>
     /// <param name="key">The stable step key whose completion stops the next pass before the following step.</param>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="key" /> is <see langword="null" /> or blank, or the orchestrator defines no step with that key.
+    /// </exception>
     /// <remarks>
     ///     The pass checkpoints the named step, then stops without the pass status write or wakeup schedule. The arm
     ///     is consumed once, so the later resume runs to completion. Arming an unknown step key fails so a misspelled
@@ -231,8 +239,9 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </summary>
     /// <param name="correlationKey">The business key that identifies the saga instance.</param>
     /// <param name="tenantId">The optional tenant identifier stored on the saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
     /// <returns>The loaded orchestration, or <see langword="null" /> when no row exists.</returns>
+    /// <exception cref="ArgumentException"><paramref name="correlationKey" /> is <see langword="null" /> or blank.</exception>
     public Task<SagaInstance<SagaOrchestration<TState>>?> LoadAsync(
         string correlationKey,
         string? tenantId = null,
@@ -292,10 +301,14 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
         private readonly SagaOrchestratorTestHost<TState, TTrigger> _host;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="CrashOrchestrator" /> class.
+        ///     Creates a wrapper around <paramref name="inner" /> that stops the pass through <paramref name="host" />
+        ///     after an armed step.
         /// </summary>
         /// <param name="inner">The orchestrator under test that defines the workflow.</param>
         /// <param name="host">The test host that owns the crash arms.</param>
+        /// <exception cref="ArgumentNullException">
+        ///     <paramref name="inner" /> or <paramref name="host" /> is <see langword="null" />.
+        /// </exception>
         internal CrashOrchestrator(ISagaOrchestrator<TState, TTrigger> inner, SagaOrchestratorTestHost<TState, TTrigger> host)
         {
             ArgumentNullException.ThrowIfNull(inner);
@@ -406,9 +419,10 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
         private long _sequence;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TestScheduler" /> class.
+        ///     Creates a scheduler that reads due times from <paramref name="clock" />.
         /// </summary>
         /// <param name="clock">The controllable clock used to compute due times.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="clock" /> is <see langword="null" />.</exception>
         internal TestScheduler(TimeProvider clock)
         {
             ArgumentNullException.ThrowIfNull(clock);
@@ -653,7 +667,7 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     private sealed class SimulatedSagaCrashException : OperationCanceledException
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SimulatedSagaCrashException" /> class.
+        ///     Creates a crash signal for the step whose completion stopped the pass.
         /// </summary>
         /// <param name="stepKey">The step key whose completion stopped the pass.</param>
         internal SimulatedSagaCrashException(string stepKey)

@@ -6,17 +6,23 @@ using LiteBus.Transport.Abstractions;
 namespace LiteBus.Transport.AzureServiceBus;
 
 /// <summary>
-///     Module that registers Azure Service Bus transport services implementing
-///     <see cref="Abstractions.ITransportPublisher" />.
+///     Registers Azure Service Bus transport services implementing <see cref="ITransportPublisher" /> and
+///     <see cref="IMessageConsumer" />.
 /// </summary>
 public sealed class AzureServiceBusTransportModule : IModule
 {
     private readonly AzureServiceBusTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureServiceBusTransportModule" /> class.
+    ///     Creates an Azure Service Bus transport module from connection settings.
     /// </summary>
-    /// <param name="options">The connection settings configured by the application.</param>
+    /// <param name="options">Azure Service Bus connection settings applied to the client and consumer.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">The connection string or a diagnostic target name is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The consumer error retry interval is not positive, the maximum interval is less than the interval, or the
+    ///     diagnostic target type is not supported.
+    /// </exception>
     public AzureServiceBusTransportModule(AzureServiceBusTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

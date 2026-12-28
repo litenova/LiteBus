@@ -5,7 +5,7 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Commands;
 
 /// <summary>
-///     Provides extension methods for <see cref="IModuleRegistry" /> to register command-related modules.
+///     Adds the command axis to a LiteBus composition and registers its module.
 /// </summary>
 public static class ModuleRegistryExtensions
 {
@@ -13,8 +13,11 @@ public static class ModuleRegistryExtensions
     ///     Adds command mediation to a LiteBus composition.
     /// </summary>
     /// <param name="builder">The package-neutral LiteBus builder.</param>
-    /// <param name="builderAction">The command registration callback.</param>
-    /// <returns>The current LiteBus builder.</returns>
+    /// <param name="builderAction">Configures the command module builder.</param>
+    /// <returns>The builder, for chaining further registrations.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    /// </exception>
     public static ILiteBusBuilder AddCommands(
         this ILiteBusBuilder builder,
         Action<CommandModuleBuilder> builderAction)
@@ -27,13 +30,13 @@ public static class ModuleRegistryExtensions
     }
 
     /// <summary>
-    ///     Registers a command module with the specified configuration, or configures the registered one again.
+    ///     Registers the command module, or reconfigures the registered module when one exists.
     /// </summary>
-    /// <param name="moduleRegistry">The module registry to register the command module with.</param>
-    /// <param name="builderAction">An action to configure the command module builder.</param>
-    /// <returns>The current <see cref="IModuleRegistry" /> instance for method chaining.</returns>
+    /// <param name="moduleRegistry">The registry that receives the command module.</param>
+    /// <param name="builderAction">Configures the command module builder.</param>
+    /// <returns>The module registry, for chaining further registrations.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    ///     <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
     /// </exception>
     /// <remarks>
     ///     <see cref="CommandModule" /> declares <see cref="IRequires{TModule}" /> for <see cref="MessageModule" />.
@@ -47,7 +50,7 @@ public static class ModuleRegistryExtensions
     /// {
     ///     builder.AddCommands(cmd =>
     ///     {
-    ///         cmd.RegisterFromAssembly(typeof(MyCommand).Assembly);
+    ///         cmd.RegisterFromAssembly(typeof(PlaceOrderCommand).Assembly);
     ///     });
     ///     builder.AddMessaging(msg => { /* optional core config */ });
     /// });

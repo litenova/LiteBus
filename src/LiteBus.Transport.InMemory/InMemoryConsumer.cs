@@ -7,14 +7,13 @@ using System.Threading.Tasks;
 namespace LiteBus.Transport.InMemory;
 
 /// <summary>
-///     Consumes in-memory channel deliveries with manual acknowledgement support.
+///     Consumes deliveries from the in-memory channel broker with manual acknowledgement.
 /// </summary>
 /// <remarks>
-///     When a handler throws, the delivery is returned to the channel for redelivery by default. A handler that
-///     returns successfully without settling is returned to the channel for redelivery as well, so a missing settle
-///     never drops the delivery silently. Handlers that reject a message without throwing should call
+///     A handler that throws, or returns without settling the delivery, returns the delivery to the channel for
+///     redelivery. A handler that rejects a message without throwing calls
 ///     <see cref="TransportMessage.ReturnToQueueAsync" /> or <see cref="TransportMessage.DiscardAsync" /> explicitly.
-///     This differs from broker transports where the broker owns retry and dead-letter policy.
+///     Broker transports leave retry and dead-letter policy to the broker.
 /// </remarks>
 public sealed class InMemoryConsumer : IMessageConsumer
 {
@@ -31,9 +30,10 @@ public sealed class InMemoryConsumer : IMessageConsumer
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryConsumer" /> class.
+    ///     Creates an in-memory consumer over a shared broker.
     /// </summary>
-    /// <param name="broker">The shared broker supplying channel readers.</param>
+    /// <param name="broker">Shared broker supplying the destination channel readers.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="broker" /> is <see langword="null" />.</exception>
     public InMemoryConsumer(InMemoryTransportBroker broker)
     {
         ArgumentNullException.ThrowIfNull(broker);
@@ -42,8 +42,8 @@ public sealed class InMemoryConsumer : IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     The caller token cancels startup only. The consume loop runs on a subscription-owned source so cancelling
-    ///     or disposing the startup token after startup does not stop deliveries, matching the AMQP consumer.
+    ///     The caller token cancels startup only. The consume loop runs on a subscription-owned source, so cancelling
+    ///     or disposing the startup token after startup does not stop deliveries.
     /// </remarks>
     public async Task StartAsync(
         TransportConsumerOptions options,

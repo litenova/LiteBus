@@ -18,7 +18,7 @@ public sealed class SqliteConnectionLease : IAsyncDisposable, IDisposable
     private bool _disposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConnectionLease" /> class.
+    ///     Creates a lease over an open connection.
     /// </summary>
     /// <param name="connection">The open SQLite connection.</param>
     /// <param name="ownsConnection"><see langword="true" /> when disposing the lease should dispose the connection.</param>
@@ -35,7 +35,7 @@ public sealed class SqliteConnectionLease : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    ///     Gets the open SQLite connection for this operation.
+    ///     Open connection leased for the current operation.
     /// </summary>
     public SqliteConnection Connection { get; }
 

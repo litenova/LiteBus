@@ -24,12 +24,13 @@ public sealed class SqliteSagaStore : ISagaStore
     private readonly string _tableName;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSagaStore" /> class.
+    ///     Creates a store that opens a new connection per call through <paramref name="connectionFactory" />.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="serializer">The serializer used to convert saga state objects to JSON.</param>
-    /// <param name="options">The saga store options.</param>
-    /// <param name="clock">The time provider used to stamp create and update timestamps.</param>
+    /// <param name="connectionFactory">Factory that opens the connections this store uses.</param>
+    /// <param name="serializer">Serializer that converts saga state objects to and from JSON.</param>
+    /// <param name="options">Saga table and schema startup options. <see langword="null" /> uses default options.</param>
+    /// <param name="clock">Clock for create and update timestamps. <see langword="null" /> uses the system clock.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> or <paramref name="serializer" /> is <see langword="null" />.</exception>
     public SqliteSagaStore(
         SqliteConnectionFactory connectionFactory,
         IMessageSerializer serializer,
@@ -81,7 +82,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="transaction">The optional enclosing SQLite transaction.</param>
     /// <param name="tableName">The quoted saga table name.</param>
     /// <param name="correlation">The correlation that identifies the saga instance.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>The row snapshot, or <see langword="null" /> when no row exists.</returns>
     internal static async Task<SagaRowSnapshot?> LoadCoreAsync(
         SqliteConnection connection,
@@ -124,7 +125,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="serializer">The serializer used to convert the snapshot payload to saga state.</param>
     /// <param name="snapshot">The row snapshot read from storage.</param>
     /// <param name="correlation">The correlation that identifies the saga instance.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>The loaded saga instance.</returns>
     internal static async Task<SagaInstance<TState>?> MapInstanceAsync<TState>(
         IMessageSerializer serializer,
@@ -218,7 +219,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="stateJson">The serialized state JSON.</param>
     /// <param name="now">The current timestamp.</param>
     /// <param name="item">The correlation, state snapshot, and expected version for the save.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>A task that completes when the save succeeds.</returns>
     internal static async Task SaveCoreAsync<TState>(
         SqliteConnection connection,
@@ -324,7 +325,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="stateJson">The serialized final state JSON.</param>
     /// <param name="now">The current timestamp.</param>
     /// <param name="item">The correlation, final state snapshot, and expected version for the write.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>A task that completes when the atomic save and completion succeeds.</returns>
     /// <remarks>
     ///     The write stores a null status reason: a completed saga has no hold reason.
@@ -451,7 +452,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="tableName">The quoted saga table name.</param>
     /// <param name="now">The current timestamp.</param>
     /// <param name="item">The correlation and expected version for completion.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>A task that completes when completion is recorded.</returns>
     /// <remarks>
     ///     Completion clears the stored status reason: a completed saga has no hold reason.
@@ -528,7 +529,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="transaction">The optional enclosing SQLite transaction.</param>
     /// <param name="tableName">The quoted saga table name.</param>
     /// <param name="filter">The optional query predicates.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>The matching saga summaries.</returns>
     internal static async Task<IReadOnlyList<SagaInstanceSummary>> QueryCoreAsync(
         SqliteConnection connection,
@@ -617,7 +618,7 @@ public sealed class SqliteSagaStore : ISagaStore
     /// <param name="transaction">The optional enclosing SQLite transaction.</param>
     /// <param name="tableName">The quoted saga table name.</param>
     /// <param name="filter">The optional purge predicates.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>The number of rows removed.</returns>
     internal static async Task<int> PurgeCoreAsync(
         SqliteConnection connection,
@@ -679,10 +680,10 @@ public sealed class SqliteSagaStore : ISagaStore
     /// </summary>
     /// <param name="filter">The purge filter to validate.</param>
     /// <exception cref="ArgumentException">
-    ///     Thrown when the filter has no predicates and no <see cref="SagaPurgeFilter.Take" /> limit.
+    ///     The filter has no predicates and no <see cref="SagaPurgeFilter.Take" /> limit.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="SagaPurgeFilter.Take" /> is zero or negative.
+    ///     <see cref="SagaPurgeFilter.Take" /> is zero or negative.
     /// </exception>
     internal static void ValidatePurgeFilter(SagaPurgeFilter filter)
     {

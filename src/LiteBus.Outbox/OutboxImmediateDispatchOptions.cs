@@ -14,7 +14,7 @@ namespace LiteBus.Outbox.Abstractions;
 public sealed class OutboxImmediateDispatchOptions
 {
     /// <summary>
-    ///     Gets or sets the total time immediate dispatch may take after one commit.
+    ///     Total time allowed for immediate dispatch after one commit.
     /// </summary>
     /// <value>
     ///     Ten seconds by default. Envelopes not dispatched in time are released for the outbox processor at once.
@@ -22,7 +22,7 @@ public sealed class OutboxImmediateDispatchOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    ///     Gets or sets how long an immediate envelope stays invisible to the outbox processor after it is staged.
+    ///     Duration an immediate envelope stays invisible to the outbox processor after staging.
     /// </summary>
     /// <value>
     ///     Thirty seconds by default; it must be greater than <see cref="Timeout" />. If the process stops before
@@ -31,7 +31,7 @@ public sealed class OutboxImmediateDispatchOptions
     public TimeSpan FallbackDelay { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    ///     Gets or sets whether the caller waits for immediate dispatch.
+    ///     Immediate dispatch wait mode for the caller.
     /// </summary>
     /// <value><see cref="OutboxImmediateDispatchMode.Await" /> by default.</value>
     public OutboxImmediateDispatchMode Mode { get; set; } = OutboxImmediateDispatchMode.Await;

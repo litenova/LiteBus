@@ -14,9 +14,8 @@ namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 ///     The store is scoped: each resolved instance captures the application context registered in the resolving
 ///     scope as its ambient context, so saga writes join that scope's open transaction and commit atomically with
 ///     the caller's other changes. When the capturing scope has no open transaction, or no application context is
-///     registered, the store uses contexts from <see cref="IDbContextFactory{TContext}" /> as before. Callers that
-///     need the store outside a request or dispatch scope resolve it from a dispatch scope instead of the root
-///     provider.
+///     registered, the store uses contexts from <see cref="IDbContextFactory{TContext}" />. Callers that need the
+///     store outside a request or dispatch scope resolve it from a dispatch scope instead of the root provider.
 /// </remarks>
 /// <typeparam name="TContext">The application database context type implementing <see cref="ISagaDbContext" />.</typeparam>
 public sealed class EfCoreSagaModule<TContext> : ISagaStorageModule
@@ -25,9 +24,11 @@ public sealed class EfCoreSagaModule<TContext> : ISagaStorageModule
     private readonly EntityFrameworkCoreSagaStoreOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreSagaModule{TContext}" /> class.
+    ///     Creates a saga storage module configured by <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The saga store options.</param>
+    /// <param name="options">The saga store options validated before registration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options" /> fails validation.</exception>
     public EfCoreSagaModule(EntityFrameworkCoreSagaStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

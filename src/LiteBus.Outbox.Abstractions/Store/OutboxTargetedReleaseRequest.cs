@@ -3,7 +3,8 @@ using System;
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Defines a request to give one leased outbox message back to the outbox processor, visible from a given time.
+///     Carries the parameters for returning one leased outbox message to the outbox processor at a given
+///     visibility time.
 /// </summary>
 /// <param name="MessageId">The identifier of the leased message.</param>
 /// <param name="LeaseOwner">The owner that holds the lease.</param>

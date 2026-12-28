@@ -11,18 +11,17 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Queries;
 
 /// <summary>
-///     Module for configuring query handling infrastructure.
-///     Depends on the messaging module for core messaging functionality.
+///     Registers query handlers and query services. Requires the messaging module.
 /// </summary>
 public sealed class QueryModule : IModule, IRequires<MessageModule>
 {
     private readonly List<Action<QueryModuleBuilder>> _builders = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="QueryModule" /> class.
+    ///     Collects builder actions that <c>Build</c> runs against one query builder.
     /// </summary>
-    /// <param name="builder">The configuration action for the query module.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <param name="builder">Runs at <c>Build</c> to register query types on the query builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public QueryModule(Action<QueryModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -42,10 +41,10 @@ public sealed class QueryModule : IModule, IRequires<MessageModule>
     }
 
     /// <summary>
-    ///     Builds the query module by configuring query handlers and registering query-specific services.
+    ///     Applies the builder registrations and registers query services.
     /// </summary>
     /// <param name="configuration">The module configuration containing dependency registry and shared context.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="configuration" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration" /> is <see langword="null" />.</exception>
     public void Build(IModuleConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

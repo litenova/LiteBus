@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions.Authorization;
 
 /// <summary>
-///     A check one feature contributes that runs for every authorized message before the named policy.
+///     Runs for every authorized message before the named policy and contributes one feature authorization check.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -44,7 +44,7 @@ public interface IAuthorizationCondition
     ///     Decides whether the message is permitted to proceed.
     /// </summary>
     /// <param name="context">The message, identity, services, and handled instant the evaluation reads.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the condition evaluation before it completes.</param>
     /// <returns>The result that allows, denies, or faults the message.</returns>
     ValueTask<PolicyResult> EvaluateAsync(AuthorizationContext context, CancellationToken cancellationToken);
 }

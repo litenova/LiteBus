@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace LiteBus.Saga;
 
 /// <summary>
-///     Registers saga services used by the inbox processor hook.
+///     Registers saga state types, correlations, the saga store, and step orchestrator dispatch for one saga composition.
 /// </summary>
 public sealed class SagaModule : ICompositeModule
 {
@@ -25,9 +25,14 @@ public sealed class SagaModule : ICompositeModule
     public CompositeModuleBuildOrder BuildOrder => CompositeModuleBuildOrder.ChildrenFirst;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaModule" /> class.
+    ///     Creates a saga module with the supplied configuration callback.
     /// </summary>
-    /// <param name="configure">The saga configuration callback.</param>
+    /// <param name="configure">
+    ///     Callback that registers saga state types, correlations, orchestrators, and the saga store.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="configure" /> is <see langword="null" />.
+    /// </exception>
     public SagaModule(Action<SagaModuleBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);

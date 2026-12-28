@@ -20,9 +20,10 @@ public sealed class PostgreSqlIdempotencySchemaDiagnosticCheck : IDiagnosticChec
     private readonly PostgreSqlIdempotencyStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlIdempotencySchemaDiagnosticCheck" /> class.
+    ///     Creates the check with the idempotency store configuration it validates.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL idempotency store configuration.</param>
+    /// <param name="registration">The data source and options that name the idempotency table to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlIdempotencySchemaDiagnosticCheck(PostgreSqlIdempotencyStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

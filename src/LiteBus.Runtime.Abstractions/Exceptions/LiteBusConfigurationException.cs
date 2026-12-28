@@ -6,34 +6,27 @@ namespace LiteBus.Runtime.Abstractions.Exceptions;
 ///     Thrown when LiteBus module registration or runtime composition is invalid.
 /// </summary>
 /// <remarks>
-///     <para>
-///         This is the category, and it stays catchable as one: almost every case is a startup failure that should
-///         end the process, and a host that wants to report any composition mistake catches this.
-///     </para>
-///     <para>
-///         Derived types name what kind of mistake it was, so a host that needs to tell a handler wiring error apart
-///         from a missing durable store can. It used to be one type for duplicate modules, dependency cycles, missing
-///         storage, a missing audit trail, refusal mapper conflicts, metadata conflicts and untyped shortcut misuse,
-///         which meant nothing could be caught selectively. Throw a derived type from new code; the base remains for
-///         a failure that fits no category.
-///     </para>
+///     Catch this type to handle every composition failure. Derived types name the failure kind, so a host can
+///     handle one category without catching the others. Throw a derived type from new code; use this type only
+///     when no derived type fits.
 /// </remarks>
 public class LiteBusConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusConfigurationException" /> class.
+    ///     Creates a <see cref="LiteBusConfigurationException" /> with <paramref name="message" /> as its message.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
+    /// <param name="message">Text describing the composition fault.</param>
     public LiteBusConfigurationException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusConfigurationException" /> class.
+    ///     Creates a <see cref="LiteBusConfigurationException" /> with <paramref name="message" /> and
+    ///     <paramref name="innerException" /> as its cause.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
-    /// <param name="innerException">The exception that caused this configuration failure.</param>
+    /// <param name="message">Text describing the composition fault.</param>
+    /// <param name="innerException">The underlying exception that caused the fault.</param>
     public LiteBusConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

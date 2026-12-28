@@ -15,9 +15,10 @@ public sealed class SqliteOutboxSchemaDiagnosticCheck : IDiagnosticCheck
     private readonly SqliteOutboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxSchemaDiagnosticCheck" /> class.
+    ///     Creates a diagnostic check that validates the outbox table against the current schema version.
     /// </summary>
-    /// <param name="registration">The registered SQLite outbox store configuration.</param>
+    /// <param name="registration">The registered outbox connection factory and store options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteOutboxSchemaDiagnosticCheck(SqliteOutboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -26,7 +27,7 @@ public sealed class SqliteOutboxSchemaDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Probe name reported to operators. Always <c>outbox.sqlite.schema</c>.
     /// </summary>
     public string Name => "outbox.sqlite.schema";
 

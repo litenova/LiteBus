@@ -1,13 +1,11 @@
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents an event in the publish-subscribe pattern, indicating that something significant has occurred in the
-///     system.
+///     Marks a type as a fact that has occurred and can be broadcast to zero or more handlers.
 /// </summary>
 /// <remarks>
-///     Events are messages that notify interested parties about something that has happened in the system.
-///     Unlike commands, events can have multiple subscribers (handlers), and they represent facts that have already
-///     occurred.
-///     Events are typically used to decouple components and enable asynchronous processing across system boundaries.
+///     Unlike a command, an event has no single handler: every registered handler for its type reacts. Publishing
+///     completes successfully when no handler is registered, unless
+///     <see cref="EventMediationSettings.ThrowIfNoHandlerFound" /> is <see langword="true" />.
 /// </remarks>
 public interface IEvent;

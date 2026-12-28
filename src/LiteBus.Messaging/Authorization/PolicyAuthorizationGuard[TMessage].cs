@@ -11,39 +11,18 @@ namespace LiteBus.Messaging.Authorization;
 /// <summary>
 ///     Guards a message by evaluating the registered authorization policy its declaration names.
 /// </summary>
-/// <typeparam name="TMessage">The type of message this guard runs for.</typeparam>
+/// <typeparam name="TMessage">The message type this guard runs for.</typeparam>
 /// <remarks>
-///     <para>
-///         Registered once as an open generic by <c>AddAuthorizationPolicies</c>, so it covers every message. A
-///         message declaring <see cref="AuthorizedDeclaration" /> reaches one fixed evaluation order: every registered
-///         <see cref="IAuthorizationCondition" /> in registration order, then the policy registered under
-///         <see cref="AuthorizedDeclaration.Policy" />. The first deny wins, and a condition fault raises
-///         <see cref="MessageFaultException" /> carrying the fault code, reason, and cause. A name no composition
-///         registered is a configuration fault, so the guard raises <see cref="MessageFaultException" /> carrying
-///         <see cref="AuthorizationPolicyRefusalCodes.UnknownPolicy" /> rather than passing a message whose rule is
-///         missing; composition normally fails on the name before any mediation runs.
-///     </para>
-///     <para>
-///         The guard keeps the two-state <see cref="Verdict" /> at the pipeline boundary: an allow becomes
-///         <see cref="Verdict.Allow" />, and a denial becomes a denial verdict carrying the same code and reason. A
-///         fault is never a refusal, so it raises <see cref="MessageFaultException" /> carrying the fault code,
-///         reason, and cause instead of returning a verdict.
-///     </para>
-///     <para>
-///         Exempt and undeclared messages never reach the policies: an
-///         <see cref="AuthorizationExemptDeclaration" /> allows in the base guard, and a message declaring nothing
-///         denies with <see cref="DeclarationGuard{TMessage, AuthorizationDeclaration}.UndeclaredCode" />.
-///     </para>
-///     <para>
-///         The evaluation context carries the ambient execution context, so a policy can read the enclosing
-///         mediation the message arrived through.
-///     </para>
-///     <para>
-///         The guard runs at <see cref="HandlerPriorities.Authorization" />, before the tenancy guard at
-///         <see cref="HandlerPriorities.Tenancy" />, so a signed-out caller receives the authorization refusal
-///         before the tenancy one. An application that wants the tenant checked before a permission puts a
-///         tenant check inside its policy instead of reordering the guards.
-///     </para>
+///     Registered once as an open generic by <c>AddAuthorizationPolicies</c>, so it covers every message. A message
+///     declaring <see cref="AuthorizedDeclaration" /> evaluates every registered
+///     <see cref="IAuthorizationCondition" /> in registration order, then the policy registered under
+///     <see cref="AuthorizedDeclaration.Policy" />; the first deny wins. An allow becomes <see cref="Verdict.Allow" />
+///     and a denial becomes a denial verdict with the same code and reason. A condition or policy fault, and a policy
+///     name no composition registered, raise <see cref="MessageFaultException" /> instead of returning a verdict.
+///     An <see cref="AuthorizationExemptDeclaration" /> allows in the base guard; a message declaring nothing denies
+///     with <see cref="DeclarationGuard{TMessage, AuthorizationDeclaration}.UndeclaredCode" />. The evaluation
+///     context carries the ambient execution context. The guard runs at <see cref="HandlerPriorities.Authorization" />,
+///     before the tenancy guard at <see cref="HandlerPriorities.Tenancy" />.
 /// </remarks>
 [HandlerPriority(HandlerPriorities.Authorization)]
 public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMessage>
@@ -54,11 +33,15 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
     private readonly IServiceProvider _services;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PolicyAuthorizationGuard{TMessage}" /> class.
+    ///     Creates a policy guard over the authorization declarations, named policies, and conditions resolved from the dispatch scope.
     /// </summary>
     /// <param name="metadataAccessor">Reads the authorization declaration for the message being mediated.</param>
-    /// <param name="registry">The named policies the composition registered.</param>
-    /// <param name="services">The dispatch scope the evaluation resolves conditions and ports from.</param>
+    /// <param name="registry">Named policies the composition registered.</param>
+    /// <param name="services">Dispatch scope the evaluation resolves conditions and ports from.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="metadataAccessor" />, <paramref name="registry" />, or <paramref name="services" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public PolicyAuthorizationGuard(
         IMessageMetadataAccessor metadataAccessor,
         MessagePolicyRegistry registry,
@@ -185,9 +168,8 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
     /// </summary>
     /// <returns>The registered conditions in registration order, or an empty list when there are none.</returns>
     /// <remarks>
-    ///     The collection resolves first, because that is how the messaging module registers conditions. A single
-    ///     condition registered directly against the service type is honored as a one-item collection, so a host
-    ///     that wires one by hand without the module builder still contributes.
+    ///     The collection resolves first. A single condition registered directly against the service type counts as a
+    ///     one-item collection.
     /// </remarks>
     private IAuthorizationCondition[] ResolveConditions()
     {

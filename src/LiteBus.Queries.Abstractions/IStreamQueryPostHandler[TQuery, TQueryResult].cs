@@ -4,25 +4,15 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a post-handler that executes after a specific stream query of type <typeparamref name="TQuery" /> is
-///     processed,
-///     with access to the query's result stream of type <see cref="IAsyncEnumerable{T}" />.
+///     Runs after a stream query of type <typeparamref name="TQuery" /> has been fully enumerated, with access to the
+///     result stream object.
 /// </summary>
-/// <typeparam name="TQuery">The specific stream query type this post-handler targets.</typeparam>
-/// <typeparam name="TQueryResult">The type of elements in the result stream.</typeparam>
+/// <typeparam name="TQuery">The stream query type this post-handler runs for.</typeparam>
+/// <typeparam name="TQueryResult">The element type of the result stream.</typeparam>
 /// <remarks>
-///     <para>
-///         These post-handlers execute after a stream query handler has produced a result stream and the consumer has
-///         fully enumerated it. They have access to both the original query and the result stream object, allowing for
-///         operations such as logging, metrics, or other processing that depends on the query outcome.
-///     </para>
-///     <para>
-///         <strong>Warning:</strong> The result stream will have already been consumed by the time
-///         this handler executes. It should not be re-enumerated unless its underlying implementation supports it (e.g.,
-///         if it's backed by an in-memory list).
-///         To pass data from the stream handler to the post-handler, use the <see cref="IExecutionContext.Items" />
-///         collection.
-///     </para>
+///     The result stream has already been consumed when this handler runs. Do not enumerate it again unless the
+///     underlying implementation supports a second enumeration. Pass data from the stream handler to this handler through
+///     <see cref="IExecutionContext.Items" /> instead.
 /// </remarks>
 public interface IStreamQueryPostHandler<in TQuery, in TQueryResult> :
                                                                        IMessagePostHandler<TQuery, IAsyncEnumerable<TQueryResult>>

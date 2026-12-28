@@ -22,7 +22,7 @@ public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<Co
     private readonly RecurringCommandHostOptions _hostOptions;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandBatchModule{TSource}" /> class.
+    ///     Registers the batch loop for one source when the module builds.
     /// </summary>
     /// <param name="hostOptions">The lifecycle and timing settings for the loop.</param>
     /// <exception cref="ArgumentNullException"><paramref name="hostOptions" /> is <see langword="null" />.</exception>

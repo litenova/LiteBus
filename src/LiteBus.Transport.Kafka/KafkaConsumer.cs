@@ -23,7 +23,7 @@ namespace LiteBus.Transport.Kafka;
 public sealed class KafkaConsumer : IMessageConsumer
 {
     /// <summary>
-    ///     Gets the current owned Kafka consumer used to read topic records.
+    ///     Current owned Kafka consumer used to read topic records.
     /// </summary>
     /// <remarks>
     ///     The field is replaced with a fresh instance on a start after <see cref="StopAsync" /> closed the previous
@@ -32,7 +32,7 @@ public sealed class KafkaConsumer : IMessageConsumer
     private IConsumer<string, byte[]> _consumer;
 
     /// <summary>
-    ///     Gets the factory that creates a fresh consumer for a start after the current consumer was closed.
+    ///     Factory that creates a fresh consumer for a start after the current consumer was closed.
     /// </summary>
     /// <remarks>
     ///     The value is <see langword="null" /> when a single consumer instance was injected directly, so a start
@@ -61,16 +61,18 @@ public sealed class KafkaConsumer : IMessageConsumer
     private static readonly TimeSpan ConsumeErrorBackoff = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaConsumer" /> class.
+    ///     Creates a Kafka consumer that owns the supplied consumer client.
     /// </summary>
+    /// <param name="consumer">Kafka consumer used to read topic records. Ownership transfers to this instance.</param>
+    /// <param name="options">Connection settings controlling seek backoff behavior.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="consumer" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     Ownership of <paramref name="consumer" /> transfers to this instance. <see cref="StopAsync" /> closes it,
     ///     and a closed consumer cannot be reused, so a <see cref="StartAsync" /> call after a stop that closed it
-    ///     fails. Create a new <see cref="KafkaConsumer" /> instance to consume again, or use a factory supplied
-    ///     through the internal factory constructor.
+    ///     fails. Create a new <see cref="KafkaConsumer" /> to consume again.
     /// </remarks>
-    /// <param name="consumer">The Kafka consumer used to read topic records. Ownership transfers to this instance.</param>
-    /// <param name="options">The connection settings controlling seek backoff behavior.</param>
     public KafkaConsumer(IConsumer<string, byte[]> consumer, KafkaTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(consumer);
@@ -80,15 +82,18 @@ public sealed class KafkaConsumer : IMessageConsumer
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaConsumer" /> class from a consumer factory.
+    ///     Creates a Kafka consumer that obtains a fresh client from a factory after each stop.
     /// </summary>
+    /// <param name="consumerFactory">Factory that creates each owned Kafka consumer instance.</param>
+    /// <param name="options">Connection settings controlling seek backoff behavior.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="consumerFactory" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     The factory creates the first owned consumer during construction. Each later <see cref="StartAsync" />
     ///     call after <see cref="StopAsync" /> closed the current consumer asks the factory for a fresh instance,
     ///     because a closed Confluent consumer cannot subscribe or consume again.
     /// </remarks>
-    /// <param name="consumerFactory">The factory that creates each owned Kafka consumer instance.</param>
-    /// <param name="options">The connection settings controlling seek backoff behavior.</param>
     internal KafkaConsumer(Func<IConsumer<string, byte[]>> consumerFactory, KafkaTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(consumerFactory);
@@ -138,11 +143,14 @@ public sealed class KafkaConsumer : IMessageConsumer
     }
 
     /// <summary>
-    ///     Gets or sets the maximum time to wait for the consume loop to exit after cancellation is requested.
+    ///     Maximum time to wait for the consume loop to exit after cancellation is requested.
     /// </summary>
+    /// <value>
+    ///     Default is 30 seconds.
+    /// </value>
     /// <remarks>
     ///     The value is internal and settable so tests can reach the stop-wait timeout path without waiting for the
-    ///     production timeout. Production code keeps the default of thirty seconds.
+    ///     production timeout.
     /// </remarks>
     internal static TimeSpan StopWaitTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
@@ -308,7 +316,7 @@ public sealed class KafkaConsumer : IMessageConsumer
     /// </remarks>
     /// <param name="options">The consumer options for the active subscription.</param>
     /// <param name="handler">The handler invoked for each record.</param>
-    /// <param name="cancellationToken">The token used to cancel the consume loop.</param>
+    /// <param name="cancellationToken">Cancels the consume loop.</param>
     /// <returns>A task that completes when the consume loop stops.</returns>
     private async Task RunConsumeLoopAsync(
         TransportConsumerOptions options,
@@ -414,7 +422,7 @@ public sealed class KafkaConsumer : IMessageConsumer
     ///     retries, so a rebalance coinciding with a handler failure redelivers instead of killing the consumer.
     /// </remarks>
     /// <param name="offset">The offset to seek back to.</param>
-    /// <param name="cancellationToken">The token used to cancel seek retries.</param>
+    /// <param name="cancellationToken">Cancels seek retries.</param>
     /// <returns>A task that completes when the seek succeeds.</returns>
     private async Task SeekWithRetryAsync(TopicPartitionOffset offset, CancellationToken cancellationToken)
     {

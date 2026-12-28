@@ -3,7 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents an action that is executed on <typeparamref name="TCommand" /> pre-handle phase.
+///     Runs before the handler for <typeparamref name="TCommand" />.
 /// </summary>
-/// <typeparam name="TCommand">The specific command type this pre-handler targets.</typeparam>
+/// <typeparam name="TCommand">The command type this pre-handler runs for.</typeparam>
+/// <remarks>
+///     Register several pre-handlers for setup scoped to this command type. Guards, validators, and shortcuts
+///     run before pre-handlers.
+/// </remarks>
 public interface ICommandPreHandler<in TCommand> : IMessagePreHandler<TCommand> where TCommand : ICommand;

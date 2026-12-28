@@ -9,16 +9,26 @@ using LiteBus.Transport.AwsSqs.Exceptions;
 namespace LiteBus.Transport.AwsSqs;
 
 /// <summary>
-///     Module that registers AWS SQS transport services implementing <see cref="Abstractions.ITransportPublisher" />.
+///     Registers AWS SQS transport services implementing <see cref="ITransportPublisher" /> and
+///     <see cref="IMessageConsumer" />.
 /// </summary>
+/// <example>
+///     Register the AWS SQS transport at composition:
+///     <code>
+///         builder.AddAwsSqsTransport(new AwsSqsTransportOptions { Region = "eu-west-1" });
+///     </code>
+/// </example>
 public sealed class AwsSqsTransportModule : IModule
 {
     private readonly AwsSqsTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AwsSqsTransportModule" /> class.
+    ///     Creates an AWS SQS transport module from validated transport options.
     /// </summary>
-    /// <param name="options">The connection settings configured by the application.</param>
+    /// <param name="options">Transport settings configured by the application.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">Only one of the access key and secret key is supplied.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A polling, visibility, or backoff setting is outside its valid range.</exception>
     public AwsSqsTransportModule(AwsSqsTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -30,10 +40,10 @@ public sealed class AwsSqsTransportModule : IModule
     ///     Validates SQS credentials, polling, visibility, and retry settings before module composition.
     /// </summary>
     /// <remarks>
-    ///     Region and service URL are deliberately not required here: when both are unset, the AWS SDK resolves
-    ///     the region from environment variables, the shared configuration file, or instance metadata.
+    ///     Region and service URL are optional. When both are unset, the AWS SDK resolves the region from
+    ///     environment variables, the shared configuration file, or instance metadata.
     /// </remarks>
-    /// <param name="options">The transport settings to validate.</param>
+    /// <param name="options">Transport settings to validate.</param>
     private static void ValidateOptions(AwsSqsTransportOptions options)
     {
         if (string.IsNullOrWhiteSpace(options.AccessKey) != string.IsNullOrWhiteSpace(options.SecretKey))

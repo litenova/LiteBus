@@ -18,8 +18,8 @@ namespace LiteBus.Messaging.Abstractions;
 ///         rather than an unauthorized message being indistinguishable from one nobody considered.
 ///     </para>
 ///     <para>
-///         The name stays <c>Authorized</c> rather than <c>Authorize</c>, which is ASP.NET Core's. This attribute
-///         declares a position LiteBus carries; it authorizes nothing.
+///         This attribute declares a position LiteBus carries; it authorizes nothing. Enforcement stays with
+///         the application's guards.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -33,7 +33,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class AuthorizedAttribute : Attribute, IMessageDeclarationSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizedAttribute" /> class.
+    ///     Creates an authorization attribute for the given policy.
     /// </summary>
     /// <param name="policy">The policy the application authorizes the message against, such as <c>vaults.open</c>.</param>
     public AuthorizedAttribute(string policy)
@@ -42,7 +42,7 @@ public sealed class AuthorizedAttribute : Attribute, IMessageDeclarationSource
     }
 
     /// <summary>
-    ///     Gets the policy the application authorizes the message against.
+    ///     The policy the application authorizes the message against.
     /// </summary>
     public string Policy { get; }
 

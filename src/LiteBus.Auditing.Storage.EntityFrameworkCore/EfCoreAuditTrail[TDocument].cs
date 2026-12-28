@@ -51,7 +51,8 @@ public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreAuditTrail{TDocument}" /> class.
+    ///     Creates an audit trail that writes audit records as Entity Framework Core documents, staged on the
+    ///     scoped context for successes and out of band otherwise.
     /// </summary>
     /// <param name="store">The chain store that stages documents.</param>
     /// <param name="auditContext">
@@ -64,6 +65,11 @@ public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
     ///     The dispatch-scope provider the staged-segment holder is resolved from, or <see langword="null" />
     ///     when the composition links nothing after commit.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" />, <paramref name="auditContext" />, <paramref name="mapper" />, or
+    ///     <paramref name="segmenter" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException"><paramref name="auditContext" /> is not a <see cref="DbContext" />.</exception>
     public EfCoreAuditTrail(
         EfCoreAuditChainStore<TDocument> store,
         IAuditDbContext auditContext,
@@ -92,6 +98,9 @@ public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
     ///     written on, offered as the <see cref="DbContext" /> feature, so an entity the mapper adds commits or rolls
     ///     back with the record.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The segmenter returned no segment for the record, or the mapped document already carries a chain position.
+    /// </exception>
     public async Task WriteAsync(AuditRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);

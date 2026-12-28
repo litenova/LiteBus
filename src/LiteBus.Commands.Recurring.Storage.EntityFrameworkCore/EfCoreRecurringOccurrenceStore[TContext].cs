@@ -24,11 +24,13 @@ public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurre
     private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringOccurrenceStore{TContext}" /> class using an EF Core
-    ///     context factory.
+    ///     Creates the store with an EF Core context factory that supplies one context per store operation.
     /// </summary>
-    /// <param name="dbContextFactory">The factory that creates one context per store operation.</param>
-    /// <param name="options">Optional store options.</param>
+    /// <param name="dbContextFactory">Factory that creates one context per store operation.</param>
+    /// <param name="options">Lease and occurrence table options; a new default instance when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringOccurrenceStore(
         IDbContextFactory<TContext> dbContextFactory,
         EntityFrameworkCoreRecurringLeaseOptions? options = null)
@@ -41,11 +43,13 @@ public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurre
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringOccurrenceStore{TContext}" /> class using a custom
-    ///     context factory delegate.
+    ///     Creates the store with a context factory delegate that supplies one context per store operation.
     /// </summary>
-    /// <param name="contextFactory">The delegate that creates one context per store operation.</param>
-    /// <param name="options">Optional store options.</param>
+    /// <param name="contextFactory">Delegate that creates one context per store operation.</param>
+    /// <param name="options">Lease and occurrence table options; a new default instance when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringOccurrenceStore(
         Func<CancellationToken, Task<TContext>> contextFactory,
         EntityFrameworkCoreRecurringLeaseOptions? options = null)

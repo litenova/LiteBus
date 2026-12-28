@@ -17,10 +17,13 @@ public sealed class InMemoryPublisher : ITransportPublisher
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryPublisher" /> class.
+    ///     Creates an in-memory publisher over a shared broker and a circuit breaker registry.
     /// </summary>
-    /// <param name="broker">The shared broker receiving published deliveries.</param>
-    /// <param name="circuitBreakerRegistry">The registry that scopes publish resilience by destination.</param>
+    /// <param name="broker">Shared broker receiving published deliveries.</param>
+    /// <param name="circuitBreakerRegistry">Registry that scopes publish resilience by destination.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="broker" /> or <paramref name="circuitBreakerRegistry" /> is <see langword="null" />.
+    /// </exception>
     public InMemoryPublisher(
         InMemoryTransportBroker broker,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -33,8 +36,9 @@ public sealed class InMemoryPublisher : ITransportPublisher
 
     /// <inheritdoc />
     /// <remarks>
-    ///     <see cref="ChannelClosedException" /> is handled explicitly so closed destinations increment their circuit.
-    ///     Unexpected application failures are traced and rethrown without changing destination resilience state.
+    ///     <see cref="ChannelClosedException" /> records a circuit failure for the destination before rethrowing.
+    ///     Cancellation releases the permit and rethrows. Unexpected failures are traced, release the permit, and
+    ///     rethrow.
     /// </remarks>
     public async Task PublishAsync(TransportPublishRequest request, CancellationToken cancellationToken = default)
     {

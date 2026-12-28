@@ -45,7 +45,7 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     private long _stageOrder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryAuditChainStore{TDocument}" /> class.
+    ///     Creates an in-memory chain store that stamps staged entries with <paramref name="clock" />.
     /// </summary>
     /// <param name="clock">The clock that stamps staged entries, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
     public InMemoryAuditChainStore(TimeProvider? clock = null)
@@ -139,8 +139,8 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is staged.</param>
+    /// <returns>A task that completes when the document is staged.</returns>
     /// <remarks>
     ///     The in-memory store has no business transaction, so its trail stages through this method directly. A
     ///     segment with no head gains a placeholder head carrying no linked documents, so the linker sweep
@@ -148,6 +148,8 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     ///     rather than duplicating it.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The document already carries a chain position, or the segment expired.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     public ValueTask StageAsync(string segment, TDocument document, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -678,7 +680,7 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     private sealed class SegmentState
     {
         /// <summary>
-        ///     Gets or sets the segment head, or <see langword="null" /> when nothing was ever staged or appended.
+        ///     The segment head, or <see langword="null" /> when nothing was ever staged or appended.
         /// </summary>
         public AuditSegmentHead? Head { get; set; }
 
@@ -712,7 +714,7 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         private readonly CancellationToken _cancellationToken;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SnapshotAsyncEnumerable{T}" /> class.
+        ///     Creates a snapshot sequence over <paramref name="items" /> cancelled by <paramref name="cancellationToken" />.
         /// </summary>
         /// <param name="items">The snapshot to yield.</param>
         /// <param name="cancellationToken">The token the read was called with.</param>
@@ -746,7 +748,7 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         private int _index = -1;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SnapshotAsyncEnumerator{T}" /> class.
+        ///     Creates a snapshot enumerator over <paramref name="items" />.
         /// </summary>
         /// <param name="items">The snapshot to yield.</param>
         /// <param name="readToken">The token the read was called with.</param>

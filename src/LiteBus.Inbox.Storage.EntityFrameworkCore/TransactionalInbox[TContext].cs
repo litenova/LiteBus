@@ -37,11 +37,13 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
     private readonly LiteBusInboxSaveChangesInterceptor _interceptor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransactionalInbox{TContext}" /> class.
+    ///     Creates a transactional inbox that stages envelopes for <paramref name="dbContext" /> through
+    ///     <paramref name="interceptor" />.
     /// </summary>
     /// <param name="interceptor">The interceptor that stages envelopes for the active context.</param>
     /// <param name="dbContext">The database context that owns the ambient transaction.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before interceptor staging.</param>
+    /// <param name="envelopeFactory">The factory that creates envelopes before interceptor staging.</param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public TransactionalInbox(
         LiteBusInboxSaveChangesInterceptor interceptor,
         TContext dbContext,
@@ -127,7 +129,7 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
     ///     <see cref="IdempotencyConflictMode.ReturnExisting" />.
     /// </summary>
     /// <param name="envelope">The envelope created for the current accept attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
+    /// <param name="cancellationToken">Cancels the existing-row lookup before completion.</param>
     /// <returns>The staged or existing envelope with its acceptance outcome.</returns>
     /// <remarks>
     ///     Strict conflict mode never resolves duplicates here; conflicting scoped keys are left for the database unique

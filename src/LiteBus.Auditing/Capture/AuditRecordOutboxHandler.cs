@@ -28,9 +28,11 @@ public sealed class AuditRecordOutboxHandler : IEventHandler<AuditRecordOutboxMe
     private readonly IDeliveredAuditRecordWriter _writer;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditRecordOutboxHandler" /> class.
+    ///     Creates a handler that writes delivered records through <paramref name="writer" /> without capturing
+    ///     them again.
     /// </summary>
     /// <param name="writer">Writes delivered records straight to the audit store, without capturing them again.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="writer" /> is <see langword="null" />.</exception>
     public AuditRecordOutboxHandler(IDeliveredAuditRecordWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);

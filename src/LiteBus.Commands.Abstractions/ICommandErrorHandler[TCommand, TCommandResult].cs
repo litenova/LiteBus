@@ -3,15 +3,15 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during the processing of a specific
-///     command type <typeparamref name="TCommand" /> that returns <typeparamref name="TCommandResult" />.
+///     Runs when mediation of <typeparamref name="TCommand" /> faults.
 /// </summary>
-/// <typeparam name="TCommand">The specific command type this error handler targets.</typeparam>
-/// <typeparam name="TCommandResult">The result type produced by the command handler.</typeparam>
+/// <typeparam name="TCommand">The command type this error handler observes.</typeparam>
+/// <typeparam name="TCommandResult">The result type produced by the command.</typeparam>
 /// <remarks>
-///     Typed command error handlers can set <see cref="MessageErrorContext{TCommand,TCommandResult}.Outcome" /> and
-///     <see cref="MessageErrorContext{TCommand,TCommandResult}.HandledResult" /> to suppress recoverable exceptions and
-///     return a fallback result.
+///     Set <see cref="MessageErrorContext{TCommand,TCommandResult}.Outcome" /> to
+///     <see cref="MessageErrorOutcome.Handled" /> and set
+///     <see cref="MessageErrorContext{TCommand,TCommandResult}.HandledResult" /> to suppress a recoverable fault
+///     and return a fallback result to the caller.
 /// </remarks>
 public interface ICommandErrorHandler<TCommand, TCommandResult>
     : IMessageErrorHandler<TCommand, TCommandResult>

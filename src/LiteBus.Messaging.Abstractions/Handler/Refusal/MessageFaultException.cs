@@ -3,7 +3,7 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a configuration or dependency failure that ends a mediation as a fault.
+///     Ends a mediation as <see cref="MediationOutcome.Failed" /> when a configuration or dependency fault occurs.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,7 +20,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageFaultException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageFaultException" /> class.
+    ///     Records the mediated message type, code, and reason for this fault.
     /// </summary>
     /// <param name="messageType">The type of the message being mediated when the fault surfaced.</param>
     /// <param name="code">The stable fault code operators switch on.</param>
@@ -34,13 +34,12 @@ public sealed class MessageFaultException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageFaultException" /> class, keeping the caught fault as
-    ///     the inner exception.
+    ///     Records the mediated message type, code, and reason, preserving the caught fault as the inner exception.
     /// </summary>
     /// <param name="messageType">The type of the message being mediated when the fault surfaced.</param>
     /// <param name="code">The stable fault code operators switch on.</param>
     /// <param name="reason">What failed, written for a person.</param>
-    /// <param name="innerException">The fault that was caught.</param>
+    /// <param name="innerException">The caught fault preserved as the inner exception.</param>
     public MessageFaultException(Type messageType, string code, string reason, Exception innerException)
         : base($"Mediation of '{messageType?.Name}' failed with fault '{code}': {reason}", innerException)
     {
@@ -50,7 +49,7 @@ public sealed class MessageFaultException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageFaultException" /> class with a default message.
+    ///     Creates a fault with the default message.
     /// </summary>
     public MessageFaultException()
         : base("Mediation failed with a fault.")
@@ -58,7 +57,7 @@ public sealed class MessageFaultException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageFaultException" /> class with the given message.
+    ///     Creates a fault with a custom message.
     /// </summary>
     /// <param name="message">The message that describes the fault.</param>
     public MessageFaultException(string message)
@@ -67,8 +66,7 @@ public sealed class MessageFaultException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageFaultException" /> class with the given message and
-    ///     inner exception.
+    ///     Creates a fault with a custom message and the inner exception that caused the fault.
     /// </summary>
     /// <param name="message">The message that describes the fault.</param>
     /// <param name="innerException">The exception that caused the fault.</param>
@@ -80,15 +78,18 @@ public sealed class MessageFaultException : Exception
     /// <summary>
     ///     Gets the type of the message being mediated when the fault surfaced, when known.
     /// </summary>
+    /// <value><see langword="null" /> when the fault carries no message type.</value>
     public Type? MessageType { get; }
 
     /// <summary>
     ///     Gets the stable fault code operators switch on, when one was supplied.
     /// </summary>
+    /// <value><see langword="null" /> when the fault carries no code.</value>
     public string? Code { get; }
 
     /// <summary>
     ///     Gets what failed, written for a person, when a reason was supplied.
     /// </summary>
+    /// <value><see langword="null" /> when the fault carries no reason.</value>
     public string? Reason { get; }
 }

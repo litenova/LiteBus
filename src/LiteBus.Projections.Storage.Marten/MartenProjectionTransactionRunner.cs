@@ -20,51 +20,25 @@ using Marten.Exceptions;
 namespace LiteBus.Projections.Storage.Marten;
 
 /// <summary>
-///     Marten-backed projection transaction runner with per-attempt transactions and same-transaction deduplication.
+///     Runs projections against Marten, one lightweight session per attempt. The deduplication
+///     marker and the read-model writes commit in one session.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Every attempt opens its own short lightweight session from <see cref="IDocumentStore" /> and commits
-///         it before returning, so one singleton instance serves every mediation and a projection failure never
-///         rolls back the business write that already committed. The deduplication marker and the read-model
-///         writes commit in one <c>SaveChangesAsync</c>, so claiming <c>(EventId, ProjectionName)</c> and
-///         applying the writes is atomic exactly as the specification requires.
-///     </para>
-///     <para>
-///         A redelivered event finds its marker on load and returns before anything is stored. Two concurrent
-///         deliveries of one event contend on the marker insert, and the loser reloads the marker after its
-///         conflict and returns as a duplicate instead of failing.
-///     </para>
-///     <para>
-///         Read-model rows are stored as <see cref="MartenProjectionDocument" /> wrappers, which carry
-///         <c>UseOptimisticConcurrency</c>, so a concurrent writer that commits first makes the loser fail its
-///         commit. Each of those Marten failures is mapped to <see cref="ProjectionConcurrencyException" />.
-///         Both projection kinds retry by reloading current rows and re-running the attempt, up to
-///         <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries; stateful projections re-run the pure
-///         <c>Apply</c> function against the reloaded rows.
-///     </para>
-///     <para>
-///         Monotonic version guards compare the incoming version against the stored
-///         <see cref="MartenProjectionDocument.SourceVersion" />, so an out-of-order retry never regresses newer
-///         state. <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" /> stamps its explicit version, and
-///         every other successful write of a value that implements <see cref="IVersionedReadModel" /> stamps the
-///         value version, so an unconditional write carrying a stale version still resets the guard. Stateful
-///         versioned results additionally skip when the incoming version is older than the currently stored read
-///         model, which mirrors the in-memory runner exactly.
-///     </para>
-///     <para>
-///         Delete predicates run against the read model, not the wrapper document, so matching rows are loaded
-///         and filtered in memory before their identities are deleted. The enumeration uses a synchronous query
-///         because the predicate can only be compiled client-side after deserialization; deletion stays an
-///         administrative path and never the hot projection loop.
-///     </para>
-///     <para>
-///         The storage conflict catch stays broad with a filter, like the saga store, because a batched commit
-///         can report several failures in one <see cref="AggregateException" />, and its
-///         <see cref="Exception.InnerException" /> is only the first of them, so matching on one exception type
-///         alone can miss the storage error that matters. Only conflicts the filter recognizes are mapped; every
-///         other failure propagates to the caller.
-///     </para>
+///     Each attempt opens its own session from <see cref="IDocumentStore" /> and commits before
+///     returning, so a projection failure never rolls back the business write that already committed.
+///     A redelivered event finds its marker and returns before anything is stored; two concurrent
+///     deliveries contend on the marker insert and the loser returns as a duplicate. Rows are stored
+///     as <see cref="MartenProjectionDocument" /> with optimistic concurrency: a concurrent writer
+///     that commits first makes the loser fail, mapped to
+///     <see cref="ProjectionConcurrencyException" />, and both projection kinds retry by reloading
+///     rows, up to <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries. Monotonic version
+///     guards compare the incoming version against
+///     <see cref="MartenProjectionDocument.SourceVersion" />, so an out-of-order retry never regresses
+///     newer state. Delete predicates are evaluated in memory against the read model; deletion is an
+///     administrative path, not the hot projection loop. Conflict detection walks the whole exception
+///     graph because a batched commit can report several failures in one
+///     <see cref="AggregateException" />; only recognized conflicts are mapped, every other failure
+///     propagates to the caller.
 /// </remarks>
 public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRunner
 {
@@ -81,13 +55,15 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     private readonly IDocumentStore store;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenProjectionTransactionRunner" /> class.
+    ///     Creates a runner over the application document store and message serializer.
     /// </summary>
     /// <param name="store">The application-owned Marten document store.</param>
-    /// <param name="serializer">The serializer used to convert read-model values to JSON payloads.</param>
-    /// <param name="storeOptions">The projection store options.</param>
-    /// <param name="options">The execution behavior, or <see langword="null" /> for defaults.</param>
-    /// <param name="clock">The time provider used to stamp processed markers and row timestamps.</param>
+    /// <param name="serializer">The serializer that converts read-model values to JSON payloads.</param>
+    /// <param name="storeOptions">Projection store options. Accepted for registration shape; no settings are read yet.</param>
+    /// <param name="options">Execution options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="clock">Clock used to stamp processed markers and row timestamps, or <see langword="null" /> for the system clock.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="store" /> or <paramref name="serializer" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>MaxConcurrencyRetries</c> in <paramref name="options" /> is negative.</exception>
     public MartenProjectionTransactionRunner(
         IDocumentStore store,
         IMessageSerializer serializer,
@@ -566,7 +542,7 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     /// <param name="rowId">The read-model row document identity.</param>
     /// <param name="pending">The staged rows collected so far in this attempt.</param>
     /// <param name="loaded">The rows loaded so far in this attempt, keyed by document identity.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels loading the stored row before the attempt continues.</param>
     /// <returns>The stored version when one was recorded, or <see langword="null" /> when the row is unversioned.</returns>
     /// <remarks>
     ///     A staged insert-only version answers only when the database holds no row for the key, because an
@@ -909,8 +885,8 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
     /// <param name="KeyText">The deterministic key text mapped from the read-model primary key.</param>
     /// <param name="DataJson">The serialized read-model payload, or <see langword="null" /> for a deletion.</param>
     /// <param name="SourceVersion">The staged monotonic source version, when a version-guarded write set one.</param>
-    /// <param name="HasSourceVersion">The value indicating whether <paramref name="SourceVersion" /> replaces the stored guard.</param>
-    /// <param name="Deleted">The value indicating whether the row is deleted by this attempt.</param>
-    /// <param name="InsertOnly">The value indicating whether an existing row is kept instead of replaced.</param>
+    /// <param name="HasSourceVersion">Whether <paramref name="SourceVersion" /> replaces the stored guard.</param>
+    /// <param name="Deleted">Whether the row is deleted by this attempt.</param>
+    /// <param name="InsertOnly">Whether an existing row is kept instead of replaced.</param>
     private sealed record PendingRow(string KeyText, string? DataJson, long? SourceVersion, bool HasSourceVersion, bool Deleted, bool InsertOnly);
 }

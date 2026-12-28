@@ -9,7 +9,7 @@ using LiteBus.Transport.Kafka;
 namespace LiteBus.Inbox.Ingress.Kafka;
 
 /// <summary>
-///     Module that registers Kafka inbox ingress services.
+///     Registers Kafka inbox ingress services for one Kafka destination.
 /// </summary>
 public sealed class KafkaInboxIngressModule :
     IInboxIngressModule,
@@ -19,9 +19,10 @@ public sealed class KafkaInboxIngressModule :
     private readonly KafkaInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaInboxIngressModule" /> class.
+    ///     Creates a Kafka inbox ingress module from the supplied configuration action.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configures the Kafka inbox ingress module builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public KafkaInboxIngressModule(Action<KafkaInboxIngressModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

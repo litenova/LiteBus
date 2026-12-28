@@ -16,9 +16,9 @@ public sealed class SystemTextJsonMessageSerializer : IMessageSerializer
     private readonly JsonSerializerOptions _jsonSerializerOptions;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SystemTextJsonMessageSerializer" /> class.
+    ///     Creates a serializer using the options supplied, or web defaults when none are supplied.
     /// </summary>
-    /// <param name="jsonSerializerOptions">The serializer options. When omitted, web defaults are used.</param>
+    /// <param name="jsonSerializerOptions">Serializer options, or <see langword="null" /> for web defaults.</param>
     public SystemTextJsonMessageSerializer(JsonSerializerOptions? jsonSerializerOptions = null)
     {
         _jsonSerializerOptions = jsonSerializerOptions ?? DefaultOptions;

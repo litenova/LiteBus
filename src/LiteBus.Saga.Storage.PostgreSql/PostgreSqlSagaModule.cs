@@ -10,16 +10,19 @@ using Npgsql;
 namespace LiteBus.Saga.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL saga store.
+///     Registers the PostgreSQL saga store and, when configured, its schema startup task and ambient
+///     transactional registration.
 /// </summary>
 public sealed class PostgreSqlSagaModule : ISagaStorageModule
 {
     private readonly Action<PostgreSqlSagaModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlSagaModule" /> class.
+    ///     Creates a <see cref="PostgreSqlSagaModule" /> that applies <paramref name="builder" /> when the module
+    ///     builds.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the PostgreSQL saga store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlSagaModule(Action<PostgreSqlSagaModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

@@ -15,10 +15,16 @@ namespace LiteBus.Messaging.Abstractions.Tenancy;
 ///         this assembly.
 ///     </para>
 /// </remarks>
+/// <example>
+///     <code><![CDATA[
+/// TenancyDeclaration tenancy = TenancyDeclaration.CrossTenant(
+///     "the retention job purges expired entries across every workspace");
+/// ]]></code>
+/// </example>
 public abstract record TenancyDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TenancyDeclaration" /> class.
+    ///     Creates the base tenancy declaration. The hierarchy is closed to the three positions LiteBus defines.
     /// </summary>
     internal TenancyDeclaration()
     {
@@ -27,6 +33,10 @@ public abstract record TenancyDeclaration
     /// <summary>
     ///     Gets a value indicating whether the message must run with a tenant in its execution identity.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> for <see cref="TenantRequiredDeclaration" />; <see langword="false" /> for
+    ///     <see cref="CrossTenantDeclaration" /> and <see cref="NoTenantDeclaration" />.
+    /// </value>
     public abstract bool RequiresTenant { get; }
 
     /// <summary>
@@ -43,7 +53,7 @@ public abstract record TenancyDeclaration
     /// </summary>
     /// <param name="reason">Why the message may act across tenants.</param>
     /// <returns>The cross-tenant declaration.</returns>
-    /// <exception cref="System.ArgumentException">Thrown when <paramref name="reason" /> is null or whitespace.</exception>
+    /// <exception cref="System.ArgumentException"><paramref name="reason" /> is null or whitespace.</exception>
     public static CrossTenantDeclaration CrossTenant(string reason)
     {
         return new CrossTenantDeclaration(reason);
@@ -54,7 +64,7 @@ public abstract record TenancyDeclaration
     /// </summary>
     /// <param name="reason">Why the message has no tenant.</param>
     /// <returns>The no-tenant declaration.</returns>
-    /// <exception cref="System.ArgumentException">Thrown when <paramref name="reason" /> is null or whitespace.</exception>
+    /// <exception cref="System.ArgumentException"><paramref name="reason" /> is null or whitespace.</exception>
     public static NoTenantDeclaration None(string reason)
     {
         return new NoTenantDeclaration(reason);

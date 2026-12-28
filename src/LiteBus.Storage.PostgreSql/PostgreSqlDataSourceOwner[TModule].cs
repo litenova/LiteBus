@@ -31,13 +31,15 @@ public sealed class PostgreSqlDataSourceOwner<TModule> : IAsyncDisposable, IDisp
     private readonly bool _ownsDataSource;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlDataSourceOwner{TModule}" /> class.
+    ///     Creates a <see cref="PostgreSqlDataSourceOwner{TModule}" /> for <paramref name="dataSource" /> with the
+    ///     ownership recorded by <paramref name="ownsDataSource" />.
     /// </summary>
     /// <param name="dataSource">The data source the module's stores and work signal use.</param>
     /// <param name="ownsDataSource">
     ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
     ///     <see langword="false" /> when the application supplied it.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     public PostgreSqlDataSourceOwner(NpgsqlDataSource dataSource, bool ownsDataSource)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -46,7 +48,7 @@ public sealed class PostgreSqlDataSourceOwner<TModule> : IAsyncDisposable, IDisp
     }
 
     /// <summary>
-    ///     Gets the data source the module's stores and work signal use.
+    ///     Data source the module's stores and work signal use.
     /// </summary>
     public NpgsqlDataSource DataSource { get; }
 

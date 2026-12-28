@@ -29,7 +29,7 @@ namespace LiteBus.Auditing;
 ///     </para>
 ///     <para>
 ///         It reports whether an <see cref="IAuditActorResolver" /> is registered, and reports its absence as degraded
-///         rather than unhealthy. A trail with no actor still records what happened, so it is worth writing; it just
+///         rather than unhealthy. A trail with no actor still records what happened, so it is worth writing; it
 ///         cannot say who is answerable, which is the first question a review asks and not something to discover during
 ///         one.
 ///     </para>
@@ -49,9 +49,11 @@ public sealed class AuditTrailDiagnosticCheck : IDiagnosticCheck
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditTrailDiagnosticCheck" /> class.
+    ///     Creates a diagnostic check that reports whether auditing can write records, resolved through
+    ///     <paramref name="serviceProvider" />.
     /// </summary>
     /// <param name="serviceProvider">The provider used to look for a registered audit trail.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public AuditTrailDiagnosticCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

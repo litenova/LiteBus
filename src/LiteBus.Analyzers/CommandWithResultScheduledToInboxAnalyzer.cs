@@ -13,6 +13,11 @@ namespace LiteBus.Analyzers;
 /// <summary>
 ///     Reports commands with result types stored through the inbox API.
 /// </summary>
+/// <remarks>
+///     The rule runs only when the compilation references a command-with-result contract and an inbox contract.
+///     <c>AcceptBatchAsync</c> calls are inspected element by element; a batch whose elements are not visible at
+///     the call site is not inspected and stays silent.
+/// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyzer
 {
@@ -180,12 +185,12 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
     }
 
     /// <summary>
-    ///     Gets the argument expression bound to one parameter of an invocation.
+    ///     Argument expression bound to one parameter of an invoked method.
     /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="invocation">The invocation syntax.</param>
-    /// <param name="parameterName">The bound parameter name.</param>
-    /// <returns>The bound argument expression, if present.</returns>
+    /// <param name="method">The invoked method whose parameters bind the call arguments.</param>
+    /// <param name="invocation">The invocation syntax being matched.</param>
+    /// <param name="parameterName">The parameter name to resolve.</param>
+    /// <returns>The bound argument expression, or <see langword="null" /> when the call does not bind the parameter.</returns>
     /// <remarks>
     ///     Arguments are matched to parameters by name when a name is present and by position otherwise, so a call
     ///     that reorders named arguments still resolves to the item argument rather than to the token.
@@ -222,13 +227,13 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
     }
 
     /// <summary>
-    ///     Gets message types and diagnostic locations from inbox batch acceptance calls.
+    ///     Message types and diagnostic locations read from one inbox batch acceptance call.
     /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="invocation">The invocation syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="method">The invoked method whose batch parameter holds the acceptance items.</param>
+    /// <param name="invocation">The acceptance call syntax being read.</param>
+    /// <param name="semanticModel">The semantic model that resolves item expressions.</param>
     /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="cancellationToken">Cancels reading collection elements before the batch is fully scanned.</param>
     /// <returns>The batch message types paired with diagnostic locations.</returns>
     /// <remarks>
     ///     Only batches whose elements are visible at the call site are inspected. A batch that arrives as a method
@@ -395,12 +400,12 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
     }
 
     /// <summary>
-    ///     Gets the message type from an inbox acceptance item expression.
+    ///     Message type read from one inbox acceptance item expression.
     /// </summary>
-    /// <param name="expression">The acceptance item expression.</param>
-    /// <param name="semanticModel">The semantic model.</param>
+    /// <param name="expression">The acceptance item expression to read.</param>
+    /// <param name="semanticModel">The semantic model that resolves the expression type.</param>
     /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
-    /// <returns>The message type symbol, if resolved.</returns>
+    /// <returns>The message type symbol, or <see langword="null" /> when no type resolves.</returns>
     /// <remarks>
     ///     Untyped <c>InboxAcceptItem</c> values resolve through the <c>MessageType</c> assignment when one names a
     ///     type through <c>typeof</c>, and through the <c>Message</c> property assignment otherwise, mirroring the
@@ -471,9 +476,9 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
     /// <summary>
     ///     Reads the message type from an untyped acceptance item initializer.
     /// </summary>
-    /// <param name="expression">The acceptance item expression.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <returns>The message type symbol, if resolved.</returns>
+    /// <param name="expression">The acceptance item initializer expression to read.</param>
+    /// <param name="semanticModel">The semantic model that resolves assignment types.</param>
+    /// <returns>The message type symbol, or <see langword="null" /> when the initializer names no type.</returns>
     /// <remarks>
     ///     A <c>MessageType = typeof(X)</c> assignment wins over the <c>Message</c> assignment, mirroring the runtime
     ///     contract lookup, which uses <c>MessageType</c> when supplied.

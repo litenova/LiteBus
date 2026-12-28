@@ -20,33 +20,51 @@ namespace LiteBus.Inbox.Ingress.Amqp;
 public sealed record AmqpInboxIngressOptions
 {
     /// <summary>
-    ///     Gets the provider-neutral ingress safety settings.
+    ///     Provider-neutral ingress safety settings.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="TransportInboxIngressSafetyOptions" /> instance.
+    /// </value>
     public TransportInboxIngressSafetyOptions Safety { get; init; } = new();
 
     /// <summary>
-    ///     Gets the queue name the ingress consumer subscribes to.
+    ///     Queue name the ingress consumer subscribes to.
     /// </summary>
+    /// <value>
+    ///     Empty string by default. Must be set before the module builds.
+    /// </value>
     public string QueueName { get; init; } = string.Empty;
 
     /// <summary>
-    ///     Gets the maximum number of unacknowledged deliveries prefetched by the broker.
+    ///     Maximum number of unacknowledged deliveries prefetched by the broker.
     /// </summary>
+    /// <value>
+    ///     Default is <c>10</c> deliveries.
+    /// </value>
     public ushort PrefetchCount { get; init; } = 10;
 
     /// <summary>
-    ///     Gets a value indicating whether the consumer should declare the queue before subscribing.
+    ///     Indicates whether the consumer declares the queue before subscribing.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool DeclareQueue { get; init; } = true;
 
     /// <summary>
-    ///     Gets a value indicating whether a declared queue should survive broker restarts.
+    ///     Indicates whether a declared queue survives broker restarts.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool DurableQueue { get; init; } = true;
 
     /// <summary>
-    ///     Gets a value indicating whether failed store writes should be requeued by the broker.
+    ///     Indicates whether failed store writes are requeued by the broker.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool RequeueOnFailure { get; init; } = true;
 
 }

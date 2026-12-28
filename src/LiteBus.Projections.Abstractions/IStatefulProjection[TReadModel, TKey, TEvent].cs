@@ -3,11 +3,32 @@ using System.Collections.Generic;
 namespace LiteBus.Projections.Abstractions;
 
 /// <summary>
-///     Defines a pure stateful projection that loads current read-model rows by key and computes updated rows.
+///     Applies one event to read-model rows loaded by key. Implementations are pure: they
+///     name the affected keys and compute the next row for each key without performing I/O.
 /// </summary>
 /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
 /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
 /// <typeparam name="TEvent">The event type applied by this projection.</typeparam>
+/// <remarks>
+///     The transaction runner loads the current row for each key from <see cref="KeysFor" />
+///     and passes it to <c>Apply</c>, then persists the result
+///     transactionally, once per event identifier. Return <see langword="null" /> from
+///     <c>Apply</c> to delete the row.
+/// </remarks>
+/// <example>
+///     Accumulate paid amounts into an order summary row:
+///     <code>
+///         public sealed class OrderPaidProjection : IStatefulProjection&lt;OrderSummary, Guid, OrderPaid&gt;
+///         {
+///             public IReadOnlyList&lt;Guid&gt; KeysFor(OrderPaid message) =&gt; [message.OrderId];
+///             public OrderSummary? Apply(Guid key, OrderSummary? current, OrderPaid message)
+///             {
+///                 var start = current?.Amount ?? 0m;
+///                 return new OrderSummary(key, start + message.Amount);
+///             }
+///         }
+///     </code>
+/// </example>
 public interface IStatefulProjection<TReadModel, TKey, in TEvent>
     where TReadModel : class
     where TKey : notnull

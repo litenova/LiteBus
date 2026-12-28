@@ -9,13 +9,18 @@ namespace LiteBus.Messaging.Abstractions;
 ///     An exemption is a decision, not an omission. Recording the rationale beside the message is what makes the
 ///     selection of authorized messages reviewable. Create it through <see cref="AuthorizationDeclaration.Exempt" />.
 /// </remarks>
+/// <example>
+///     <code><![CDATA[
+/// AuthorizationDeclaration.Exempt("the vault catalogue is public, so there is no actor to authorize")
+/// ]]></code>
+/// </example>
 public sealed record AuthorizationExemptDeclaration : AuthorizationDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizationExemptDeclaration" /> class.
+    ///     Creates an exempt declaration with the recorded rationale.
     /// </summary>
     /// <param name="rationale">The recorded reason the message needs no authorization.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="rationale" /> is null or whitespace.</exception>
+    /// <exception cref="ArgumentException"><paramref name="rationale" /> is null or whitespace.</exception>
     public AuthorizationExemptDeclaration(string rationale)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rationale);
@@ -26,7 +31,7 @@ public sealed record AuthorizationExemptDeclaration : AuthorizationDeclaration
     public override bool RequiresAuthorization => false;
 
     /// <summary>
-    ///     Gets the recorded reason the message needs no authorization.
+    ///     The recorded reason the message needs no authorization.
     /// </summary>
     public string Rationale { get; init; }
 }

@@ -3,13 +3,13 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a pre-handler that executes before a specific event type <typeparamref name="TEvent" /> is processed.
+///     Runs before the handlers for events of type <typeparamref name="TEvent" />.
 /// </summary>
-/// <typeparam name="TEvent">The specific event type this pre-handler targets.</typeparam>
+/// <typeparam name="TEvent">The event type this pre-handler runs for.</typeparam>
 /// <remarks>
-///     Type-specific event pre-handlers run before the event handlers for the specified event type.
-///     They can be used for event-specific validation, enrichment, or other cross-cutting concerns
-///     that apply only to the specified event type. Multiple type-specific pre-handlers can be
-///     registered for each event type and will execute in sequence before the actual event handlers.
+///     Runs after guards, validators, and shortcuts have allowed the event, and before the main handlers for
+///     <typeparamref name="TEvent" />. It cannot stop the broadcast by returning; throwing faults the publication
+///     and routes to error handlers. Several pre-handlers can be registered for the same event type and all of
+///     them run in registration order.
 /// </remarks>
 public interface IEventPreHandler<in TEvent> : IMessagePreHandler<TEvent> where TEvent : notnull;

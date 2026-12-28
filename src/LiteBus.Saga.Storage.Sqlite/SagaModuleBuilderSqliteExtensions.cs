@@ -3,16 +3,23 @@ using System;
 namespace LiteBus.Saga.Storage.Sqlite;
 
 /// <summary>
-///     Provides SQLite storage extensions for <see cref="SagaModuleBuilder" />.
+///     Registers SQLite saga storage on a <see cref="SagaModuleBuilder" /> composition.
 /// </summary>
 public static class SagaModuleBuilderSqliteExtensions
 {
     /// <summary>
     ///     Selects SQLite saga storage for the current saga composition.
     /// </summary>
-    /// <param name="builder">The saga module builder.</param>
-    /// <param name="configure">The SQLite saga storage configuration callback.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="builder">Saga composition builder that receives the storage module.</param>
+    /// <param name="configure">Connection and options for the SQLite saga store.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> or <paramref name="configure" /> is <see langword="null" />.</exception>
+    /// <example>
+    ///     Select SQLite saga storage with a connection string:
+    ///     <code>
+    ///         saga.UseSqliteStorage(builder => builder.UseConnectionString("Data Source=orders.db"));
+    ///     </code>
+    /// </example>
     public static SagaModuleBuilder UseSqliteStorage(
         this SagaModuleBuilder builder,
         Action<SqliteSagaModuleBuilder> configure)

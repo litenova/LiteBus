@@ -18,10 +18,13 @@ public sealed class AwsSqsConnectivityDiagnosticCheck : IDiagnosticCheck
     private readonly AwsSqsTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AwsSqsConnectivityDiagnosticCheck" /> class.
+    ///     Creates an SQS connectivity check from the client and transport options.
     /// </summary>
-    /// <param name="client">The SQS client used to read queue attributes.</param>
-    /// <param name="options">The transport settings containing the diagnostic queue URL.</param>
+    /// <param name="client">SQS client used to read queue attributes.</param>
+    /// <param name="options">Transport options containing the connectivity check queue URL.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public AwsSqsConnectivityDiagnosticCheck(IAmazonSQS client, AwsSqsTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -35,7 +38,8 @@ public sealed class AwsSqsConnectivityDiagnosticCheck : IDiagnosticCheck
 
     /// <inheritdoc />
     /// <remarks>
-    ///     The final <see cref="Exception" /> handler prevents an adapter diagnostic from escaping into sibling probes.
+    ///     Reports degraded when <c>ConnectivityCheckQueueUrl</c> is not configured. Failures map to unhealthy
+    ///     results. Cancellation requested by the caller propagates.
     /// </remarks>
     public async Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken = default)
     {

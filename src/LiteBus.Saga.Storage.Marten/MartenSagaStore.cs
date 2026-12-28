@@ -39,12 +39,18 @@ public sealed class MartenSagaStore : ISagaStore
     private readonly IMessageSerializer _serializer;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenSagaStore" /> class.
+    ///     Creates the store over the application-owned document store with the supplied serializer.
     /// </summary>
-    /// <param name="documentStore">The application-owned Marten document store.</param>
-    /// <param name="serializer">The serializer used to convert saga state objects to JSON.</param>
-    /// <param name="options">The saga store options.</param>
-    /// <param name="clock">The time provider used to stamp create and update timestamps.</param>
+    /// <param name="documentStore">Application-owned Marten document store that opens one session per call.</param>
+    /// <param name="serializer">Serializer that converts saga state objects to and from JSON.</param>
+    /// <param name="options">Saga store options reserved for future settings; currently unused.</param>
+    /// <param name="clock">
+    ///     Time provider that stamps create and update timestamps, or <see langword="null" /> for
+    ///     <see cref="TimeProvider.System" />.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="documentStore" /> or <paramref name="serializer" /> is <see langword="null" />.
+    /// </exception>
     public MartenSagaStore(
         IDocumentStore documentStore,
         IMessageSerializer serializer,

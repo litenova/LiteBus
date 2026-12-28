@@ -18,9 +18,10 @@ public sealed class MartenAuditFuncSegmenter<TDocument> : IAuditSegmenter<TDocum
     private readonly Func<TDocument, string> _segmentOf;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenAuditFuncSegmenter{TDocument}" /> class.
+    ///     Creates a segmenter that assigns documents to segments with a delegate.
     /// </summary>
-    /// <param name="segmentOf">The delegate that assigns a document to its segment.</param>
+    /// <param name="segmentOf">Delegate that returns the segment name for a document.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="segmentOf" /> is <see langword="null" />.</exception>
     public MartenAuditFuncSegmenter(Func<TDocument, string> segmentOf)
     {
         ArgumentNullException.ThrowIfNull(segmentOf);
@@ -28,6 +29,7 @@ public sealed class MartenAuditFuncSegmenter<TDocument> : IAuditSegmenter<TDocum
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     public string SegmentOf(TDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -36,6 +38,8 @@ public sealed class MartenAuditFuncSegmenter<TDocument> : IAuditSegmenter<TDocum
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="first" /> is <see langword="null" />.</exception>
     public TDocument? CreateGenesis(string segment, TDocument first)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);

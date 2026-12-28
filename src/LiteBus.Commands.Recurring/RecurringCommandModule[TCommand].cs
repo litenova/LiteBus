@@ -22,7 +22,7 @@ public sealed class RecurringCommandModule<TCommand> : IModule, IRequires<Comman
     private readonly RecurringCommandDeclaration<TCommand> _declaration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandModule{TCommand}" /> class.
+    ///     Registers the recurring loop for one command when the module builds.
     /// </summary>
     /// <param name="declaration">The declaration carrying the command factory and the host options.</param>
     /// <exception cref="ArgumentNullException"><paramref name="declaration" /> is <see langword="null" />.</exception>

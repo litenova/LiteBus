@@ -6,17 +6,29 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Provides convenience extension methods for <see cref="IMessageMediator" />.
+///     Mediates messages through <see cref="IMessageMediator" /> with default settings or a single routing tag.
 /// </summary>
+/// <example>
+///     Mediate a command with default settings:
+///     <code>
+///         await mediator.MediateAsync(new ChargePaymentCommand(orderId, total));
+///     </code>
+/// </example>
 public static class MessageMediatorExtensions
 {
     /// <summary>
-    ///     Asynchronously mediates a message using default settings.
+    ///     Mediates a message with default settings.
     /// </summary>
     /// <param name="messageMediator">The message mediator used to mediate the message.</param>
     /// <param name="message">The message to mediate.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
-    /// <returns>A task representing the asynchronous mediation operation.</returns>
+    /// <param name="cancellationToken">Cancels mediation before the handler completes.</param>
+    /// <returns>A task that completes when the mediation pipeline finishes.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
+    /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     public static Task MediateAsync(
         this IMessageMediator messageMediator,
         object message,
@@ -28,13 +40,19 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously mediates a result-producing message using default settings.
+    ///     Mediates a result-producing message with default settings and returns its result.
     /// </summary>
-    /// <typeparam name="TMessageResult">The type of result produced by the message.</typeparam>
+    /// <typeparam name="TMessageResult">The result type produced by the message handler.</typeparam>
     /// <param name="messageMediator">The message mediator used to mediate the message.</param>
     /// <param name="message">The message to mediate.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
+    /// <param name="cancellationToken">Cancels mediation before the handler completes.</param>
     /// <returns>A task containing the result produced by the handler.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
+    /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     public static Task<TMessageResult> MediateAsync<TMessageResult>(
         this IMessageMediator messageMediator,
         IProducesResult<TMessageResult> message,
@@ -46,13 +64,19 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously mediates a tagged message.
+    ///     Mediates a message with one routing tag.
     /// </summary>
     /// <param name="messageMediator">The message mediator used to mediate the message.</param>
     /// <param name="message">The message to mediate.</param>
     /// <param name="tag">The handler routing tag applied to the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
-    /// <returns>A task representing the asynchronous mediation operation.</returns>
+    /// <param name="cancellationToken">Cancels mediation before the handler completes.</param>
+    /// <returns>A task that completes when the mediation pipeline finishes.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
+    /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     public static Task MediateAsync(
         this IMessageMediator messageMediator,
         object message,
@@ -74,14 +98,20 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously mediates a tagged result-producing message.
+    ///     Mediates a tagged result-producing message and returns its result.
     /// </summary>
-    /// <typeparam name="TMessageResult">The type of result produced by the message.</typeparam>
+    /// <typeparam name="TMessageResult">The result type produced by the message handler.</typeparam>
     /// <param name="messageMediator">The message mediator used to mediate the message.</param>
     /// <param name="message">The message to mediate.</param>
     /// <param name="tag">The handler routing tag applied to the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
+    /// <param name="cancellationToken">Cancels mediation before the handler completes.</param>
     /// <returns>A task containing the result produced by the handler.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
+    /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     public static Task<TMessageResult> MediateAsync<TMessageResult>(
         this IMessageMediator messageMediator,
         IProducesResult<TMessageResult> message,
@@ -103,13 +133,16 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously mediates a message using default settings and returns how the mediation ended instead of
-    ///     raising a refusal.
+    ///     Mediates a message with default settings and returns how it ended instead of raising a refusal.
     /// </summary>
     /// <param name="messageMediator">The message mediator used to mediate the message.</param>
     /// <param name="message">The message to mediate.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
+    /// <param name="cancellationToken">Cancels mediation before the handler completes.</param>
     /// <returns>The outcome, and the reason and code when a decision stopped the pipeline.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     public static Task<MediationResult> TryMediateAsync(
         this IMessageMediator messageMediator,
         object message,
@@ -121,14 +154,18 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously mediates a result-producing message using default settings and returns how the mediation
-    ///     ended, carrying the value when one was produced.
+    ///     Mediates a result-producing message with default settings and returns how it ended, carrying the value
+    ///     when one was produced.
     /// </summary>
-    /// <typeparam name="TMessageResult">The type of result produced by the message.</typeparam>
+    /// <typeparam name="TMessageResult">The result type produced by the message handler.</typeparam>
     /// <param name="messageMediator">The message mediator used to mediate the message.</param>
     /// <param name="message">The message to mediate.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
+    /// <param name="cancellationToken">Cancels mediation before the handler completes.</param>
     /// <returns>The outcome and value, or the reason and code when a decision stopped the pipeline.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     public static Task<MediationResult<TMessageResult>> TryMediateAsync<TMessageResult>(
         this IMessageMediator messageMediator,
         IProducesResult<TMessageResult> message,
@@ -140,13 +177,16 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously streams the results of a streaming message using default settings.
+    ///     Streams results for a message through a single registered stream handler with default settings.
     /// </summary>
-    /// <typeparam name="TMessageResult">The type of elements produced by the stream.</typeparam>
+    /// <typeparam name="TMessageResult">The element type yielded by the stream handler.</typeparam>
     /// <param name="messageMediator">The message mediator used to stream the message.</param>
     /// <param name="message">The streaming message to mediate.</param>
-    /// <param name="cancellationToken">Cancellation token for the stream.</param>
-    /// <returns>An async enumerable yielding the elements produced by the stream handler.</returns>
+    /// <param name="cancellationToken">Cancels stream enumeration.</param>
+    /// <returns>A single-enumeration <see cref="IAsyncEnumerable{T}" /> that keeps the dispatch scope alive until disposed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered stream handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one stream handler matches <paramref name="message" />.</exception>
     public static IAsyncEnumerable<TMessageResult> StreamAsync<TMessageResult>(
         this IMessageMediator messageMediator,
         IStreamMessage<TMessageResult> message,
@@ -158,14 +198,17 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asynchronously streams the results of a tagged streaming message.
+    ///     Streams results for a message through a single registered stream handler with one routing tag.
     /// </summary>
-    /// <typeparam name="TMessageResult">The type of elements produced by the stream.</typeparam>
+    /// <typeparam name="TMessageResult">The element type yielded by the stream handler.</typeparam>
     /// <param name="messageMediator">The message mediator used to stream the message.</param>
     /// <param name="message">The streaming message to mediate.</param>
     /// <param name="tag">The handler routing tag applied to the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the stream.</param>
-    /// <returns>An async enumerable yielding the elements produced by the stream handler.</returns>
+    /// <param name="cancellationToken">Cancels stream enumeration.</param>
+    /// <returns>A single-enumeration <see cref="IAsyncEnumerable{T}" /> that keeps the dispatch scope alive until disposed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered stream handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one stream handler matches <paramref name="message" />.</exception>
     public static IAsyncEnumerable<TMessageResult> StreamAsync<TMessageResult>(
         this IMessageMediator messageMediator,
         IStreamMessage<TMessageResult> message,
@@ -187,12 +230,13 @@ public static class MessageMediatorExtensions
     }
 
     /// <summary>
-    ///     Asks the pipeline whether a message would be permitted and well-formed, using default settings.
+    ///     Evaluates a message with default settings and returns the guard and validator decision.
     /// </summary>
     /// <param name="messageMediator">The message mediator used to evaluate the message.</param>
     /// <param name="message">The message to evaluate.</param>
-    /// <param name="cancellationToken">Cancellation token for the evaluation.</param>
+    /// <param name="cancellationToken">Cancels evaluation before all decision stages complete.</param>
     /// <returns>The decision reached by the guard and validator stages.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
     public static Task<MediationDecision> EvaluateAsync(
         this IMessageMediator messageMediator,
         object message,

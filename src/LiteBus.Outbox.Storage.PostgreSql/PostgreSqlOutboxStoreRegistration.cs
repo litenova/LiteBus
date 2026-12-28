@@ -8,23 +8,26 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 ///     Holds the PostgreSQL data source and options registered for the outbox store.
 /// </summary>
 /// <remarks>
-///     This registration is consumed by optional schema bootstrap hosting, ambient transactional writers, and is
-///     registered
-///     automatically by <see cref="PostgreSqlOutboxModule" />.
+///     Consumed by schema bootstrap hosting and ambient transactional writers. Registered automatically by
+///     <see cref="PostgreSqlOutboxModule" />.
 /// </remarks>
 public sealed class PostgreSqlOutboxStoreRegistration
 {
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlOutboxStoreRegistration" /> class.
+    ///     Creates a <see cref="PostgreSqlOutboxStoreRegistration" /> that carries
+    ///     <paramref name="dataSource" /> and <paramref name="options" /> to bound stores and schema startup work.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The outbox store options.</param>
+    /// <param name="dataSource">The PostgreSQL data source the store opens connections from.</param>
+    /// <param name="options">The outbox store options applied to every bound store.</param>
     /// <param name="timeProvider">
     ///     Optional clock for bound stores. When <see langword="null" /> or <see cref="TimeProvider.System" />,
     ///     bound stores keep the PostgreSQL database clock for lease statements.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dataSource" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlOutboxStoreRegistration(NpgsqlDataSource dataSource, PostgreSqlOutboxStoreOptions options, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -36,12 +39,12 @@ public sealed class PostgreSqlOutboxStoreRegistration
     }
 
     /// <summary>
-    ///     Gets the PostgreSQL data source used by the outbox store.
+    ///     PostgreSQL data source used by the outbox store.
     /// </summary>
     public NpgsqlDataSource DataSource { get; }
 
     /// <summary>
-    ///     Gets the outbox store options.
+    ///     Outbox store options applied to every bound store.
     /// </summary>
     public PostgreSqlOutboxStoreOptions Options { get; }
 
@@ -51,6 +54,11 @@ public sealed class PostgreSqlOutboxStoreRegistration
     /// <param name="connection">The existing open connection owned by the caller.</param>
     /// <param name="transaction">The transaction that should contain outbox writes.</param>
     /// <returns>A transactional outbox store participating in the supplied transaction.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="transaction" /> does not belong to <paramref name="connection" />.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="connection" /> is not open.</exception>
     public ITransactionalOutboxStore CreateTransactionalStore(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
         var store = new PostgreSqlOutboxStore(DataSource, Options, _timeProvider);

@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Entity Framework Core durable saga store with optimistic concurrency on <see cref="SagaStateEntity.OptimisticLockVersion" />.
+///     Stores durable saga state in Entity Framework Core with optimistic concurrency on
+///     <see cref="SagaStateEntity.OptimisticLockVersion" />.
 /// </summary>
 /// <typeparam name="TContext">The application database context type implementing <see cref="ISagaDbContext" />.</typeparam>
 public sealed class EfCoreSagaStore<TContext> : ISagaStore
@@ -31,17 +32,19 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
     private readonly TimeProvider _clock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreSagaStore{TContext}" /> class using an EF Core context factory.
+    ///     Creates a store that opens one database context per operation through <paramref name="dbContextFactory" />.
     /// </summary>
     /// <param name="dbContextFactory">The factory that creates one context per store operation.</param>
     /// <param name="serializer">The serializer used to convert saga state objects to JSON.</param>
-    /// <param name="options">Optional saga store options.</param>
+    /// <param name="options">Saga store options; a new <see cref="EntityFrameworkCoreSagaStoreOptions" /> instance when <see langword="null" />.</param>
     /// <param name="clock">Optional clock used to stamp creation and update timestamps.</param>
     /// <param name="ambientContext">
     ///     An optional caller-owned context, typically the scoped application context. Operations run on it without
     ///     disposing it when it has an open transaction, so saga writes commit atomically with the caller's unit of
     ///     work; otherwise the factory supplies the operation context.
     /// </param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options" /> fails validation.</exception>
     public EfCoreSagaStore(
         IDbContextFactory<TContext> dbContextFactory,
         IMessageSerializer serializer,
@@ -60,17 +63,19 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreSagaStore{TContext}" /> class using a custom context factory delegate.
+    ///     Creates a store that obtains one context per operation from <paramref name="contextFactory" />.
     /// </summary>
     /// <param name="contextFactory">The delegate that creates one context per store operation.</param>
     /// <param name="serializer">The serializer used to convert saga state objects to JSON.</param>
-    /// <param name="options">Optional saga store options.</param>
+    /// <param name="options">Saga store options; a new <see cref="EntityFrameworkCoreSagaStoreOptions" /> instance when <see langword="null" />.</param>
     /// <param name="clock">Optional clock used to stamp creation and update timestamps.</param>
     /// <param name="ambientContext">
     ///     An optional caller-owned context, typically the scoped application context. Operations run on it without
     ///     disposing it when it has an open transaction, so saga writes commit atomically with the caller's unit of
     ///     work; otherwise the factory supplies the operation context.
     /// </param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options" /> fails validation.</exception>
     public EfCoreSagaStore(
         Func<CancellationToken, Task<TContext>> contextFactory,
         IMessageSerializer serializer,
@@ -519,7 +524,7 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
     /// </summary>
     /// <typeparam name="T">The operation result type.</typeparam>
     /// <param name="operation">The operation that runs against the resolved context.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the store operation before completion.</param>
     /// <returns>The operation result.</returns>
     /// <remarks>
     ///     The ambient context is caller-owned and is never disposed here, so its unit of work commits saga writes

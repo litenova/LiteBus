@@ -33,10 +33,10 @@ public sealed class PostgreSqlRecurringOccurrenceStore : IRecurringOccurrenceSto
     private readonly string _tableName;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringOccurrenceStore" /> class.
+    ///     Creates a store that records occurrences in the PostgreSQL table named by the options.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source used to open one connection per store statement.</param>
-    /// <param name="options">The occurrence table and schema bootstrap options.</param>
+    /// <param name="dataSource">The data source each record and read statement runs on.</param>
+    /// <param name="options">The schema and occurrence table options. When <see langword="null" />, default options apply.</param>
     /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     public PostgreSqlRecurringOccurrenceStore(
         NpgsqlDataSource dataSource,

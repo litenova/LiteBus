@@ -6,14 +6,12 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Provides a static class for managing the ambient execution context.
+///     Carries the current mediation's execution context across asynchronous operations in a flow, backed by
+///     <see cref="AsyncLocal{T}" />.
 /// </summary>
 /// <remarks>
-///     The ambient execution context is a thread-local storage mechanism that allows the execution context
-///     to flow with the logical execution path, even across asynchronous operations. This is achieved using
-///     <see cref="AsyncLocal{T}" />, which maintains the context value across async/await points.
-///     The ambient execution context is used throughout the LiteBus framework to provide access to the
-///     current execution context without having to pass it explicitly through method parameters.
+///     The value flows with the logical execution path across asynchronous operations. Code in the flow reads
+///     <see cref="Current" /> instead of receiving the context as a parameter.
 /// </remarks>
 public static class AmbientExecutionContext
 {
@@ -29,16 +27,16 @@ public static class AmbientExecutionContext
     private static readonly AsyncLocal<ExecutionContextScope?> ScopeLocal = new();
 
     /// <summary>
-    ///     Gets or sets the current execution context associated with the ambient scope.
+    ///     Holds the current execution context for this async flow.
     /// </summary>
+    /// <value>
+    ///     The context for this flow. Setting <see langword="null" /> clears it. Getting it with no context set throws
+    ///     <see cref="NoExecutionContextException" />.
+    /// </value>
+    /// <exception cref="NoExecutionContextException">No context is set for this flow.</exception>
     /// <remarks>
-    ///     This property allows getting or setting the execution context for the current logical execution path.
-    ///     When set, the context will be available to all code executing in the same logical execution path,
-    ///     even across asynchronous operations.
-    ///     Setting this property to null clears the ambient execution context.
-    ///     Accessing this property when no context has been set will throw a <see cref="NoExecutionContextException" />.
+    ///     The value set here is available to all code in the same logical execution path, across asynchronous operations.
     /// </remarks>
-    /// <exception cref="NoExecutionContextException">Thrown when attempting to get the current context when none has been set.</exception>
     public static IExecutionContext Current
     {
         get => ExecutionContextLocal.Value ?? throw new NoExecutionContextException();
@@ -54,9 +52,9 @@ public static class AmbientExecutionContext
     public static bool HasCurrent => ExecutionContextLocal.Value != null;
 
     /// <summary>
-    ///     Gets the current execution context if it exists, or returns null if no context is set.
+    ///     Returns the current execution context for this flow, or <see langword="null" /> when none is set.
     /// </summary>
-    /// <returns>The current execution context or null if no context has been set.</returns>
+    /// <returns>The current execution context, or <see langword="null" /> when none is set.</returns>
     public static IExecutionContext? GetCurrentOrDefault()
     {
         return ExecutionContextLocal.Value;
@@ -135,14 +133,12 @@ public static class AmbientExecutionContext
     }
 
     /// <summary>
-    ///     Represents a scope for an execution context that automatically restores the previous context when disposed.
+    ///     Makes a context current until disposed, then restores the previous context.
     /// </summary>
     /// <remarks>
-    ///     This class implements both <see cref="IDisposable" /> and <see cref="IAsyncDisposable" /> to support
-    ///     both synchronous and asynchronous usage patterns. When the scope is disposed and its context is still
-    ///     current, the previous execution context (if any) is restored. Disposing a scope while an inner scope
-    ///     is still current leaves the inner context in place, and the inner scope later restores the nearest
-    ///     live previous context instead of the disposed scope context.
+    ///     Disposing the innermost scope restores the previous context. Disposing while an inner scope is still
+    ///     current leaves the inner context in place; the inner scope then restores the nearest live previous
+    ///     context instead of the disposed scope context.
     /// </remarks>
     public sealed class ExecutionContextScope : IDisposable, IAsyncDisposable
     {
@@ -155,7 +151,7 @@ public static class AmbientExecutionContext
         private bool _disposed;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="ExecutionContextScope" /> class.
+        ///     Creates a scope that makes <paramref name="newContext" /> current until disposed.
         /// </summary>
         /// <param name="newContext">The new execution context to set as current during this scope.</param>
         /// <exception cref="ArgumentNullException"><paramref name="newContext" /> is <see langword="null" />.</exception>
@@ -171,9 +167,9 @@ public static class AmbientExecutionContext
         }
 
         /// <summary>
-        ///     Asynchronously disposes the scope and restores the previous execution context.
+        ///     Disposes the scope asynchronously and restores the previous execution context.
         /// </summary>
-        /// <returns>A <see cref="ValueTask" /> representing the asynchronous dispose operation.</returns>
+        /// <returns>A task that completes when the scope has been disposed.</returns>
         public ValueTask DisposeAsync()
         {
             Dispose();

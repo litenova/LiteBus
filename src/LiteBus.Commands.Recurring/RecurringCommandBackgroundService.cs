@@ -61,12 +61,16 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
     private readonly RecurringCommandDueRun _dueRun;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandBackgroundService{TCommand}" /> class.
+    ///     Sends one command on each pass for the life of the host.
     /// </summary>
     /// <param name="declaration">The registered declaration carrying the factory and the host options.</param>
     /// <param name="scopeFactory">Opens the scope used to resolve the mediator once when the loop starts.</param>
     /// <param name="timeProvider">Supplies the delay between passes.</param>
-    /// <param name="logger">Records pass failures and lifecycle transitions, or null to discard them.</param>
+    /// <param name="logger">Records pass failures and lifecycle transitions, or <see langword="null" /> to discard them.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="declaration" />, <paramref name="scopeFactory" />, or <paramref name="timeProvider" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public RecurringCommandBackgroundService(
         RecurringCommandDeclaration<TCommand> declaration,
         IMessageDispatchScopeFactory scopeFactory,
@@ -133,7 +137,7 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
     ///     Sends the command once through the mediator resolved when the loop started.
     /// </summary>
     /// <param name="mediator">The command mediator resolved once when the loop started.</param>
-    /// <param name="cancellationToken">A token that stops the send when the host shuts down.</param>
+    /// <param name="cancellationToken">Cancels the send when the host shuts down or the lease is lost.</param>
     /// <exception cref="ArgumentNullException"><paramref name="mediator" /> is <see langword="null" />.</exception>
     /// <returns>
     ///     <see langword="true" /> when the result reported more work through <see cref="IRecurringWorkReport" />.

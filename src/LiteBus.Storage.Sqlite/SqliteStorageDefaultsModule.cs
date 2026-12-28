@@ -21,7 +21,7 @@ public sealed class SqliteStorageDefaultsModule : IModule
     private readonly Action<SqliteStorageDefaultsBuilder> _configure;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteStorageDefaultsModule" /> class.
+    ///     Creates a module that publishes shared defaults to every SQLite bridge in the composition.
     /// </summary>
     /// <param name="configure">The shared defaults configuration action.</param>
     /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>

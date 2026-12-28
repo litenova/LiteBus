@@ -18,25 +18,14 @@ using Microsoft.Data.Sqlite;
 namespace LiteBus.Outbox.Storage.Sqlite;
 
 /// <summary>
-///     SQLite outbox store backed by raw <see cref="Microsoft.Data.Sqlite" /> commands.
+///     Stores and leases outbox envelopes in one SQLite table.
 /// </summary>
 /// <remarks>
-///     <para>
-///         The store implements the writer, lease, state, and operations roles against one table because the SQLite
-///         transaction boundary is the shared resource. Consumers still depend on the narrow role interfaces so writers,
-///         processors, and tests can use the smallest required capability.
-///     </para>
-///     <para>
-///         Leasing acquires an immediate write transaction (<c>BEGIN IMMEDIATE</c>) and atomically updates candidate
-///         rows with <c>RETURNING</c> so concurrent publishers claim disjoint messages. Expired publishing leases are
-///         eligible for another publisher, giving at-least-once publication after worker failure.
-///     </para>
-///     <para>
-///         The default store opens its own connection per call through
-///         <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />. Use
-///         <see cref="UseExistingConnection(SqliteConnection, SqliteTransaction)" /> when outbox writes must share the
-///         caller's SQLite transaction.
-///     </para>
+///     Leasing runs in an immediate write transaction (<c>BEGIN IMMEDIATE</c>) and claims rows with <c>RETURNING</c>,
+///     so concurrent publishers claim disjoint messages and expired publishing leases become eligible for another
+///     publisher (at-least-once publication after worker failure). Each call opens its own connection through
+///     <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> unless the call uses
+///     <see cref="UseExistingConnection(SqliteConnection, SqliteTransaction)" /> to share a caller transaction.
 /// </remarks>
 public sealed class SqliteOutboxStore :
     IOutboxStore,
@@ -94,16 +83,17 @@ public sealed class SqliteOutboxStore :
     private readonly SqliteTransaction? _transaction;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxStore" /> class.
+    ///     Creates a store that opens a new connection per call through <paramref name="connectionFactory" />.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The optional store options.</param>
-    /// <param name="workSignal">The optional work signal triggered on committed inserts.</param>
+    /// <param name="connectionFactory">Factory that opens the connections this store uses.</param>
+    /// <param name="options">Table name and schema startup options. <see langword="null" /> uses default options.</param>
+    /// <param name="workSignal">Signal raised after a committed insert so a processor wakes without polling.</param>
     /// <param name="timeProvider">
-    ///     The optional clock used for lease visibility, lease expiry, renewal, and fallback terminal timestamps.
-    ///     When <see langword="null" /> or <see cref="TimeProvider.System" />, the store reads the system clock, so a
-    ///     skewed caller timestamp in a lease request never leases future rows early.
+    ///     Clock for lease visibility, lease expiry, renewal, and fallback terminal timestamps.
+    ///     <see langword="null" /> or <see cref="TimeProvider.System" /> reads the system clock, so a skewed caller
+    ///     timestamp in a lease request never leases future rows early.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteOutboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteOutboxStoreOptions? options = null,
@@ -888,11 +878,14 @@ public sealed class SqliteOutboxStore :
     }
 
     /// <summary>
-    ///     Returns a store that executes commands on an existing SQLite connection and transaction.
+    ///     Creates a store that runs commands on an existing open connection and transaction.
     /// </summary>
-    /// <param name="connection">The existing open connection owned by the caller.</param>
-    /// <param name="transaction">The transaction that should contain outbox writes.</param>
-    /// <returns>A store instance bound to the supplied connection and transaction.</returns>
+    /// <param name="connection">The open connection that owns the command lifetime. The caller keeps ownership.</param>
+    /// <param name="transaction">The transaction that contains every write from the returned store.</param>
+    /// <returns>A store bound to the supplied connection and transaction.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="transaction" /> does not belong to <paramref name="connection" />.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="connection" /> is not open.</exception>
     public ITransactionalOutboxStore UseExistingConnection(SqliteConnection connection, SqliteTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(connection);

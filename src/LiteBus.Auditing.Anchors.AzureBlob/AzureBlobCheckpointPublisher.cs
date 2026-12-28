@@ -25,11 +25,19 @@ public sealed class AzureBlobCheckpointPublisher : ICheckpointPublisher
     private readonly TimeProvider _clock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureBlobCheckpointPublisher" /> class.
+    ///     Creates a publisher that writes audit chain checkpoints to Azure Blob Storage as write-once blobs.
     /// </summary>
     /// <param name="client">The shared blob service client checkpoints are written with.</param>
     /// <param name="options">The anchor settings naming the container and the blob name prefix.</param>
     /// <param name="clock">The clock immutability policy expiries are counted from, or <see langword="null" /> for the system clock.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     The connection string is blank or malformed, the container name breaks Azure naming rules, or the blob
+    ///     name prefix starts with a slash.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The immutability retention is set without being positive.</exception>
     public AzureBlobCheckpointPublisher(
         BlobServiceClient client,
         AzureBlobCheckpointAnchorOptions options,
@@ -48,6 +56,11 @@ public sealed class AzureBlobCheckpointPublisher : ICheckpointPublisher
     ///     The container is created with the first published checkpoint. A storage failure throws and leaves the
     ///     stored checkpoint pending, so the background retrier publishes it again.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
+    /// <exception cref="AzureBlobCheckpointAnchorException">
+    ///     A different checkpoint is already stored under the checkpoint identifier.
+    /// </exception>
+    /// <exception cref="RequestFailedException">The storage operation failed.</exception>
     public async ValueTask PublishAsync(AuditCheckpoint checkpoint, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);

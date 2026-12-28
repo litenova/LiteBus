@@ -24,11 +24,15 @@ public sealed class SagaOrchestratorWakeupHandler : IEventHandler<SagaOrchestrat
     private readonly ISagaContext _sagaContext;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaOrchestratorWakeupHandler" /> class.
+    ///     Creates a wakeup handler that routes each wakeup to the runner that owns its saga definition.
     /// </summary>
     /// <param name="router">The router that maps saga definition identifiers to closed runner types.</param>
     /// <param name="services">The provider used to resolve the routed runner from the composed container.</param>
     /// <param name="sagaContext">The ambient saga context that carries the processed envelope tenant.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="router" />, <paramref name="services" />, or <paramref name="sagaContext" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public SagaOrchestratorWakeupHandler(
         SagaOrchestratorWakeupRouter router,
         IServiceProvider services,

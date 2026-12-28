@@ -11,16 +11,17 @@ using Npgsql;
 namespace LiteBus.Inbox.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL inbox store.
+///     Registers the PostgreSQL inbox store as a child of the inbox module.
 /// </summary>
 public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<InboxModule>
 {
     private readonly Action<PostgreSqlInboxModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlInboxModule" /> class.
+    ///     Creates the module. The configuration action runs during composition and sets the data source and options.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configures the data source, options, schema initialization, and write mode for this module.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlInboxModule(Action<PostgreSqlInboxModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

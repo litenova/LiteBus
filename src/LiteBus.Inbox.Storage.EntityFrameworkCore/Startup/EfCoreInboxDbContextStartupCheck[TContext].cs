@@ -28,9 +28,10 @@ public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxDbContextStartupCheck{TContext}" /> class.
+    ///     Creates the startup check over the root service provider.
     /// </summary>
-    /// <param name="serviceProvider">The root provider used to open the scope the check resolves from.</param>
+    /// <param name="serviceProvider">Root provider used to open the scope the check resolves services from.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public EfCoreInboxDbContextStartupCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

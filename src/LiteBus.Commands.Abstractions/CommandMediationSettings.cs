@@ -4,50 +4,59 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents the configuration settings that control command mediation behavior.
+///     Per-invocation settings for command mediation: routing, items, identity, and cause.
 /// </summary>
 /// <remarks>
-///     CommandMediationSettings allows customizing how commands are processed in the pipeline,
-///     including filtering which handlers participate in command processing.
-///     These settings can be provided when sending commands through the ICommandMediator.
+///     Pass an instance to <see cref="ICommandMediator" /> send methods to control routing, share pipeline
+///     state, or set the execution identity for one mediation. Each send creates its own execution context from
+///     these settings.
 /// </remarks>
 public sealed class CommandMediationSettings
 {
     /// <summary>
-    ///     Gets or initializes the command routing configuration that determines which handlers should execute.
+    ///     Gets the command routing that decides which handlers participate in the mediation.
     /// </summary>
     /// <value>
-    ///     A <see cref="CommandRoutingSettings" /> instance containing routing configuration.
+    ///     Default is a new <see cref="CommandRoutingSettings" /> instance. With default routing, every
+    ///     registered handler is considered.
     /// </value>
     public CommandRoutingSettings Routing { get; init; } = new();
 
     /// <summary>
-    ///     Gets a key-value collection that can be used to pass contextual data through the mediation pipeline.
+    ///     Gets the pipeline items shared by stages of this mediation.
     /// </summary>
+    /// <value>
+    ///     Empty by default. The dictionary is created once per settings instance and is not shared with other
+    ///     mediations.
+    /// </value>
     /// <remarks>
-    ///     This collection provides a mechanism for different components in the pipeline (such as pre-handlers,
-    ///     post-handlers, or custom middleware) to share state or influence behavior without modifying the
-    ///     command contract itself. For instance, a flag could be set to bypass a certain validation
-    ///     step under specific, controlled conditions.
+    ///     Pre-handlers, post-handlers, and validators read and write items to coordinate one mediation without
+    ///     changing the command contract.
     /// </remarks>
     public IDictionary<string, object> Items { get; } = new Dictionary<string, object>();
 
     /// <summary>
     ///     Gets the identity the mediation runs for: the calling principal and the tenant.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default. The mediator inherits the identity of an enclosing mediation or
+    ///     reads it from the registered <see cref="IExecutionIdentityProvider" />.
+    /// </value>
     /// <remarks>
-    ///     Leave it <see langword="null" /> to inherit the identity of an enclosing mediation or to read it from the
-    ///     registered <see cref="IExecutionIdentityProvider" />. Set it when the caller is known only here, such as a
-    ///     job that runs on behalf of one tenant.
+    ///     Set it when the caller is known only here, such as a job that runs on behalf of one tenant.
     /// </remarks>
     public ExecutionIdentity? Identity { get; init; }
 
     /// <summary>
-    ///     Gets the committed fact that caused this mediation, or <see langword="null" /> for an application-started or nested mediation.
+    ///     Gets the committed fact that caused this mediation, or <see langword="null" /> for an application-started
+    ///     or nested mediation.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default, when the application starts the mediation.
+    /// </value>
     /// <remarks>
-    ///     Leave it <see langword="null" /> when the application starts the mediation. Dispatchers set it from envelope
-    ///     fields when a boundary starts a root mediation, and the mediator copies it into the created execution context.
+    ///     Dispatchers set it from envelope fields when a boundary starts a root mediation, and the mediator copies
+    ///     it into the created execution context.
     /// </remarks>
     public MediationCause? Cause { get; init; }
 

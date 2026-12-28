@@ -8,14 +8,15 @@ namespace LiteBus.Storage.PostgreSql;
 public sealed class PostgreSqlSchemaDriftException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlSchemaDriftException" /> class.
+    ///     Creates a <see cref="PostgreSqlSchemaDriftException" /> for <paramref name="component" /> on
+    ///     <paramref name="schemaName" />.<paramref name="tableName" />.
     /// </summary>
     /// <param name="component">The LiteBus store component that failed validation.</param>
     /// <param name="schemaName">The PostgreSQL schema name of the validated table.</param>
     /// <param name="tableName">The PostgreSQL table name of the validated table.</param>
     /// <param name="expectedVersion">The schema version expected by the library.</param>
-    /// <param name="actualVersion">The schema version recorded in metadata, if any.</param>
-    /// <param name="details">Additional validation details.</param>
+    /// <param name="actualVersion">The schema version recorded in metadata, or <see langword="null" /> when none is recorded.</param>
+    /// <param name="details">Additional validation details included in the exception message.</param>
     public PostgreSqlSchemaDriftException(
         string component,
         string schemaName,
@@ -34,32 +35,32 @@ public sealed class PostgreSqlSchemaDriftException : Exception
     }
 
     /// <summary>
-    ///     Gets the LiteBus store component that failed validation.
+    ///     LiteBus store component that failed validation.
     /// </summary>
     public string Component { get; }
 
     /// <summary>
-    ///     Gets the PostgreSQL schema name of the validated table.
+    ///     PostgreSQL schema name of the validated table.
     /// </summary>
     public string SchemaName { get; }
 
     /// <summary>
-    ///     Gets the PostgreSQL table name of the validated table.
+    ///     PostgreSQL table name of the validated table.
     /// </summary>
     public string TableName { get; }
 
     /// <summary>
-    ///     Gets the schema version expected by the library.
+    ///     Schema version expected by the library.
     /// </summary>
     public int ExpectedVersion { get; }
 
     /// <summary>
-    ///     Gets the schema version recorded in metadata, if any.
+    ///     Schema version recorded in metadata, or <see langword="null" /> when none is recorded.
     /// </summary>
     public int? ActualVersion { get; }
 
     /// <summary>
-    ///     Gets additional validation details.
+    ///     Additional validation details from the failed check.
     /// </summary>
     public string Details { get; }
 

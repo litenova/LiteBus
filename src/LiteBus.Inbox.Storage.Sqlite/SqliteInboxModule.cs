@@ -11,16 +11,19 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Inbox.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite inbox store.
+///     Registers the SQLite inbox store, its schema diagnostic check, and its schema startup task when schema
+///     initialization is enabled.
 /// </summary>
 public sealed class SqliteInboxModule : IInboxStorageModule, IRequires<InboxModule>
 {
     private readonly Action<SqliteInboxModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteInboxModule" /> class.
+    ///     Creates the module with a builder action that configures the SQLite inbox connection, options, and
+    ///     transaction mode.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the SQLite inbox module builder before services are registered.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public SqliteInboxModule(Action<SqliteInboxModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

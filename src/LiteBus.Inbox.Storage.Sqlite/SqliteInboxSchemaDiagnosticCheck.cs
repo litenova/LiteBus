@@ -15,9 +15,10 @@ public sealed class SqliteInboxSchemaDiagnosticCheck : IDiagnosticCheck
     private readonly SqliteInboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteInboxSchemaDiagnosticCheck" /> class.
+    ///     Creates a diagnostic probe that validates the registered inbox schema against the current schema version.
     /// </summary>
-    /// <param name="registration">The registered SQLite inbox store configuration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and inbox options to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteInboxSchemaDiagnosticCheck(SqliteInboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -25,7 +26,7 @@ public sealed class SqliteInboxSchemaDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Gets the probe name registered with the host diagnostic manifest.
     /// </summary>
     public string Name => "inbox.sqlite.schema";
 

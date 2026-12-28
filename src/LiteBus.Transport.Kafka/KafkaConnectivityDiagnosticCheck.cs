@@ -18,10 +18,13 @@ public sealed class KafkaConnectivityDiagnosticCheck : IDiagnosticCheck
     private readonly KafkaTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaConnectivityDiagnosticCheck" /> class.
+    ///     Creates a Kafka connectivity diagnostic check from an admin client and transport settings.
     /// </summary>
-    /// <param name="adminClient">The admin client used for the cluster description request.</param>
-    /// <param name="options">The transport settings containing the diagnostic request timeout.</param>
+    /// <param name="adminClient">Admin client used for the cluster description request.</param>
+    /// <param name="options">Transport settings supplying the diagnostic request timeout.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="adminClient" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public KafkaConnectivityDiagnosticCheck(IAdminClient adminClient, KafkaTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(adminClient);
@@ -35,8 +38,9 @@ public sealed class KafkaConnectivityDiagnosticCheck : IDiagnosticCheck
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Confluent's cluster description API accepts an explicit request timeout. The final
-    ///     <see cref="Exception" /> handler maps unexpected SDK failures without exposing provider details.
+    ///     Returns healthy only when the cluster description lists at least one broker. SDK failures and request
+    ///     timeouts return an unhealthy result instead of throwing. Cancellation requested through
+    ///     <paramref name="cancellationToken" /> propagates to the caller.
     /// </remarks>
     public async Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken = default)
     {

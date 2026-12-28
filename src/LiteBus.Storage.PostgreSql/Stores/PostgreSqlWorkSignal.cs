@@ -36,25 +36,30 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     private Task? _listenerLoopTask;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlWorkSignal" /> class.
+    ///     Creates a <see cref="PostgreSqlWorkSignal" /> that listens on <paramref name="channelName" />.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="dataSource">The PostgreSQL data source the listener connection opens from.</param>
     /// <param name="channelName">The notification channel name used by insert triggers.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="channelName" /> is null, empty, or whitespace.</exception>
     public PostgreSqlWorkSignal(NpgsqlDataSource dataSource, string channelName)
         : this(dataSource, channelName, logger: null)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlWorkSignal" /> class.
+    ///     Creates a <see cref="PostgreSqlWorkSignal" /> that listens on <paramref name="channelName" /> and reports
+    ///     listener failures through <paramref name="logger" />.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="dataSource">The PostgreSQL data source the listener connection opens from.</param>
     /// <param name="channelName">The notification channel name used by insert triggers.</param>
     /// <param name="logger">
-    ///     The logger receiving listener loop failures at warning level and the first successful wait after a
+    ///     Logger that receives listener loop failures at warning level and the first successful wait after a
     ///     failure at information level, or <see langword="null" /> to run the listener loop silently through
     ///     <see cref="NullPostgreSqlSchemaLogger.Instance" />.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="channelName" /> is null, empty, or whitespace.</exception>
     public PostgreSqlWorkSignal(NpgsqlDataSource dataSource, string channelName, IPostgreSqlSchemaLogger? logger)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -150,7 +155,7 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     ///     Waits until work arrives on the notification channel or the polling interval elapses.
     /// </summary>
     /// <param name="pollInterval">The maximum delay before returning when no notification arrives.</param>
-    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <param name="cancellationToken">Cancels the wait before work is signaled or the poll interval expires.</param>
     /// <returns>A task that completes when work is signaled or the poll interval expires.</returns>
     public async Task WaitForWorkOrDelayAsync(TimeSpan pollInterval, CancellationToken cancellationToken = default)
     {
@@ -204,7 +209,7 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     ///     permanently broken <c>LISTEN</c> connection is visible instead of looping silently until processors
     ///     degrade to polling timeouts.
     /// </remarks>
-    /// <param name="cancellationToken">A token that stops the background loop.</param>
+    /// <param name="cancellationToken">Cancels the listener loop when disposal begins.</param>
     /// <returns>A task that represents the listener loop.</returns>
     private async Task RunListenerLoopAsync(CancellationToken cancellationToken)
     {

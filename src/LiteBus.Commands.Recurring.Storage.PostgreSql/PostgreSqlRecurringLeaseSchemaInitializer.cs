@@ -16,13 +16,17 @@ public sealed class PostgreSqlRecurringLeaseSchemaInitializer : IStartupTask
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringLeaseSchemaInitializer" /> class.
+    ///     Creates a startup task that creates and validates the configured leases schema at host startup when the
+    ///     options enable it.
     /// </summary>
     /// <param name="dataSourceOwner">
-    ///     The module's data source owner. Depending on it makes the container create the owner when this initializer
-    ///     runs, so container disposal disposes a module-owned data source even when no loop ever resolves the lease.
+    ///     The module data source owner. Resolving it creates the owner at startup, so container disposal disposes a
+    ///     module-owned data source even when no loop resolves the lease.
     /// </param>
-    /// <param name="registration">The registered PostgreSQL recurring lease configuration.</param>
+    /// <param name="registration">The data source and options that name the leases table to create.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dataSourceOwner" /> or <paramref name="registration" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlRecurringLeaseSchemaInitializer(
         PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule> dataSourceOwner,
         PostgreSqlRecurringLeaseRegistration registration)

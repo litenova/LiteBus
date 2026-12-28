@@ -8,7 +8,7 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Auditing.Anchors.S3;
 
 /// <summary>
-///     Module that registers the S3 checkpoint anchor settings, client, and connectivity probe.
+///     Registers the S3 checkpoint anchor settings, client, and connectivity probe.
 /// </summary>
 /// <remarks>
 ///     The auditing module owns the checkpoint lifecycle and resolves the publisher and source types recorded through
@@ -23,9 +23,18 @@ public sealed class S3CheckpointAnchorModule : IModule
     private readonly S3CheckpointAnchorOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="S3CheckpointAnchorModule" /> class.
+    ///     Creates a module that registers the S3 checkpoint anchor settings, client, and connectivity probe.
     /// </summary>
     /// <param name="options">The anchor settings configured by the application.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     The bucket name is blank or breaks S3 naming rules, the key prefix starts with a slash, only one of the
+    ///     credential pair is supplied, the service URL is not an absolute HTTP or HTTPS address, or a retention
+    ///     mode is set without a retention period and vice versa.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The retention mode is not defined or the retention period is set without being positive.
+    /// </exception>
     public S3CheckpointAnchorModule(S3CheckpointAnchorOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

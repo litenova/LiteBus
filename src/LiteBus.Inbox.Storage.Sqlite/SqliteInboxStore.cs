@@ -93,15 +93,19 @@ public sealed class SqliteInboxStore :
     private readonly bool _useExplicitClock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteInboxStore" /> class.
+    ///     Creates an inbox store over the SQLite table named by the options, without a work signal.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The store options.</param>
+    /// <param name="connectionFactory">The factory that opens SQLite connections for inbox reads and writes.</param>
+    /// <param name="options">The store options, or <see langword="null" /> for defaults.</param>
     /// <param name="timeProvider">
     ///     Optional clock for lease visibility, lease expiry, and fallback terminal timestamps; when
     ///     <see langword="null" /> or <see cref="TimeProvider.System" />, the store reads
     ///     <see cref="DateTimeOffset.UtcNow" /> so caller skew stays ignored.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     The table name in <paramref name="options" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
     public SqliteInboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteInboxStoreOptions? options = null,
@@ -111,12 +115,17 @@ public sealed class SqliteInboxStore :
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteInboxStore" /> class with an optional work signal.
+    ///     Creates an inbox store over the SQLite table named by the options, with an optional work signal for direct
+    ///     writes.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The store options.</param>
+    /// <param name="connectionFactory">The factory that opens SQLite connections for inbox reads and writes.</param>
+    /// <param name="options">The store options, or <see langword="null" /> for defaults.</param>
     /// <param name="workSignal">The optional work signal woken on direct store writes.</param>
     /// <param name="timeProvider">Optional clock for lease visibility, lease expiry, and fallback terminal timestamps.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     The table name in <paramref name="options" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
     internal SqliteInboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteInboxStoreOptions? options,
@@ -753,6 +762,13 @@ public sealed class SqliteInboxStore :
     /// <param name="connection">The existing open connection owned by the caller.</param>
     /// <param name="transaction">The transaction that should contain inbox writes.</param>
     /// <returns>A store instance bound to the supplied connection and transaction.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="transaction" /> does not belong to <paramref name="connection" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException"><paramref name="connection" /> is not open.</exception>
     public ITransactionalInboxStore UseExistingConnection(SqliteConnection connection, SqliteTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(connection);

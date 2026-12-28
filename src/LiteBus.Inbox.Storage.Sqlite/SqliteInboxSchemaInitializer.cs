@@ -6,16 +6,17 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Inbox.Storage.Sqlite;
 
 /// <summary>
-///     Ensures the SQLite inbox schema exists during host startup when configured to do so.
+///     Creates and validates the inbox schema during host startup when the registration options enable it.
 /// </summary>
 public sealed class SqliteInboxSchemaInitializer : IStartupTask
 {
     private readonly SqliteInboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteInboxSchemaInitializer" /> class.
+    ///     Creates a startup task that ensures and validates the inbox schema from the supplied registration.
     /// </summary>
-    /// <param name="registration">The registered SQLite inbox store configuration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and inbox options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteInboxSchemaInitializer(SqliteInboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

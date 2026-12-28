@@ -8,26 +8,15 @@ namespace LiteBus.Messaging.MediationStrategies;
 /// <summary>
 ///     Mediates a message by invoking a single stream handler and yielding what it produces.
 /// </summary>
-/// <typeparam name="TMessage">Type of the message being handled.</typeparam>
-/// <typeparam name="TMessageResult">Type of the items the handler streams.</typeparam>
+/// <typeparam name="TMessage">Message type whose stream handler runs.</typeparam>
+/// <typeparam name="TMessageResult">Item type yielded by the stream handler.</typeparam>
 /// <remarks>
-///     <para>
-///         This is the only mediation strategy that defers work until enumeration, and that is what makes it different
-///         from the others rather than merely longer. Nothing happens until the caller enumerates, faults surface from
-///         <c>MoveNextAsync</c> rather than from a call, and the completion stage fires when the enumerator is disposed.
-///         A caller who never enumerates produces no completion record at all.
-///     </para>
-///     <para>
-///         Faults are routed to the error stage from four places: acquiring the handler's stream, acquiring an
-///         enumerator, advancing one, and running post-handlers. All four go through the same local function, because
-///         four copies of that block is how they drift apart. A refusal mapper's stream is enumerated through the
-///         same runner as the handler's stream, so a fault in it is routed rather than escaping raw. A fault the
-///         recoverable filter excludes bypasses the error stage but is still recorded before completion runs.
-///     </para>
-///     <para>
-///         The returned stream links the token supplied to <c>GetAsyncEnumerator</c> with the token captured
-///         at mediation time, so a caller applying <c>WithCancellation</c> observes cancellation.
-///     </para>
+///     Work starts at enumeration, not at the <c>Mediate</c> call: faults surface from <c>MoveNextAsync</c> and the
+///     completion stage fires when the enumerator is disposed. A caller who never enumerates produces no completion
+///     record. Faults while acquiring the handler stream, acquiring an enumerator, advancing one, and running
+///     post-handlers route to the error stage; a refusal mapper stream runs through the same runner. A fault the
+///     recoverable filter excludes bypasses the error stage but is still recorded before completion runs. The returned
+///     stream links the token supplied to <c>GetAsyncEnumerator</c> with the token captured at mediation time.
 /// </remarks>
 public sealed class SingleStreamHandlerMediationStrategy<TMessage, TMessageResult> :
     IMessageMediationStrategy<TMessage, IAsyncEnumerable<TMessageResult>>
@@ -36,29 +25,27 @@ public sealed class SingleStreamHandlerMediationStrategy<TMessage, TMessageResul
     private readonly CancellationToken _cancellationToken;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SingleStreamHandlerMediationStrategy{TMessage,TMessageResult}" />
-    ///     class.
+    ///     Creates a stream strategy linked to the enumeration cancellation token.
     /// </summary>
-    /// <param name="cancellationToken">The cancellation token that will be used for stream enumeration.</param>
+    /// <param name="cancellationToken">Token linked to enumeration cancellation for streams this strategy produces.</param>
     public SingleStreamHandlerMediationStrategy(CancellationToken cancellationToken)
     {
         _cancellationToken = cancellationToken;
     }
 
     /// <summary>
-    ///     Mediates a message by executing the appropriate stream handler and yielding results asynchronously.
+    ///     Returns a stream that runs pre-stages, the single stream handler, and post-handlers during enumeration.
     /// </summary>
-    /// <param name="message">The message to be mediated.</param>
-    /// <param name="messageDependencies">
-    ///     The dependencies required for message handling, including handlers, pre-stage handlers, post-handlers, and
-    ///     error handlers.
-    /// </param>
-    /// <param name="executionContext">
-    ///     The context in which the mediation is executed, providing access to cancellation tokens, shared data, and
-    ///     other execution-related information.
-    /// </param>
-    /// <returns>An asynchronous stream of results produced by the handler.</returns>
-    /// <exception cref="NoHandlerFoundException">Thrown when no handler is found for the message type.</exception>
+    /// <param name="message">Streaming message being mediated.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies for the message type, including pre-stage, post, error, and completion handlers.</param>
+    /// <param name="executionContext">Execution context carrying cancellation, identity, and shared mediation data.</param>
+    /// <returns>Sequence produced by the stream handler; handler work starts when the sequence is enumerated.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message" />, <paramref name="messageDependencies" />, or <paramref name="executionContext" />
+    ///     is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="NoHandlerFoundException">No registered stream handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one stream handler matches <paramref name="message" />.</exception>
     public IAsyncEnumerable<TMessageResult> Mediate(
         TMessage message,
         IMessageDependencies messageDependencies,

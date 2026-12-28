@@ -60,11 +60,13 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
     private bool _completed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreSqliteUnitOfWork{TContext}" /> class.
+    ///     Creates a unit of work that enlists <paramref name="dbContext" /> on a shared SQLite transaction from
+    ///     <paramref name="connectionFactory" />.
     /// </summary>
     /// <param name="dbContext">The scoped database context enlisted on the shared SQLite transaction.</param>
     /// <param name="connectionFactory">The SQLite connection factory supplying the shared connection.</param>
     /// <param name="serviceProvider">Optional DI scope services for the unit-of-work scope.</param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public EfCoreSqliteUnitOfWork(
         TContext dbContext,
         SqliteConnectionFactory connectionFactory,
@@ -78,12 +80,12 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
     }
 
     /// <summary>
-    ///     Gets the active SQLite connection when a unit-of-work transaction is open.
+    ///     Active SQLite connection when a unit-of-work transaction is open.
     /// </summary>
     public SqliteConnection? Connection => _lease?.Connection;
 
     /// <summary>
-    ///     Gets the active SQLite transaction when a unit-of-work transaction is open.
+    ///     Active SQLite transaction when a unit-of-work transaction is open.
     /// </summary>
     public SqliteTransaction? Transaction => _transaction;
 

@@ -41,7 +41,7 @@ public interface ISignInInstantSource
     ///     Reads the instant of the last sign-in for the principal being authorized.
     /// </summary>
     /// <param name="context">The message, identity, services, and handled instant the evaluation reads.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels reading the sign-in instant before it completes.</param>
     /// <returns>The sign-in instant, or <see langword="null" /> when it is unknown.</returns>
     ValueTask<DateTimeOffset?> GetSignInInstantAsync(AuthorizationContext context, CancellationToken cancellationToken);
 }

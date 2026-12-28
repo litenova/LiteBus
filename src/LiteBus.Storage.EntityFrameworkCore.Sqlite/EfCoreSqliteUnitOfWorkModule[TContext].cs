@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LiteBus.Storage.EntityFrameworkCore.Sqlite;
 
 /// <summary>
-///     Module for registering the Entity Framework Core SQLite <see cref="EfCoreSqliteUnitOfWork{TContext}" />
-///     connection factory, owner, and transaction provider interfaces.
+///     Registers the Entity Framework Core SQLite <see cref="EfCoreSqliteUnitOfWork{TContext}" /> connection
+///     factory owner and transaction provider interfaces.
 /// </summary>
 /// <typeparam name="TContext">The application database context type.</typeparam>
 public sealed class EfCoreSqliteUnitOfWorkModule<TContext> : IModule, IRequires<CommandModule>
@@ -20,9 +20,9 @@ public sealed class EfCoreSqliteUnitOfWorkModule<TContext> : IModule, IRequires<
     private readonly Action<EfCoreSqliteUnitOfWorkModuleBuilder>? _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreSqliteUnitOfWorkModule{TContext}" /> class.
+    ///     Creates a module that registers the EF Core SQLite unit of work for <typeparamref name="TContext" />.
     /// </summary>
-    /// <param name="builder">The optional module configuration action.</param>
+    /// <param name="builder">The optional module configuration action applied during <c>Build</c>.</param>
     public EfCoreSqliteUnitOfWorkModule(Action<EfCoreSqliteUnitOfWorkModuleBuilder>? builder = null)
     {
         _builder = builder;

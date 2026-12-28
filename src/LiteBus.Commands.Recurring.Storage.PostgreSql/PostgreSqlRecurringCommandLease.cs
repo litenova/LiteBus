@@ -48,10 +48,14 @@ public sealed class PostgreSqlRecurringCommandLease : IRecurringCommandLease
     private readonly ILogger<PostgreSqlRecurringCommandLease> _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringCommandLease" /> class.
+    ///     Creates a lease provider over the supplied data source that acquires renewable rows in the configured
+    ///     leases table.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source used to open one connection per lease statement.</param>
-    /// <param name="options">The lease table, schema bootstrap, and timing options.</param>
+    /// <param name="options">
+    ///     The lease table, schema bootstrap, and timing options. When <see langword="null" />, default options
+    ///     apply.
+    /// </param>
     /// <param name="logger">Records renewal failures and stolen leases, or <see langword="null" /> to discard them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -152,7 +156,7 @@ public sealed class PostgreSqlRecurringCommandLease : IRecurringCommandLease
         private int _disposed;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="LeaseHandle" /> class and starts its renewal loop.
+        ///     Creates a handle for one acquired lease row and starts its renewal loop.
         /// </summary>
         /// <param name="dataSource">The PostgreSQL data source used to open one connection per lease statement.</param>
         /// <param name="tableName">The quoted qualified leases table name.</param>

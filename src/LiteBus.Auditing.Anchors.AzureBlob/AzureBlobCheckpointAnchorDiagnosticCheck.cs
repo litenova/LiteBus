@@ -14,7 +14,7 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     Gets the stable probe name reported to operators and health hosts.
+    ///     Stable probe name reported to operators and health hosts.
     /// </summary>
     public const string ProbeName = "auditing.anchor.azure_blob.connectivity";
 
@@ -31,11 +31,14 @@ public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
     private readonly ILogger<AzureBlobCheckpointAnchorDiagnosticCheck>? _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureBlobCheckpointAnchorDiagnosticCheck" /> class.
+    ///     Creates a diagnostic check that verifies Azure Blob Storage anchor reachability by reading the checkpoint container.
     /// </summary>
     /// <param name="client">The shared blob service client used to read the checkpoint container.</param>
     /// <param name="options">The anchor settings naming the checkpoint container.</param>
     /// <param name="logger">The logger SDK failures are written to, or <see langword="null" /> for none.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public AzureBlobCheckpointAnchorDiagnosticCheck(
         BlobServiceClient client,
         AzureBlobCheckpointAnchorOptions options,

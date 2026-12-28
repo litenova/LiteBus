@@ -3,12 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during any query processing.
+///     Runs when a query mediation raises an unhandled exception, for any query type.
 /// </summary>
 /// <remarks>
-///     Query error handlers provide centralized exception handling for the query pipeline.
-///     They execute when any exception occurs during query processing (in pre-handlers, handlers, or post-handlers).
-///     Multiple error handlers can be registered to implement different error handling strategies such as
-///     logging, providing fallback results, or custom recovery logic for all queries.
+///     Runs for faults in pre-handlers, the main handler, and post-handlers. Set the outcome to handled and supply
+///     a fallback result to suppress the exception; otherwise the fault propagates. Multiple handlers may run for
+///     one fault.
 /// </remarks>
 public interface IQueryErrorHandler : IMessageErrorHandler<IQuery, object>;

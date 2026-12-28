@@ -8,19 +8,20 @@ namespace LiteBus.Inbox.Abstractions.Exceptions;
 public sealed class InboxIngressException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxIngressException" /> class.
+    ///     Creates the exception for a transport ingress failure to map, authorize, or accept a broker delivery.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The error message describing why ingress could not map, authorize, or accept the delivery.</param>
     public InboxIngressException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxIngressException" /> class.
+    ///     Creates the exception for a transport ingress failure to map, authorize, or accept a broker delivery,
+    ///     preserving the exception that caused the failure as the inner exception.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception that caused this error.</param>
+    /// <param name="message">The error message describing why ingress could not map, authorize, or accept the delivery.</param>
+    /// <param name="innerException">The exception that caused the failure to map, authorize, or accept the delivery.</param>
     public InboxIngressException(string message, Exception innerException)
         : base(message, innerException)
     {

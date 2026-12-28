@@ -12,27 +12,12 @@ namespace LiteBus.Messaging.Abstractions;
 ///     Holds the delegate that invokes one handler through the closed contract it was registered under.
 /// </summary>
 /// <remarks>
-///     <para>
-///         The pipeline cannot call a pre-handler, post-handler, or completion handler through a default interface method
-///         on its non-generic contract, because a class that implements the contract for more than one message type would
-///         then have no most-specific implementation and would not compile. Handlers legitimately do that, so the
-///         non-generic contracts are markers and the closed contract is selected here instead.
-///     </para>
-///     <para>
-///         Which closed contract to use is not guessed. It is the contract the handler descriptor recorded during
-///         registration, so a handler registered for a base type is invoked through that base type, and a class
-///         implementing several contracts is invoked through the right one. The delegate is built once while the
-///         descriptor is being built, which keeps reflection in the registration path and reduces dispatch to a field
-///         read and a delegate call.
-///     </para>
-///     <para>
-///         The contract also decides which stage runs the handler, which <see cref="StageFor" /> reads. Guards,
-///         shortcuts, and plain pre-handlers share one descriptor kind and one marker contract, so that stage is what
-///         keeps every guard ahead of every shortcut regardless of priority or registration scope.
-///     </para>
-///     <para>
-///         This type is a framework hook exposed for descriptor construction. Applications do not use it.
-///     </para>
+///     The pipeline invokes each handler through the closed contract its descriptor recorded at
+///     registration, so a handler registered for a base type runs through that base type and a class
+///     implementing several contracts runs through the registered one. The delegate is built once
+///     during descriptor construction. <see cref="StageFor" /> reads the stage from the same contract,
+///     which keeps every guard ahead of every shortcut regardless of priority or scope. Framework
+///     hook for descriptor construction. Applications do not use this type.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class PipelineDispatch
@@ -60,24 +45,26 @@ public sealed class PipelineDispatch
     }
 
     /// <summary>
-    ///     Gets the closed contract this dispatch invokes.
+    ///     Closed contract this dispatch invokes.
     /// </summary>
     public Type ContractType { get; }
 
     /// <summary>
     ///     Reads which stage of the pre stage runs a handler registered under the given contract.
     /// </summary>
-    /// <param name="contractType">The pre-stage contract discovered on the handler during registration.</param>
+    /// <param name="contractType">Pre-stage contract discovered on the handler at registration.</param>
     /// <returns>
     ///     <see cref="PreStage.Guard" /> for a guard contract, <see cref="PreStage.Validator" /> for a
     ///     validator or parser contract, <see cref="PreStage.Shortcut" /> for a shortcut contract,
     ///     <see cref="PreStage.ContextLoad" /> for a context loader contract, and
     ///     <see cref="PreStage.PreHandler" /> for anything else.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contractType" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
-    ///     The contract answers this whether or not it is closed, so a handler registered for a generic message is
-    ///     assigned its stage at registration even though its dispatch cannot be bound until the runtime message type is
-    ///     known. Keeping the mapping here means the stage and the invoker are read off the same switch.
+    ///     Answers for open contracts as well, so a handler for a generic message gets its stage at
+    ///     registration before its dispatch can bind to a runtime message type.
     /// </remarks>
     public static PreStage StageFor(Type contractType)
     {
@@ -89,14 +76,17 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Builds the dispatch for one closed handler contract.
     /// </summary>
-    /// <param name="contractType">The closed generic contract discovered on the handler during registration.</param>
+    /// <param name="contractType">Closed generic contract discovered on the handler at registration.</param>
     /// <returns>
-    ///     The dispatch for the contract, or <see langword="null" /> when the contract still contains generic parameters
-    ///     or is not a stage the pipeline dispatches this way.
+    ///     Dispatch for the contract, or <see langword="null" /> when the contract still contains generic
+    ///     parameters or is not a stage the pipeline dispatches this way.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contractType" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
-    ///     A generic message is registered under its generic type definition, so its contract is open at registration and
-    ///     cannot be bound here. Those handlers are bound on first dispatch instead, against the runtime message type.
+    ///     A handler for a generic message registers under the type definition, so its contract is open
+    ///     here and binds on first dispatch against the runtime message type.
     /// </remarks>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     public static PipelineDispatch? For(Type contractType)
@@ -147,10 +137,10 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Invokes the pre-handler, guard, or shortcut this dispatch was built for.
     /// </summary>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns>The decision that tells the pipeline whether to continue.</returns>
+    /// <param name="handler">Pre-stage handler instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels the handler invocation before it finishes.</param>
+    /// <returns>Decision that tells the pipeline whether to continue.</returns>
     internal Task<PipelineDecision> InvokePreHandlerAsync(
         IMessagePreStageHandler handler,
         object message,
@@ -162,11 +152,11 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Invokes the post-handler this dispatch was built for.
     /// </summary>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="message">The message that was handled.</param>
-    /// <param name="messageResult">The result produced by the main handler, when any.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns>A task representing the asynchronous post-handling operation.</returns>
+    /// <param name="handler">Post-handler instance.</param>
+    /// <param name="message">Message that was handled.</param>
+    /// <param name="messageResult">Result produced by the main handler, when it produced one.</param>
+    /// <param name="cancellationToken">Cancels the post-handler before it finishes.</param>
+    /// <returns>Task that completes when the post-handler finishes.</returns>
     internal Task InvokePostHandlerAsync(
         IMessagePostHandler handler,
         object message,
@@ -179,10 +169,10 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Invokes the completion handler this dispatch was built for.
     /// </summary>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the completion stage.</param>
-    /// <returns>A task representing the asynchronous completion-handling operation.</returns>
+    /// <param name="handler">Completion handler instance.</param>
+    /// <param name="context">Completion context observed at the end of mediation.</param>
+    /// <param name="cancellationToken">Cancels the completion handler before it finishes.</param>
+    /// <returns>Task that completes when the completion handler finishes.</returns>
     internal Task InvokeCompletionHandlerAsync(
         IMessageCompletionHandler handler,
         MessageCompletionContext context,
@@ -229,9 +219,9 @@ public sealed class PipelineDispatch
     ///     Runs a pre-handler that cannot stop the pipeline, and reports that the pipeline continues.
     /// </summary>
     /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <param name="handler">The pre-handler instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="handler">Pre-handler instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels the pre-handler before it finishes.</param>
     /// <returns>Always <see cref="PipelineDecision.Continue" />.</returns>
     internal static async Task<PipelineDecision> InvokePreHandler<TMessage>(
         IMessagePreStageHandler handler,
@@ -250,10 +240,10 @@ public sealed class PipelineDispatch
     ///     Runs a guard and returns its verdict as the decision the pipeline acts on.
     /// </summary>
     /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <param name="handler">The guard instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns>The decision for a denial, or <see cref="PipelineDecision.Continue" /> when the message may proceed.</returns>
+    /// <param name="handler">Guard instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels the guard before it decides.</param>
+    /// <returns>Decision for a denial, or <see cref="PipelineDecision.Continue" /> when the message may proceed.</returns>
     internal static async Task<PipelineDecision> InvokeGuard<TMessage>(
         IMessagePreStageHandler handler,
         object message,
@@ -271,9 +261,9 @@ public sealed class PipelineDispatch
     ///     Runs a validator and returns what it reported as the decision the stage runner collects from.
     /// </summary>
     /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <param name="handler">The validator instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="handler">Validator instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels validation before it reports.</param>
     /// <returns>
     ///     A decision carrying this validator's failures, or <see cref="PipelineDecision.Continue" /> when it found nothing wrong.
     ///     The stage runner gathers these rather than acting on the first, so returning a decision here does not by itself
@@ -298,9 +288,9 @@ public sealed class PipelineDispatch
     /// </summary>
     /// <typeparam name="TMessage">The registered message type.</typeparam>
     /// <typeparam name="TParsed">The parsed payload type the parser produces.</typeparam>
-    /// <param name="handler">The parser instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="handler">Parser instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels parsing before it reports.</param>
     /// <returns>
     ///     A decision carrying this parser's failures, or <see cref="PipelineDecision.Continue" /> when it published
     ///     a value. The stage runner gathers these rather than acting on the first, so returning a decision here does
@@ -381,9 +371,9 @@ public sealed class PipelineDispatch
     /// </summary>
     /// <typeparam name="TMessage">The registered message type.</typeparam>
     /// <typeparam name="TContext">The loaded context type the loader produces.</typeparam>
-    /// <param name="handler">The loader instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="handler">Context loader instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels loading before it publishes a value.</param>
     /// <returns>
     ///     Always <see cref="PipelineDecision.Continue" />, because a loader prepares a message that is going to be
     ///     handled and cannot stop the pipeline by returning.
@@ -448,10 +438,10 @@ public sealed class PipelineDispatch
     ///     Runs a shortcut over a message that produces no result, and returns its answer or denial as the decision the
     ///     pipeline acts on.
     /// </summary>
-    /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <param name="handler">The shortcut instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <typeparam name="TMessage">Registered message type.</typeparam>
+    /// <param name="handler">Shortcut instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels the shortcut before it answers.</param>
     /// <returns>
     ///     The decision for an answer or a denial, or <see cref="PipelineDecision.Continue" /> when the mediation
     ///     proceeds.
@@ -473,11 +463,11 @@ public sealed class PipelineDispatch
     ///     Runs a shortcut over a message that produces a result, and returns its answer or denial as the decision the
     ///     pipeline acts on.
     /// </summary>
-    /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <typeparam name="TMessageResult">The registered result type.</typeparam>
-    /// <param name="handler">The shortcut instance.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <typeparam name="TMessage">Registered message type.</typeparam>
+    /// <typeparam name="TMessageResult">Registered result type.</typeparam>
+    /// <param name="handler">Shortcut instance.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels the shortcut before it answers.</param>
     /// <returns>
     ///     The decision for an answer or a denial, or <see cref="PipelineDecision.Continue" /> when the mediation
     ///     proceeds.
@@ -498,13 +488,13 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Runs a post-handler through its closed contract.
     /// </summary>
-    /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <typeparam name="TMessageResult">The registered result type.</typeparam>
-    /// <param name="handler">The post-handler instance.</param>
-    /// <param name="message">The message that was handled.</param>
-    /// <param name="messageResult">The result produced by the main handler, when any.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns>A task representing the asynchronous post-handling operation.</returns>
+    /// <typeparam name="TMessage">Registered message type.</typeparam>
+    /// <typeparam name="TMessageResult">Registered result type.</typeparam>
+    /// <param name="handler">Post-handler instance.</param>
+    /// <param name="message">Message that was handled.</param>
+    /// <param name="messageResult">Result produced by the main handler, when it produced one.</param>
+    /// <param name="cancellationToken">Cancels the post-handler before it finishes.</param>
+    /// <returns>Task that completes when the post-handler finishes.</returns>
     internal static Task InvokePostHandler<TMessage, TMessageResult>(
         IMessagePostHandler handler,
         object message,
@@ -519,11 +509,11 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Runs a completion handler through its closed contract.
     /// </summary>
-    /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <param name="handler">The completion handler instance.</param>
-    /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the completion stage.</param>
-    /// <returns>A task representing the asynchronous completion-handling operation.</returns>
+    /// <typeparam name="TMessage">Registered message type.</typeparam>
+    /// <param name="handler">Completion handler instance.</param>
+    /// <param name="context">Completion context observed at the end of mediation.</param>
+    /// <param name="cancellationToken">Cancels the completion handler before it finishes.</param>
+    /// <returns>Task that completes when the completion handler finishes.</returns>
     internal static Task InvokeCompletionHandler<TMessage>(
         IMessageCompletionHandler handler,
         MessageCompletionContext context,
@@ -537,12 +527,12 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Runs a completion handler that expects a typed result through its closed contract.
     /// </summary>
-    /// <typeparam name="TMessage">The registered message type.</typeparam>
-    /// <typeparam name="TMessageResult">The registered result type.</typeparam>
-    /// <param name="handler">The completion handler instance.</param>
-    /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the completion stage.</param>
-    /// <returns>A task representing the asynchronous completion-handling operation.</returns>
+    /// <typeparam name="TMessage">Registered message type.</typeparam>
+    /// <typeparam name="TMessageResult">Registered result type.</typeparam>
+    /// <param name="handler">Completion handler instance.</param>
+    /// <param name="context">Completion context observed at the end of mediation.</param>
+    /// <param name="cancellationToken">Cancels the completion handler before it finishes.</param>
+    /// <returns>Task that completes when the completion handler finishes.</returns>
     internal static Task InvokeTypedCompletionHandler<TMessage, TMessageResult>(
         IMessageCompletionHandler handler,
         MessageCompletionContext context,
@@ -556,10 +546,10 @@ public sealed class PipelineDispatch
     /// <summary>
     ///     Invokes the refusal mapper this dispatch describes.
     /// </summary>
-    /// <param name="mapper">The mapper resolved for the message.</param>
-    /// <param name="message">The message that was refused.</param>
-    /// <param name="refusal">The outcome, reason, and code the decision supplied.</param>
-    /// <returns>The result the caller receives in place of the one the main handler would have produced.</returns>
+    /// <param name="mapper">Mapper resolved for the message.</param>
+    /// <param name="message">Message that was refused.</param>
+    /// <param name="refusal">Outcome, reason, and code the decision supplied.</param>
+    /// <returns>Result the caller receives in place of the one the main handler would have produced.</returns>
     internal object? InvokeRefusalMapper(IMessageRefusalMapper mapper, object message, Refusal refusal)
     {
         return _refusalMapper!(mapper, message, refusal);
@@ -578,10 +568,10 @@ public sealed class PipelineDispatch
     /// </summary>
     /// <typeparam name="TMessage">The message type the mapper covers.</typeparam>
     /// <typeparam name="TMessageResult">The result type the mapper produces.</typeparam>
-    /// <param name="mapper">The mapper resolved for the message.</param>
-    /// <param name="message">The message that was refused.</param>
-    /// <param name="refusal">The outcome, reason, and code the decision supplied.</param>
-    /// <returns>The result the caller receives.</returns>
+    /// <param name="mapper">Mapper resolved for the message.</param>
+    /// <param name="message">Message that was refused.</param>
+    /// <param name="refusal">Outcome, reason, and code the decision supplied.</param>
+    /// <returns>Result the caller receives.</returns>
     internal static object? InvokeRefusalMapperCore<TMessage, TMessageResult>(
         IMessageRefusalMapper mapper,
         object message,

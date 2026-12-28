@@ -60,16 +60,20 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditTrail{TDocument}" /> class.
+    ///     Creates an audit trail that writes records as SQLite rows.
     /// </summary>
-    /// <param name="store">The chain store that stages documents.</param>
-    /// <param name="mapper">The mapper from an audit record to a new stored document.</param>
-    /// <param name="segmenter">The segmenter that assigns a stored document to its segment.</param>
+    /// <param name="store">Chain store that stages documents.</param>
+    /// <param name="mapper">Mapper from an audit record to a new stored document.</param>
+    /// <param name="segmenter">Segmenter that assigns a stored document to its segment.</param>
     /// <param name="serviceProvider">
-    ///     The dispatch-scope provider the staged-segment holder and the business transaction provider are resolved
+    ///     Dispatch-scope provider the staged-segment holder and the business transaction provider are resolved
     ///     from, or <see langword="null" /> when the composition links nothing after commit and stages outside any
     ///     business transaction.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" />, <paramref name="mapper" />, or <paramref name="segmenter" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public SqliteAuditTrail(
         SqliteAuditChainStore<TDocument> store,
         IAuditRecordMapper<TDocument> mapper,
@@ -88,6 +92,8 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="record" /> is <see langword="null" />.</exception>
+    /// <exception cref="InvalidOperationException">The segmenter returned no segment for the record.</exception>
     /// <remarks>
     ///     The mapper runs through <see cref="IAuditRecordMapper{TDocument}.MapAsync" /> on the connection and
     ///     transaction the record is staged on, offered as <see cref="SqliteConnection" /> and
@@ -245,10 +251,10 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
         private readonly SqliteTransaction _transaction;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="FixedTransactionProvider" /> class.
+        ///     Creates a fixed transaction provider over an outer connection and transaction.
         /// </summary>
-        /// <param name="connection">The outer SQLite connection.</param>
-        /// <param name="transaction">The outer SQLite transaction.</param>
+        /// <param name="connection">Outer SQLite connection nested operations enlist on.</param>
+        /// <param name="transaction">Outer SQLite transaction nested operations enlist in.</param>
         public FixedTransactionProvider(SqliteConnection connection, SqliteTransaction transaction)
         {
             _connection = connection;

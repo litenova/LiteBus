@@ -15,7 +15,7 @@ namespace LiteBus.Auditing.Anchors.S3;
 public sealed class S3CheckpointAnchorDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     Gets the stable probe name reported to operators and health hosts.
+    ///     Stable probe name reported to operators and health hosts.
     /// </summary>
     public const string ProbeName = "auditing.anchor.s3.connectivity";
 
@@ -32,11 +32,14 @@ public sealed class S3CheckpointAnchorDiagnosticCheck : IDiagnosticCheck
     private readonly ILogger<S3CheckpointAnchorDiagnosticCheck>? _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="S3CheckpointAnchorDiagnosticCheck" /> class.
+    ///     Creates a diagnostic check that verifies S3 anchor reachability by reading the checkpoint bucket.
     /// </summary>
     /// <param name="client">The shared S3 client used to read the checkpoint bucket.</param>
     /// <param name="options">The anchor settings naming the checkpoint bucket.</param>
     /// <param name="logger">The logger SDK failures are written to, or <see langword="null" /> for none.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public S3CheckpointAnchorDiagnosticCheck(
         IAmazonS3 client,
         S3CheckpointAnchorOptions options,

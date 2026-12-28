@@ -9,17 +9,24 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events;
 
 /// <summary>
-///     The primary implementation of <see cref="IEventMediator" />. It orchestrates the event publication
-///     pipeline for immediate, in-process event broadcasting.
+///     Publishes events to their registered handlers through the mediation pipeline for immediate, in-process
+///     broadcasting.
 /// </summary>
+/// <example>
+///     Publish an order event to every registered handler:
+///     <code><![CDATA[
+///         await mediator.PublishAsync(new OrderPlacedEvent(orderId));
+///     ]]></code>
+/// </example>
 public sealed class EventMediator : IEventMediator
 {
     private readonly IMessageMediator _messageMediator;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventMediator" /> class.
+    ///     Delegates event publication to the core message mediator.
     /// </summary>
-    /// <param name="messageMediator">The core message mediator for immediate event publication.</param>
+    /// <param name="messageMediator">The core message mediator that runs the event pipeline.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
     public EventMediator(IMessageMediator messageMediator)
     {
         ArgumentNullException.ThrowIfNull(messageMediator);

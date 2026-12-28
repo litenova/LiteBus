@@ -5,7 +5,7 @@ using System.Diagnostics;
 namespace LiteBus.Messaging.Abstractions.Processing;
 
 /// <summary>
-///     Outcome of a terminal <c>PersistAsync</c> call that writes post-dispatch envelope state.
+///     Reports the outcome of a terminal <c>PersistAsync</c> call that writes post-dispatch envelope state.
 /// </summary>
 /// <remarks>
 ///     Stores return explicit applied and skipped counts so processors can detect lease-lost no-ops
@@ -15,10 +15,13 @@ namespace LiteBus.Messaging.Abstractions.Processing;
 public sealed record PersistResult
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PersistResult" /> class.
+    ///     Creates the outcome of a terminal persist call from the applied and skipped envelope counts.
     /// </summary>
     /// <param name="appliedCount">The number of envelopes whose terminal state was written.</param>
-    /// <param name="skippedCount">The number of envelopes skipped because the lease was lost or invalid.</param>
+    /// <param name="skippedCount">The number of envelopes skipped because the lease was lost or no longer matched.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="appliedCount" /> or <paramref name="skippedCount" /> is negative.
+    /// </exception>
     public PersistResult(int appliedCount, int skippedCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(appliedCount, nameof(appliedCount));
@@ -31,19 +34,25 @@ public sealed record PersistResult
     /// <summary>
     ///     Gets the number of envelopes whose terminal state was written.
     /// </summary>
-    /// <value>The count of envelopes persisted by the store.</value>
+    /// <value>
+    ///     The count of envelopes persisted by the store.
+    /// </value>
     public int AppliedCount { get; }
 
     /// <summary>
     ///     Gets the number of envelopes skipped because the active lease was lost or no longer matched.
     /// </summary>
-    /// <value>The count of envelopes that were not persisted.</value>
+    /// <value>
+    ///     The count of envelopes that were not persisted.
+    /// </value>
     public int SkippedCount { get; }
 
     /// <summary>
     ///     Gets an empty result with zero applied and skipped envelopes.
     /// </summary>
-    /// <value>A result representing a no-op persist call.</value>
+    /// <value>
+    ///     A result representing a no-op persist call.
+    /// </value>
     public static PersistResult Empty { get; } = new(0, 0);
 
     /// <summary>
@@ -51,6 +60,7 @@ public sealed record PersistResult
     /// </summary>
     /// <param name="count">The number of envelopes applied.</param>
     /// <returns>A persist result with the supplied applied count and zero skipped envelopes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count" /> is negative.</exception>
     public static PersistResult AllApplied(int count)
     {
         return new PersistResult(count, 0);
@@ -62,6 +72,9 @@ public sealed record PersistResult
     /// <param name="appliedCount">The number of envelopes persisted.</param>
     /// <param name="skippedCount">The number of envelopes skipped.</param>
     /// <returns>A persist result with the supplied counts.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="appliedCount" /> or <paramref name="skippedCount" /> is negative.
+    /// </exception>
     public static PersistResult FromOutcome(int appliedCount, int skippedCount)
     {
         return new PersistResult(appliedCount, skippedCount);
@@ -73,6 +86,9 @@ public sealed record PersistResult
     /// <param name="messageIds">The message identifiers supplied to persist.</param>
     /// <param name="persistedMessageIds">The identifiers whose terminal state was written.</param>
     /// <returns>A persist result with applied and skipped counts derived from the identifier sets.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="messageIds" /> or <paramref name="persistedMessageIds" /> is <see langword="null" />.
+    /// </exception>
     public static PersistResult FromMessageIds(IReadOnlyList<Guid> messageIds, ISet<Guid> persistedMessageIds)
     {
         ArgumentNullException.ThrowIfNull(messageIds);

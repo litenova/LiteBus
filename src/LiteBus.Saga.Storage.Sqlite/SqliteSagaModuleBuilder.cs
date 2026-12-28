@@ -6,52 +6,58 @@ using Microsoft.Data.Sqlite;
 namespace LiteBus.Saga.Storage.Sqlite;
 
 /// <summary>
-///     Configures the SQLite saga storage module.
+///     Connection, options, and ambient-transaction settings for SQLite saga storage.
 /// </summary>
+/// <example>
+///     Point saga storage at a database file and keep default options:
+///     <code>
+///         builder.UseConnectionString("Data Source=orders.db");
+///     </code>
+/// </example>
 public sealed class SqliteSagaModuleBuilder
 {
     /// <summary>
-    ///     Gets the configured SQLite connection factory.
+    ///     Configured connection factory, or <see langword="null" /> before a <c>Use*</c> method runs.
     /// </summary>
     internal SqliteConnectionFactory? ConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether this builder created the connection factory and owns disposal.
+    ///     Whether this builder created the connection factory and owns its disposal.
     /// </summary>
     internal bool OwnsConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets the saga store options.
+    ///     Saga table and schema startup options.
     /// </summary>
     public SqliteSagaStoreOptions Options { get; private set; } = new();
 
     /// <summary>
-    ///     Gets a value indicating whether a scoped saga store resolved through the ambient SQLite transaction
-    ///     provider is registered.
+    ///     Whether a scoped saga store resolved through the ambient transaction provider is registered.
     /// </summary>
     public bool EnableAmbientTransactionProviderRegistration { get; private set; }
 
     /// <summary>
-    ///     Gets the transactional write mode used when ambient registration is enabled.
+    ///     Transactional write mode used when ambient registration is enabled.
     /// </summary>
     public SqliteTransactionalWriteMode TransactionalWriteMode { get; private set; } = SqliteTransactionalWriteMode.RequireActiveTransaction;
 
     /// <summary>
-    ///     Gets a value indicating whether the caller named an explicit ambient transaction mode through
+    ///     Whether the caller named an explicit ambient transaction mode through
     ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" />.
     /// </summary>
     internal bool AmbientTransactionModeConfigured { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether schema initialization is registered.
+    ///     Whether schema initialization stays registered.
     /// </summary>
     internal bool IsSchemaInitializationEnabled { get; private set; } = true;
 
     /// <summary>
     ///     Uses an existing <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> without taking ownership of its disposal.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="connectionFactory">Factory the saga store uses. The caller keeps disposal ownership.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteSagaModuleBuilder UseConnectionFactory(SqliteConnectionFactory connectionFactory)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -63,9 +69,10 @@ public sealed class SqliteSagaModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from a SQLite connection string.
     /// </summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
-    /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="connectionString">Connection string for the saga database file.</param>
+    /// <param name="pragmaOptions">Pragma and retry settings. <see langword="null" /> uses defaults.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="connectionString" /> is null or whitespace.</exception>
     public SqliteSagaModuleBuilder UseConnectionString(string connectionString, SqlitePragmaOptions? pragmaOptions = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -78,9 +85,10 @@ public sealed class SqliteSagaModuleBuilder
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> wrapping an existing caller-owned
     ///     <see cref="SqliteConnection" />.
     /// </summary>
-    /// <param name="connection">The open SQLite connection shared without transferring connection disposal.</param>
-    /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="connection">Open connection the saga store shares. The wrapper owns no connection disposal.</param>
+    /// <param name="pragmaOptions">Pragma and retry settings. <see langword="null" /> uses defaults.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>
     public SqliteSagaModuleBuilder UseConnection(SqliteConnection connection, SqlitePragmaOptions? pragmaOptions = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -96,8 +104,9 @@ public sealed class SqliteSagaModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from explicit connection options.
     /// </summary>
-    /// <param name="options">The SQLite connection options.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="options">Connection string or existing connection plus pragma settings.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteSagaModuleBuilder UseConnectionOptions(SqliteConnectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -109,8 +118,9 @@ public sealed class SqliteSagaModuleBuilder
     /// <summary>
     ///     Replaces the default saga store options.
     /// </summary>
-    /// <param name="options">The saga store options.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="options">Saga table name and schema startup options.</param>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteSagaModuleBuilder UseOptions(SqliteSagaStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -121,7 +131,7 @@ public sealed class SqliteSagaModuleBuilder
     /// <summary>
     ///     Enables automatic saga schema creation or upgrade when the generic host starts.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
     public SqliteSagaModuleBuilder EnsureSchemaCreationOnStartup()
     {
         Options = Options with { EnsureSchemaCreationOnStartup = true };
@@ -131,7 +141,7 @@ public sealed class SqliteSagaModuleBuilder
     /// <summary>
     ///     Disables automatic schema initialization on host startup.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
     public SqliteSagaModuleBuilder DisableSchemaInitialization()
     {
         IsSchemaInitializationEnabled = false;
@@ -143,7 +153,7 @@ public sealed class SqliteSagaModuleBuilder
     ///     <see cref="ISqliteTransactionProvider" /> when the application supplies one in the current scope, so saga
     ///     mutations commit atomically with outbox and inbox rows in the same unit of work.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
     /// <remarks>
     ///     The ambient transaction mode follows the shared SQLite defaults. Call
     ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" /> to name an explicit mode
@@ -165,7 +175,7 @@ public sealed class SqliteSagaModuleBuilder
     ///     Controls behavior when no ambient transaction is active. Defaults to
     ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
     public SqliteSagaModuleBuilder EnableAmbientTransactionProvider(
         SqliteTransactionalWriteMode mode = SqliteTransactionalWriteMode.RequireActiveTransaction)
     {

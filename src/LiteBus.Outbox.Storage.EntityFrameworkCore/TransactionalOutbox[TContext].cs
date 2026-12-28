@@ -38,11 +38,13 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransactionalOutbox{TContext}" /> class.
+    ///     Creates a transactional outbox that stages envelopes for <paramref name="dbContext" /> through
+    ///     <paramref name="interceptor" />.
     /// </summary>
     /// <param name="interceptor">The interceptor that stages envelopes for the active context.</param>
     /// <param name="dbContext">The database context that owns the ambient transaction.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before interceptor staging.</param>
+    /// <param name="envelopeFactory">The factory that creates envelopes before interceptor staging.</param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public TransactionalOutbox(
         LiteBusOutboxSaveChangesInterceptor interceptor,
         TContext dbContext,
@@ -145,7 +147,7 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
     ///     Stages one envelope through the save-changes interceptor or returns an existing row for duplicate submissions.
     /// </summary>
     /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
+    /// <param name="cancellationToken">Cancels the existing-row lookup before completion.</param>
     /// <returns>The staged or existing envelope with its enqueue outcome.</returns>
     /// <remarks>
     ///     Strict conflict mode resolves known duplicates here and throws for conflicting content; only concurrent races

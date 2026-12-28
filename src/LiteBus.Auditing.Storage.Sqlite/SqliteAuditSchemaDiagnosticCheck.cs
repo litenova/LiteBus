@@ -20,9 +20,10 @@ public sealed class SqliteAuditSchemaDiagnosticCheck : IDiagnosticCheck
     private readonly SqliteAuditStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditSchemaDiagnosticCheck" /> class.
+    ///     Creates a schema diagnostic check for the SQLite audit store.
     /// </summary>
-    /// <param name="registration">The registered SQLite audit store configuration.</param>
+    /// <param name="registration">Registered SQLite audit store configuration with its connection factory and options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteAuditSchemaDiagnosticCheck(SqliteAuditStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -30,7 +31,7 @@ public sealed class SqliteAuditSchemaDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Stable probe name reported to operators. Always <see cref="CheckName" />.
     /// </summary>
     public string Name => CheckName;
 

@@ -15,6 +15,13 @@ namespace LiteBus.Inbox.Abstractions;
 ///     <see cref="RegisterStorage" />, <see cref="RegisterDispatcher" />,
 ///     or <see cref="RegisterIngress" /> on this builder.
 /// </summary>
+/// <example>
+///     Configure inbox processing for orders:
+///     <code>
+///         builder.EnableInboxProcessor().UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
+///         builder.Contracts.Register&lt;OrderPlaced&gt;("orders.placed", 1);
+///     </code>
+/// </example>
 public sealed class InboxModuleBuilder
 {
     private readonly MessageContractBuilder _contracts = new();
@@ -47,11 +54,18 @@ public sealed class InboxModuleBuilder
     ///     Gets the deferred contract writer. Registrations are applied to the shared
     ///     <see cref="IMessageContractRegistry" /> when the module builds.
     /// </summary>
+    /// <value>
+    ///     A deferred contract writer. Registrations apply to the shared registry when the module builds.
+    /// </value>
     public IContractWriter Contracts => _contracts;
 
     /// <summary>
     ///     Gets the options controlling processor batch size, lease duration, and retry.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="InboxProcessorOptions" /> instance. Hook failure policy reads as
+    ///     <see cref="ProcessorHookFailurePolicy.DeadLetter" /> when the configured options leave it unset.
+    /// </value>
     public InboxProcessorOptions ProcessorOptions => _processorOptions.HookFailurePolicy.HasValue
         ? _processorOptions
         : _processorOptions with
@@ -60,48 +74,75 @@ public sealed class InboxModuleBuilder
         };
 
     /// <summary>
-    ///     Gets the options controlling the background service lifecycle and poll behaviour.
+    ///     Gets the options controlling the background service lifecycle and poll behavior.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="InboxProcessorHostOptions" /> instance.
+    /// </value>
     public InboxProcessorHostOptions ProcessorHostOptions { get; } = new();
 
     /// <summary>
     ///     Gets the options for the optional inbox retention cleanup loop.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="InboxCleanupHostOptions" /> instance.
+    /// </value>
     public InboxCleanupHostOptions CleanupHostOptions { get; } = new();
 
     /// <summary>
     ///     Gets a value indicating whether the inbox processor background service is registered.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="EnableInboxProcessor" /> is called.
+    /// </value>
     public bool IsInboxProcessorEnabled => _enableInboxProcessor;
 
     /// <summary>
     ///     Gets a value indicating whether the inbox cleanup background service is registered.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="EnableCleanup" /> is called.
+    /// </value>
     public bool IsCleanupEnabled => _enableCleanup;
 
     /// <summary>
     ///     Gets a value indicating whether a storage sub-module was registered on this builder.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="RegisterStorage" /> registers a storage module.
+    /// </value>
     public bool IsStorageConfigured => _storageModule is not null;
 
     /// <summary>
     ///     Gets a value indicating whether a dispatcher sub-module was registered on this builder.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="RegisterDispatcher" /> registers a dispatcher module.
+    /// </value>
     public bool IsDispatcherConfigured => _dispatcherModule is not null;
 
     /// <summary>
     ///     Gets a value indicating whether payload encryption was configured on this builder.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="UsePayloadEncryption" /> registers an encryptor.
+    /// </value>
     public bool IsPayloadEncryptionConfigured => _payloadEncryptor is not null;
 
     /// <summary>
     ///     Gets a value indicating whether untraced accepts inherit the ambient trace.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="UseAmbientTrace" /> is called.
+    /// </value>
     public bool IsAmbientTraceEnabled => _useAmbientTrace;
 
     /// <summary>
     ///     Gets a value indicating whether unscoped accepts inherit the ambient tenant.
     /// </summary>
+    /// <value>
+    ///     <see langword="false" /> until <see cref="UseAmbientTenant" /> is called.
+    /// </value>
     public bool IsAmbientTenantEnabled => _useAmbientTenant;
 
     /// <summary>
@@ -134,6 +175,7 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="options">The batch, lease, owner, and retry options used by the processor.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public InboxModuleBuilder UseProcessorOptions(InboxProcessorOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -147,6 +189,8 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="storageModule">The storage module to register as a child of the inbox module.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="storageModule" /> is <see langword="null" />.</exception>
+    /// <exception cref="DurableStorageConfigurationException">Storage was already registered on this builder.</exception>
     public InboxModuleBuilder RegisterStorage(IInboxStorageModule storageModule)
     {
         ArgumentNullException.ThrowIfNull(storageModule);
@@ -169,6 +213,8 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="dispatcherModule">The dispatcher module to register as a child of the inbox module.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="dispatcherModule" /> is <see langword="null" />.</exception>
+    /// <exception cref="DurableStorageConfigurationException">A dispatcher was already registered on this builder.</exception>
     public InboxModuleBuilder RegisterDispatcher(IInboxDispatcherModule dispatcherModule)
     {
         ArgumentNullException.ThrowIfNull(dispatcherModule);
@@ -191,6 +237,8 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="ingressModule">The ingress module to register as a child of the inbox module.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="ingressModule" /> is <see langword="null" />.</exception>
+    /// <exception cref="DurableStorageConfigurationException">Ingress was already registered on this builder.</exception>
     public InboxModuleBuilder RegisterIngress(IInboxIngressModule ingressModule)
     {
         ArgumentNullException.ThrowIfNull(ingressModule);
@@ -210,6 +258,7 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="sagaModule">The saga module to register as a child of the inbox module.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sagaModule" /> is <see langword="null" />.</exception>
     public InboxModuleBuilder RegisterSaga(IModule sagaModule)
     {
         ArgumentNullException.ThrowIfNull(sagaModule);
@@ -222,6 +271,7 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="encryptor">The encryptor used before store writes and after store reads.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="encryptor" /> is <see langword="null" />.</exception>
     public InboxModuleBuilder UsePayloadEncryption(IPayloadEncryptor encryptor)
     {
         ArgumentNullException.ThrowIfNull(encryptor);
@@ -234,6 +284,7 @@ public sealed class InboxModuleBuilder
     /// </summary>
     /// <param name="resolver">The resolver that overrides contract lookup type selection.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="resolver" /> is <see langword="null" />.</exception>
     public InboxModuleBuilder UseContractResolver(IMessageContractResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
@@ -306,6 +357,8 @@ public sealed class InboxModuleBuilder
     /// <typeparam name="TCheck">The probe type that implements <see cref="IDiagnosticCheck" />.</typeparam>
     /// <param name="name">The probe name reported to operators and health hosts.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name" /> is blank.</exception>
     public InboxModuleBuilder AddDiagnosticCheck<TCheck>(string name)
         where TCheck : IDiagnosticCheck
     {
@@ -353,6 +406,7 @@ public sealed class InboxModuleBuilder
     ///     Applies deferred contract registrations to the live registry.
     /// </summary>
     /// <param name="registry">The shared message contract registry.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry" /> is <see langword="null" />.</exception>
     public void ApplyContracts(IMessageContractRegistry registry)
     {
         _contracts.ApplyTo(registry);

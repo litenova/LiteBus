@@ -8,11 +8,12 @@ using Marten;
 namespace LiteBus.Saga.Storage.Marten;
 
 /// <summary>
-///     Module for registering the Marten saga store.
+///     Registers the Marten saga store as the saga storage module.
 /// </summary>
 /// <remarks>
 ///     Declared as the storage child of <see cref="Saga.SagaModule" /> through
-///     <see cref="SagaModuleBuilderMartenExtensions.UseMarten(Saga.SagaModuleBuilder, Action{MartenSagaStoreOptions})" />, so the store is composed inside
+///     <see cref="SagaModuleBuilderMartenExtensions.UseMarten(Saga.SagaModuleBuilder, Action{MartenSagaStoreOptions})" />,
+///     so the store is composed inside
 ///     the saga composition and cannot be registered without the axis it persists. The application
 ///     registers Marten itself with <c>AddMarten</c>; this module only resolves the application-owned
 ///     <see cref="IDocumentStore" /> and the messaging <see cref="TimeProvider" />.
@@ -22,9 +23,10 @@ public sealed class MartenSagaModule : ISagaStorageModule
     private readonly MartenSagaStoreOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenSagaModule" /> class.
+    ///     Creates the module with the saga store options applied when the store is built.
     /// </summary>
-    /// <param name="options">The saga store configuration.</param>
+    /// <param name="options">Saga store options passed to the store at build time.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public MartenSagaModule(MartenSagaStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

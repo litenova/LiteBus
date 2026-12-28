@@ -24,6 +24,12 @@ namespace LiteBus.Outbox.Storage.Marten;
 ///         <see cref="OutboxEnqueueOutcome.Enqueued" /> though the other row was kept.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Enqueue an event inside a handler so it commits with the handler documents:
+///     <code>
+///         await transactionalOutbox.EnqueueAsync(OutboxEnqueueItem&lt;OrderPlaced&gt;.From(new OrderPlaced(orderId)));
+///     </code>
+/// </example>
 public sealed class MartenTransactionalOutbox : ITransactionalOutbox
 {
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
@@ -41,11 +47,15 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
     private readonly Dictionary<string, OutboxEnvelope> _queuedByIdempotencyScope = new(StringComparer.Ordinal);
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenTransactionalOutbox" /> class.
+    ///     Creates the transactional outbox over a scoped document session with the supplied envelope factory.
     /// </summary>
-    /// <param name="session">The document session that carries queued outbox inserts.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before session staging.</param>
-    /// <param name="registration">The PostgreSQL store registration holding the data source and options.</param>
+    /// <param name="session">Document session that carries queued outbox inserts until it saves.</param>
+    /// <param name="envelopeFactory">Factory that creates envelopes before session staging.</param>
+    /// <param name="registration">PostgreSQL store registration holding the data source used for duplicate lookups and the options used for the insert.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="session" />, <paramref name="envelopeFactory" />, or <paramref name="registration" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public MartenTransactionalOutbox(
         IDocumentSession session,
         IOutboxEnvelopeFactory envelopeFactory,
@@ -101,7 +111,7 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
     ///     Stages one envelope through the document session or returns an existing row for duplicate submissions.
     /// </summary>
     /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
+    /// <param name="cancellationToken">Cancels the duplicate lookup before completion.</param>
     /// <returns>The staged or existing envelope with its enqueue outcome.</returns>
     /// <remarks>
     ///     A duplicate submission discards the newly created envelope immediate mark, and a staging failure discards

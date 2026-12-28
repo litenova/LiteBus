@@ -8,15 +8,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This is one metadata value holding many declarations, rather than one value per code, because metadata is
-///         keyed by value type and a message may refuse for several reasons at once.
+///         One metadata value holds every refusal code one message declares, because metadata is keyed by value type and a message may refuse for several reasons.
 ///     </para>
 ///     <para>
-///         Declare codes with <see cref="IMessageDeclarations.Refusals" />, which stores this value the way any
-///         other declaration is stored. At composition, every message's declarations are harvested into the refusal
-///         catalog, so transports answer the codes without a hand-registered map. Declaring the same code twice
-///         with an equal kind, title, and retryability keeps the first; declaring it with a different meaning
-///         throws, because one of them would have to be discarded and nothing says which.
+///         Declare codes with <see cref="IMessageDeclarations.Refusals" />. At composition, every message declaration is harvested into the refusal catalog. Declaring the same code twice with an equal kind, title, and retryability keeps the first declaration. Declaring it with a different meaning throws.
 ///     </para>
 /// </remarks>
 public sealed class RefusalDeclarations
@@ -26,10 +21,10 @@ public sealed class RefusalDeclarations
     private readonly Dictionary<string, RefusalDeclaration> _byCode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalDeclarations" /> class.
+    ///     Stores one declaration per refusal code. Duplicate codes with equal meaning keep the first declaration.
     /// </summary>
     /// <param name="declarations">The refusal codes the message declares.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="declarations" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="declarations" /> is <see langword="null" />, or contains a <see langword="null" /> element.</exception>
     /// <exception cref="ArgumentException">
     ///     A declaration carries a blank code or title, a malformed pattern, or a code another declaration in the
     ///     same value already describes differently.
@@ -64,6 +59,7 @@ public sealed class RefusalDeclarations
     /// <summary>
     ///     Gets every refusal code the message declares.
     /// </summary>
+    /// <value>The declarations stored for the message, one per code.</value>
     public IReadOnlyCollection<RefusalDeclaration> Values => _byCode.Values;
 
     private static void Validate(RefusalDeclaration declaration)

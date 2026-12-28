@@ -16,13 +16,16 @@ public sealed class PostgreSqlAuditSchemaInitializer : IStartupTask
     private readonly PostgreSqlAuditStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditSchemaInitializer" /> class.
+    ///     Creates the schema initializer that runs at host startup when startup schema options enable it.
     /// </summary>
     /// <param name="dataSourceOwner">
-    ///     The module's data source owner. Depending on it makes the container create the owner when this initializer
-    ///     runs, so container disposal disposes a module-owned data source even when no audit record is ever written.
+    ///     Module data source owner. Depending on it makes the container create the owner when this initializer runs,
+    ///     so container disposal disposes a module-owned data source even when no audit record is written.
     /// </param>
-    /// <param name="registration">The registered PostgreSQL audit store configuration.</param>
+    /// <param name="registration">Registered PostgreSQL audit store configuration with its options.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dataSourceOwner" /> or <paramref name="registration" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlAuditSchemaInitializer(
         PostgreSqlDataSourceOwner<PostgreSqlAuditModule> dataSourceOwner,
         PostgreSqlAuditStoreRegistration registration)

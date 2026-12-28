@@ -26,9 +26,11 @@ public sealed class EfCoreOutboxDbContextStartupCheck<TContext> : IStartupTask
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxDbContextStartupCheck{TContext}" /> class.
+    ///     Creates a startup check that resolves <typeparamref name="TContext" /> from
+    ///     <paramref name="serviceProvider" />.
     /// </summary>
     /// <param name="serviceProvider">The root provider used to open the scope the check resolves from.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public EfCoreOutboxDbContextStartupCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Provides Entity Framework Core storage extensions for <see cref="SagaModuleBuilder" />.
+///     Selects Entity Framework Core storage on a <see cref="SagaModuleBuilder" />.
 /// </summary>
 public static class SagaModuleBuilderEfCoreExtensions
 {
@@ -15,6 +15,8 @@ public static class SagaModuleBuilderEfCoreExtensions
     /// <param name="builder">The saga module builder.</param>
     /// <param name="configure">An optional callback to configure saga store options.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">The options produced by <paramref name="configure" /> fail validation.</exception>
     public static SagaModuleBuilder UseEntityFrameworkCoreStorage<TContext>(
         this SagaModuleBuilder builder,
         Action<EntityFrameworkCoreSagaStoreOptions>? configure = null)

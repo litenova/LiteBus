@@ -4,133 +4,104 @@ using System.Collections.Generic;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a descriptor for a message type, providing access to all handlers associated with that message type.
+///     Records one message type and every handler that applies to it.
 /// </summary>
 /// <remarks>
-///     Message descriptors serve as a registry of all handlers that can process a specific message type.
-///     They categorize handlers into direct handlers (those explicitly registered for the message type)
-///     and indirect handlers (those registered for a base type or interface that the message type implements).
-///     This allows for flexible message handling based on inheritance and interface implementation.
+///     Handlers split into direct, registered for this exact type, and indirect, registered for a base
+///     type or interface this type implements. Each stage exposes both collections.
 /// </remarks>
 public interface IMessageDescriptor
 {
     /// <summary>
-    ///     Gets the type of the message that this descriptor represents.
+    ///     Message type this descriptor covers. A generic message type is its type definition.
     /// </summary>
     Type MessageType { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the message type is a generic type.
+    ///     Whether this descriptor covers a generic message type definition.
     /// </summary>
     /// <remarks>
-    ///     This property is used to determine if special handling is required for generic message types.
+    ///     Handlers registered for a generic message close over the runtime type on first dispatch.
     /// </remarks>
     bool IsGeneric { get; }
 
     /// <summary>
-    ///     Gets the declarative metadata resolved for this message type.
+    ///     Declarative metadata resolved for this message type at registration.
     /// </summary>
     /// <remarks>
-    ///     Metadata is populated once during registration, from attributes applied to the message type and from message
-    ///     definitions. Pipeline stages read it instead of reflecting over the message on every dispatch.
+    ///     Populated once from attributes on the type and from message definitions. Pipeline stages
+    ///     read it on every dispatch instead of reflecting over the message again.
     /// </remarks>
     IMessageMetadata Metadata { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of main handlers directly registered for this message type.
+    ///     Main handlers registered for this exact message type.
     /// </summary>
-    /// <remarks>
-    ///     These are handlers that were explicitly registered to handle this specific message type.
-    /// </remarks>
     IReadOnlyCollection<IMainHandlerDescriptor> Handlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of main handlers indirectly applicable to this message type.
+    ///     Main handlers registered for a base type or interface this message type implements.
     /// </summary>
-    /// <remarks>
-    ///     These are handlers registered for a base type or interface that this message type implements.
-    /// </remarks>
     IReadOnlyCollection<IMainHandlerDescriptor> IndirectHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of post-handlers directly registered for this message type.
+    ///     Post-handlers registered for this exact message type.
     /// </summary>
-    /// <remarks>
-    ///     These are post-handlers that were explicitly registered to handle this specific message type.
-    /// </remarks>
     IReadOnlyCollection<IPostHandlerDescriptor> PostHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of post-handlers indirectly applicable to this message type.
+    ///     Post-handlers registered for a base type or interface this message type implements.
     /// </summary>
-    /// <remarks>
-    ///     These are post-handlers registered for a base type or interface that this message type implements.
-    /// </remarks>
     IReadOnlyCollection<IPostHandlerDescriptor> IndirectPostHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of pre-handlers directly registered for this message type.
+    ///     Pre-stage handlers registered for this exact message type, across all pre-stage roles.
     /// </summary>
     /// <remarks>
-    ///     These are pre-handlers that were explicitly registered to handle this specific message type.
+    ///     Guards, validators, shortcuts, and pre-handlers share this collection. Read
+    ///     <see cref="IPreStageHandlerDescriptor.Stage" /> to tell which role each handler plays.
     /// </remarks>
     IReadOnlyCollection<IPreStageHandlerDescriptor> PreStageHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of pre-handlers indirectly applicable to this message type.
+    ///     Pre-stage handlers registered for a base type or interface this message type implements.
     /// </summary>
-    /// <remarks>
-    ///     These are pre-handlers registered for a base type or interface that this message type implements.
-    /// </remarks>
     IReadOnlyCollection<IPreStageHandlerDescriptor> IndirectPreStageHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of completion handlers directly registered for this message type.
+    ///     Completion handlers registered for this exact message type.
     /// </summary>
-    /// <remarks>
-    ///     These are completion handlers that were explicitly registered to observe this specific message type.
-    /// </remarks>
     IReadOnlyCollection<ICompletionHandlerDescriptor> CompletionHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of completion handlers indirectly applicable to this message type.
+    ///     Completion handlers registered for a base type or interface this message type implements.
     /// </summary>
-    /// <remarks>
-    ///     These are completion handlers registered for a base type or interface that this message type implements.
-    /// </remarks>
     IReadOnlyCollection<ICompletionHandlerDescriptor> IndirectCompletionHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of error handlers directly registered for this message type.
+    ///     Error handlers registered for this exact message type.
     /// </summary>
-    /// <remarks>
-    ///     These are error handlers that were explicitly registered to handle this specific message type.
-    /// </remarks>
     IReadOnlyCollection<IErrorHandlerDescriptor> ErrorHandlers { get; }
 
     /// <summary>
-    ///     Gets a read-only collection of error handlers indirectly applicable to this message type.
+    ///     Error handlers registered for a base type or interface this message type implements.
     /// </summary>
-    /// <remarks>
-    ///     These are error handlers registered for a base type or interface that this message type implements.
-    /// </remarks>
     IReadOnlyCollection<IErrorHandlerDescriptor> IndirectErrorHandlers { get; }
 
     /// <summary>
-    ///     Gets the refusal mappers registered for this specific message type.
+    ///     Refusal mappers registered for this exact message type.
     /// </summary>
     /// <remarks>
-    ///     A mapper turns a guard refusal or a validation failure into the result the caller receives. A mapper
-    ///     registered here wins over one registered for a base type.
+    ///     A mapper here wins over one registered for a base type or interface.
     /// </remarks>
     IReadOnlyCollection<IRefusalMapperDescriptor> RefusalMappers { get; }
 
     /// <summary>
-    ///     Gets the refusal mappers registered for a base type or interface that this message type implements.
+    ///     Refusal mappers registered for a base type or interface this message type implements.
     /// </summary>
     /// <remarks>
-    ///     This is where an application-wide mapper lands, such as one registered for <c>ICommand</c> that turns every
-    ///     refusal into a failed result object.
+    ///     Application-wide mappers land here, such as one registered for <c>ICommand</c> that turns
+    ///     every refusal into a failed result object.
     /// </remarks>
     IReadOnlyCollection<IRefusalMapperDescriptor> IndirectRefusalMappers { get; }
 }

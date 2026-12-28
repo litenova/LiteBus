@@ -28,14 +28,13 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 ///         rather than duplicating it, so a redelivered record overwrites rather than duplicates.
 ///     </para>
 ///     <para>
-///         The store holds no connection, transaction, or scoped service, so the auditing module registers it as a
-///         singleton. Staging joins the business unit of work through the scoped
-///         <see cref="ISqliteTransactionProvider" /> the caller passes: the audit trail passes its scope's provider,
-///         so a staged success commits or rolls back with the handler change. <see cref="StageOutOfBandAsync" />,
+///         The store holds no connection, transaction, or scoped service and is registered as a singleton. Staging
+///         joins the business unit of work through the scoped <see cref="ISqliteTransactionProvider" /> the caller
+///         passes, so a staged success commits or rolls back with the handler change. <see cref="StageOutOfBandAsync" />,
 ///         appends, reads, erasure, expiry, and the checkpoint methods run on connections opened from
-///         <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />, with writes serialized through the factory's <c>BEGIN IMMEDIATE</c>
-///         write gate and transient lock retry policy. A caller that needs those operations inside its own transaction
-///         binds the store with <see cref="UseExistingConnection" />. When a matching
+///         <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />, with writes serialized through the factory's
+///         <c>BEGIN IMMEDIATE</c> write gate and transient lock retry policy. Bind the store with
+///         <see cref="UseExistingConnection" /> to run those operations inside a caller transaction. When a matching
 ///         <see cref="SqliteAmbientTransaction.Current" /> scope is active for this store's database, writes enlist in
 ///         that scope on its connection and reads borrow it, so neither blocks on the SQLite write lock the ambient
 ///         transaction already holds.
@@ -87,12 +86,13 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     private readonly PropertyInfo? _tenantProperty;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditChainStore{TDocument}" /> class.
+    ///     Creates a chain store over a registered SQLite audit store configuration.
     /// </summary>
-    /// <param name="registration">The registered SQLite audit store configuration.</param>
+    /// <param name="registration">Registered configuration supplying the connection factory and table names.</param>
     /// <param name="clock">
-    ///     The clock that stamps staged documents, or <see langword="null" /> for <see cref="TimeProvider.System" />.
+    ///     Clock that stamps staged documents, or <see langword="null" /> for <see cref="TimeProvider.System" />.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException"><typeparamref name="TDocument" /> carries no readable <c>Id</c> property.</exception>
     /// <remarks>
     ///     The store reads the connection factory and the table names from <paramref name="registration" /> rather than
@@ -137,9 +137,14 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <summary>
     ///     Returns a store that executes commands on an existing SQLite connection and transaction.
     /// </summary>
-    /// <param name="connection">The existing open connection owned by the caller.</param>
-    /// <param name="transaction">The transaction that should contain audit writes.</param>
-    /// <returns>A store instance bound to the supplied connection and transaction.</returns>
+    /// <param name="connection">Open connection owned by the caller. The returned store never opens, commits, or disposes it.</param>
+    /// <param name="transaction">Transaction on <paramref name="connection" /> that contains the audit writes.</param>
+    /// <returns>Store bound to <paramref name="connection" /> and <paramref name="transaction" />.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="transaction" /> does not belong to <paramref name="connection" />.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="connection" /> is not open.</exception>
     public SqliteAuditChainStore<TDocument> UseExistingConnection(
         SqliteConnection connection,
         SqliteTransaction transaction)
@@ -161,6 +166,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
     public async ValueTask<AuditSegmentHead?> ReadHeadAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -187,6 +193,9 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <exception cref="InvalidOperationException">
     ///     The segment expired, a document belongs to another segment, a document is already linked, or
     ///     <paramref name="updated" /> targets another segment.
+    /// </exception>
+    /// <exception cref="AuditHeadConflictException">
+    ///     The stored head version differs from <paramref name="expected" />, or another writer committed first.
     /// </exception>
     public async ValueTask AppendAsync(
         string segment,
@@ -268,8 +277,10 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     The scoped provider of the business transaction, or <see langword="null" /> to stage on the store's own
     ///     connection.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before it commits.</param>
+    /// <returns>Task that completes when the document is staged.</returns>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The store is a singleton and holds no transaction, so the caller passes the provider of its own scope.
     ///     Staging the same document twice overwrites the staged row rather than duplicating it, so a redelivered
@@ -294,8 +305,10 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before it commits.</param>
+    /// <returns>Task that completes when the document is staged and committed out of band.</returns>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The unit of work rolls the business transaction back on a denial, failure, cancellation, or invalid
     ///     message, so staging such a record on that transaction would lose it. This method never joins the ambient
@@ -309,6 +322,8 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="olderThan" /> is less than <see cref="TimeSpan.Zero" />.</exception>
     /// <remarks>
     ///     Documents stream in the order they staged, oldest first, by <c>staged_order</c> (<c>INTEGER PRIMARY KEY
     ///     AUTOINCREMENT</c>) rather than the staged timestamp, so two records staged inside one clock tick still
@@ -357,6 +372,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="olderThan" /> is less than <see cref="TimeSpan.Zero" />.</exception>
     /// <remarks>
     ///     Segments stream ordered by segment key.
     /// </remarks>
@@ -397,6 +413,13 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="segment" /> is <see langword="null" />, empty, or whitespace, or <paramref name="toSequence" />
+    ///     precedes <paramref name="fromSequence" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="fromSequence" /> or <paramref name="toSequence" /> is less than zero.
+    /// </exception>
     /// <remarks>
     ///     Documents stream in keyset pages of <see cref="SegmentPageSize" /> ordered by sequence, so verifying a
     ///     large segment holds one page at a time. The cursor advances past the last sequence returned, which stays
@@ -486,6 +509,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="filter" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The tenant, opened-before, and expiry predicates run in SQLite, and each named attribute adds one
     ///     <c>json_each(attributes)</c> predicate so keys containing dots or special characters match accurately.
@@ -544,6 +568,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     Stored by checkpoint identity, so storing the same checkpoint twice overwrites rather than
     ///     duplicates: the identity stays stable across publish retries and anchors never diverge. The head
@@ -607,6 +632,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="checkpointId" /> is empty.</exception>
     public async ValueTask<AuditCheckpoint?> ReadCheckpointAsync(Guid checkpointId, CancellationToken cancellationToken)
     {
         if (checkpointId == Guid.Empty)
@@ -673,6 +699,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="checkpointId" /> is empty.</exception>
     /// <remarks>
     ///     Marking a checkpoint that no longer exists is a no-op: erasure deletes stored checkpoints, and a
     ///     publish retry that loses that race has nothing left to mark.
@@ -733,6 +760,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="filter" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         Erasure ignores whether a segment expired: an expired segment selected by the tenant, attribute, or
@@ -911,6 +939,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
     public async ValueTask<AuditCheckpoint?> GetLatestAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -954,7 +983,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </param>
     /// <param name="map">Maps the record with the scope's connection and transaction.</param>
     /// <param name="segmentOf">Returns the segment of the mapped document.</param>
-    /// <param name="cancellationToken">The token used to cancel the mapping and the staging.</param>
+    /// <param name="cancellationToken">Cancels mapping and staging before they commit.</param>
     /// <returns>The staged document and its segment.</returns>
     internal ValueTask<(TDocument Document, string Segment)> MapAndStageAsync(
         ISqliteTransactionProvider? ambient,
@@ -1002,7 +1031,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     Opens a read scope on the bound connection, the matching ambient transaction connection, or a leased
     ///     connection from the factory.
     /// </summary>
-    /// <param name="cancellationToken">The token used to cancel opening the connection.</param>
+    /// <param name="cancellationToken">Cancels opening the connection before the read scope is returned.</param>
     /// <returns>The read scope that owns disposing any leased connection.</returns>
     /// <remarks>
     ///     A borrowed ambient connection reads the transaction's own uncommitted rows and never contends for the
@@ -1036,7 +1065,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     <see langword="true" /> to enlist in the matching ambient SQLite transaction scope when neither a bound
     ///     connection nor <paramref name="ambient" /> supplies a transaction; otherwise, <see langword="false" />.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before it completes.</param>
     /// <returns>The result of <paramref name="action" />.</returns>
     /// <remarks>
     ///     Enlisting in the matching ambient scope runs the callback inside that scope's exclusive gate on its
@@ -1223,7 +1252,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="connection">The open SQLite connection.</param>
     /// <param name="transaction">The active SQLite transaction, or <see langword="null" />.</param>
     /// <param name="updated">The head after the append.</param>
-    /// <param name="cancellationToken">The token used to cancel the update.</param>
+    /// <param name="cancellationToken">Cancels the update before it completes.</param>
     /// <returns>A task representing the asynchronous update.</returns>
     /// <remarks>
     ///     The tenant, the attributes, and when the segment opened stay as stored: the engine carries them
@@ -1272,7 +1301,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="transaction">The active SQLite transaction, or <see langword="null" />.</param>
     /// <param name="segment">The segment the append targets.</param>
     /// <param name="documents">The linked documents to write, in ascending sequence order.</param>
-    /// <param name="cancellationToken">The token used to cancel the writes.</param>
+    /// <param name="cancellationToken">Cancels the writes before they complete.</param>
     /// <returns>A task representing the asynchronous writes.</returns>
     /// <exception cref="InvalidOperationException">
     ///     A document is already linked, or its staged row belongs to another segment.
@@ -1359,7 +1388,7 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="connection">The open SQLite connection.</param>
     /// <param name="transaction">The active SQLite transaction, or <see langword="null" />.</param>
     /// <param name="filter">The segments to match.</param>
-    /// <param name="cancellationToken">The token used to cancel the listing.</param>
+    /// <param name="cancellationToken">Cancels the listing before it completes.</param>
     /// <returns>The matching segment keys.</returns>
     /// <remarks>
     ///     Erasure leaves nothing identifying, so it matches expired segments with the rest. Attribute

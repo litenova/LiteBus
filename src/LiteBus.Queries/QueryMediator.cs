@@ -10,17 +10,23 @@ using LiteBus.Queries.Abstractions;
 namespace LiteBus.Queries;
 
 /// <summary>
-///     The primary implementation of <see cref="IQueryMediator" />. It orchestrates the query execution
-///     pipeline for immediate, in-process query handling.
+///     Executes queries through their registered handler for immediate, in-process handling.
 /// </summary>
+/// <example>
+///     Execute an order query through its registered handler:
+///     <code><![CDATA[
+///         var order = await mediator.QueryAsync(new GetOrderQuery(orderId));
+///     ]]></code>
+/// </example>
 public sealed class QueryMediator : IQueryMediator
 {
     private readonly IMessageMediator _messageMediator;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="QueryMediator" /> class.
+    ///     Delegates query execution to the core message mediator.
     /// </summary>
-    /// <param name="messageMediator">The core message mediator for immediate query execution.</param>
+    /// <param name="messageMediator">The core message mediator that runs the query pipeline.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="messageMediator" /> is <see langword="null" />.</exception>
     public QueryMediator(IMessageMediator messageMediator)
     {
         ArgumentNullException.ThrowIfNull(messageMediator);
@@ -77,6 +83,7 @@ public sealed class QueryMediator : IQueryMediator
             },
             cancellationToken);
     }
+
     /// <inheritdoc />
     public async Task<MediationResult<TQueryResult>> TryQueryAsync<TQueryResult>(
         IQuery<TQueryResult> query,

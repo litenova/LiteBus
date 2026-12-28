@@ -16,10 +16,13 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
     private readonly AzureServiceBusTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureServiceBusConnectivityDiagnosticCheck" /> class.
+    ///     Creates a Service Bus connectivity check from the shared client and transport options.
     /// </summary>
-    /// <param name="client">The shared Service Bus client used to create a diagnostic receiver.</param>
-    /// <param name="options">The transport settings containing the diagnostic target.</param>
+    /// <param name="client">Shared Service Bus client used to create a diagnostic receiver.</param>
+    /// <param name="options">Transport settings containing the diagnostic target.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public AzureServiceBusConnectivityDiagnosticCheck(
         ServiceBusClient client,
         AzureServiceBusTransportOptions options)
@@ -35,8 +38,8 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Peeking does not lock or settle a message. The final <see cref="Exception" /> handler prevents an adapter
-    ///     diagnostic from escaping into sibling probes.
+    ///     Peeking does not lock or settle a message. Reports degraded when no diagnostic target is configured.
+    ///     Failures map to unhealthy results. Cancellation requested by the caller propagates.
     /// </remarks>
     public async Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken = default)
     {

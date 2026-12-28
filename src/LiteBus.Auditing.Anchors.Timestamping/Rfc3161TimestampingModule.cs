@@ -6,7 +6,7 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Auditing.Anchors.Timestamping;
 
 /// <summary>
-///     Module that registers the RFC 3161 timestamp settings the checkpoint signer is constructed with.
+///     Registers the RFC 3161 timestamp settings the checkpoint signer is constructed with.
 /// </summary>
 /// <remarks>
 ///     The auditing module owns the checkpoint lifecycle and resolves the signer type recorded through
@@ -20,7 +20,7 @@ public sealed class Rfc3161TimestampingModule : IModule
     private readonly Rfc3161TimestampOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Rfc3161TimestampingModule" /> class.
+    ///     Creates a module that registers the RFC 3161 timestamp settings the checkpoint signer is constructed with.
     /// </summary>
     /// <param name="options">The timestamp settings configured by the application.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
@@ -67,7 +67,7 @@ public sealed class Rfc3161TimestampingModule : IModule
     }
 
     /// <summary>
-    ///     Gets the timestamp settings this module registers.
+    ///     Timestamp settings this module registers.
     /// </summary>
     internal Rfc3161TimestampOptions Options => _options;
 

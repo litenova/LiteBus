@@ -6,7 +6,7 @@ using Marten.Schema;
 namespace LiteBus.Saga.Storage.Marten;
 
 /// <summary>
-///     The Marten document that carries one saga instance for <see cref="MartenSagaStore" />.
+///     Carries one saga instance as a Marten document for <see cref="MartenSagaStore" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,84 +21,120 @@ namespace LiteBus.Saga.Storage.Marten;
 ///         <c>options.Schema.For&lt;MartenSagaDocument&gt;()</c> in its Marten configuration.
 ///     </para>
 ///     <para>
-///         The properties are settable rather than init-only because Marten materializes documents through their
-///         setters, the same documented exception the entity types of the relational adapters rely on.
+///         The properties carry setters because Marten materializes documents through them.
 ///     </para>
 /// </remarks>
 [UseOptimisticConcurrency]
 public sealed class MartenSagaDocument
 {
     /// <summary>
-    ///     Gets or sets the escaped composite identity built from tenant, saga definition, and correlation.
+    ///     Escaped composite identity built from the tenant, saga definition, and correlation identifiers.
     /// </summary>
+    /// <value>
+    ///     The empty string at declaration. The store builds the composite identity on every save.
+    /// </value>
     public string Id { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the correlation identifier that groups related saga messages.
+    ///     Correlation identifier that groups related saga messages for one saga instance.
     /// </summary>
+    /// <value>
+    ///     The empty string at declaration.
+    /// </value>
     public string CorrelationId { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the saga definition identifier used to resolve state shape and storage partition.
+    ///     Saga definition identifier that resolves the state shape and the storage partition for the instance.
     /// </summary>
+    /// <value>
+    ///     The empty string at declaration.
+    /// </value>
     public string SagaDefinitionId { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the normalized tenant identifier, or an empty string for an unscoped saga row.
+    ///     Normalized tenant identifier that scopes the row to one tenant.
     /// </summary>
+    /// <value>
+    ///     The empty string for an unscoped saga row.
+    /// </value>
     public string TenantId { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the serialized saga state JSON.
+    ///     Serialized saga state, stored as JSON and deserialized on load.
     /// </summary>
+    /// <value>
+    ///     The empty string at declaration.
+    /// </value>
     public string StateJson { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the optimistic lock version observed on load and required on the next save.
+    ///     Optimistic lock version observed on load and required on the next save.
     /// </summary>
+    /// <value>
+    ///     <c>0</c> at declaration. The store sets <c>1</c> on insert and increments it on every save.
+    /// </value>
     public int Version { get; set; }
 
     /// <summary>
-    ///     Gets or sets the lifecycle state stored for the saga instance. Completion is
-    ///     <see cref="SagaStatus.Completed" />; no separate completion flag is stored.
+    ///     Lifecycle state stored for the saga instance, with completion recorded as
+    ///     <see cref="SagaStatus.Completed" /> and no separate completion flag.
     /// </summary>
+    /// <value>
+    ///     <see cref="SagaStatus.Running" /> at declaration.
+    /// </value>
     public SagaStatus Status { get; set; }
 
     /// <summary>
-    ///     Gets or sets the pre-version-2 completion flag carried by documents written before the lifecycle state
-    ///     columns existed. New writes leave it <see langword="null" />; a stored <see langword="true" /> is read
-    ///     back through <see cref="EffectiveStatus" /> and cleared on the next save.
+    ///     Completion flag carried by documents written before the lifecycle state column existed.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> on new writes. A stored <see langword="true" /> reads back through
+    ///     <see cref="EffectiveStatus" /> and clears on the next save.
+    /// </value>
     [JsonPropertyName("isCompleted")]
     public bool? LegacyIsCompleted { get; set; }
 
     /// <summary>
-    ///     Gets the lifecycle state a reader must observe for this document. A pre-version-2 document stored only
-    ///     the completion flag, so a running status with a <see cref="LegacyIsCompleted" /> value of
-    ///     <see langword="true" /> loads as <see cref="SagaStatus.Completed" />.
+    ///     Lifecycle state a reader must observe for this document, lifting a legacy completion flag to
+    ///     <see cref="SagaStatus.Completed" />.
     /// </summary>
+    /// <value>
+    ///     Derived on each read from <see cref="Status" /> and <see cref="LegacyIsCompleted" />.
+    /// </value>
     public SagaStatus EffectiveStatus =>
         Status == SagaStatus.Running && LegacyIsCompleted == true
             ? SagaStatus.Completed
             : Status;
 
     /// <summary>
-    ///     Gets or sets the optional reason stored alongside a non-running lifecycle state.
+    ///     Reason stored alongside a non-running lifecycle state.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> unless the writer recorded a reason.
+    /// </value>
     public string? StatusReason { get; set; }
 
     /// <summary>
-    ///     Gets or sets the durable inbox message identifier most recently applied to this saga row.
+    ///     Identifier of the durable inbox message most recently applied to this saga row.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> until a message applies to the row.
+    /// </value>
     public Guid? LastAppliedMessageId { get; set; }
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp when the row was created.
+    ///     UTC time when the row was created, stamped by the store clock on insert.
     /// </summary>
+    /// <value>
+    ///     The zero value of <see cref="DateTimeOffset" /> at declaration.
+    /// </value>
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp when the row was last updated.
+    ///     UTC time when the row was last updated, stamped by the store clock on every save.
     /// </summary>
+    /// <value>
+    ///     The zero value of <see cref="DateTimeOffset" /> at declaration.
+    /// </value>
     public DateTimeOffset UpdatedAt { get; set; }
 }

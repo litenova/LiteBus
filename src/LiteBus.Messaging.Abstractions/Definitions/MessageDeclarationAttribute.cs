@@ -12,8 +12,7 @@ namespace LiteBus.Messaging.Abstractions;
 ///         agree and fails composition when they do not, so the pair cannot drift.
 ///     </para>
 ///     <para>
-///         It exists because <see cref="IMessageDeclarationSource.DeclarationType" /> is a runtime property and an
-///         analyzer cannot execute it. Without a declaration an analyzer can read, no compile-time rule can tell that
+///         <see cref="IMessageDeclarationSource.DeclarationType" /> is a runtime property an analyzer cannot execute. Without a declaration an analyzer can read, no compile-time rule can tell that
 ///         <c>[RequiresPermission("orders.write")]</c> is how a message states its <c>RequiredPermission</c>, which is
 ///         what <c>LB1020</c> has to know to report a message that states nothing.
 ///     </para>
@@ -42,7 +41,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageDeclarationAttribute : Attribute
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageDeclarationAttribute" /> class.
+    ///     Creates a declaration marker for the given metadata type.
     /// </summary>
     /// <param name="declarationType">The metadata value type the annotated attribute declares.</param>
     /// <exception cref="ArgumentNullException"><paramref name="declarationType" /> is <see langword="null" />.</exception>
@@ -53,7 +52,7 @@ public sealed class MessageDeclarationAttribute : Attribute
     }
 
     /// <summary>
-    ///     Gets the metadata value type the annotated attribute declares.
+    ///     The metadata value type the annotated attribute declares.
     /// </summary>
     public Type DeclarationType { get; }
 }

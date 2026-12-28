@@ -1,30 +1,30 @@
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Serves as a generic base interface for message handlers, allowing for handling operations on messages of specified
-///     types and yielding specified result types.
+///     Handles a message of type <typeparamref name="TMessage" /> and returns a <typeparamref name="TMessageResult" />.
 /// </summary>
-/// <typeparam name="TMessage">The type parameter representing the type of message to be handled.</typeparam>
-/// <typeparam name="TMessageResult">
-///     The type parameter representing the type of results produced by the handler after
-///     successfully processing a message.
-/// </typeparam>
+/// <typeparam name="TMessage">The message type this handler runs for.</typeparam>
+/// <typeparam name="TMessageResult">The result type this handler returns.</typeparam>
+/// <remarks>
+///     Asynchronous handlers implement <see cref="IAsyncMessageHandler{TMessage, TMessageResult}" />, which adapts to this contract.
+/// </remarks>
+/// <example>
+///     Quote a price synchronously:
+///     <code><![CDATA[
+/// public sealed class PriceQuoteHandler : IMessageHandler<PriceQuote, decimal>
+/// {
+///     public decimal Handle(PriceQuote message) => message.Quantity * message.UnitPrice;
+/// }
+///     ]]></code>
+/// </example>
 public interface IMessageHandler<in TMessage, out TMessageResult> : IMessageHandler
     where TMessage : notnull
     where TMessageResult : notnull
 {
     /// <summary>
-    ///     Processes the specified message and yields a result of type <typeparamref name="TMessageResult" />, facilitating
-    ///     targeted and type-safe handling of messages.
+    ///     Handles the message and returns its result.
     /// </summary>
-    /// <param name="message">
-    ///     The message of type <typeparamref name="TMessage" /> to be handled, serving as the input for the
-    ///     handling operation.
-    /// </param>
-    /// <returns>
-    ///     A result of type <typeparamref name="TMessageResult" /> representing the outcome of the message handling
-    ///     process, which might encompass various forms of output such as processed data, transformation results, or potential
-    ///     notifications, depending on the specific handling logic implemented.
-    /// </returns>
+    /// <param name="message">The message to handle.</param>
+    /// <returns>The result of handling the message.</returns>
     TMessageResult Handle(TMessage message);
 }

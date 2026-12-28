@@ -32,13 +32,18 @@ public sealed class OutboxCleanupBackgroundService : IBackgroundService
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxCleanupBackgroundService" /> class.
+    ///     Creates an <see cref="OutboxCleanupBackgroundService" /> from the supplied retention store, host
+    ///     <paramref name="hostOptions" />, clock, coordinator, and <paramref name="logger" />.
     /// </summary>
-    /// <param name="stateStore">The store used to delete published rows.</param>
-    /// <param name="hostOptions">The loop timing and retention options for cleanup.</param>
-    /// <param name="timeProvider">The clock used to calculate retention cutoffs.</param>
-    /// <param name="retentionCoordinator">The coordinator that records retention cleanup outcomes.</param>
-    /// <param name="logger">The optional logger for cleanup diagnostics.</param>
+    /// <param name="stateStore">Store used to delete published rows.</param>
+    /// <param name="hostOptions">Loop timing and retention options for cleanup.</param>
+    /// <param name="timeProvider">Clock used to calculate retention cutoffs.</param>
+    /// <param name="retentionCoordinator">Coordinator that records retention cleanup outcomes.</param>
+    /// <param name="logger">Logger for cleanup diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stateStore" />, <paramref name="hostOptions" />, <paramref name="timeProvider" />, or
+    ///     <paramref name="retentionCoordinator" /> is <see langword="null" />.
+    /// </exception>
     public OutboxCleanupBackgroundService(
         IOutboxRetentionStore stateStore,
         OutboxCleanupHostOptions hostOptions,

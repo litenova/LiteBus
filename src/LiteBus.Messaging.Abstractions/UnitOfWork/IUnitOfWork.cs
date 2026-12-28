@@ -8,36 +8,40 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         LiteBus calls <see cref="CommitAsync" /> once per mediation that ended with
-///         <see cref="MediationOutcome.Succeeded" />, from a completion handler running at
-///         <see cref="HandlerPriorities.UnitOfWork" />. That position runs after every LiteBus completion handler, so a
-///         record the audit writer staged is part of the same commit, and the completion stage is the only stage that
-///         sees how the mediation ended, which is why the commit lives there rather than in a post-handler.
+///         LiteBus calls <see cref="CommitAsync" /> once, from a completion handler at
+///         <see cref="HandlerPriorities.UnitOfWork" />, when the mediation ends with
+///         <see cref="MediationOutcome.Succeeded" />. That position runs after every other completion handler, so work
+///         staged by completion handlers, such as an audit record, commits in the same transaction.
 ///     </para>
 ///     <para>
-///         It is never called for any other ending: a denial, a validation failure, a shortcut answer, a fault, or a
-///         cancellation. A shortcut answer does not commit even though <see cref="MediationResult.IsSuccess" /> reports
-///         it as a success, because the main handler never ran and staged nothing; committing would flush unrelated
-///         ambient work, or re-apply an idempotent repeat.
+///         LiteBus never calls it for a denial, a validation failure, a shortcut answer, a fault, or a cancellation.
+///         A shortcut answer reports <see cref="MediationResult.IsSuccess" /> as <see langword="true" />, but the main
+///         handler never ran and staged nothing, so the shortcut ending does not commit. LiteBus never opens or owns
+///         the transaction: the application opens it, stages work into it, and the implementation releases uncommitted
+///         work, usually on <c>Dispose</c> when the mediation scope ends.
 ///     </para>
 ///     <para>
-///         LiteBus never opens or owns the transaction. The application opens it, usually in a pre-handler or lazily
-///         from the handler through the same scoped unit of work, stages work into it, and this method commits it.
-///         LiteBus simply never calls the commit when the mediation did not succeed; releasing the uncommitted work is
-///         the implementation's own concern, usually in <c>Dispose</c> when the mediation scope ends.
-///     </para>
-///     <para>
-///         A commit that throws fails the mediation with that exception. The completion stage suppresses a handler fault
-///         only when the mediation had already failed; after a success the fault propagates to the caller, so a
-///         concurrency conflict is reported rather than silently losing the write.
+///         A commit that throws fails the mediation. After a success the exception propagates to the caller, so a
+///         concurrency conflict is reported instead of losing the write.
 ///     </para>
 /// </remarks>
+/// <example>
+///     <code><![CDATA[
+/// public sealed class OrderUnitOfWork : IUnitOfWork
+/// {
+///     public async Task CommitAsync(CancellationToken cancellationToken = default)
+///     {
+///         await _context.SaveChangesAsync(cancellationToken);
+///     }
+/// }
+/// ]]></code>
+/// </example>
 public interface IUnitOfWork
 {
     /// <summary>
     ///     Commits the work the mediation staged.
     /// </summary>
-    /// <param name="cancellationToken">The cancellation token supplied to the completion stage.</param>
+    /// <param name="cancellationToken">Cancels the commit before it completes.</param>
     /// <returns>A task representing the asynchronous commit operation.</returns>
     /// <remarks>
     ///     The completion stage is not cancellable, so the token is <see cref="CancellationToken.None" />; a commit

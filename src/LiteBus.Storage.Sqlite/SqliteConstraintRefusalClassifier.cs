@@ -20,12 +20,13 @@ public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
     private readonly Dictionary<string, string> _constraintCodes;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConstraintRefusalClassifier" /> class.
+    ///     Creates a classifier from constraint fragments and their refusal codes.
     /// </summary>
     /// <param name="constraintCodes">
-    ///     The constraint or table-column fragments mapped to the refusal code reported when SQLite raises a unique or
-    ///     primary-key violation matching that fragment.
+    ///     Constraint or table-column fragments mapped to the refusal code reported when SQLite raises a matching
+    ///     unique or primary-key violation.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="constraintCodes" /> is <see langword="null" />.</exception>
     public SqliteConstraintRefusalClassifier(IReadOnlyDictionary<string, string> constraintCodes)
     {
         ArgumentNullException.ThrowIfNull(constraintCodes);
@@ -33,9 +34,10 @@ public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConstraintRefusalClassifier" /> class.
+    ///     Creates a classifier from <see cref="Options" />.
     /// </summary>
-    /// <param name="options">The options carrying the constraint fragments to recognize.</param>
+    /// <param name="options">Constraint fragments and refusal codes to recognize.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteConstraintRefusalClassifier(Options options)
         : this(ResolveConstraintCodes(options))
     {

@@ -28,20 +28,22 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
     private readonly TransactionalWriteMode _writeMode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlTransactionalSagaStore" /> class.
+    ///     Creates a <see cref="PostgreSqlTransactionalSagaStore" /> that writes on the ambient transaction when one
+    ///     is active in the current scope.
     /// </summary>
     /// <param name="dataSource">
     ///     The PostgreSQL data source used for immediate-commit fallback, or <see langword="null" /> when
     ///     <see cref="TransactionalWriteMode.RequireActiveTransaction" /> is configured.
     /// </param>
-    /// <param name="transactionProvider">The optional ambient PostgreSQL transaction provider for the current scope.</param>
-    /// <param name="serializer">The serializer used to convert saga state objects to JSON.</param>
-    /// <param name="options">The optional saga store options.</param>
+    /// <param name="transactionProvider">The ambient PostgreSQL transaction provider for the current scope, or <see langword="null" /> when none is bound.</param>
+    /// <param name="serializer">The serializer that converts saga state objects to and from JSON.</param>
+    /// <param name="options">The saga store options, or <see langword="null" /> for the default options.</param>
     /// <param name="writeMode">Controls behavior when no ambient PostgreSQL transaction is active.</param>
-    /// <param name="clock">The optional clock used to stamp saga row creation and update times.</param>
+    /// <param name="clock">Clock used to stamp saga row creation and update times, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="dataSource" /> is <see langword="null" /> when
-    ///     <paramref name="writeMode" /> is <see cref="TransactionalWriteMode.AllowImmediateCommit" />.
+    ///     <paramref name="writeMode" /> is <see cref="TransactionalWriteMode.AllowImmediateCommit" />, or
+    ///     <paramref name="serializer" /> is <see langword="null" />.
     /// </exception>
     public PostgreSqlTransactionalSagaStore(
         NpgsqlDataSource? dataSource,

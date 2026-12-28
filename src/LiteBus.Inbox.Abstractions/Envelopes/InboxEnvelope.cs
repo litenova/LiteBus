@@ -6,7 +6,7 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Inbox.Abstractions;
 
 /// <summary>
-///     Represents one persisted inbox row in a store.
+///     Holds one persisted inbox message row in a store.
 /// </summary>
 /// <remarks>
 ///     Store implementations use this non-generic envelope so one table can hold many message types. The payload is the
@@ -124,8 +124,7 @@ public sealed record InboxEnvelope
     ///     Gets the UTC timestamp of the first failed attempt.
     /// </summary>
     /// <value>
-    ///     The timestamp, or <see langword="null" /> when no attempt has failed. It is not reset by later successes,
-    ///     so it answers how long a message struggled before it succeeded or gave up.
+    ///     The timestamp, or <see langword="null" /> when no attempt has failed. It is not reset by later successes.
     /// </value>
     public DateTimeOffset? FirstFailedAt { get; init; }
 
@@ -186,6 +185,7 @@ public sealed record InboxEnvelope
     /// <param name="leaseOwner">The processor instance that claimed the envelope.</param>
     /// <param name="leaseExpiresAt">The UTC timestamp when the lease expires.</param>
     /// <returns>The leased envelope returned to the processor.</returns>
+    /// <exception cref="OverflowException">Incrementing <see cref="LeaseGeneration" /> exceeds the maximum <c>long</c> value.</exception>
     public InboxEnvelope AsLeased(string leaseOwner, DateTimeOffset leaseExpiresAt)
     {
         return this with
@@ -234,8 +234,7 @@ public sealed record InboxEnvelope
     ///     The envelope is not in the <see cref="InboxStatus.Processing" /> state.
     /// </exception>
     /// <remarks>
-    ///     <see cref="FirstFailedAt" /> is set only on the first failure, so it keeps naming the moment the message
-    ///     started struggling rather than the moment it last did.
+    ///     <see cref="FirstFailedAt" /> is set only on the first failure and is not overwritten by later failures.
     /// </remarks>
     public InboxEnvelope AsFailed(MessageFailure failure, DateTimeOffset? visibleAfter = null)
     {

@@ -6,16 +6,23 @@ using LiteBus.Transport.Abstractions;
 namespace LiteBus.Transport.Kafka;
 
 /// <summary>
-///     Module that registers Kafka transport services implementing <see cref="Abstractions.ITransportPublisher" />.
+///     Registers Kafka transport services implementing <see cref="ITransportPublisher" /> and
+///     <see cref="IMessageConsumer" />.
 /// </summary>
 public sealed class KafkaTransportModule : IModule
 {
     private readonly KafkaTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaTransportModule" /> class.
+    ///     Creates a Kafka transport module from connection settings.
     /// </summary>
-    /// <param name="options">The connection settings configured by the application.</param>
+    /// <param name="options">Kafka connection settings applied to the producer, consumer, and admin client.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">The bootstrap servers or consumer group identifier is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A timeout, seek backoff, or message send retry value is not positive, the maximum seek backoff is less
+    ///     than the initial value, or the seek backoff multiplier is not finite or is less than 1.
+    /// </exception>
     public KafkaTransportModule(KafkaTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

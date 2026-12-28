@@ -12,8 +12,8 @@ namespace LiteBus.Messaging.Abstractions;
 ///     <para>
 ///         A loader runs at <see cref="PreStage.ContextLoad" />, after the pre-handler stage, so it sees the parsed
 ///         value a parser published during validation and runs after the shipped pre-handlers, such as the
-///         unit-of-work boundary and the hold acquisition. Loading inside the unit of work and under the declared
-///         holds is what lets a handler share one transaction and one serialization boundary with the data it reads.
+///         unit-of-work boundary and the hold acquisition. Loading there lets a handler share one transaction and
+///         one serialization boundary with the data it reads.
 ///     </para>
 ///     <para>
 ///         The value the loader returns is published on the ambient execution context, where the scoped
@@ -21,19 +21,25 @@ namespace LiteBus.Messaging.Abstractions;
 ///         that reads the context keeps its exact handler signature and takes the carrier through its constructor.
 ///     </para>
 ///     <para>
-///         A loader cannot stop the pipeline by returning, which is deliberate: deciding whether the work happens
-///         belongs to the decision stages. Throwing stops the pipeline and routes to error handlers and fault
-///         refusal classification like any other pre-stage fault.
+///         Returning a value cannot stop the pipeline. Throwing stops the pipeline and routes to error handlers
+///         and fault refusal classification like any other pre-stage fault.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Load a payment context for a charge command:
+///     <code>
+///         public Task&lt;PaymentContext&gt; LoadAsync(ChargePaymentCommand message, CancellationToken cancellationToken) =&gt;
+///             paymentContextFactory.LoadAsync(message.OrderId, cancellationToken);
+///     </code>
+/// </example>
 public interface IMessageContextLoader<in TMessage, TContext> : IMessageContextLoader
     where TMessage : notnull
 {
     /// <summary>
     ///     Loads the context for <paramref name="message" />.
     /// </summary>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token for the mediation.</param>
+    /// <param name="message">The message whose context the handlers of this mediation read.</param>
+    /// <param name="cancellationToken">Cancels loading before completion.</param>
     /// <returns>The loaded context the handlers of this mediation read through <see cref="IMessageContext{TContext}" />.</returns>
     Task<TContext> LoadAsync(TMessage message, CancellationToken cancellationToken = default);
 }

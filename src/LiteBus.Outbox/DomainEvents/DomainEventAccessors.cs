@@ -24,9 +24,10 @@ public sealed class DomainEventAccessors
     private readonly DomainEventAccessor[] _accessors;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DomainEventAccessors" /> class.
+    ///     Creates <see cref="DomainEventAccessors" /> from the supplied accessor pairs.
     /// </summary>
-    /// <param name="accessors">The configured accessor pairs.</param>
+    /// <param name="accessors">Configured accessor pairs.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="accessors" /> is <see langword="null" />.</exception>
     internal DomainEventAccessors(IReadOnlyList<DomainEventAccessor> accessors)
     {
         ArgumentNullException.ThrowIfNull(accessors);
@@ -37,8 +38,11 @@ public sealed class DomainEventAccessors
     /// <summary>
     ///     Moves the domain events of one tracked entity into the collector and clears them on the entity.
     /// </summary>
-    /// <param name="entity">The tracked aggregate or document instance to harvest.</param>
-    /// <param name="collector">The collector the outbox stages from.</param>
+    /// <param name="entity">Tracked aggregate or document instance to harvest.</param>
+    /// <param name="collector">Collector the outbox stages from.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="entity" /> or <paramref name="collector" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     A configured accessor for the entity type wins; otherwise an entity implementing
     ///     <see cref="IHasDomainEvents" /> is harvested by default. Any other entity is ignored. Events are collected

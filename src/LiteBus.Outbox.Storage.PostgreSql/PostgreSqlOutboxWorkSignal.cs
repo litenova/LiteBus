@@ -15,9 +15,10 @@ public sealed class PostgreSqlOutboxWorkSignal : IOutboxWorkSignal, IDisposable
     private readonly PostgreSqlWorkSignal _inner;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlOutboxWorkSignal" /> class.
+    ///     Creates a <see cref="PostgreSqlOutboxWorkSignal" /> that listens on the outbox notification channel.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="dataSource">The PostgreSQL data source the listener connection opens from.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     public PostgreSqlOutboxWorkSignal(NpgsqlDataSource dataSource)
     {
         _inner = new PostgreSqlWorkSignal(dataSource, PostgreSqlOutboxNotifyChannel.ChannelName);

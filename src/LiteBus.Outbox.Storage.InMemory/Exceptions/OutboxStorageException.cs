@@ -8,9 +8,9 @@ namespace LiteBus.Outbox.Storage.InMemory.Exceptions;
 public sealed class OutboxStorageException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxStorageException" /> class.
+    ///     Creates the exception for a rejected in-memory outbox operation.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Description of the rejected outbox operation.</param>
     public OutboxStorageException(string message)
         : base(message)
     {

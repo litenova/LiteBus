@@ -61,19 +61,19 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     private bool _deniedDefaultSet;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalProblemCatalog" /> class.
+    ///     Creates an empty catalog with no mappings.
     /// </summary>
     public RefusalProblemCatalog()
     {
     }
 
     /// <summary>
-    ///     Gets the shared catalog carrying the default mappings.
+    ///     Shared catalog carrying the default mappings.
     /// </summary>
     public static RefusalProblemCatalog Default { get; } = CreateDefault();
 
     /// <summary>
-    ///     Gets every registered mapping with its contributor, ordered by pattern.
+    ///     Every registered mapping with its contributor, ordered by pattern.
     /// </summary>
     public IReadOnlyList<RefusalProblemEntry> Entries =>
         _mappings.Values.OrderBy(entry => entry.Pattern, StringComparer.Ordinal).ToList();
@@ -106,6 +106,7 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// </summary>
     /// <param name="refusals">The composed refusal catalog to read.</param>
     /// <returns>A new catalog the caller may extend with <see cref="Map" /> without affecting other hosts.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="refusals" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         The path for a host that composes LiteBus messaging: product codes registered on
@@ -128,7 +129,8 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     ///     Copies the mappings of a transport-neutral refusal registry into this catalog.
     /// </summary>
     /// <param name="refusals">The composed refusal catalog to read.</param>
-    /// <returns>The catalog for chaining.</returns>
+    /// <returns>The same catalog, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="refusals" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         Each entry maps through <see cref="Map" />, so the conflict rule spans both sources: a neutral
@@ -231,7 +233,11 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// </summary>
     /// <param name="statusCode">The HTTP status code.</param>
     /// <param name="title">The stable problem title.</param>
-    /// <returns>The catalog for chaining.</returns>
+    /// <returns>The same catalog, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="title" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="statusCode" /> is less than 100 or greater than 599.
+    /// </exception>
     public IRefusalProblemCatalog ReplaceInvalid(int statusCode, string title)
     {
         ValidateOutcomeDefault(statusCode, title);
@@ -279,7 +285,11 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// </summary>
     /// <param name="statusCode">The HTTP status code.</param>
     /// <param name="title">The stable problem title.</param>
-    /// <returns>The catalog for chaining.</returns>
+    /// <returns>The same catalog, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="title" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="statusCode" /> is less than 100 or greater than 599.
+    /// </exception>
     public IRefusalProblemCatalog ReplaceDenied(int statusCode, string title)
     {
         ValidateOutcomeDefault(statusCode, title);

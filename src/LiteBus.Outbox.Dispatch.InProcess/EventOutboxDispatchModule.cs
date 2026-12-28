@@ -26,7 +26,7 @@ public sealed class EventOutboxDispatchModule :
     private readonly InProcessOutboxDispatchOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventOutboxDispatchModule" /> class with default options.
+    ///     Creates an <see cref="EventOutboxDispatchModule" /> with default <see cref="InProcessOutboxDispatchOptions" />.
     /// </summary>
     public EventOutboxDispatchModule()
         : this(new InProcessOutboxDispatchOptions())
@@ -34,9 +34,10 @@ public sealed class EventOutboxDispatchModule :
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventOutboxDispatchModule" /> class.
+    ///     Creates an <see cref="EventOutboxDispatchModule" /> from the supplied dispatch <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The dispatch options applied to every published message.</param>
+    /// <param name="options">Dispatch options applied to every published message.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public EventOutboxDispatchModule(InProcessOutboxDispatchOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

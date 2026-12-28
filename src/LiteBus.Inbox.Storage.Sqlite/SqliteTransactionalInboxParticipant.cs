@@ -18,12 +18,16 @@ public sealed class SqliteTransactionalInboxParticipant
     private readonly SqliteTransactionalWriteMode _writeMode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteTransactionalInboxParticipant" /> class.
+    ///     Creates a participant that resolves a transaction-bound inbox store from the ambient SQLite transaction
+    ///     provider.
     /// </summary>
-    /// <param name="registration">The SQLite store registration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and options for transaction-bound stores.</param>
     /// <param name="singletonStore">The singleton inbox store registered for processors and auto-commit acceptance.</param>
     /// <param name="transactionProvider">The optional ambient transaction provider supplied by the application.</param>
     /// <param name="writeMode">The transactional write mode configured on the module builder.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="registration" /> or <paramref name="singletonStore" /> is <see langword="null" />.
+    /// </exception>
     public SqliteTransactionalInboxParticipant(
         SqliteInboxStoreRegistration registration,
         IInboxStore singletonStore,
@@ -43,7 +47,7 @@ public sealed class SqliteTransactionalInboxParticipant
     /// </summary>
     /// <returns>The bound store when an ambient transaction is active, or the singleton store when fallback is enabled.</returns>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
+    ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
     ///     transaction is active.
     /// </exception>
     public ITransactionalInboxStore ResolveStore()

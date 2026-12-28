@@ -1,32 +1,32 @@
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Represents the publication status of an outbox message.
+///     Describes the lifecycle status of an outbox envelope during publication.
 /// </summary>
 public enum OutboxStatus
 {
     /// <summary>
-    ///     The message is waiting to be published.
+    ///     The envelope waits to be leased for publication.
     /// </summary>
     Pending = 0,
 
     /// <summary>
-    ///     The message has been leased by a publisher.
+    ///     A publisher holds the lease and is publishing the envelope.
     /// </summary>
     Publishing = 1,
 
     /// <summary>
-    ///     The message was published successfully.
+    ///     The envelope was published successfully.
     /// </summary>
     Published = 2,
 
     /// <summary>
-    ///     The message failed and may be retried.
+    ///     Publication failed and the envelope may be retried.
     /// </summary>
     Failed = 3,
 
     /// <summary>
-    ///     The message exceeded retry policy or was manually moved aside.
+    ///     The envelope reached the retry limit or was moved aside by an operator.
     /// </summary>
     DeadLettered = 4
 }

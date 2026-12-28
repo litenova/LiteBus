@@ -8,19 +8,19 @@ namespace LiteBus.Testing.Projections;
 public sealed class ProjectionAssertionException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionAssertionException" /> class.
+    ///     Creates an assertion exception with <paramref name="message" /> describing the violated projection contract.
     /// </summary>
-    /// <param name="message">The assertion failure message.</param>
+    /// <param name="message">The message describing the violated projection contract.</param>
     public ProjectionAssertionException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionAssertionException" /> class.
+    ///     Creates an assertion exception with <paramref name="message" /> and the causing <paramref name="innerException" />.
     /// </summary>
-    /// <param name="message">The assertion failure message.</param>
-    /// <param name="innerException">The exception that caused this failure.</param>
+    /// <param name="message">The message describing the violated projection contract.</param>
+    /// <param name="innerException">The exception that caused the failure.</param>
     public ProjectionAssertionException(string message, Exception innerException)
         : base(message, innerException)
     {

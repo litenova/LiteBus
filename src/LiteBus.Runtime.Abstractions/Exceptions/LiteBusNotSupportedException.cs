@@ -8,19 +8,20 @@ namespace LiteBus.Runtime.Abstractions.Exceptions;
 public sealed class LiteBusNotSupportedException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusNotSupportedException" /> class.
+    ///     Creates a <see cref="LiteBusNotSupportedException" /> with <paramref name="message" /> as its message.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Text describing the unsupported operation.</param>
     public LiteBusNotSupportedException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusNotSupportedException" /> class.
+    ///     Creates a <see cref="LiteBusNotSupportedException" /> with <paramref name="message" /> and
+    ///     <paramref name="innerException" /> as its cause.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception that caused this failure.</param>
+    /// <param name="message">Text describing the unsupported operation.</param>
+    /// <param name="innerException">The underlying exception that caused the failure.</param>
     public LiteBusNotSupportedException(string message, Exception innerException)
         : base(message, innerException)
     {

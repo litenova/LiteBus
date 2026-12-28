@@ -28,14 +28,19 @@ public sealed class TransportOutboxDispatcher : IOutboxDispatcher
     private readonly ITransportPublisher _transport;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportOutboxDispatcher" /> class.
+    ///     Creates a <see cref="TransportOutboxDispatcher" /> that publishes leased envelopes through the supplied
+    ///     <paramref name="transport" />.
     /// </summary>
-    /// <param name="transport">The transport used as the dispatch target.</param>
-    /// <param name="contractRegistry">The registry used to resolve persisted contracts back to CLR types.</param>
-    /// <param name="messageSerializer">The serializer used to validate envelope payloads before publication.</param>
-    /// <param name="options">The dispatcher options that control destination settings and routing conventions.</param>
-    /// <param name="payloadProtector">The optional outbox protector used to decrypt stored payloads before deserialization.</param>
-    /// <param name="tenantRoutingStrategy">The optional tenant routing strategy used to resolve transport routes.</param>
+    /// <param name="transport">Transport used as the dispatch target.</param>
+    /// <param name="contractRegistry">Registry used to resolve persisted contracts back to CLR types.</param>
+    /// <param name="messageSerializer">Serializer used to validate envelope payloads before publication.</param>
+    /// <param name="options">Dispatcher options that control destination settings and routing conventions.</param>
+    /// <param name="payloadProtector">Optional outbox protector used to decrypt stored payloads before deserialization.</param>
+    /// <param name="tenantRoutingStrategy">Optional tenant routing strategy used to resolve transport routes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="transport" />, <paramref name="contractRegistry" />, <paramref name="messageSerializer" />,
+    ///     or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public TransportOutboxDispatcher(
         ITransportPublisher transport,
         IContractReader contractRegistry,

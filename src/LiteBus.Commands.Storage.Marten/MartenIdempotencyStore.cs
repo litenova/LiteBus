@@ -15,41 +15,25 @@ namespace LiteBus.Commands.Storage.Marten;
 /// <remarks>
 ///     <para>
 ///         Every call opens its own short serializable session from <see cref="IDocumentStore" /> and commits it
-///         before returning, so a granted claim is visible to a concurrent claimant immediately. The claim therefore
-///         cannot wait for the handler session commit, and it is not atomic with the writes the handler applies: a
-///         crash between the claim commit and the handler commit leaves the key claimed for work that never happened.
-///         Only a mediation that ends inside the process settles its claim, through the completion handler the
-///         idempotency feature registers.
+///         before returning. A granted claim is therefore not atomic with the writes the handler applies: a crash
+///         between the claim commit and the handler commit leaves the key claimed for work that never happened.
+///         The store implements <see cref="ISeparatelyCommittedIdempotencyStore" />, so LiteBus settles its keys
+///         after the unit of work commits.
 ///     </para>
 ///     <para>
-///         Claim atomicity comes from two properties working together. The document identity is the key, so two
-///         concurrent claims contend on one row. The session is serializable, so the storage engine refuses the loser:
-///         a new-key race fails with a unique violation (<c>23505</c>), a takeover race fails with a serialization
-///         failure (<c>40001</c>), and a deadlock between two claimants fails with <c>40P01</c>. Each is retried
-///         against the winner, so two concurrent claims never both grant. Any other failure propagates to the caller.
+///         The document identity is the key and the session is serializable, so the storage engine refuses the
+///         loser of a claim race. The store retries that failure against the winner, so two concurrent claims
+///         never both grant. Any other failure propagates to the caller.
 ///     </para>
 ///     <para>
-///         An unsettled claim older than <see cref="MartenIdempotencyStoreOptions.ClaimTimeout" /> may be taken over:
-///         the new claimant is granted and the previous claimant's fingerprint and timestamp are replaced. Takeover
-///         exists so a crashed claimant does not block its key forever, and it is the one place this store grants a
-///         key twice. Keep the timeout longer than the longest mediation that claims through the store.
+///         An unsettled claim older than <see cref="MartenIdempotencyStoreOptions.ClaimTimeout" /> may be taken
+///         over by a new claimant. Every grant carries a token fenced into the document, and a settle lands only
+///         while the document still carries it, so a late completion or release after a takeover is a no-op.
+///         Keep the timeout longer than the longest mediation that claims through the store.
 ///     </para>
 ///     <para>
-///         Every grant carries a token fenced into the document, and a settle lands only while the document still
-///         carries it. A completion or release that arrives after a takeover is a no-op instead of marking the new
-///         claimant's work applied or freeing its live claim. Release additionally only deletes a claim that is still
-///         unsettled when the session commits, so a release racing a completion cannot reopen an applied key, and a
-///         completion for a key the caller does not hold stores nothing.
-///     </para>
-///     <para>
-///         The store holds no mutable state and opens a new session per call, so one singleton instance serves every
-///         mediation. A lost race is recognized by the state of a <c>PostgresException</c> anywhere among the
-///         exceptions a failed session reports, including every exception inside an <see cref="AggregateException" />.
-///     </para>
-///     <para>
-///         This store commits its own writes on its own session, separately from the application's unit of work,
-///         so it implements <see cref="ISeparatelyCommittedIdempotencyStore" /> and LiteBus settles its keys after
-///         the unit of work commits.
+///         The store holds no mutable state and opens a new session per call, so one singleton instance serves
+///         every mediation and is safe for concurrent use.
 ///     </para>
 /// </remarks>
 public sealed class MartenIdempotencyStore : ISeparatelyCommittedIdempotencyStore
@@ -61,12 +45,13 @@ public sealed class MartenIdempotencyStore : ISeparatelyCommittedIdempotencyStor
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenIdempotencyStore" /> class.
+    ///     Creates the store over the application-owned document store with the supplied claim timeout options.
     /// </summary>
-    /// <param name="documentStore">The application-owned Marten document store.</param>
-    /// <param name="options">The claim timeout configuration, or <see langword="null" /> for the defaults.</param>
-    /// <param name="timeProvider">The clock that stamps claims, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><c>options</c> carries a claim timeout that is zero or negative.</exception>
+    /// <param name="documentStore">Application-owned Marten document store that opens one session per call.</param>
+    /// <param name="options">Claim timeout options, or <see langword="null" /> for the defaults.</param>
+    /// <param name="timeProvider">Clock that stamps claims, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documentStore" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="options" /> carries a claim timeout that is zero or negative.</exception>
     public MartenIdempotencyStore(
         IDocumentStore documentStore,
         MartenIdempotencyStoreOptions? options = null,

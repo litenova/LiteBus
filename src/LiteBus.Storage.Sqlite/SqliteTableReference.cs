@@ -8,9 +8,10 @@ namespace LiteBus.Storage.Sqlite;
 public sealed record SqliteTableReference
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteTableReference" /> class.
+    ///     Creates a reference to a SQLite table by unquoted name.
     /// </summary>
-    /// <param name="tableName">The unquoted SQLite table name.</param>
+    /// <param name="tableName">Unquoted SQLite table name.</param>
+    /// <exception cref="ArgumentException"><paramref name="tableName" /> is null, empty, or whitespace.</exception>
     public SqliteTableReference(string tableName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
@@ -18,20 +19,21 @@ public sealed record SqliteTableReference
     }
 
     /// <summary>
-    ///     Gets the unquoted SQLite table name.
+    ///     Unquoted SQLite table name.
     /// </summary>
     public string TableName { get; }
 
     /// <summary>
-    ///     Gets the quoted SQLite table identifier.
+    ///     Quoted SQLite table identifier.
     /// </summary>
     public string QuotedName => SqliteIdentifier.Quote(TableName);
 
     /// <summary>
     ///     Creates a reference to the store table described by <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>A table reference for the physical store table.</returns>
+    /// <param name="options">Store table and metadata options.</param>
+    /// <returns>Reference to the physical store table named by <paramref name="options" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public static SqliteTableReference ForStore(ISqliteStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -41,8 +43,9 @@ public sealed record SqliteTableReference
     /// <summary>
     ///     Creates a reference to the LiteBus schema version metadata table described by <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>A table reference for the schema metadata table.</returns>
+    /// <param name="options">Store table and metadata options.</param>
+    /// <returns>Reference to the schema metadata table named by <paramref name="options" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public static SqliteTableReference ForMetadata(ISqliteStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -52,8 +55,9 @@ public sealed record SqliteTableReference
     /// <summary>
     ///     Creates a table reference from an explicit table name.
     /// </summary>
-    /// <param name="tableName">The unquoted SQLite table name.</param>
-    /// <returns>The table reference.</returns>
+    /// <param name="tableName">Unquoted SQLite table name.</param>
+    /// <returns>Reference to the named table.</returns>
+    /// <exception cref="ArgumentException"><paramref name="tableName" /> is null, empty, or whitespace.</exception>
     public static SqliteTableReference Create(string tableName)
     {
         return new SqliteTableReference(tableName);

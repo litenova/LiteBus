@@ -10,7 +10,7 @@ using RabbitMQ.Client.Exceptions;
 namespace LiteBus.Transport.Amqp;
 
 /// <summary>
-///     Consumes AMQP deliveries from one queue with manual acknowledgement support.
+///     Consumes AMQP deliveries from one queue with manual acknowledgement.
 /// </summary>
 public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
 {
@@ -31,9 +31,12 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpConsumer" /> class.
+    ///     Creates an AMQP consumer using the shared connection manager.
     /// </summary>
-    /// <param name="connectionManager">The connection manager used to open the consumer channel.</param>
+    /// <param name="connectionManager">Connection manager used to open the consumer channel.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionManager" /> is <see langword="null" />.
+    /// </exception>
     public AmqpConsumer(IAmqpConnectionManager connectionManager)
     {
         ArgumentNullException.ThrowIfNull(connectionManager);
@@ -42,11 +45,9 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Consumer handler failures use a broad <see cref="Exception" /> handler because broker SDK faults cannot be
-    ///     enumerated safely at the transport boundary. <see cref="AmqpConsumerAckPolicy.ShouldNack" /> filters graceful
-    ///     shutdown so unacknowledged deliveries follow channel-close semantics. Startup broker calls use a second broad
-    ///     handler that releases the partially initialized channel and completes the stop signal, so one failed start does
-    ///     not poison later subscriptions.
+    ///     Handler failures negative-acknowledge the delivery for redelivery, except during graceful shutdown, where
+    ///     unacknowledged deliveries follow channel-close semantics. A failed start releases the partially initialized
+    ///     channel, completes the stop signal, and rethrows, so a later start is not affected.
     /// </remarks>
     public async Task StartAsync(
         AmqpConsumerOptions options,
@@ -191,9 +192,8 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Expected broker shutdown failures from the cancel call are swallowed so stopping always releases the
-    ///     channel, clears subscription state, and signals stopped. Any other failure still runs the same cleanup
-    ///     in a finally block before the exception escapes, so a failed stop never poisons a later start.
+    ///     Expected broker shutdown failures from the cancel call are ignored. Cleanup releases the channel, clears
+    ///     subscription state, and signals stopped even when another failure escapes, so a later start is not affected.
     /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
@@ -335,7 +335,7 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
     /// <typeparam name="TMessage">The delivery type passed to the handler.</typeparam>
     /// <param name="handler">The consumer handler to invoke.</param>
     /// <param name="maxInFlightMessages">The maximum number of handler invocations admitted concurrently.</param>
-    /// <returns>A handler with subscription-scoped admission control.</returns>
+    /// <returns>A handler that admits at most <paramref name="maxInFlightMessages" /> concurrent invocations.</returns>
     internal static Func<TMessage, CancellationToken, Task> CreateBoundedHandler<TMessage>(
         Func<TMessage, CancellationToken, Task> handler,
         int maxInFlightMessages)

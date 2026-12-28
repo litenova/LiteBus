@@ -22,7 +22,7 @@ namespace LiteBus.Saga.Extensions.OpenTelemetry;
 public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     Gets the stable probe name reported to operators and health hosts.
+    ///     Stable probe name reported to operators and health hosts.
     /// </summary>
     public const string CheckName = "saga.stuck";
 
@@ -31,9 +31,12 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaStuckInstancesDiagnosticCheck" /> class.
+    ///     Creates a stuck-instance probe that resolves the saga store and options from <paramref name="serviceProvider" />.
     /// </summary>
-    /// <param name="serviceProvider">The provider used to look for a registered saga store.</param>
+    /// <param name="serviceProvider">
+    ///     The provider that supplies the saga store, the stuck-instances options, and the clock.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public SagaStuckInstancesDiagnosticCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

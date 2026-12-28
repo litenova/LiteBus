@@ -31,19 +31,19 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringCommandHostOptions
 {
     /// <summary>
-    ///     Gets or sets a value indicating whether the loop runs.
+    ///     Whether the loop runs.
     /// </summary>
     /// <value>The default is <see langword="true" />.</value>
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    ///     Gets or sets the delay between sends when the previous send reported no more work.
+    ///     Delay between sends when the previous send reported no more work.
     /// </summary>
     /// <value>The default is one minute. Must be positive.</value>
     public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    ///     Gets or sets the schedule that decides when passes run.
+    ///     Schedule that decides when passes run.
     /// </summary>
     /// <value>
     ///     The schedule, or <see langword="null" /> to wait <see cref="Interval" /> between passes. The default is
@@ -70,7 +70,7 @@ public sealed class RecurringCommandHostOptions
     public ISchedule? Schedule { get; set; }
 
     /// <summary>
-    ///     Gets or sets the per-tenant schedule that decides when a sweep's passes run.
+    ///     Per-tenant schedule that decides when a sweep's passes run.
     /// </summary>
     /// <value>
     ///     The schedule, or <see langword="null" /> to use <see cref="Schedule" />. The default is
@@ -94,7 +94,7 @@ public sealed class RecurringCommandHostOptions
     public ITenantRecurringSchedule? TenantSchedule { get; set; }
 
     /// <summary>
-    ///     Gets or sets what a scheduled loop does about occurrences it missed while down or busy.
+    ///     What a scheduled loop does about occurrences missed while down or busy.
     /// </summary>
     /// <value>
     ///     The default skips missed occurrences and waits for the next one.
@@ -116,7 +116,7 @@ public sealed class RecurringCommandHostOptions
         new RecurringMissedOccurrencePolicy.Skip();
 
     /// <summary>
-    ///     Gets or sets the delay after host start before the first send.
+    ///     Delay after host start before the first send.
     /// </summary>
     /// <value>
     ///     The default is <see cref="TimeSpan.Zero" />.
@@ -124,7 +124,7 @@ public sealed class RecurringCommandHostOptions
     public TimeSpan StartupDelay { get; set; } = TimeSpan.Zero;
 
     /// <summary>
-    ///     Gets or sets the delay applied after a send throws, instead of <see cref="Interval" />.
+    ///     Delay applied after a send throws, instead of <see cref="Interval" />.
     /// </summary>
     /// <value>
     ///     The default is five minutes. Must be positive.
@@ -132,7 +132,7 @@ public sealed class RecurringCommandHostOptions
     public TimeSpan ErrorBackoff { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    ///     Gets or sets the predicate that recognizes an optimistic-concurrency conflict thrown by a send.
+    ///     Predicate that recognizes an optimistic-concurrency conflict thrown by a send.
     /// </summary>
     /// <value>
     ///     The default is <see cref="IsConcurrencyOrDatabaseConflict" />. Set it when the application's persistence
@@ -149,7 +149,7 @@ public sealed class RecurringCommandHostOptions
     public Func<Exception, bool>? IsConcurrencyConflict { get; set; } = IsConcurrencyOrDatabaseConflict;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether each pass first acquires the named single-flight lease.
+    ///     Whether each pass first acquires the named single-flight lease.
     /// </summary>
     /// <value>
     ///     The default is <see langword="false" />. When <see langword="true" />, each pass tries
@@ -166,7 +166,7 @@ public sealed class RecurringCommandHostOptions
     public bool RequireLease { get; set; }
 
     /// <summary>
-    ///     Gets or sets the lease name acquired before each pass when <see cref="RequireLease" /> is
+    ///     Lease name acquired before each pass when <see cref="RequireLease" /> is
     ///     <see langword="true" />.
     /// </summary>
     /// <value>
@@ -177,7 +177,7 @@ public sealed class RecurringCommandHostOptions
     public string? LeaseName { get; set; }
 
     /// <summary>
-    ///     Gets or sets what one acquired lease single-flights: the whole loop, one tenant, or one scheduled
+    ///     What one acquired lease single-flights: the whole loop, one tenant, or one scheduled
     ///     occurrence of one tenant.
     /// </summary>
     /// <value>
@@ -188,7 +188,7 @@ public sealed class RecurringCommandHostOptions
     public RecurringLeaseScope LeaseScope { get; set; } = RecurringLeaseScope.Loop;
 
     /// <summary>
-    ///     Gets or sets the identity tenant and batch source reads run under.
+    ///     Identity that tenant and batch source reads run under.
     /// </summary>
     /// <value>
     ///     The default is <see cref="ExecutionIdentity.System" />: work the library starts itself, with no principal
@@ -202,7 +202,7 @@ public sealed class RecurringCommandHostOptions
     public ExecutionIdentity SourceIdentity { get; set; } = ExecutionIdentity.System;
 
     /// <summary>
-    ///     Gets or sets the port that builds the stable key identifying one scheduled occurrence.
+    ///     Port that builds the stable key identifying one scheduled occurrence.
     /// </summary>
     /// <value>
     ///     The port, or <see langword="null" /> for <see cref="DefaultRecurringOccurrenceKey" />. The default is
@@ -223,6 +223,7 @@ public sealed class RecurringCommandHostOptions
     ///     <see langword="true" /> when the exception graph reports a lost race; otherwise,
     ///     <see langword="false" />.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="exception" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     Two instances running the same pass inside one database transaction can also collide in the database
     ///     itself: one of them is chosen as a deadlock victim or fails serialization, which is the same lost race as
@@ -244,6 +245,7 @@ public sealed class RecurringCommandHostOptions
     ///     <see langword="true" /> when the exception, an inner exception, or an exception aggregated in an
     ///     <see cref="AggregateException" /> has a type name ending in <c>ConcurrencyException</c>.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="exception" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     Matching by name keeps this package free of persistence references while recognizing the conflict types common
     ///     .NET persistence libraries throw, such as <c>DbUpdateConcurrencyException</c> from Entity Framework Core and

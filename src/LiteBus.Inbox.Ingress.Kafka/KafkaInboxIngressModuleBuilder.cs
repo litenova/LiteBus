@@ -4,23 +4,39 @@ using LiteBus.Inbox.Ingress;
 namespace LiteBus.Inbox.Ingress.Kafka;
 
 /// <summary>
-///     Configures services registered by <see cref="KafkaInboxIngressModule" />.
+///     Configures Kafka inbox ingress services for <see cref="KafkaInboxIngressModule" />.
 /// </summary>
+/// <example>
+///     Configure Kafka ingress for order events:
+///     <code>
+///         builder.UseOptions(new KafkaInboxIngressOptions { Destination = "orders.inbox" });
+///     </code>
+/// </example>
 public sealed class KafkaInboxIngressModuleBuilder
 {
     /// <summary>
-    ///     Gets the ingress options that will be registered for the Kafka consumer.
+    ///     Gets the ingress options registered for the Kafka consumer.
     /// </summary>
+    /// <value>
+    ///     Set by <c>UseOptions</c>. Module build fails when no value was set.
+    /// </value>
     public KafkaInboxIngressOptions Options { get; private set; } = null!;
 
     /// <summary>
     ///     Gets the options for the ingress background loop.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="TransportInboxIngressHostOptions" /> instance.
+    /// </value>
     public TransportInboxIngressHostOptions HostOptions { get; private set; } = new();
 
     /// <summary>
     ///     Gets a value indicating whether <see cref="TransportInboxIngressConsumer" /> is registered.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default. Set to <see langword="false" /> through
+    ///     <see cref="DisableIngressConsumer" /> to register handlers without the background consumer loop.
+    /// </value>
     public bool EnableIngressConsumer { get; private set; } = true;
 
     /// <summary>
@@ -34,10 +50,11 @@ public sealed class KafkaInboxIngressModuleBuilder
     }
 
     /// <summary>
-    ///     Replaces the Kafka inbox ingress host options.
+    ///     Configures the Kafka inbox ingress host options.
     /// </summary>
-    /// <param name="configure">The action that configures host options.</param>
+    /// <param name="configure">Configures <see cref="HostOptions" />.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> is <see langword="null" />.</exception>
     public KafkaInboxIngressModuleBuilder ConfigureHost(Action<TransportInboxIngressHostOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -46,10 +63,11 @@ public sealed class KafkaInboxIngressModuleBuilder
     }
 
     /// <summary>
-    ///     Replaces the Kafka inbox ingress options.
+    ///     Sets the Kafka ingress options used at module build.
     /// </summary>
-    /// <param name="options">The connection and topic settings.</param>
+    /// <param name="options">The destination, requeue behavior, and safety settings for Kafka ingress.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public KafkaInboxIngressModuleBuilder UseOptions(KafkaInboxIngressOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

@@ -8,47 +8,34 @@ using Npgsql;
 namespace LiteBus.Commands.Storage.PostgreSql;
 
 /// <summary>
-///     PostgreSQL-backed idempotency store with atomic claim-by-insert on the primary key.
+///     Claims idempotency keys by inserting rows on the primary key in PostgreSQL.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A claim inserts the key and lets the storage engine refuse the duplicate, which is the atomicity the
-///         contract asks for. An insert that lands is <see cref="IdempotencyClaim.Granted(string)" />. An insert
-///         refused by a row already marked applied is <see cref="IdempotencyClaim.AlreadyCompleted(string?)" /> with
-///         the stored payload, or <see cref="IdempotencyClaim.FingerprintMismatch" /> when the stored fingerprint and
-///         the incoming one are both set and differ. An insert refused by a row still waiting to settle is
-///         <see cref="IdempotencyClaim.InFlight" />: granting it would run the work twice, and answering it would
-///         report work done that might still fail.
+///         A claim inserts the key and lets the storage engine refuse the duplicate. A landed insert is
+///         <see cref="IdempotencyClaim.Granted(string)" />. A duplicate against an applied row is
+///         <see cref="IdempotencyClaim.AlreadyCompleted(string?)" /> with the stored payload, or
+///         <see cref="IdempotencyClaim.FingerprintMismatch" /> when both fingerprints are set and differ. A duplicate
+///         against a row still waiting to settle is <see cref="IdempotencyClaim.InFlight" />.
 ///     </para>
 ///     <para>
-///         An unsettled claim is held only until <see cref="PostgreSqlIdempotencyStoreOptions.ClaimTimeout" /> passes.
-///         A claimant that crashes without settling would otherwise block its key until an operator intervenes, so a
-///         claim older than the timeout is taken over: the new caller refreshes the row and is answered
-///         <see cref="IdempotencyClaim.Granted(string)" />. The takeover compares the <c>claimed_at</c> value it read,
-///         so two callers racing to take over the same expired claim cannot both win.
+///         An unsettled claim expires after <see cref="PostgreSqlIdempotencyStoreOptions.ClaimTimeout" />. The next
+///         caller takes the expired row over and is granted it, and the takeover compares the <c>claimed_at</c> value
+///         it read, so two racing takeovers cannot both win. Every grant carries a token fenced into the row: a
+///         completion or release lands only while the row still carries that token, so a settle after a takeover is a
+///         no-op. Completing a key the caller does not hold inserts nothing.
 ///     </para>
 ///     <para>
-///         Every grant carries a token fenced into the row, and a settle lands only while the row still carries it. A
-///         completion or release that arrives after a takeover is a no-op instead of marking the new claimant's work
-///         applied or freeing its live claim. Completing a key the caller does not hold inserts nothing, so a late
-///         settle cannot leave an applied row with no fingerprint behind.
+///         Nothing here expires an applied key. Retention belongs to the application: purge applied rows with a
+///         retention job once repeats stop being plausible, using <c>completed_at</c> as the cutoff.
 ///     </para>
 ///     <para>
-///         Nothing here expires an applied key. The contract leaves retention to the application because only the
-///         application knows how long a repeat is still plausible. Purge applied rows with a retention job once repeats
-///         stop being plausible; the <c>completed_at</c> column exists so that job has a cutoff.
-///     </para>
-///     <para>
-///         Each call runs on its own connection, so the claim is not atomic with the change the handler applies. A
-///         crash between the claim commit and the handler commit leaves the key claimed for work that never happened,
-///         and the completion handler settles the key only when the mediation ends inside this process. Commands whose
-///         handler joins an application transaction should claim through that same unit of work with a store that can
-///         see it; this store suits commands applied without one.
-///     </para>
-///     <para>
-///         This store commits its own writes on its own connection, separately from the application's unit of work,
-///         so it implements <see cref="ISeparatelyCommittedIdempotencyStore" /> and LiteBus settles its keys after
-///         the unit of work commits.
+///         Each call runs on its own connection, separate from the application's unit of work, so the claim is not
+///         atomic with the change the handler applies. A crash between the claim commit and the handler commit leaves
+///         the key claimed for work that never happened. Commands whose handler joins an application transaction
+///         should claim through that same unit of work; this store suits commands applied without one. The store
+///         implements <see cref="ISeparatelyCommittedIdempotencyStore" />, so LiteBus settles its keys after the unit
+///         of work commits.
 ///     </para>
 /// </remarks>
 public sealed class PostgreSqlIdempotencyStore : ISeparatelyCommittedIdempotencyStore
@@ -60,11 +47,16 @@ public sealed class PostgreSqlIdempotencyStore : ISeparatelyCommittedIdempotency
     private readonly string _tableName;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlIdempotencyStore" /> class.
+    ///     Creates a store that claims idempotency keys by inserting rows on the PostgreSQL data source.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The idempotency store options.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><c>options</c> carries a claim timeout that is zero or negative.</exception>
+    /// <param name="dataSource">The data source claim statements open connections from.</param>
+    /// <param name="options">
+    ///     The table, schema bootstrap, and claim timeout options. When <see langword="null" />, default options apply.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="options" /> carries a claim timeout that is zero or negative.
+    /// </exception>
     public PostgreSqlIdempotencyStore(
         NpgsqlDataSource dataSource,
         PostgreSqlIdempotencyStoreOptions? options = null)

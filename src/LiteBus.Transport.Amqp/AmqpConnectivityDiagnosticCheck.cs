@@ -15,9 +15,12 @@ public sealed class AmqpConnectivityDiagnosticCheck : IDiagnosticCheck
     private readonly IAmqpConnectionManager _connectionManager;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpConnectivityDiagnosticCheck" /> class.
+    ///     Creates a connectivity check using the shared AMQP connection manager.
     /// </summary>
-    /// <param name="connectionManager">The connection manager used to open the shared broker connection.</param>
+    /// <param name="connectionManager">Connection manager used to open the shared broker connection.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionManager" /> is <see langword="null" />.
+    /// </exception>
     public AmqpConnectivityDiagnosticCheck(IAmqpConnectionManager connectionManager)
     {
         ArgumentNullException.ThrowIfNull(connectionManager);
@@ -25,15 +28,14 @@ public sealed class AmqpConnectivityDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Stable probe name reported to operators.
     /// </summary>
     public string Name => "transport.amqp.connectivity";
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Broker connectivity exceptions are mapped to unhealthy results explicitly. The final
-    ///     <see cref="Exception" /> handler covers unexpected failures because diagnostic probes must not throw to
-    ///     callers.
+    ///     Broker connectivity failures and unexpected failures map to unhealthy results. Cancellation requested by
+    ///     the caller propagates.
     /// </remarks>
     public async Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken = default)
     {

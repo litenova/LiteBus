@@ -15,7 +15,7 @@ public sealed class RecurringCommandDeclaration<TCommand>
     where TCommand : notnull
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandDeclaration{TCommand}" /> class.
+    ///     Registers one command for repeated sending with its factory and host options.
     /// </summary>
     /// <param name="commandFactory">Produces the command instance sent on each pass.</param>
     /// <param name="hostOptions">The lifecycle and timing settings for the loop.</param>
@@ -40,7 +40,7 @@ public sealed class RecurringCommandDeclaration<TCommand>
     }
 
     /// <summary>
-    ///     Gets the factory that produces the command instance sent on each pass.
+    ///     Factory that produces the command instance sent on each pass.
     /// </summary>
     /// <value>
     ///     Called once per pass rather than once at registration, so a command carrying a timestamp or a fresh
@@ -49,12 +49,13 @@ public sealed class RecurringCommandDeclaration<TCommand>
     public Func<TCommand> CommandFactory { get; }
 
     /// <summary>
-    ///     Gets the lifecycle and timing settings for the loop.
+    ///     Lifecycle and timing settings for the loop.
     /// </summary>
+    /// <value>The host options supplied for this command at registration.</value>
     public RecurringCommandHostOptions HostOptions { get; }
 
     /// <summary>
-    ///     Gets the function that computes the identity one pass sends for from the command it built.
+    ///     Function that computes the identity one pass sends with, from the command it built.
     /// </summary>
     /// <value>
     ///     The function, or <see langword="null" /> when passes send without an identity and the mediation resolves it

@@ -4,31 +4,48 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents an asynchronous error handler for messages of type <typeparamref name="TMessage" />
-///     and results of type <typeparamref name="TMessageResult" />.
-///     This interface should be implemented to handle exceptions that occur during the processing of messages.
+///     Handles errors thrown while mediating <typeparamref name="TMessage" />.
 /// </summary>
-/// <typeparam name="TMessage">The type of the message that this error handler is applicable to.</typeparam>
-/// <typeparam name="TMessageResult">The type of the result produced by the message processing.</typeparam>
+/// <typeparam name="TMessage">The message type this error handler runs for.</typeparam>
+/// <typeparam name="TMessageResult">The result type the message produces.</typeparam>
+/// <remarks>
+///     Setting the outcome to <see cref="MessageErrorOutcome.Handled" /> suppresses the original exception and
+///     returns the handled result to the caller. Leaving the outcome as
+///     <see cref="MessageErrorOutcome.Unhandled" /> rethrows the original exception after every error handler has run.
+/// </remarks>
+/// <example>
+///     Suppress a failed payment capture by returning a handled result:
+///     <code><![CDATA[
+/// public sealed class PaymentCaptureErrorHandler : IMessageErrorHandler<CapturePayment, PaymentReceipt>
+/// {
+///     public Task HandleErrorAsync(MessageErrorContext<CapturePayment, PaymentReceipt> context, CancellationToken cancellationToken)
+///     {
+///         context.Outcome = MessageErrorOutcome.Handled;
+///         context.HandledResult = new PaymentReceipt(context.Message.PaymentId, Failed: true);
+///         return Task.CompletedTask;
+///     }
+/// }
+///     ]]></code>
+/// </example>
 public interface IMessageErrorHandler<TMessage, TMessageResult> : IMessageErrorHandler where TMessage : notnull
 {
     /// <summary>
-    ///     Adapts the untyped runtime context to the handler's typed context while preserving shared outcome state.
+    ///     Adapts the untyped runtime context to the typed context while preserving shared outcome state.
     /// </summary>
     /// <param name="context">The message, exception, and optional result observed when the error occurred.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns>A task representing the asynchronous error-handling operation.</returns>
+    /// <param name="cancellationToken">Cancels error handling before completion.</param>
+    /// <returns>A task that completes when error handling finishes.</returns>
     Task IMessageErrorHandler.HandleErrorAsync(MessageErrorContext context, CancellationToken cancellationToken)
     {
         return HandleErrorAsync(context.AsTyped<TMessage, TMessageResult>(), cancellationToken);
     }
 
     /// <summary>
-    ///     Asynchronously handles an error encountered in message processing.
+    ///     Handles an error thrown while mediating the message.
     /// </summary>
     /// <param name="context">The typed error context whose outcome state is shared with the mediation pipeline.</param>
-    /// <param name="cancellationToken">A token for cancelling the error handling operation.</param>
-    /// <returns>A task representing the asynchronous error handling operation.</returns>
+    /// <param name="cancellationToken">Cancels error handling before completion.</param>
+    /// <returns>A task that completes when error handling finishes.</returns>
     Task HandleErrorAsync(
         MessageErrorContext<TMessage, TMessageResult> context,
         CancellationToken cancellationToken = default);

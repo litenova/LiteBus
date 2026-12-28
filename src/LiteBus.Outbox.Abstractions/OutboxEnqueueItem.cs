@@ -5,7 +5,7 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Represents one event enqueue command with explicit runtime type information for contract lookup.
+///     Describes one event enqueue unit for batch writer calls.
 /// </summary>
 /// <remarks>
 ///     Use this shape for heterogeneous batch enqueues where each message may resolve to a different contract.
@@ -25,7 +25,8 @@ public sealed record OutboxEnqueueItem
     public required Type MessageType { get; init; }
 
     /// <summary>
-    ///     Gets the durable metadata applied when the message is enqueued.
+    ///     Gets the durable metadata applied when the message is enqueued. Default is
+    ///     <see cref="OutboxEnqueueMetadata.Immediate" />.
     /// </summary>
     public OutboxEnqueueMetadata Metadata { get; init; } = OutboxEnqueueMetadata.Immediate;
 
@@ -34,6 +35,7 @@ public sealed record OutboxEnqueueItem
     /// </summary>
     /// <param name="message">The message instance to serialize and store.</param>
     /// <returns>An enqueue item that uses <see cref="OutboxEnqueueMetadata.Immediate" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public static OutboxEnqueueItem From(object message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -51,6 +53,9 @@ public sealed record OutboxEnqueueItem
     /// <param name="message">The message instance to serialize and store.</param>
     /// <param name="messageType">The runtime message type used for contract lookup.</param>
     /// <returns>An enqueue item that uses <see cref="OutboxEnqueueMetadata.Immediate" />.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message" /> or <paramref name="messageType" /> is <see langword="null" />.
+    /// </exception>
     public static OutboxEnqueueItem From(object message, Type messageType)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -66,6 +71,9 @@ public sealed record OutboxEnqueueItem
     /// <param name="messageType">The runtime message type used for contract lookup.</param>
     /// <param name="metadata">The durable metadata applied when the event is enqueued.</param>
     /// <returns>An enqueue item carrying the supplied metadata.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message" /> or <paramref name="messageType" /> is <see langword="null" />.
+    /// </exception>
     public static OutboxEnqueueItem From(object message, Type messageType, OutboxEnqueueMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(message);

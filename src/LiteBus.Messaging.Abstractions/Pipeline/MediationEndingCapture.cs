@@ -5,24 +5,14 @@ using System.ComponentModel;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Carries how a mediation ended back to the caller that asked for a result instead of an exception.
+///     Carries how a mediation ended back to a <c>Try</c> mediator caller as a value.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Placed in <see cref="IExecutionContext.Items" /> under <see cref="ItemKey" /> by a <c>Try</c> mediator
-///         method, and filled in by the mediation strategy from the decision it already computed. The strategy is the
-///         only thing that knows the outcome, and the caller is the only thing that needs it as a value, so something
-///         has to travel between them.
-///     </para>
-///     <para>
-///         It is not read from the exception instead, because an application with a registered
-///         <see cref="IMessageRefusalMapper{TMessage,TMessageResult}" /> gets no exception at all: the mapped value is
-///         returned and a denial would read as a success. The capture reports the outcome either way.
-///     </para>
-///     <para>
-///         Nothing an application writes should name this. It is public because the mediation strategies and the
-///         semantic mediators are separate assemblies.
-///     </para>
+///     Placed in <see cref="IExecutionContext.Items" /> under <see cref="ItemKey" /> by a <c>Try</c>
+///     method and filled in by the mediation strategy from its decision. The outcome is not read from
+///     an exception because a registered <see cref="IMessageRefusalMapper{TMessage, TMessageResult}" />
+///     returns a mapped value and no exception. Framework hook: public because mediation strategies
+///     and semantic mediators are separate assemblies. Applications should not name this type.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class MediationEndingCapture
@@ -33,48 +23,46 @@ public sealed class MediationEndingCapture
     public const string ItemKey = "__LiteBus.Mediation.Ending";
 
     /// <summary>
-    ///     Gets or sets how the mediation ended.
+    ///     How the mediation ended. Default is <see cref="MediationOutcome.Succeeded" />.
     /// </summary>
     public MediationOutcome Outcome { get; set; } = MediationOutcome.Succeeded;
 
     /// <summary>
-    ///     Gets or sets why the pipeline stopped, when it stopped.
+    ///     Why the pipeline stopped, when it stopped. <see langword="null" /> otherwise.
     /// </summary>
     public string? Reason { get; set; }
 
     /// <summary>
-    ///     Gets or sets the machine-readable code the decision supplied.
+    ///     Machine-readable code supplied by the decision, or <see langword="null" /> when none was supplied.
     /// </summary>
     public string? Code { get; set; }
 
     /// <summary>
-    ///     Gets or sets the failures the validator stage collected.
+    ///     Validation failures collected for this mediation. Empty by default.
     /// </summary>
     public IReadOnlyList<ValidationFailure> Failures { get; set; } = [];
 
     /// <summary>
-    ///     Gets the pre stages that ran, in the order they ran.
+    ///     Pre-stages that ran in this mediation, in the order they ran.
     /// </summary>
     /// <remarks>
-    ///     This is the part of a mediation no consumer can observe from outside. When the whole point of the library
-    ///     is that behavior moved into named stages, asserting which stages ran is exactly what a test of that
-    ///     behavior wants, and nothing but the stage runner knows it.
+    ///     Recorded by the stage runner through <see cref="RecordStage" />. Empty unless a caller
+    ///     installed this capture. Lets a test assert which stages ran.
     /// </remarks>
     public List<PreStage> StagesRun { get; } = [];
 
     /// <summary>
-    ///     Gets or sets the handler that stopped the mediation, when one did.
+    ///     Handler type that stopped the mediation, or <see langword="null" /> when none did.
     /// </summary>
     public Type? DecidedBy { get; set; }
 
     /// <summary>
-    ///     Records the ending a mediation strategy observed.
+    ///     Records a pipeline decision ending into the installed capture, when one is present.
     /// </summary>
-    /// <param name="executionContext">The execution context the mediation ran under.</param>
-    /// <param name="decision">The decision that stopped the pipeline.</param>
+    /// <param name="executionContext">Execution context the mediation ran under.</param>
+    /// <param name="decision">Decision that stopped the pipeline.</param>
     /// <remarks>
-    ///     A no-op when no capture is present, which is every ordinary mediation. Only a <c>Try</c> call installs one,
-    ///     so the cost on the normal path is one dictionary lookup.
+    ///     No-op when no capture is installed. Only a <c>Try</c> call installs one.
     /// </remarks>
     public static void Record(IExecutionContext executionContext, PipelineDecision decision)
     {
@@ -91,13 +79,12 @@ public sealed class MediationEndingCapture
     }
 
     /// <summary>
-    ///     Records the ending a mediation strategy observed when a classifier recognized a fault.
+    ///     Records a classifier refusal ending into the installed capture, when one is present.
     /// </summary>
-    /// <param name="executionContext">The execution context the mediation ran under.</param>
-    /// <param name="refusal">The refusal the classifier returned.</param>
+    /// <param name="executionContext">Execution context the mediation ran under.</param>
+    /// <param name="refusal">Refusal returned by the classifier.</param>
     /// <remarks>
-    ///     A no-op when no capture is present, which is every ordinary mediation. Only a <c>Try</c> call installs one,
-    ///     so the cost on the normal path is one dictionary lookup.
+    ///     No-op when no capture is installed. Only a <c>Try</c> call installs one.
     /// </remarks>
     public static void Record(IExecutionContext executionContext, Refusal refusal)
     {
@@ -114,12 +101,12 @@ public sealed class MediationEndingCapture
     }
 
     /// <summary>
-    ///     Records that one pre stage ran.
+    ///     Appends <paramref name="stage" /> to the installed capture's stage list, when one is present.
     /// </summary>
-    /// <param name="executionContext">The execution context the mediation is running under.</param>
-    /// <param name="stage">The stage that ran.</param>
+    /// <param name="executionContext">Execution context the mediation is running under.</param>
+    /// <param name="stage">Pre-stage that ran.</param>
     /// <remarks>
-    ///     A no-op when no capture is present, which is every ordinary mediation.
+    ///     No-op when no capture is installed. Only a <c>Try</c> call installs one.
     /// </remarks>
     public static void RecordStage(IExecutionContext executionContext, PreStage stage)
     {

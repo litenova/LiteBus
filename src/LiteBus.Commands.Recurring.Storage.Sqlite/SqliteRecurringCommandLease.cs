@@ -38,13 +38,14 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringCommandLease" /> class.
+    ///     Creates a lease whose table, lease duration, and renewal interval come from the options.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The lease table, schema bootstrap, and timing options.</param>
+    /// <param name="connectionFactory">The factory that opens SQLite writes under <c>BEGIN IMMEDIATE</c>.</param>
+    /// <param name="options">The lease table, schema bootstrap, and timing options, or <see langword="null" /> for defaults.</param>
     /// <param name="logger">Records renewal failures and stolen leases, or <see langword="null" /> to discard them.</param>
     /// <param name="timeProvider">The optional clock used for UTC tick timestamps and renewal delays.</param>
     /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A table name in <paramref name="options" /> is null, empty, or whitespace.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     The configured lease duration or effective renewal interval is zero or negative.
     /// </exception>
@@ -166,7 +167,7 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
         private int _disposed;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="LeaseHandle" /> class and starts its renewal loop.
+        ///     Creates a handle for one acquired lease row and starts background renewal for it.
         /// </summary>
         /// <param name="connectionFactory">The SQLite connection factory.</param>
         /// <param name="tableName">The quoted leases table name.</param>
@@ -176,6 +177,14 @@ public sealed class SqliteRecurringCommandLease : IRecurringCommandLease, IAsync
         /// <param name="renewInterval">How often the row is renewed while the handle is alive.</param>
         /// <param name="logger">Records renewal failures and stolen leases.</param>
         /// <param name="timeProvider">The clock used for UTC tick timestamps and renewal delays.</param>
+        /// <exception cref="ArgumentNullException">
+        ///     <paramref name="connectionFactory" />, <paramref name="logger" />, or <paramref name="timeProvider" /> is
+        ///     <see langword="null" />.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        ///     <paramref name="tableName" />, <paramref name="leaseName" />, or <paramref name="holder" /> is null, empty,
+        ///     or whitespace.
+        /// </exception>
         public LeaseHandle(
             SqliteConnectionFactory connectionFactory,
             string tableName,

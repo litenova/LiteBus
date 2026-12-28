@@ -3,22 +3,14 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Declares the transport-neutral refusal an exception type maps to when it escapes a handler.
+///     Transport-neutral refusal that an exception type maps to when it escapes a handler.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Apply this attribute to an <see cref="Exception" /> subclass to state the refusal code, kind, title, and
-///         retryability beside the failure it describes, then call
-///         <c>IRefusalWriter.AddFromAssembly</c> during module configuration to register every attributed exception
-///         type in the assembly. One attribute declares one refusal for one exception type.
-///     </para>
-///     <para>
-///         <c>kind</c> names a <see cref="RefusalKind" />: <c>Denied</c>, <c>Invalid</c>,
-///         <c>Conflict</c>, <c>NotFound</c>, or <c>Unavailable</c>. The kind travels as its name because an attribute
-///         argument cannot carry a <see cref="RefusalKind" /> record; registration resolves the name back to the
-///         kind, and an unknown name fails composition. Prefer
-///         <c>nameof(RefusalKind.Invalid)</c> over a literal so a rename breaks the build instead of the host.
-///     </para>
+///     Apply the attribute to an <see cref="Exception" /> subclass for its refusal code, kind, title,
+///     and retryability, then register attributed types in an assembly during module configuration.
+///     One attribute declares one refusal for one exception type. Registration resolves
+///     <c>kind</c> by name to a <see cref="RefusalKind" /> and fails composition on an
+///     unknown name. Prefer <c>nameof(RefusalKind.Invalid)</c> over a literal.
 /// </remarks>
 /// <example>
 ///     <code><![CDATA[
@@ -30,12 +22,19 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class RefusalMappingAttribute : Attribute
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalMappingAttribute" /> class.
+    ///     Creates a refusal mapping for one exception type.
     /// </summary>
-    /// <param name="code">The exact refusal code, or a prefix pattern ending in <c>.*</c>.</param>
-    /// <param name="kind">The <see cref="RefusalKind" /> name: <c>Denied</c>, <c>Invalid</c>, <c>Conflict</c>, <c>NotFound</c>, or <c>Unavailable</c>.</param>
-    /// <param name="title">The stable short title.</param>
-    /// <param name="retryable">Whether retrying the same request can succeed.</param>
+    /// <param name="code">Exact refusal code, or a prefix pattern ending in <c>.*</c>.</param>
+    /// <param name="kind">
+    ///     <see cref="RefusalKind" /> name: <c>Denied</c>, <c>Invalid</c>, <c>Conflict</c>, <c>NotFound</c>,
+    ///     or <c>Unavailable</c>.
+    /// </param>
+    /// <param name="title">Stable short title for the refusal.</param>
+    /// <param name="retryable">Whether retrying the same request can succeed. Default is <see langword="false" />.</param>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="code" />, <paramref name="kind" />, or <paramref name="title" /> is
+    ///     <see langword="null" />, empty, or whitespace.
+    /// </exception>
     public RefusalMappingAttribute(string code, string kind, string title, bool retryable = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
@@ -49,22 +48,22 @@ public sealed class RefusalMappingAttribute : Attribute
     }
 
     /// <summary>
-    ///     Gets the exact refusal code, or a prefix pattern ending in <c>.*</c>.
+    ///     Exact refusal code, or a prefix pattern ending in <c>.*</c>.
     /// </summary>
     public string Code { get; }
 
     /// <summary>
-    ///     Gets the <see cref="RefusalKind" /> name this mapping resolves to at registration.
+    ///     <see cref="RefusalKind" /> name this mapping resolves to at registration.
     /// </summary>
     public string Kind { get; }
 
     /// <summary>
-    ///     Gets the stable short title.
+    ///     Stable short title for the refusal.
     /// </summary>
     public string Title { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether retrying the same request can succeed.
+    ///     Whether retrying the same request can succeed. Default is <see langword="false" />.
     /// </summary>
     public bool Retryable { get; }
 }

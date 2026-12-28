@@ -3,20 +3,16 @@ using System;
 namespace LiteBus.Commands.Storage.Marten;
 
 /// <summary>
-///     Configures the Marten idempotency store claim timeout.
+///     Holds the claim timeout for the Marten idempotency store.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Adjusted through the <c>configure</c> action on
-///         <see cref="CommandModuleBuilderMartenExtensions.UseMartenIdempotencyStore(CommandModuleBuilder, Action{MartenIdempotencyStoreOptions})" />.
-///         The properties are settable rather than init-only so that action can assign them, the same shape the
-///         LiteBus host options use.
-///     </para>
+///     Assign properties through the <c>configure</c> action on
+///     <see cref="CommandModuleBuilderMartenExtensions.UseMartenIdempotencyStore(CommandModuleBuilder, Action{MartenIdempotencyStoreOptions})" />.
 /// </remarks>
 public sealed class MartenIdempotencyStoreOptions
 {
     /// <summary>
-    ///     Gets or sets how long an unsettled claim blocks its key before another claimant may take it over.
+    ///     Blocks an unsettled claim key for this duration before another claimant may take it over.
     /// </summary>
     /// <value>
     ///     The default is five minutes. Must be positive. Keep it longer than the longest mediation that claims

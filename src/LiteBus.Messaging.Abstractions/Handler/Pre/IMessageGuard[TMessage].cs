@@ -6,32 +6,28 @@ namespace LiteBus.Messaging.Abstractions;
 /// <summary>
 ///     Decides whether a message is permitted to proceed.
 /// </summary>
-/// <typeparam name="TMessage">The type of message this guard runs for.</typeparam>
+/// <typeparam name="TMessage">The message type this guard runs for.</typeparam>
 /// <remarks>
 ///     <para>
-///         A guard is a precondition that denies: it answers "may this happen", and nothing else. Whether the answer is
-///         already known belongs to <see cref="IMessageShortcut{TMessage}" />, and whether the message is well-formed
-///         belongs to <see cref="IMessageValidator{TMessage}" />. The split is what lets the framework run every guard
-///         before either, so a cached answer can never reach a caller that a guard would have denied, whatever
-///         priorities are written.
-///     </para>
-///     <para>
-///         The stage stops at the first denial, because one reason is enough for a caller who is not allowed to
-///         proceed. The validator stage aggregates instead, because a caller fixing a malformed message wants every
-///         failure at once.
-///     </para>
-///     <para>
-///         Because the judgment is a return value, the compiler requires it. Nothing after the judgment runs by
-///         accident, and an expected control-flow path stays off the exception path.
-///     </para>
-///     <para>
-///         One contract fits every message, including one that produces a result, because a denial does not owe the
-///         caller the value the main handler would have produced. Register an
-///         <see cref="IMessageRefusalMapper{TMessage,TMessageResult}" /> when the application hands the caller a failed
-///         result object instead of raising <see cref="LiteBusMessageDeniedException" />; the mapping then lives in one
-///         place rather than in each guard.
+///         Guards run before validators and shortcuts, and the stage stops at the first denial. A denial carries no result. Register an
+///         <c>IMessageRefusalMapper&lt;TMessage, TMessageResult&gt;</c> to return a failed result instead of raising
+///         <see cref="LiteBusMessageDeniedException" />.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Deny payments above a limit:
+///     <code><![CDATA[
+/// public sealed class PaymentLimitGuard : IMessageGuard<CapturePayment>
+/// {
+///     public Task<Verdict> DecideAsync(CapturePayment message, CancellationToken cancellationToken)
+///     {
+///         return Task.FromResult(message.Amount <= 1000m
+///             ? Verdict.Allow
+///             : Verdict.Deny("Payments above the limit need a second approver.", code: "SECOND_APPROVER"));
+///     }
+/// }
+///     ]]></code>
+/// </example>
 public interface IMessageGuard<in TMessage> : IMessagePreStageHandler
     where TMessage : notnull
 {
@@ -39,7 +35,7 @@ public interface IMessageGuard<in TMessage> : IMessagePreStageHandler
     ///     Decides whether the message is permitted to proceed.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the decision before completion.</param>
     /// <returns>The verdict that allows or denies the message.</returns>
     Task<Verdict> DecideAsync(TMessage message, CancellationToken cancellationToken = default);
 }

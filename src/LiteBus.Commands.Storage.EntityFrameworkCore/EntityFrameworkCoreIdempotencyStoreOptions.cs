@@ -9,7 +9,7 @@ namespace LiteBus.Commands.Storage.EntityFrameworkCore;
 public sealed class EntityFrameworkCoreIdempotencyStoreOptions
 {
     /// <summary>
-    ///     Gets or sets the optional database schema name that contains the idempotency records table.
+    ///     Database schema name that contains the idempotency records table.
     /// </summary>
     /// <value>
     ///     When <see langword="null" /> or whitespace, no explicit schema is configured in the model so each provider
@@ -18,26 +18,33 @@ public sealed class EntityFrameworkCoreIdempotencyStoreOptions
     public string? SchemaName { get; set; }
 
     /// <summary>
-    ///     Gets or sets the table name that stores command idempotency records.
+    ///     Table name that stores command idempotency records.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_idempotency_keys</c>. Must be non-blank.
+    /// </value>
     public string TableName { get; set; } = "litebus_idempotency_keys";
 
     /// <summary>
-    ///     Gets or sets how long an unsettled claim blocks its key before a new caller may take it over.
+    ///     Duration an unsettled claim blocks its key before another caller may take it over.
     /// </summary>
     /// <value>
-    ///     The claim timeout, defaulting to five minutes. Must be positive.
+    ///     Default is five minutes. Must be positive.
     /// </value>
     public TimeSpan ClaimTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    ///     Gets or sets an optional storage provider override.
+    ///     Optional storage provider override that replaces provider detection from the <c>DbContext</c>.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default, which detects the provider from the <c>DbContext</c>.
+    /// </value>
     public EfCoreStorageProvider? Provider { get; set; }
 
     /// <summary>
-    ///     Validates the configured values before the store is used.
+    ///     Checks the configured values before the store is used.
     /// </summary>
+    /// <exception cref="ArgumentException"><see cref="TableName" /> is null, empty, or whitespace.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="ClaimTimeout" /> is zero or negative.</exception>
     public void Validate()
     {

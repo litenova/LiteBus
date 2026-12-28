@@ -28,7 +28,7 @@ public sealed class TestOutboxStore :
     private readonly InMemoryOutboxStore _inner;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TestOutboxStore" /> class.
+    ///     Creates a store over a backing in-memory store with <paramref name="options" /> limits when supplied.
     /// </summary>
     /// <param name="options">Optional store limits applied to the backing in-memory implementation.</param>
     /// <param name="timeProvider">Optional clock used for lease expiry when requests omit an explicit timestamp.</param>
@@ -145,8 +145,9 @@ public sealed class TestOutboxStore :
     /// <summary>
     ///     Gets the stored envelope for the supplied message identifier.
     /// </summary>
-    /// <param name="messageId">The message identifier.</param>
+    /// <param name="messageId">The identifier of the stored envelope to return.</param>
     /// <returns>The stored envelope.</returns>
+    /// <exception cref="KeyNotFoundException">No stored envelope has identifier <paramref name="messageId" />.</exception>
     public OutboxEnvelope Get(Guid messageId)
     {
         return _inner.Get(messageId);

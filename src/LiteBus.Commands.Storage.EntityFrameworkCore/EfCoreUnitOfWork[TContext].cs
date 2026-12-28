@@ -32,9 +32,10 @@ public sealed class EfCoreUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkBoundar
     private IDbContextTransaction? _transaction;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreUnitOfWork{TContext}" /> class.
+    ///     Creates the unit of work over the scoped context shared with handlers in the mediation scope.
     /// </summary>
-    /// <param name="dbContext">The scoped database context shared with handlers in the mediation scope.</param>
+    /// <param name="dbContext">Scoped database context shared with handlers in the mediation scope.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContext" /> is <see langword="null" />.</exception>
     public EfCoreUnitOfWork(TContext dbContext)
     {
         ArgumentNullException.ThrowIfNull(dbContext);

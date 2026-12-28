@@ -18,12 +18,16 @@ public sealed class PostgreSqlTransactionalOutboxParticipant
     private readonly TransactionalWriteMode _writeMode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlTransactionalOutboxParticipant" /> class.
+    ///     Creates a <see cref="PostgreSqlTransactionalOutboxParticipant" /> that resolves a bound store from
+    ///     <paramref name="transactionProvider" /> for the current scope.
     /// </summary>
-    /// <param name="registration">The PostgreSQL store registration.</param>
+    /// <param name="registration">The PostgreSQL store registration that creates bound stores.</param>
     /// <param name="singletonStore">The singleton outbox store registered for processors and auto-commit enqueue.</param>
-    /// <param name="transactionProvider">The optional ambient transaction provider supplied by the application.</param>
+    /// <param name="transactionProvider">The optional ambient transaction provider supplied by the application, or <see langword="null" /> when none is bound.</param>
     /// <param name="writeMode">The transactional write mode configured on the module builder.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="registration" /> or <paramref name="singletonStore" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlTransactionalOutboxParticipant(
         PostgreSqlOutboxStoreRegistration registration,
         IOutboxStore singletonStore,
@@ -45,8 +49,8 @@ public sealed class PostgreSqlTransactionalOutboxParticipant
     /// </summary>
     /// <returns>The bound store when an ambient transaction is active, or the singleton store when fallback is enabled.</returns>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when <see cref="TransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient transaction
-    ///     is active.
+    ///     <see cref="TransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient transaction is
+    ///     active in the current scope.
     /// </exception>
     public ITransactionalOutboxStore ResolveStore()
     {

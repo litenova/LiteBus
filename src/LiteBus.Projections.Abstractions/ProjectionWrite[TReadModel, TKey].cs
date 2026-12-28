@@ -4,8 +4,15 @@ using System.Linq.Expressions;
 namespace LiteBus.Projections.Abstractions;
 
 /// <summary>
-///     Represents one atomic write operation emitted by a stateless <see cref="IProjection{TReadModel, TKey, TEvent}" />.
+///     One atomic read-model write emitted by a stateless projection. The transaction runner
+///     applies each write in list order inside the projection transaction.
 /// </summary>
+/// <remarks>
+///     <see cref="Upsert" /> replaces unconditionally, <see cref="InsertIfAbsent" /> writes
+///     only to a free key, <see cref="UpsertIfNewer" /> writes only when its source version is
+///     strictly newer than the stored version, and <see cref="Delete" /> and
+///     <see cref="DeleteWhere" /> remove rows.
+/// </remarks>
 /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
 /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
 public abstract record ProjectionWrite<TReadModel, TKey>

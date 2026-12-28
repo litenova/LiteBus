@@ -16,14 +16,14 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class UrnProblemTypeFormatter : IProblemTypeFormatter
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="UrnProblemTypeFormatter" /> class.
+    ///     Creates a formatter that builds problem types as <c>urn:litebus:</c> identifiers.
     /// </summary>
     public UrnProblemTypeFormatter()
     {
     }
 
     /// <summary>
-    ///     Gets the shared formatter used unless the application configures another one.
+    ///     Shared formatter used unless the application configures another one.
     /// </summary>
     public static UrnProblemTypeFormatter Default { get; } = new();
 

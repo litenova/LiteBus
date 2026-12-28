@@ -7,7 +7,7 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Auditing.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite audit store.
+///     Registers the SQLite audit store with the auditing module.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -26,9 +26,9 @@ public sealed class SqliteAuditModule : IModule
     private readonly Action<SqliteAuditModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditModule" /> class.
+    ///     Creates the SQLite audit module from a configuration action.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configuration action run at Build time to supply the connection factory and table options.</param>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public SqliteAuditModule(Action<SqliteAuditModuleBuilder> builder)
     {

@@ -31,7 +31,8 @@ public sealed class PostgreSqlConstraintRefusalClassifier : IFaultRefusalClassif
     private readonly Dictionary<string, string> _constraintCodes;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlConstraintRefusalClassifier" /> class.
+    ///     Creates a <see cref="PostgreSqlConstraintRefusalClassifier" /> that maps the constraints in
+    ///     <paramref name="constraintCodes" /> to denial refusal codes.
     /// </summary>
     /// <param name="constraintCodes">
     ///     The constraint names to recognize, each mapped to the refusal code reported for it. Compared with
@@ -46,9 +47,9 @@ public sealed class PostgreSqlConstraintRefusalClassifier : IFaultRefusalClassif
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlConstraintRefusalClassifier" /> class.
+    ///     Creates a <see cref="PostgreSqlConstraintRefusalClassifier" /> from <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The options carrying the constraint names to recognize.</param>
+    /// <param name="options">The options that carry the constraint names to recognize.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public PostgreSqlConstraintRefusalClassifier(Options options)
         : this(ResolveConstraintCodes(options))

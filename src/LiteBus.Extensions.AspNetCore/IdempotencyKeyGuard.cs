@@ -11,39 +11,35 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The idempotency shortcut reads a context-supplied key from the execution-context data store, which only a
-///         pipeline stage can write: the store belongs to one mediation and does not exist until the mediation starts.
-///         A caller outside the pipeline can only pass mediation settings, which land in the string-keyed items
-///         collection. This guard bridges the two: it runs in the guard stage, before the shortcut stage, reads the
-///         entry <see cref="CommandMediationSettingsExtensions" /> wrote, and stores it as a
-///         <see cref="SuppliedIdempotencyKey" /> the shortcut resolves.
+///         Runs in the guard stage, before the shortcut stage: reads the entry
+///         <see cref="CommandMediationSettingsExtensions" /> wrote into the mediation settings items and stores it
+///         as a <see cref="SuppliedIdempotencyKey" /> in the execution-context data store the shortcut resolves.
+///         Always allows. A mediation that carries no key passes through untouched, and a key another stage already
+///         supplied is left alone.
 ///     </para>
 ///     <para>
-///         Register it once on the command module alongside the filter, and it applies to every command indirectly:
+///         Indirect guards run before command-specific direct guards, so the header key is already present when a
+///         direct guard runs. A command-specific guard that derives its own key keeps precedence only when it
+///         overwrites unconditionally with <see cref="IHandleContextData.Set{T}(T)" />.
 ///     </para>
+/// </remarks>
+/// <example>
+///     Register the guard once on the command module, alongside the endpoint filter:
 ///     <code><![CDATA[
 /// commands.Register<IdempotencyKeyGuard>();
 /// ]]></code>
-///     <para>
-///         It always allows. A mediation that carries no key passes through untouched, so commands sent without the
-///         endpoint filter behave exactly as before. It also leaves a key another stage already supplied alone.
-///     </para>
-///     <para>
-///         This guard applies to every command indirectly, and indirect guards run before command-specific direct
-///         guards, so the header key is already present when a direct guard runs. A command-specific guard that derives
-///         its own key keeps precedence only when it overwrites unconditionally with
-///         <see cref="IHandleContextData.Set{T}(T)" />: a guard that sets only when no key is present yet
-///         silently loses to the header.
-///     </para>
-/// </remarks>
+/// </example>
 public sealed class IdempotencyKeyGuard : ICommandGuard<ICommand>
 {
     private readonly IExecutionContext _executionContext;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyKeyGuard" /> class.
+    ///     Creates a guard that hands the endpoint idempotency key to the idempotency shortcut.
     /// </summary>
     /// <param name="executionContext">The execution context of the mediation in flight.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="executionContext" /> is <see langword="null" />.
+    /// </exception>
     public IdempotencyKeyGuard(IExecutionContext executionContext)
     {
         ArgumentNullException.ThrowIfNull(executionContext);

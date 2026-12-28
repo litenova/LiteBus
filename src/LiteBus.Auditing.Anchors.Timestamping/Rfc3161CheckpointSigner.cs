@@ -40,8 +40,8 @@ namespace LiteBus.Auditing.Anchors.Timestamping;
 public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
 {
     /// <summary>
-    ///     The scheme an <see cref="AuditCheckpointSignature" /> carries when its value is an RFC 3161 time-stamp
-    ///     token. Stored on checkpoints, so it is part of the persisted contract.
+    ///     Scheme an <see cref="AuditCheckpointSignature" /> carries when its value is an RFC 3161 time-stamp token.
+    ///     Stored on checkpoints, so it is part of the persisted contract.
     /// </summary>
     public const string SignatureScheme = "rfc3161";
 
@@ -64,7 +64,7 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
     private int _disposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Rfc3161CheckpointSigner" /> class.
+    ///     Creates a signer that time-stamps audit checkpoints with RFC 3161 tokens from the configured authority.
     /// </summary>
     /// <param name="options">The time-stamping authority and token settings.</param>
     /// <param name="httpClient">
@@ -145,6 +145,12 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
+    /// <exception cref="ObjectDisposedException">The signer has been disposed.</exception>
+    /// <exception cref="Rfc3161TimestampException">
+    ///     The checkpoint carries no usable hash, the authority cannot be reached or answers with an error, or the
+    ///     authority response cannot be combined with the request.
+    /// </exception>
     public async ValueTask<AuditCheckpointSignature> SignAsync(
         AuditCheckpoint checkpoint,
         CancellationToken cancellationToken)
@@ -230,6 +236,11 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     Verification makes no network call and never throws for a missing or unusable token: those cases return
+    ///     <see langword="false" />.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
     public ValueTask<bool> VerifyAsync(AuditCheckpoint checkpoint, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);

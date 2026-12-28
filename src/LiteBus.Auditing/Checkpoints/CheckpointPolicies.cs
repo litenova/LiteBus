@@ -94,6 +94,7 @@ public static class CheckpointPolicies
     /// </summary>
     /// <param name="policies">The policies to combine. With none, a checkpoint is never due.</param>
     /// <returns>A policy that consults each given policy in order and is due when one of them is.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="policies" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException"><paramref name="policies" /> contains a <see langword="null" /> entry.</exception>
     /// <remarks>
     ///     A combined policy carries no label: a cut from it stores <see langword="null" />. For labeled rhythms, use
@@ -122,6 +123,7 @@ public static class CheckpointPolicies
     ///     The label a due cut stores on its checkpoint, or <see langword="null" /> for none.
     /// </param>
     /// <returns>A time-based policy that follows the schedule from the last checkpoint.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="schedule" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException"><paramref name="label" /> is empty or whitespace.</exception>
     public static ICheckpointPolicy OnSchedule(ISchedule schedule, string? label = null)
     {
@@ -143,6 +145,7 @@ public static class CheckpointPolicies
     ///     The label a due cut stores on its checkpoint, or <see langword="null" /> for none.
     /// </param>
     /// <returns>A time-based policy that follows the tenant schedule from the last checkpoint.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="schedule" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException"><paramref name="label" /> is empty or whitespace.</exception>
     /// <remarks>
     ///     Synchronous evaluation always returns <see langword="false" />, because resolving the tenant zone needs
@@ -268,6 +271,7 @@ public static class CheckpointPolicies
     ///     The label a due cut stores on its checkpoint, or <see langword="null" /> for none.
     /// </param>
     /// <returns>A time-based policy that follows the per-tenant daily schedule from the last checkpoint.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="zoneOf" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException"><paramref name="label" /> is empty or whitespace.</exception>
     /// <remarks>
     ///     A tenant whose zone resolves to <see langword="null" /> reads the local time as UTC.
@@ -297,6 +301,7 @@ public static class CheckpointPolicies
     ///     The label a due cut stores on its checkpoint, or <see langword="null" /> for none.
     /// </param>
     /// <returns>A time-based policy that follows the per-tenant weekly schedule from the last checkpoint.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="zoneOf" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="day" /> is not a defined weekday.</exception>
     /// <exception cref="ArgumentException"><paramref name="label" /> is empty or whitespace.</exception>
     /// <remarks>
@@ -353,7 +358,7 @@ public static class CheckpointPolicies
         private readonly string? _label;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="RecordCountCheckpointPolicy" /> class.
+        ///     Creates a policy that is due every <paramref name="recordCount" /> appended records.
         /// </summary>
         /// <param name="recordCount">How many records are appended between checkpoints.</param>
         /// <param name="label">The label a due cut stores, or <see langword="null" /> for none.</param>
@@ -385,7 +390,7 @@ public static class CheckpointPolicies
         private readonly string? _label;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TimeIntervalCheckpointPolicy" /> class.
+        ///     Creates a policy that is due once <paramref name="interval" /> has passed since the last checkpoint.
         /// </summary>
         /// <param name="interval">How long after the last checkpoint the next one is due.</param>
         /// <param name="label">The label a due cut stores, or <see langword="null" /> for none.</param>
@@ -428,7 +433,7 @@ public static class CheckpointPolicies
         private readonly ICheckpointPolicy[] _policies;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="AnyCheckpointPolicy" /> class.
+        ///     Creates a policy that is due when any policy in <paramref name="policies" /> is due.
         /// </summary>
         /// <param name="policies">The policies to combine.</param>
         public AnyCheckpointPolicy(ICheckpointPolicy[] policies)
@@ -496,7 +501,7 @@ public static class CheckpointPolicies
         private readonly string? _label;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="ScheduleCheckpointPolicy" /> class.
+        ///     Creates a policy that is due when <paramref name="schedule" /> reaches its next occurrence.
         /// </summary>
         /// <param name="schedule">The schedule whose occurrences cut checkpoints.</param>
         /// <param name="label">The label a due cut stores, or <see langword="null" /> for none.</param>
@@ -564,7 +569,7 @@ public static class CheckpointPolicies
         private readonly string? _label;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TenantScheduleCheckpointPolicy" /> class.
+        ///     Creates a policy that is due when the per-tenant <paramref name="schedule" /> reaches its next occurrence.
         /// </summary>
         /// <param name="schedule">The schedule whose per-tenant occurrences cut checkpoints.</param>
         /// <param name="label">The label a due cut stores, or <see langword="null" /> for none.</param>
@@ -626,7 +631,7 @@ public static class CheckpointPolicies
         private readonly string? _label;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TenantMetadataZoneCheckpointPolicy" /> class.
+        ///     Creates a policy whose tenant zones come from the tenant metadata provider of the deciding pass.
         /// </summary>
         /// <param name="schedule">Builds the tenant schedule from a zone resolver.</param>
         /// <param name="label">The label a due cut stores, or <see langword="null" />.</param>

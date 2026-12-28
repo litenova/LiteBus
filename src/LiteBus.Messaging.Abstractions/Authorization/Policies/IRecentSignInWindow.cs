@@ -41,7 +41,7 @@ public interface IRecentSignInWindow
     ///     Resolves the oldest sign-in the current evaluation accepts.
     /// </summary>
     /// <param name="context">The message, identity, services, and handled instant the evaluation reads.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels resolving the sign-in window before it completes.</param>
     /// <returns>The oldest sign-in the policy accepts for this evaluation.</returns>
     ValueTask<TimeSpan> GetWindowAsync(AuthorizationContext context, CancellationToken cancellationToken);
 }

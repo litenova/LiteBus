@@ -13,12 +13,12 @@ namespace LiteBus.Messaging.Abstractions;
 public readonly struct ValidationFailure : IEquatable<ValidationFailure>
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ValidationFailure" /> struct.
+    ///     Creates a failure with the given description. A blank description is rejected.
     /// </summary>
     /// <param name="message">What is wrong, written for a person.</param>
     /// <param name="member">The part of the message the failure applies to, when it applies to one.</param>
     /// <param name="code">A machine-readable code for the failure, when the validator supplies one.</param>
-    /// <exception cref="ArgumentException"><paramref name="message" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentException"><paramref name="message" /> is <see langword="null" />, empty, or whitespace.</exception>
     public ValidationFailure(string message, string? member = null, string? code = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);

@@ -1,23 +1,31 @@
 namespace LiteBus.Storage.Sqlite;
 
 /// <summary>
-///     Defines options for the LiteBus SQLite schema version metadata table.
+///     Schema version metadata table name, schema logger, and index validation options.
 /// </summary>
 public record SqliteSchemaStoreOptions
 {
     /// <summary>
-    ///     Gets the SQLite table that stores LiteBus schema version metadata.
+    ///     SQLite table that stores LiteBus schema version metadata.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_schema_versions</c>.
+    /// </value>
     public string MetadataTableName { get; init; } = "litebus_schema_versions";
 
     /// <summary>
-    ///     Gets the optional logger for schema creation, upgrade, and validation operations.
+    ///     Logger for schema creation, upgrade, and validation operations.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default, which disables schema operation logging.
+    /// </value>
     public ISqliteSchemaLogger? Logger { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether <see cref="SqliteSchemaManager.ValidateAsync" /> verifies required indexes
-    ///     exist on the store table.
+    ///     Whether <see cref="SqliteSchemaManager.ValidateAsync" /> verifies required indexes exist on the store table.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool ValidateIndexesOnStartup { get; init; } = true;
 }

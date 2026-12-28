@@ -14,6 +14,14 @@ namespace LiteBus.Testing;
 ///     All members are thread-safe. Recording properties return snapshots, so a held reference never observes later
 ///     sends and mutating it never affects the recorded history.
 /// </remarks>
+/// <example>
+///     Record a sent command and assert it was recorded:
+///     <code>
+///         var mediator = new TestCommandMediator();
+///         await mediator.SendAsync(new PlaceOrderCommand());
+///         mediator.Commands.Should().ContainSingle(command => command is PlaceOrderCommand);
+///     </code>
+/// </example>
 public sealed class TestCommandMediator : ICommandMediator
 {
     private readonly List<object> _commands = [];
@@ -25,6 +33,7 @@ public sealed class TestCommandMediator : ICommandMediator
     /// <summary>
     ///     Gets a snapshot of the commands recorded since construction or the last <see cref="Clear" /> call.
     /// </summary>
+    /// <value>One entry per sent command, in send order.</value>
     public IReadOnlyList<object> Commands
     {
         get

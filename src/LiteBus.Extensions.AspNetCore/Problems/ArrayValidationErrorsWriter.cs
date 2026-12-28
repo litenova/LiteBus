@@ -18,14 +18,14 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class ArrayValidationErrorsWriter : IValidationErrorsWriter
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ArrayValidationErrorsWriter" /> class.
+    ///     Creates a writer that writes an <c>errors</c> array with one entry per failure.
     /// </summary>
     public ArrayValidationErrorsWriter()
     {
     }
 
     /// <summary>
-    ///     Gets the shared writer used when the application configures the array validation shape.
+    ///     Shared writer used when the application configures the array validation shape.
     /// </summary>
     public static ArrayValidationErrorsWriter Default { get; } = new();
 

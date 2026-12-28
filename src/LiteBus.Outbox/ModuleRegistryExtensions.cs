@@ -6,16 +6,19 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Outbox;
 
 /// <summary>
-///     Provides extension methods for registering outbox modules.
+///     Registers the outbox module on a LiteBus composition and on a module registry.
 /// </summary>
 public static class ModuleRegistryExtensions
 {
     /// <summary>
     ///     Adds durable outbox processing to a LiteBus composition.
     /// </summary>
-    /// <param name="builder">The package-neutral LiteBus builder.</param>
-    /// <param name="builderAction">The outbox configuration callback.</param>
+    /// <param name="builder">Package-neutral LiteBus builder.</param>
+    /// <param name="builderAction">Outbox configuration callback applied to the outbox builder.</param>
     /// <returns>The current LiteBus builder.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    /// </exception>
     public static ILiteBusBuilder AddOutbox(
         this ILiteBusBuilder builder,
         Action<OutboxModuleBuilder> builderAction)
@@ -30,9 +33,12 @@ public static class ModuleRegistryExtensions
     /// <summary>
     ///     Registers the outbox module, or configures the registered one again.
     /// </summary>
-    /// <param name="moduleRegistry">The module registry.</param>
-    /// <param name="builderAction">The outbox module configuration action.</param>
+    /// <param name="moduleRegistry">Module registry.</param>
+    /// <param name="builderAction">Outbox module configuration action applied to the outbox builder.</param>
     /// <returns>The current module registry.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     <see cref="OutboxModule" /> declares its messaging dependency in the module graph, so registration order does
     ///     not affect validation. Calling this twice configures one module instead of registering a second one, so
@@ -58,8 +64,11 @@ public static class ModuleRegistryExtensions
     /// <summary>
     ///     Registers the outbox module with default settings.
     /// </summary>
-    /// <param name="moduleRegistry">The module registry.</param>
+    /// <param name="moduleRegistry">Module registry.</param>
     /// <returns>The current module registry.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="moduleRegistry" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>The complete graph validates the required messaging module.</remarks>
     public static IModuleRegistry AddOutboxModule(this IModuleRegistry moduleRegistry)
     {

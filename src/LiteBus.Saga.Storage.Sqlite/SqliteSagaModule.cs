@@ -9,16 +9,17 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Saga.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite saga store.
+///     Registers the SQLite saga store, its schema startup task, and its diagnostic check.
 /// </summary>
 public sealed class SqliteSagaModule : ISagaStorageModule
 {
     private readonly Action<SqliteSagaModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSagaModule" /> class.
+    ///     Creates a module that applies <paramref name="builder" /> during composition.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Connection and options configuration for the saga store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public SqliteSagaModule(Action<SqliteSagaModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

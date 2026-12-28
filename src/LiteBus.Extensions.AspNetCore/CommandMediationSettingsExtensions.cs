@@ -16,23 +16,23 @@ public static class CommandMediationSettingsExtensions
     /// </summary>
     /// <param name="settings">The mediation settings the endpoint passes to the command mediator.</param>
     /// <param name="context">The current HTTP request context.</param>
-    /// <returns>The settings for chaining.</returns>
+    /// <returns>The same settings, for chaining.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="settings" /> or <paramref name="context" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
-    ///     <para>
-    ///         Reads the entry <see cref="IdempotencyKeyEndpointExtensions" /> wrote and stores it in the settings
-    ///         items under the key <see cref="IdempotencyKeyGuard" /> reads. When the filter is absent, or the header
-    ///         was optional and missing, there is no entry and the settings pass through unchanged.
-    ///     </para>
-    ///     <para>
-    ///         A tenant the filter resolved travels alongside the key into the trace tenant entry, so the stored key
-    ///         is scoped to the calling tenant. Without it, two tenants sending one key string for one command share
-    ///         a store row.
-    ///     </para>
+    ///     Reads the entry <see cref="IdempotencyKeyEndpointExtensions" /> wrote and stores it in the settings
+    ///     items under the key <see cref="IdempotencyKeyGuard" /> reads. When the filter is absent, or the header
+    ///     was optional and missing, there is no entry and the settings pass through unchanged. A tenant the filter
+    ///     resolved travels alongside the key into the trace tenant entry, so the stored key is scoped to the
+    ///     calling tenant.
+    /// </remarks>
+    /// <example>
     ///     <code><![CDATA[
     /// var settings = new CommandMediationSettings().WithIdempotencyKey(context);
     /// var result = await mediator.TrySendAsync(command, settings, cancellationToken).ConfigureAwait(false);
     /// ]]></code>
-    /// </remarks>
+    /// </example>
     public static CommandMediationSettings WithIdempotencyKey(
         this CommandMediationSettings settings,
         HttpContext context)

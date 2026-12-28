@@ -42,10 +42,11 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     private bool _completed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteUnitOfWork" /> class.
+    ///     Creates a scoped unit of work over a <c>BEGIN IMMEDIATE</c> transaction.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="serviceProvider">Optional DI scope services for the unit-of-work scope.</param>
+    /// <param name="connectionFactory">Factory that opens the unit-of-work connection.</param>
+    /// <param name="serviceProvider">Scope services published with the ambient transaction. <see langword="null" /> when the scope has none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteUnitOfWork(SqliteConnectionFactory connectionFactory, IServiceProvider? serviceProvider = null)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -54,12 +55,12 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     }
 
     /// <summary>
-    ///     Gets the active SQLite connection when a unit-of-work transaction is open.
+    ///     Active SQLite connection while a unit-of-work transaction is open, or <see langword="null" /> when closed.
     /// </summary>
     public SqliteConnection? Connection => _joinedAmbientScope?.Connection ?? _lease?.Connection;
 
     /// <summary>
-    ///     Gets the active SQLite transaction when a unit-of-work transaction is open.
+    ///     Active SQLite transaction while a unit-of-work transaction is open, or <see langword="null" /> when closed.
     /// </summary>
     public SqliteTransaction? Transaction => _joinedAmbientScope?.Transaction ?? _transaction;
 

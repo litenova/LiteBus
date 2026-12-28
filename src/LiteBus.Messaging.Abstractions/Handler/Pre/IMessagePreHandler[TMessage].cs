@@ -4,32 +4,29 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Prepares a message that is going to be handled.
+///     Prepares the message before the main handler runs.
 /// </summary>
-/// <typeparam name="TMessage">The type of message this pre-handler runs for.</typeparam>
+/// <typeparam name="TMessage">The message type this pre-handler runs for.</typeparam>
 /// <remarks>
 ///     <para>
-///         This contract is named for its position rather than its role, and deliberately so: it is the one pre-stage
-///         contract whose role LiteBus does not name. Enrichment, tracing, opening a unit of work, and anything else a
-///         message needs before it is handled all live here.
-///     </para>
-///     <para>
-///         The three roles LiteBus does name have their own contracts, because the framework acts on the difference.
-///         <see cref="IMessageGuard{TMessage}" /> refuses, <see cref="IMessageValidator{TMessage}" /> reports the
-///         message malformed, and <see cref="IMessageShortcut{TMessage}" /> answers work that is already done. Reach for
-///         one of those when it fits; reach for this contract when none does.
-///     </para>
-///     <para>
-///         A pre-handler cannot stop the pipeline by returning, which is deliberate: deciding whether the work happens
-///         is a capability that belongs to the three decision stages, so a pre-handler cannot skip the work by accident.
-///         Throwing stops the pipeline and routes to error handlers, and the completion stage records the failure either
-///         way.
-///     </para>
-///     <para>
-///         This stage runs after all three decision stages, so a pre-handler only ever sees a message that every guard
-///         allowed, every validator accepted, and no shortcut answered.
+///         This stage runs after guards, validators, and shortcuts, so a pre-handler only sees a message that every guard
+///         allowed, every validator accepted, and no shortcut answered. Returning cannot stop the pipeline.
+///         Throwing stops the pipeline and routes to error handlers.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Trace a payment before the main handler runs:
+///     <code><![CDATA[
+/// public sealed class PaymentTracePreHandler : IMessagePreHandler<CapturePayment>
+/// {
+///     public Task PreHandleAsync(CapturePayment message, CancellationToken cancellationToken)
+///     {
+///         // Start the trace for the payment capture.
+///         return Task.CompletedTask;
+///     }
+/// }
+///     ]]></code>
+/// </example>
 public interface IMessagePreHandler<in TMessage> : IMessagePreStageHandler
     where TMessage : notnull
 {
@@ -37,7 +34,7 @@ public interface IMessagePreHandler<in TMessage> : IMessagePreStageHandler
     ///     Runs before the main handler.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
-    /// <returns>A task representing the asynchronous pre-handling operation.</returns>
+    /// <param name="cancellationToken">Cancels preparation before completion.</param>
+    /// <returns>A task that completes when preparation finishes.</returns>
     Task PreHandleAsync(TMessage message, CancellationToken cancellationToken = default);
 }

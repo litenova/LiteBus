@@ -8,7 +8,7 @@ using LiteBus.Saga.Abstractions;
 namespace LiteBus.Saga.OutboxIntegration;
 
 /// <summary>
-///     Provides saga configuration extensions for <see cref="OutboxModuleBuilder" />.
+///     Registers saga support and the saga wakeup scheduler on an <see cref="OutboxModuleBuilder" />.
 /// </summary>
 public static class OutboxModuleBuilderSagaExtensions
 {
@@ -16,9 +16,21 @@ public static class OutboxModuleBuilderSagaExtensions
     ///     Enables outbox saga support, the saga wakeup scheduler, the scheduled wakeup suppression hook, and the
     ///     outbox contract of <see cref="SagaOrchestratorWakeup" />.
     /// </summary>
-    /// <param name="builder">The outbox module builder.</param>
+    /// <param name="builder">The outbox module builder to enable saga support on.</param>
     /// <param name="configure">The callback that registers state mappings and selects one saga store.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="configure" /> is <see langword="null" />.
+    /// </exception>
+    /// <example>
+    ///     <code>
+    ///         <![CDATA[
+    ///         outbox.EnableSaga(saga => saga
+    ///             .MapState<OrderSagaState>("order-saga")
+    ///             .UseInMemoryStorage());
+    ///         ]]>
+    ///     </code>
+    /// </example>
     public static OutboxModuleBuilder EnableSaga(
         this OutboxModuleBuilder builder,
         Action<SagaModuleBuilder> configure)

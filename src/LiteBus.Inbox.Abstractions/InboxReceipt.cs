@@ -5,13 +5,11 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Inbox.Abstractions;
 
 /// <summary>
-///     Represents the result of accepting a message into the inbox.
+///     Records acceptance of a message into the inbox.
 /// </summary>
 /// <remarks>
-///     <para>
-///         A receipt means the store accepted the inbox envelope. It does not mean a handler has run. Return this value
-///         from an API as acceptance or tracking data, then use queries to read the state produced by later execution.
-///     </para>
+///     A receipt means the store accepted the inbox envelope. It does not mean a handler has run. Return this value
+///     from an API as acceptance or tracking data, then use queries to read the state produced by later execution.
 /// </remarks>
 [DebuggerDisplay("Id = {Id}, Outcome = {Outcome}")]
 public sealed record InboxReceipt

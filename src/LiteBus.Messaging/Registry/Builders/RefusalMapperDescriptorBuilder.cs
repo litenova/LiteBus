@@ -12,6 +12,11 @@ namespace LiteBus.Messaging.Registry.Builders;
 /// <summary>
 ///     Discovers <see cref="IRefusalMapperDescriptor" /> instances from refusal mapper types.
 /// </summary>
+/// <example>
+///     <code><![CDATA[
+/// var descriptors = new RefusalMapperDescriptorBuilder().Build(typeof(PaymentRefusalMapper));
+/// ]]></code>
+/// </example>
 public sealed class RefusalMapperDescriptorBuilder : IHandlerDescriptorBuilder
 {
     /// <inheritdoc />

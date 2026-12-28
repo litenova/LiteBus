@@ -5,29 +5,33 @@ using Microsoft.Data.Sqlite;
 namespace LiteBus.Storage.Sqlite;
 
 /// <summary>
-///     Configures the shared SQLite defaults applied to every SQLite storage bridge without its own connection.
+///     Shared connection, schema startup, and ambient transaction defaults for SQLite storage bridges.
 /// </summary>
+/// <example>
+///     Share one database file across the outbox, inbox, and saga bridges:
+///     <code>
+///         liteBus.UseSqliteDefaults(builder => builder.UseConnectionString("Data Source=orders.db"));
+///     </code>
+/// </example>
 public sealed class SqliteStorageDefaultsBuilder
 {
     /// <summary>
-    ///     Gets the shared connection factory the defaults carry, or <see langword="null" /> when none is configured yet.
+    ///     Shared connection factory, or <see langword="null" /> before a <c>Use*</c> method runs.
     /// </summary>
     public SqliteConnectionFactory? ConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether the defaults module disposes <see cref="ConnectionFactory" /> on shutdown.
+    ///     Whether the defaults module disposes <see cref="ConnectionFactory" /> on shutdown.
     /// </summary>
     internal bool OwnsConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether bridges that did not disable schema initialization register their
-    ///     schema initializers.
+    ///     Whether bridges that did not disable schema initialization register their schema initializers.
     /// </summary>
     public bool EnableSchemaInitialization { get; private set; } = true;
 
     /// <summary>
-    ///     Gets the ambient transaction mode a bridge adopts when it enables ambient registration without naming
-    ///     a different mode.
+    ///     Ambient transaction mode a bridge adopts when it enables ambient registration without naming another mode.
     /// </summary>
     public SqliteTransactionalWriteMode AmbientTransactionMode { get; private set; } =
         SqliteTransactionalWriteMode.RequireActiveTransaction;

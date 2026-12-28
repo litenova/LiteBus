@@ -35,16 +35,18 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
     private readonly bool _useExplicitClock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringCommandLease{TContext}" /> class using an EF Core
-    ///     context factory.
+    ///     Creates the lease with an EF Core context factory that supplies one context per lease operation.
     /// </summary>
-    /// <param name="dbContextFactory">The factory that creates one context per lease operation.</param>
-    /// <param name="options">Optional lease table and timing options.</param>
-    /// <param name="logger">Optional logger for renewal warnings.</param>
+    /// <param name="dbContextFactory">Factory that creates one context per lease operation.</param>
+    /// <param name="options">Lease table and timing options; a new default instance when <see langword="null" />.</param>
+    /// <param name="logger">Logger for renewal warnings; renewal warnings are discarded when <see langword="null" />.</param>
     /// <param name="timeProvider">
     ///     Optional clock for delays and deterministic lease expiry tests; when <see langword="null" />, relational
     ///     providers read the authoritative database clock.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringCommandLease(
         IDbContextFactory<TContext> dbContextFactory,
         EntityFrameworkCoreRecurringLeaseOptions? options = null,
@@ -61,13 +63,18 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringCommandLease{TContext}" /> class using a custom
-    ///     context factory delegate.
+    ///     Creates the lease with a context factory delegate that supplies one context per lease operation.
     /// </summary>
-    /// <param name="contextFactory">The delegate that creates one context per lease operation.</param>
-    /// <param name="options">Optional lease table and timing options.</param>
-    /// <param name="logger">Optional logger for renewal warnings.</param>
-    /// <param name="timeProvider">Optional clock for delays and deterministic lease expiry.</param>
+    /// <param name="contextFactory">Delegate that creates one context per lease operation.</param>
+    /// <param name="options">Lease table and timing options; a new default instance when <see langword="null" />.</param>
+    /// <param name="logger">Logger for renewal warnings; renewal warnings are discarded when <see langword="null" />.</param>
+    /// <param name="timeProvider">
+    ///     Optional clock for delays and deterministic lease expiry tests; when <see langword="null" />, relational
+    ///     providers read the authoritative database clock.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="contextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringCommandLease(
         Func<CancellationToken, Task<TContext>> contextFactory,
         EntityFrameworkCoreRecurringLeaseOptions? options = null,
@@ -441,15 +448,15 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         private int _disposed;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="LeaseHandle" /> class and starts its renewal loop.
+        ///     Creates the handle for one acquired lease and starts its background renewal loop.
         /// </summary>
-        /// <param name="contextFactory">The context factory for renewal and release.</param>
-        /// <param name="options">The lease options.</param>
-        /// <param name="leaseName">The lease name.</param>
-        /// <param name="holder">The holder identity.</param>
-        /// <param name="logger">The logger.</param>
-        /// <param name="timeProvider">The clock used for delays.</param>
-        /// <param name="useExplicitClock">Whether to use <paramref name="timeProvider" /> instead of the database clock.</param>
+        /// <param name="contextFactory">Factory that creates one context per renewal and release operation.</param>
+        /// <param name="options">Lease table and timing options.</param>
+        /// <param name="leaseName">Name of the acquired lease.</param>
+        /// <param name="holder">Identity of the holder that acquired the lease.</param>
+        /// <param name="logger">Logger for renewal failures and stolen-lease warnings.</param>
+        /// <param name="timeProvider">Clock used for renewal delays and expiry.</param>
+        /// <param name="useExplicitClock">Whether to read time from <paramref name="timeProvider" /> instead of the database clock.</param>
         public LeaseHandle(
             Func<CancellationToken, Task<TContext>> contextFactory,
             EntityFrameworkCoreRecurringLeaseOptions options,

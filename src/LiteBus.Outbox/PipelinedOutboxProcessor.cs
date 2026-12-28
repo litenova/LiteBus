@@ -37,16 +37,29 @@ public sealed class PipelinedOutboxProcessor : IOutboxProcessor
     private readonly PipelinedMessageProcessor<OutboxEnvelope, OutboxProcessorOptions> _processor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PipelinedOutboxProcessor" /> class.
+    ///     Creates a <see cref="PipelinedOutboxProcessor" /> from the supplied lease store, state writer,
+    ///     dispatcher, <paramref name="options" />, clock, and <paramref name="hooks" />.
     /// </summary>
-    /// <param name="leaseStore">The lease store used to claim and renew message ownership during processing.</param>
-    /// <param name="stateWriter">The state writer used to persist terminal message transitions.</param>
-    /// <param name="dispatcher">The dispatcher used to publish leased messages.</param>
-    /// <param name="options">The batch, lease, owner, and retry settings for this processor instance.</param>
-    /// <param name="clock">The time provider used for leasing and retry timestamps.</param>
-    /// <param name="hooks">The processor envelope hooks invoked around dispatch.</param>
-    /// <param name="logger">The optional logger for lease, pass, and dispatch diagnostics.</param>
-    /// <param name="dispatchScopeFactory">The optional scope factory used to resolve scoped dependencies per message.</param>
+    /// <param name="leaseStore">Lease store used to claim and renew message ownership during processing.</param>
+    /// <param name="stateWriter">State writer used to persist terminal message transitions.</param>
+    /// <param name="dispatcher">Dispatcher used to publish leased messages.</param>
+    /// <param name="options">Batch, lease, owner, and retry settings for this processor instance.</param>
+    /// <param name="clock">Time provider used for leasing and retry timestamps.</param>
+    /// <param name="hooks">Processor envelope hooks invoked around dispatch.</param>
+    /// <param name="logger">Logger for lease, pass, and dispatch diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <param name="dispatchScopeFactory">Optional scope factory used to resolve scoped dependencies per message.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="leaseStore" />, <paramref name="stateWriter" />, <paramref name="dispatcher" />,
+    ///     <paramref name="options" />, <paramref name="clock" />, or <paramref name="hooks" /> is
+    ///     <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A batch, lease, concurrency, heartbeat, or retry value in <paramref name="options" /> is outside its
+    ///     allowed range.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The retry backoff in <paramref name="options" /> uses a schedule with no delays.
+    /// </exception>
     public PipelinedOutboxProcessor(
         IOutboxLeaseStore leaseStore,
         IOutboxStateWriter stateWriter,

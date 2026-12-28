@@ -41,9 +41,10 @@ public static class TenantScheduleExtensions
         private readonly ITenantSchedule _schedule;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="TenantScheduleAdapter" /> class.
+        ///     Delegates occurrence computation to the shared tenant schedule.
         /// </summary>
         /// <param name="schedule">The shared tenant schedule occurrence computation delegates to.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="schedule" /> is <see langword="null" />.</exception>
         public TenantScheduleAdapter(ITenantSchedule schedule)
         {
             ArgumentNullException.ThrowIfNull(schedule);

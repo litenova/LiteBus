@@ -7,21 +7,12 @@ namespace LiteBus.Messaging.Abstractions.Tenancy;
 ///     job, and records why.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Running across tenants is a decision, not an omission. Recording the rationale beside the message is what
-///         makes the selection of cross-tenant messages reviewable, and is what keeps a missing tenant check from
-///         reading as an approved position during a review.
-///     </para>
-///     <para>
-///         The attribute is the lightweight form of a tenancy declaration. When a message needs richer or
-///         compile-checked configuration, declare an <c>ITenancyDefinition&lt;TMessage&gt;</c> in a definition class
-///         instead. A definition wins when both are present, because both contribute the same
-///         <see cref="TenancyDeclaration" /> and the definition is applied last.
-///     </para>
-///     <para>
-///         Pair with <see cref="TenantRequiredAttribute" /> and <see cref="NoTenantAttribute" />, so a message carrying
-///         none of the three can be reported as undeclared rather than silently running outside any tenant.
-///     </para>
+///     The attribute records why the message may act across tenants, beside the message itself. It is the lightweight
+///     form of a tenancy declaration: when a message needs richer configuration, declare
+///     <c>ITenancyDefinition&lt;TMessage&gt;</c> in a definition class instead, and the definition wins when both are
+///     present because both contribute the same <see cref="TenancyDeclaration" /> and the definition is applied last.
+///     Pair with <see cref="TenantRequiredAttribute" /> and <see cref="NoTenantAttribute" />, so a message carrying
+///     none of the three can be reported as undeclared.
 /// </remarks>
 /// <example>
 ///     <code><![CDATA[
@@ -34,7 +25,7 @@ namespace LiteBus.Messaging.Abstractions.Tenancy;
 public sealed class CrossTenantAttribute : Attribute, IMessageDeclarationSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CrossTenantAttribute" /> class.
+    ///     Creates a cross-tenant attribute with the reason the message may act across tenants.
     /// </summary>
     /// <param name="reason">Why the message may act across tenants.</param>
     /// <exception cref="ArgumentException"><paramref name="reason" /> is null, empty, or whitespace.</exception>
@@ -45,7 +36,7 @@ public sealed class CrossTenantAttribute : Attribute, IMessageDeclarationSource
     }
 
     /// <summary>
-    ///     Gets why the message may act across tenants.
+    ///     Gets the reason the message may act across tenants.
     /// </summary>
     public string Reason { get; }
 

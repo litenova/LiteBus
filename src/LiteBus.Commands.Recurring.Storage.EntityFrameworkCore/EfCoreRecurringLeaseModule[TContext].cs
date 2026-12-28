@@ -17,9 +17,12 @@ public sealed class EfCoreRecurringLeaseModule<TContext> : IModule, IRequires<Co
     private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringLeaseModule{TContext}" /> class.
+    ///     Creates the module with validated lease and occurrence store options.
     /// </summary>
-    /// <param name="options">The lease and occurrence store options.</param>
+    /// <param name="options">Lease table, occurrence table, and timing options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringLeaseModule(EntityFrameworkCoreRecurringLeaseOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

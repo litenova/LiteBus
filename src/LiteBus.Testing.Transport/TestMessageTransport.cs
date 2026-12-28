@@ -23,12 +23,11 @@ public sealed class TestMessageTransport : ITransportPublisher
     private volatile bool _isDisconnected;
 
     /// <summary>
-    ///     Gets or sets the exception thrown on the next <see cref="PublishAsync" /> call.
-    ///     Set to <see langword="null" /> for successful publish.
+    ///     Exception thrown by the next <see cref="PublishAsync" /> call.
     /// </summary>
     /// <value>
     ///     The failure is single-use: each <see cref="PublishAsync" /> call consumes it atomically, so exactly one
-    ///     concurrent publish observes a scripted exception.
+    ///     concurrent publish observes a scripted exception. Set to <see langword="null" /> to publish successfully.
     /// </value>
     public Exception? NextPublishException
     {
@@ -37,9 +36,12 @@ public sealed class TestMessageTransport : ITransportPublisher
     }
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the transport is disconnected.
-    ///     When <see langword="true" />, <see cref="PublishAsync" /> throws <see cref="InvalidOperationException" />.
+    ///     Disconnected state of the test transport.
     /// </summary>
+    /// <value>
+    ///     When <see langword="true" />, <see cref="PublishAsync" /> throws <see cref="InvalidOperationException" />.
+    ///     Default is <see langword="false" />.
+    /// </value>
     public bool IsDisconnected
     {
         get => _isDisconnected;
@@ -47,8 +49,9 @@ public sealed class TestMessageTransport : ITransportPublisher
     }
 
     /// <summary>
-    ///     Gets the publications recorded since construction or the last <see cref="Clear" /> call.
+    ///     Gets a snapshot of the publications recorded since construction or the last <see cref="Clear" /> call.
     /// </summary>
+    /// <value>One entry per successful publish, in publish order.</value>
     public IReadOnlyCollection<TransportPublishRequest> Published => _published.ToArray();
 
     /// <inheritdoc />

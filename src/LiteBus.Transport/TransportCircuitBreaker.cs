@@ -32,10 +32,19 @@ public class TransportCircuitBreaker : ITransportCircuitBreaker
     private int _state;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportCircuitBreaker" /> class.
+    ///     Creates a circuit breaker from optional settings and a time source.
     /// </summary>
-    /// <param name="options">The circuit breaker settings.</param>
-    /// <param name="timeProvider">The monotonic time source used to measure break durations.</param>
+    /// <param name="options">
+    ///     Circuit breaker settings. When <see langword="null" />, default settings apply.
+    /// </param>
+    /// <param name="timeProvider">
+    ///     Monotonic time source used to measure break durations. When <see langword="null" />,
+    ///     <see cref="TimeProvider.System" /> applies.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The failure threshold is negative, or the break duration is not positive while the threshold is greater
+    ///     than zero.
+    /// </exception>
     public TransportCircuitBreaker(
         TransportCircuitBreakerOptions? options = null,
         TimeProvider? timeProvider = null)

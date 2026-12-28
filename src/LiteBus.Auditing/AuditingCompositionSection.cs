@@ -71,7 +71,8 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
     private readonly AuditRecordingOptions? _recording;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditingCompositionSection" /> class.
+    ///     Creates a composition section that snapshots <paramref name="options" /> with the requested and
+    ///     effective capture modes in <paramref name="resolution" />.
     /// </summary>
     /// <param name="options">The auditing configuration to snapshot.</param>
     /// <param name="resolution">The requested and effective capture modes.</param>

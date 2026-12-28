@@ -15,36 +15,15 @@ namespace LiteBus.Messaging;
 ///     Builds sample message instances with non-default values for host validation round trips.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Registered as the <see cref="IMessageSampleFactory" /> LiteBus default when the messaging module builds
-///         without an explicit sample factory. A sample carries values a serializer must preserve: a non-empty
-///         string, non-zero numbers, a non-empty GUID, a fixed instant, and the first enum value. Defaults would
-///         hide the defect class the round-trip check hunts, because a value the serializer drops reads back as
-///         the default it already held.
-///     </para>
-///     <para>
-///         Construction tries, in order: a registered sample for the exact type; static factories named
-///         <c>TryParse</c>, <c>TryCreate</c>, <c>Create</c>, <c>From</c>, or <c>Parse</c>, each filled with
-///         sampled arguments; then the public constructors in ascending parameter count. A factory or
-///         constructor that rejects the sampled arguments is skipped and the next one is tried. Reference
-///         types keep parameterless-first order, while value types try parameterized constructors first and
-///         use the default value only when the type declares no constructor at all, because the default of a
-///         validating struct is the invalid value the recipe exists to avoid.
-///     </para>
-///     <para>
-///         A rejected argument is never retried with another value: when no factory or constructor accepts
-///         the sampled arguments, the run reports the member path with its type and reason, and the host
-///         validation check pairs that diagnosis with the <c>RegisterSample</c> remedy. A guarded string
-///         needs a registered sample.
-///     </para>
-///     <para>
-///         An abstract class samples through the same factories and constructors, then through parameterless
-///         static members returning the type or a non-empty enumerable of it, and finally through a concrete
-///         derived type from the same assembly, ordered by full name. Interfaces stay unsampleable. After
-///         construction the factory sets writable public properties, skipping one whose setter throws so a
-///         guarded setter does not fail the whole sample. Nested reference values recurse one level with cycle
-///         protection, and anything deeper stays at its default.
-///     </para>
+///     Registered as the <see cref="IMessageSampleFactory" /> LiteBus default without an explicit sample factory.
+///     A sample carries values a serializer must preserve: a non-empty string, non-zero numbers, a non-empty GUID, a
+///     fixed instant, and the first enum value. Construction tries a registered sample for the exact type, then static
+///     factories named <c>TryParse</c>, <c>TryCreate</c>, <c>Create</c>, <c>From</c>, or <c>Parse</c>, then public
+///     constructors. A factory or constructor that rejects the sampled arguments is skipped. When none accepts them,
+///     the run reports the member path with its type and reason; a guarded member needs a registered sample. Abstract
+///     classes sample through derived types from the same assembly; interfaces stay unsampleable. Writable public
+///     properties are set after construction, skipping one whose setter throws. Nested reference values recurse one
+///     level with cycle protection.
 /// </remarks>
 public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 {
@@ -79,7 +58,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     private readonly IReadOnlyList<IMessageSampleValueProvider> _providers;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class.
+    ///     Creates a factory with no registered samples or providers.
     /// </summary>
     public DefaultMessageSampleFactory()
     {
@@ -87,7 +66,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with registered samples.
+    ///     Creates a factory answering sampled types from registered samples.
     /// </summary>
     /// <param name="samples">The sample factories by sampled type.</param>
     internal DefaultMessageSampleFactory(IReadOnlyDictionary<Type, Func<object?>> samples)
@@ -96,7 +75,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with ordered providers.
+    ///     Creates a factory consulting ordered providers at every member level.
     /// </summary>
     /// <param name="providers">The ordered sample value providers consulted at every member level.</param>
     internal DefaultMessageSampleFactory(IReadOnlyList<IMessageSampleValueProvider> providers)
@@ -105,10 +84,11 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with registered samples and ordered providers.
+    ///     Creates a factory with registered samples and ordered providers.
     /// </summary>
-    /// <param name="samples">The sample factories by sampled type, or <see langword="null" /> when none were registered.</param>
-    /// <param name="providers">The ordered sample value providers consulted at every member level.</param>
+    /// <param name="samples">Sample factories by sampled type, or <see langword="null" /> when none were registered.</param>
+    /// <param name="providers">Ordered sample value providers consulted at every member level.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="providers" /> is <see langword="null" />.</exception>
     internal DefaultMessageSampleFactory(IReadOnlyDictionary<Type, Func<object?>>? samples, IReadOnlyList<IMessageSampleValueProvider> providers)
     {
         ArgumentNullException.ThrowIfNull(providers);
@@ -1400,7 +1380,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     private sealed class SamplingContext
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SamplingContext" /> class.
+        ///     Creates a sampling context with cycle protection and failure diagnosis state.
         /// </summary>
         public SamplingContext()
         {
@@ -1413,17 +1393,17 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
 
         /// <summary>
-        ///     Gets the types already being constructed up the call stack, which guards cycles.
+        ///     Types already being constructed up the call stack, which guard cycles.
         /// </summary>
         public HashSet<Type> Active { get; }
 
         /// <summary>
-        ///     Gets the member path segments from the sampled root to the value under construction.
+        ///     Member path segments from the sampled root to the value under construction.
         /// </summary>
         public List<string> Path { get; } = [];
 
         /// <summary>
-        ///     Gets the first sampling failure recorded during the run.
+        ///     First sampling failure recorded during the run.
         /// </summary>
         public MessageSampleFailure? Failure { get; private set; }
 

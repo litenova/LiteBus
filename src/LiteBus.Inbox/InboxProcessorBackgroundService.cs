@@ -17,17 +17,21 @@ public sealed class InboxProcessorBackgroundService : IBackgroundService
     private readonly ProcessorBackgroundService<IInboxProcessor> _loop;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxProcessorBackgroundService" /> class.
+    ///     Creates a background service that runs the inbox processor loop.
     /// </summary>
-    /// <param name="processor">The inbox processor that performs each pass.</param>
-    /// <param name="processorOptions">The batch and lease options used to interpret adaptive polling.</param>
-    /// <param name="hostOptions">The loop timing and adaptive polling options.</param>
-    /// <param name="workSignal">The signal used to wait for work notifications or polling delays.</param>
-    /// <param name="control">The control surface used to pause, resume, and drain the processor loop.</param>
-    /// <param name="logger">The optional logger for processor loop diagnostics.</param>
+    /// <param name="processor">Inbox processor that performs each pass.</param>
+    /// <param name="processorOptions">Batch and lease options used to interpret adaptive polling.</param>
+    /// <param name="hostOptions">Loop timing and adaptive polling options.</param>
+    /// <param name="workSignal">Signal used to wait for work notifications or polling delays.</param>
+    /// <param name="control">Control surface used to pause, resume, and drain the processor loop.</param>
+    /// <param name="logger">Optional logger for processor loop diagnostics.</param>
     /// <param name="timeProvider">
     ///     The optional clock for the startup delay; <see cref="TimeProvider.System" /> when none is registered.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="processor" />, <paramref name="processorOptions" />, <paramref name="hostOptions" />,
+    ///     <paramref name="workSignal" />, or <paramref name="control" /> is <see langword="null" />.
+    /// </exception>
     public InboxProcessorBackgroundService(
         IInboxProcessor processor,
         InboxProcessorOptions processorOptions,

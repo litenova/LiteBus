@@ -6,16 +6,20 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Outbox.Storage.InMemory;
 
 /// <summary>
-///     Registers the in-memory outbox store with the LiteBus module pipeline.
+///     Registers the in-memory outbox store with the outbox module.
 /// </summary>
+/// <remarks>
+///     One store instance serves every outbox store role, so writes, leases, and queries share one dictionary.
+/// </remarks>
 public sealed class InMemoryOutboxStorageModule : IOutboxStorageModule, IRequires<OutboxModule>
 {
     private readonly Action<InMemoryOutboxStorageModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryOutboxStorageModule" /> class.
+    ///     Creates the module with the action that configures the in-memory outbox store.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Action that configures the store when the module builds.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public InMemoryOutboxStorageModule(Action<InMemoryOutboxStorageModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

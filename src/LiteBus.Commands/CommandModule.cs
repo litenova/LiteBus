@@ -15,8 +15,7 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Commands;
 
 /// <summary>
-///     Module for configuring command handling infrastructure.
-///     Depends on the messaging module for core messaging functionality.
+///     Registers command handlers and command services. Requires the messaging module.
 /// </summary>
 public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
 {
@@ -27,10 +26,10 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandModule" /> class.
+    ///     Runs the builder action during <c>DeclareChildren</c>, before any module builds.
     /// </summary>
-    /// <param name="builder">The configuration action for the command module.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <param name="builder">Registers command types and child modules on the command builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public CommandModule(Action<CommandModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -80,10 +79,10 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
     }
 
     /// <summary>
-    ///     Builds the command module by configuring command handlers and registering command-specific services.
+    ///     Applies the builder registrations and registers command services.
     /// </summary>
     /// <param name="configuration">The module configuration containing dependency registry and shared context.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="configuration" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration" /> is <see langword="null" />.</exception>
     public void Build(IModuleConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

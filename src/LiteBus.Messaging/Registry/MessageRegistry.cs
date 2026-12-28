@@ -876,9 +876,9 @@ internal sealed class MessageRegistry : IMessageRegistry
     ///     The type arguments to substitute, or <see langword="null" /> when this handler cannot describe this message.
     /// </returns>
     /// <remarks>
-    ///     An arity-2 handler needs the message's declared result type, so it is simply not closed for a message that
-    ///     declares none. That is the same silence a constraint mismatch produces: a generic handler covers the messages
-    ///     it fits, and a void command is not one of them.
+    ///     An arity-2 handler requires the message's declared result type, so it is not closed for a message that
+    ///     declares none. That matches a constraint mismatch: a generic handler covers only the messages it fits,
+    ///     and a void command is not one of them.
     /// </remarks>
     private static Type[]? BuildOpenGenericTypeArguments(Type openGenericHandlerType, Type messageType)
     {

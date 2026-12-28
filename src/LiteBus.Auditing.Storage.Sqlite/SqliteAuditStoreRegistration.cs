@@ -4,15 +4,18 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Auditing.Storage.Sqlite;
 
 /// <summary>
-///     Captures SQLite audit store configuration for schema startup tasks and diagnostic probes.
+///     SQLite audit store configuration shared by schema startup tasks and diagnostic probes.
 /// </summary>
 public sealed class SqliteAuditStoreRegistration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditStoreRegistration" /> class.
+    ///     Creates a registration pairing a connection factory with audit store options.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The audit store options.</param>
+    /// <param name="connectionFactory">SQLite connection factory the audit tables are accessed through.</param>
+    /// <param name="options">Audit store options with table names.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public SqliteAuditStoreRegistration(SqliteConnectionFactory connectionFactory, SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -22,12 +25,12 @@ public sealed class SqliteAuditStoreRegistration
     }
 
     /// <summary>
-    ///     Gets the SQLite connection factory.
+    ///     SQLite connection factory the audit tables are accessed through.
     /// </summary>
     public SqliteConnectionFactory ConnectionFactory { get; }
 
     /// <summary>
-    ///     Gets the audit store options.
+    ///     Audit store options with table names.
     /// </summary>
     public SqliteAuditStoreOptions Options { get; }
 }

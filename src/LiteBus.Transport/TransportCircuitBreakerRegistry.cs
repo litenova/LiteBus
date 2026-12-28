@@ -5,7 +5,7 @@ using System.Linq;
 namespace LiteBus.Transport;
 
 /// <summary>
-///     Stores independent publisher circuit breakers by destination.
+///     Creates and returns independent publisher circuit breakers keyed by destination.
 /// </summary>
 public sealed class TransportCircuitBreakerRegistry : ITransportCircuitBreakerRegistry
 {
@@ -17,10 +17,15 @@ public sealed class TransportCircuitBreakerRegistry : ITransportCircuitBreakerRe
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportCircuitBreakerRegistry" /> class.
+    ///     Creates a circuit breaker registry from optional settings and a time source.
     /// </summary>
-    /// <param name="options">The settings copied into each publisher circuit.</param>
-    /// <param name="timeProvider">The monotonic time source used to measure break durations.</param>
+    /// <param name="options">
+    ///     Settings applied to each publisher circuit. When <see langword="null" />, default settings apply.
+    /// </param>
+    /// <param name="timeProvider">
+    ///     Monotonic time source used to measure break durations. When <see langword="null" />,
+    ///     <see cref="TimeProvider.System" /> applies.
+    /// </param>
     public TransportCircuitBreakerRegistry(
         TransportCircuitBreakerOptions? options = null,
         TimeProvider? timeProvider = null)

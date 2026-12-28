@@ -20,9 +20,10 @@ public sealed class InboxRetentionCoordinator
     private DateTimeOffset? _lastRunAt;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxRetentionCoordinator" /> class.
+    ///     Creates a coordinator that tracks cleanup outcomes for the configured retention options.
     /// </summary>
-    /// <param name="hostOptions">The loop timing and retention options for cleanup.</param>
+    /// <param name="hostOptions">Loop timing and retention options for cleanup.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="hostOptions" /> is <see langword="null" />.</exception>
     public InboxRetentionCoordinator(InboxCleanupHostOptions hostOptions)
     {
         ArgumentNullException.ThrowIfNull(hostOptions);
@@ -47,7 +48,7 @@ public sealed class InboxRetentionCoordinator
     /// <summary>
     ///     Records a failed retention cleanup pass.
     /// </summary>
-    /// <param name="errorMessage">The error summary.</param>
+    /// <param name="errorMessage">The failure message recorded in the retention status.</param>
     /// <param name="runAt">The UTC timestamp when the pass failed.</param>
     public void RecordFailure(string errorMessage, DateTimeOffset runAt)
     {

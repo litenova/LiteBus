@@ -3,12 +3,12 @@ using System;
 namespace LiteBus.Transport;
 
 /// <summary>
-///     Thrown when transport operations are rejected because the circuit breaker is open.
+///     Raised when a transport circuit breaker rejects an operation because recent broker failures opened the circuit.
 /// </summary>
 public class TransportCircuitBreakerOpenException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportCircuitBreakerOpenException" /> class.
+    ///     Creates the exception raised when a transport circuit breaker is open.
     /// </summary>
     public TransportCircuitBreakerOpenException()
         : base("The transport circuit breaker is open because recent broker operations failed.")

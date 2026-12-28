@@ -11,13 +11,16 @@ dotnet_analyzer_diagnostic.category-StyleCop.CSharp.ReadabilityRules.severity = 
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpacingRules.severity = none
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpecialRules.severity = none
 
-# Documentation category includes file-header rules LiteBus does not use.
+# Documentation category includes file-header rules and boilerplate opener rules LiteBus does not use.
+dotnet_diagnostic.SA1623.severity = none
 dotnet_diagnostic.SA1633.severity = none
 dotnet_diagnostic.SA1634.severity = none
 dotnet_diagnostic.SA1635.severity = none
 dotnet_diagnostic.SA1636.severity = none
 dotnet_diagnostic.SA1637.severity = none
 dotnet_diagnostic.SA1638.severity = none
+dotnet_diagnostic.SA1642.severity = none
+dotnet_diagnostic.SA1643.severity = none
 
 # Code style analyzers (see AGENTS.md "Code style and analyzers").
 dotnet_diagnostic.CA1510.severity = warning

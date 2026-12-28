@@ -9,9 +9,10 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageContractAlreadyRegisteredException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageContractAlreadyRegisteredException" /> class.
+    ///     Creates the exception for a contract registration that conflicts with an existing registration.
     /// </summary>
-    /// <param name="message">The exception message.</param>
+    /// <param name="message">The message that names the conflicting registration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public MessageContractAlreadyRegisteredException(string message)
         : base(message)
     {

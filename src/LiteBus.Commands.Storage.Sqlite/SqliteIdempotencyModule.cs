@@ -8,7 +8,7 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Commands.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite idempotency store.
+///     Registers the SQLite idempotency store for command shortcuts.
 /// </summary>
 /// <remarks>
 ///     Declared as a child of <see cref="CommandModule" /> through
@@ -21,9 +21,11 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
     private readonly Action<SqliteIdempotencyModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteIdempotencyModule" /> class.
+    ///     Creates the module with a builder action that configures the SQLite idempotency connection, options, and
+    ///     transaction mode.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the SQLite idempotency module builder before services are registered.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public SqliteIdempotencyModule(Action<SqliteIdempotencyModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

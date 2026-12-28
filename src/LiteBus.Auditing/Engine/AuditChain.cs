@@ -21,6 +21,14 @@ namespace LiteBus.Auditing.Engine;
 ///         One instance serves every caller: the components it delegates to hold no per-call state.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Verify an orders segment and cut a checkpoint before expiry:
+///     <code>
+///         AuditChainVerification verification = await auditChain.VerifyAsync("orders-2026");
+///         AuditCheckpoint checkpoint = await auditChain.CutCheckpointAsync("orders-2026");
+///         AuditCheckpoint finalCheckpoint = await auditChain.ExpireSegmentAsync("orders-2025");
+///     </code>
+/// </example>
 public sealed class AuditChain : IAuditChain
 {
     private readonly IAuditVerifier _verifier;
@@ -32,7 +40,8 @@ public sealed class AuditChain : IAuditChain
     private readonly IAuditCheckpointStore _checkpointStore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditChain" /> class.
+    ///     Creates a chain that delegates to <paramref name="verifier" />, <paramref name="checkpoints" />,
+    ///     <paramref name="segments" />, and <paramref name="checkpointStore" />.
     /// </summary>
     /// <param name="verifier">The verifier one segment is verified with.</param>
     /// <param name="checkpoints">The lifecycle checkpoints are cut with.</param>

@@ -20,9 +20,10 @@ public sealed class MartenAuditCheckpointSource : ICheckpointSource
     private readonly IDocumentStore _documentStore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenAuditCheckpointSource" /> class.
+    ///     Creates a checkpoint source over a Marten document store.
     /// </summary>
-    /// <param name="documentStore">The application-owned Marten document store.</param>
+    /// <param name="documentStore">Application-owned Marten document store that holds checkpoint documents.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documentStore" /> is <see langword="null" />.</exception>
     public MartenAuditCheckpointSource(IDocumentStore documentStore)
     {
         ArgumentNullException.ThrowIfNull(documentStore);
@@ -30,6 +31,7 @@ public sealed class MartenAuditCheckpointSource : ICheckpointSource
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
     public async ValueTask<AuditCheckpoint?> GetLatestAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);

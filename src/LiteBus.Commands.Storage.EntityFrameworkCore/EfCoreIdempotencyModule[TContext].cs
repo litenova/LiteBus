@@ -16,9 +16,12 @@ public sealed class EfCoreIdempotencyModule<TContext> : IModule, IRequires<Comma
     private readonly EntityFrameworkCoreIdempotencyStoreOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyModule{TContext}" /> class.
+    ///     Creates the module with validated idempotency store options.
     /// </summary>
-    /// <param name="options">The store configuration options.</param>
+    /// <param name="options">Table, claim timeout, and provider options for the idempotency store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.TableName" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.ClaimTimeout" /> is zero or negative.</exception>
     public EfCoreIdempotencyModule(EntityFrameworkCoreIdempotencyStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

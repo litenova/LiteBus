@@ -15,18 +15,17 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Module for configuring messaging infrastructure components.
-///     This is a foundational module that other modules depend on.
+///     Registers core messaging services, the message and contract registries, and composition validations.
 /// </summary>
 public sealed class MessageModule : IModule
 {
     private readonly List<Action<MessageModuleBuilder>> _builders = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageModule" /> class.
+    ///     Creates the messaging module with one configuration action for its builder.
     /// </summary>
-    /// <param name="builder">The configuration action for the message module.</param>
-    /// <exception cref="System.ArgumentNullException">Thrown when <paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <param name="builder">Configuration action applied to the <see cref="MessageModuleBuilder" /> when the module builds.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public MessageModule(Action<MessageModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -37,7 +36,7 @@ public sealed class MessageModule : IModule
     ///     Runs an additional configuration callback on this module's builder when the module builds.
     /// </summary>
     /// <param name="builderAction">The additional messaging configuration callback.</param>
-    /// <param name="registerChild">Registers child modules with the module registry; the messaging module declares none.</param>
+    /// <param name="registerChild">Callback that registers child modules; the messaging module declares none and does not invoke it.</param>
     internal void Configure(Action<MessageModuleBuilder> builderAction, Action<IModule> registerChild)
     {
         ArgumentNullException.ThrowIfNull(builderAction);
@@ -528,7 +527,7 @@ public sealed class MessageModule : IModule
     /// <summary>
     ///     Registers the fault refusal classifiers as a multi-registration collection resolved in registration order.
     /// </summary>
-    /// <param name="configuration">The module configuration.</param>
+    /// <param name="configuration">Module configuration receiving the classifier registrations.</param>
     /// <param name="faultRefusalClassifiers">The classifier implementation types and instances, in registration order.</param>
     /// <remarks>
     ///     Each entry is registered as one collection item rather than as the service itself, so several classifiers
@@ -560,7 +559,7 @@ public sealed class MessageModule : IModule
     /// <summary>
     ///     Registers the shared refusal catalog for transports and the composition model.
     /// </summary>
-    /// <param name="configuration">The module configuration.</param>
+    /// <param name="configuration">Module configuration receiving the catalog registrations.</param>
     /// <param name="refusalCatalog">The catalog the messaging builder collected registrations into.</param>
     /// <remarks>
     ///     The catalog instance also contributes the <c>refusals</c> composition section, so the export names every
@@ -588,7 +587,7 @@ public sealed class MessageModule : IModule
     /// <summary>
     ///     Registers the serializer that produces and reads persisted message payloads.
     /// </summary>
-    /// <param name="configuration">The module configuration.</param>
+    /// <param name="configuration">Module configuration receiving the serializer registration.</param>
     /// <param name="messageSerializer">The serializer instance or implementation type, or null for the built-in one.</param>
     /// <param name="lifetime">The lifetime an implementation type is registered with.</param>
     /// <param name="serializerOptionsProvider">The options, provider instance, or provider type, or null for the built-in one.</param>
@@ -647,7 +646,7 @@ public sealed class MessageModule : IModule
     /// <summary>
     ///     Registers the JSON serializer options provider every durable feature serializes message payloads with.
     /// </summary>
-    /// <param name="configuration">The module configuration.</param>
+    /// <param name="configuration">Module configuration receiving the options provider registration.</param>
     /// <param name="serializerOptionsProvider">The options, provider instance, or provider type, or null for the built-in one.</param>
     /// <exception cref="LiteBusConfigurationException">The builder held a value that is not serializer options.</exception>
     /// <remarks>
@@ -702,7 +701,7 @@ public sealed class MessageModule : IModule
     /// <summary>
     ///     Registers the sample factory host validation round-trip checks sample message contracts with.
     /// </summary>
-    /// <param name="configuration">The module configuration.</param>
+    /// <param name="configuration">Module configuration receiving the sample factory registration.</param>
     /// <param name="messageSampleFactory">The sample factory instance or implementation type, or null for the built-in one.</param>
     /// <param name="messageSamples">The per-type samples registered for the built-in factory.</param>
     /// <param name="sampleProviders">The ordered sample value providers registered for the built-in factory.</param>

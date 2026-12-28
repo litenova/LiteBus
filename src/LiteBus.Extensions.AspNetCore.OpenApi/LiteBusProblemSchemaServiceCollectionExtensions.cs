@@ -13,15 +13,16 @@ public static class LiteBusProblemSchemaServiceCollectionExtensions
     ///     Adds <see cref="LiteBusProblemSchemaTransformer" /> as the <see cref="IOpenApiDocumentTransformer" />
     ///     that adds the LiteBus problem members to the problem schemas of the OpenAPI document.
     /// </summary>
-    /// <param name="services">The application service collection.</param>
+    /// <param name="services">The application service collection to add the transformer to.</param>
     /// <param name="configure">An optional callback that configures problem schema options.</param>
-    /// <returns>The service collection for chaining.</returns>
+    /// <returns>The same service collection, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     <para>
-    ///         Registers the configured <see cref="LiteBusProblemSchemaOptions" /> and the transformer with
-    ///         <c>AddOpenApi</c>, so <c>MapOpenApi</c> serves documents whose problem schemas carry the
-    ///         <c>code</c>, <c>traceId</c> and <c>errors</c> members LiteBus always sends.
-    ///     </para>
+    ///     Registers the configured <see cref="LiteBusProblemSchemaOptions" /> and the transformer with
+    ///     <c>AddOpenApi</c>, so <c>MapOpenApi</c> serves documents whose problem schemas carry the
+    ///     <c>code</c>, <c>traceId</c> and <c>errors</c> members LiteBus sends.
+    /// </remarks>
+    /// <example>
     ///     <code><![CDATA[
     /// services.AddLiteBusProblemSchema(schema =>
     /// {
@@ -29,7 +30,7 @@ public static class LiteBusProblemSchemaServiceCollectionExtensions
     /// });
     /// app.MapOpenApi();
     /// ]]></code>
-    /// </remarks>
+    /// </example>
     public static IServiceCollection AddLiteBusProblemSchema(
         this IServiceCollection services,
         Action<LiteBusProblemSchemaOptions>? configure = null)

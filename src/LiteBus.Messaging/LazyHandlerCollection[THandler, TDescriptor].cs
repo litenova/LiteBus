@@ -14,9 +14,10 @@ public sealed class LazyHandlerCollection<THandler, TDescriptor> : ILazyHandlerC
     private readonly List<LazyHandler<THandler, TDescriptor>> _list;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LazyHandlerCollection{THandler, TDescriptor}" /> class.
+    ///     Copies the lazy handlers to expose, preserving their enumeration order.
     /// </summary>
-    /// <param name="source">The lazy handlers to expose.</param>
+    /// <param name="source">Lazy handlers to expose, copied in enumeration order.</param>
+    /// <exception cref="System.ArgumentNullException"><paramref name="source" /> is <see langword="null" />.</exception>
     public LazyHandlerCollection(IEnumerable<LazyHandler<THandler, TDescriptor>> source)
     {
         _list = new List<LazyHandler<THandler, TDescriptor>>(source);

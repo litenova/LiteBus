@@ -7,6 +7,13 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// <summary>
 ///     Configures the SQLite outbox store module.
 /// </summary>
+/// <example>
+///     Publish order events from an orders database:
+///     <code>
+///         var builder = new SqliteOutboxModuleBuilder();
+///         builder.UseConnectionString("Data Source=orders.db");
+///     </code>
+/// </example>
 public sealed class SqliteOutboxModuleBuilder
 {
     /// <summary>
@@ -21,8 +28,11 @@ public sealed class SqliteOutboxModuleBuilder
     internal bool OwnsConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets the SQLite store options.
+    ///     Gets the store options applied when the module builds.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="SqliteOutboxStoreOptions" /> instance.
+    /// </value>
     public SqliteOutboxStoreOptions Options { get; private set; } = new();
 
     /// <summary>
@@ -50,7 +60,7 @@ public sealed class SqliteOutboxModuleBuilder
     /// <summary>
     ///     Disables registration of outbox schema initialization startup work.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     public SqliteOutboxModuleBuilder DisableSchemaInitialization()
     {
         EnableSchemaInitialization = false;
@@ -61,11 +71,13 @@ public sealed class SqliteOutboxModuleBuilder
     ///     Sets an existing SQLite connection factory used by the store.
     /// </summary>
     /// <param name="connectionFactory">A connection factory owned by the application.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionFactory" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
-    ///     Use this overload when the application already builds and disposes a
-    ///     <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
-    ///     The outbox module does not dispose connection factories supplied through this method.
+    ///     The application retains ownership of factories supplied through this method. The outbox module does not
+    ///     dispose them when the container is disposed.
     /// </remarks>
     public SqliteOutboxModuleBuilder UseConnectionFactory(SqliteConnectionFactory connectionFactory)
     {
@@ -81,7 +93,10 @@ public sealed class SqliteOutboxModuleBuilder
     /// </summary>
     /// <param name="connectionString">A SQLite connection string, for example <c>Data Source=orders.db</c>.</param>
     /// <param name="pragmaOptions">Optional pragma and concurrency retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="connectionString" /> is null, empty, or whitespace.
+    /// </exception>
     public SqliteOutboxModuleBuilder UseConnectionString(
         string connectionString,
         SqlitePragmaOptions? pragmaOptions = null)
@@ -96,9 +111,14 @@ public sealed class SqliteOutboxModuleBuilder
     /// <summary>
     ///     Uses an existing caller-owned <see cref="SqliteConnection" /> for the outbox store.
     /// </summary>
+    /// <remarks>
+    ///     The module owns the factory created around the connection and disposes that factory when the module is
+    ///     disposed. Disposing the factory does not dispose the supplied connection, which remains owned by the caller.
+    /// </remarks>
     /// <param name="connection">The open SQLite connection owned by the caller.</param>
     /// <param name="pragmaOptions">Optional pragma and concurrency retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>
     public SqliteOutboxModuleBuilder UseConnection(
         SqliteConnection connection,
         SqlitePragmaOptions? pragmaOptions = null)
@@ -118,7 +138,8 @@ public sealed class SqliteOutboxModuleBuilder
     ///     Replaces the SQLite store options.
     /// </summary>
     /// <param name="options">The store options.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteOutboxModuleBuilder UseOptions(SqliteOutboxStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -130,7 +151,7 @@ public sealed class SqliteOutboxModuleBuilder
     /// <summary>
     ///     Enables automatic outbox schema creation or validation when the generic host starts.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <remarks>
     ///     Schema bootstrap runs through <see cref="SqliteOutboxSchemaInitializer" /> when
     ///     <see cref="EnableSchemaInitialization" /> is enabled.
@@ -145,7 +166,7 @@ public sealed class SqliteOutboxModuleBuilder
     ///     Registers scoped <see cref="LiteBus.Outbox.Abstractions.ITransactionalOutbox" /> resolved through
     ///     <see cref="ISqliteTransactionProvider" /> when the application supplies one in the current scope.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <remarks>
     ///     The ambient transaction mode follows the shared SQLite defaults. Call
     ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" /> to name an explicit mode
@@ -165,7 +186,7 @@ public sealed class SqliteOutboxModuleBuilder
     ///     Controls behavior when no ambient transaction is active. Defaults to
     ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     public SqliteOutboxModuleBuilder EnableAmbientTransactionProvider(
         SqliteTransactionalWriteMode mode = SqliteTransactionalWriteMode.RequireActiveTransaction)
     {

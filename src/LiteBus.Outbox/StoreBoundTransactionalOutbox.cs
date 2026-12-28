@@ -8,6 +8,12 @@ namespace LiteBus.Outbox.Abstractions;
 /// <summary>
 ///     Enqueues events through a bound <see cref="ITransactionalOutboxStore" /> without committing the caller transaction.
 /// </summary>
+/// <example>
+///     Enqueue an event inside the caller transaction:
+///     <code>
+///         await transactionalOutbox.EnqueueAsync(new PaymentCaptured(paymentId, amount));
+///     </code>
+/// </example>
 public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
 {
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
@@ -17,10 +23,14 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="StoreBoundTransactionalOutbox" /> class.
+    ///     Creates a <see cref="StoreBoundTransactionalOutbox" /> bound to the supplied <paramref name="store" />
+    ///     and <paramref name="envelopeFactory" />.
     /// </summary>
-    /// <param name="store">The bound outbox store participating in the caller transaction.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before store writes.</param>
+    /// <param name="store">Bound outbox store participating in the caller transaction.</param>
+    /// <param name="envelopeFactory">Factory used to create envelopes before store writes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" /> or <paramref name="envelopeFactory" /> is <see langword="null" />.
+    /// </exception>
     public StoreBoundTransactionalOutbox(
         ITransactionalOutboxStore store,
         IOutboxEnvelopeFactory envelopeFactory)

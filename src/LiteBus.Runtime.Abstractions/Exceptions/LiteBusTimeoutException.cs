@@ -8,9 +8,9 @@ namespace LiteBus.Runtime.Abstractions.Exceptions;
 public sealed class LiteBusTimeoutException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusTimeoutException" /> class.
+    ///     Creates a <see cref="LiteBusTimeoutException" /> with <paramref name="message" /> as its message.
     /// </summary>
-    /// <param name="message">The timeout error message.</param>
+    /// <param name="message">Text describing the operation that exceeded its time limit.</param>
     public LiteBusTimeoutException(string message)
         : base(message)
     {

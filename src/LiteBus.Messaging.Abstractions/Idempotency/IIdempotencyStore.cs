@@ -8,37 +8,34 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         LiteBus decides when a key is claimed and what happens to a repeat. Where the key is remembered, and with
-///         what atomicity, is the application's decision, so this contract is deliberately small.
+///         LiteBus decides when a key is claimed and settled. The store decides where the key is remembered and how
+///         the claim stays atomic: insert the key and treat a primary-key violation as the refusal. Reading first and
+///         then writing loses the race between two concurrent deliveries.
 ///     </para>
 ///     <para>
-///         <see cref="TryClaimAsync" /> has to be atomic, and the way to get that is to let the storage engine refuse
-///         the duplicate: insert the key and treat a primary-key violation as the refusal. Reading first and then
-///         writing loses the race idempotency exists to win, because two concurrent deliveries both read nothing.
+///         Claim through the same unit of work the handler writes through, so the claim and the work commit together
+///         (see <see cref="HandlerPriorities.UnitOfWork" />). A store that commits on its own connection implements
+///         <see cref="ISeparatelyCommittedIdempotencyStore" />; LiteBus settles its keys after the unit of work commits
+///         so a failed commit releases the key. A store without the marker settles inside the transaction, before the
+///         commit.
 ///     </para>
 ///     <para>
-///         The claim should also share the transaction that applies the change, or a crash between the two leaves a key
-///         claimed for work that never happened. Claim through the same unit of work the handler writes through and let
-///         it commit both. See <see cref="HandlerPriorities.UnitOfWork" /> for where that commit goes.
-///     </para>
-///     <para>
-///         Nothing here expires an applied key. A store that grows forever is a storage problem with a storage answer, a
-///         retention job, and only the application knows how long a repeat is still plausible. An unsettled claim is
-///         different: a claimant that crashes without settling would block its key forever, so a store takes the claim
-///         over for a new caller once it is older than the store's claim timeout.
-///     </para>
-///     <para>
-///         A granted claim is fenced by the token <see cref="TryClaimAsync" /> returns with it. The holder settles with
-///         that token, and the store acts only while the stored claim still carries it, so a late settle from a
-///         claimant that lost its key to a takeover is a no-op instead of corrupting the new claimant.
-///     </para>
-///     <para>
-///         A store that commits its own writes on its own connection or session, rather than through the application's
-///         unit of work, implements <see cref="ISeparatelyCommittedIdempotencyStore" />. LiteBus then settles its keys
-///         after the unit of work commits, so a failed commit releases the key instead of leaving it marked complete
-///         with no data behind it. A store without the marker settles before the commit, inside the transaction.
+///         Applied keys never expire through this contract; retention is the application's concern. An unsettled claim
+///         is taken over for a new caller once it is older than the store's claim timeout. Every granted claim carries
+///         the token <see cref="TryClaimAsync" /> returns, and the store acts only while the stored claim still carries
+///         that token, so a late settle from a superseded claimant is a no-op.
 ///     </para>
 /// </remarks>
+/// <example>
+///     <code><![CDATA[
+/// var claim = await store.TryClaimAsync("payments:pay-1842", "EUR:129.00", cancellationToken);
+///
+/// if (claim.Outcome == IdempotencyClaimOutcome.Granted)
+/// {
+///     await store.CompleteAsync("payments:pay-1842", claim.ClaimToken!, null, cancellationToken);
+/// }
+/// ]]></code>
+/// </example>
 public interface IIdempotencyStore
 {
     /// <summary>
@@ -52,7 +49,7 @@ public interface IIdempotencyStore
     ///     <see langword="null" />, and <see cref="IdempotencyClaimOutcome.FingerprintMismatch" /> when both are
     ///     non-null and differ.
     /// </param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the claim attempt before it completes.</param>
     /// <returns>
     ///     <see cref="IdempotencyClaimOutcome.Granted" /> with the token fencing the claim when the caller now holds
     ///     the key, either because the key was new or because an unsettled claim older than the store's claim timeout
@@ -69,7 +66,7 @@ public interface IIdempotencyStore
     /// <param name="key">The scoped idempotency key.</param>
     /// <param name="claimToken">The token fencing the granted claim, returned with the grant.</param>
     /// <param name="payload">The serialized result to replay to a repeat, or <see langword="null" /> to record none.</param>
-    /// <param name="cancellationToken">A token that cancels the write.</param>
+    /// <param name="cancellationToken">Cancels recording the applied key before the write completes.</param>
     /// <returns>A task representing the asynchronous write.</returns>
     /// <remarks>
     ///     The write lands only while the stored claim still carries <paramref name="claimToken" />. A settle for a
@@ -84,11 +81,11 @@ public interface IIdempotencyStore
     /// </summary>
     /// <param name="key">The scoped idempotency key.</param>
     /// <param name="claimToken">The token fencing the granted claim, returned with the grant.</param>
-    /// <param name="cancellationToken">A token that cancels the write.</param>
+    /// <param name="cancellationToken">Cancels releasing the claim before the write completes.</param>
     /// <returns>A task representing the asynchronous write.</returns>
     /// <remarks>
-    ///     Without this a transient failure would burn the key, and the retry would be answered as already applied,
-    ///     which is the opposite of what idempotency is for. The delete lands only while the stored claim is still
+    ///     Without this a transient failure would burn the key, and the retry would be answered as already applied.
+    ///     The delete lands only while the stored claim is still
     ///     unsettled and still carries <paramref name="claimToken" />, so a late release from a superseded claimant
     ///     cannot free the new claimant's live claim.
     /// </remarks>

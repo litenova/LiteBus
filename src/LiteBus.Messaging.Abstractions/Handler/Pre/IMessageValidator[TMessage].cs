@@ -6,32 +6,29 @@ namespace LiteBus.Messaging.Abstractions;
 /// <summary>
 ///     Decides whether a message is well-formed.
 /// </summary>
-/// <typeparam name="TMessage">The type of message this validator runs for.</typeparam>
+/// <typeparam name="TMessage">The message type this validator runs for.</typeparam>
 /// <remarks>
 ///     <para>
-///         A validator answers "is this well-formed", and nothing else. Whether the caller is allowed to proceed belongs
-///         to <see cref="IMessageGuard{TMessage}" />, and whether the answer is already known belongs to
-///         <see cref="IMessageShortcut{TMessage}" />.
+///         Validation runs after guards and before shortcuts. Every validator runs and the stage collects all failures instead of stopping at the first. The outcome is <see cref="MediationOutcome.Invalid" />, separate from <see cref="MediationOutcome.Denied" />.
 ///     </para>
 ///     <para>
-///         Validation runs after guards and before shortcuts, and the framework fixes that order. Authorization runs
-///         first so an unauthorized caller learns nothing from a cache hit about whether a resource exists.
-///         Well-formedness runs next so a malformed message cannot claim an idempotency key or collect a cached answer.
-///         Priority orders validators among themselves and never moves the stage.
-///     </para>
-///     <para>
-///         Every validator runs, and the stage collects their failures rather than stopping at the first, because a
-///         caller fixing a malformed message wants all of them at once. That is the one way this stage differs from the
-///         guard stage.
-///     </para>
-///     <para>
-///         Reporting a failure is a return value, not an exception. The mediation reports
-///         <see cref="MediationOutcome.Invalid" />, which is kept apart from <see cref="MediationOutcome.Denied" /> because
-///         a malformed message is not a denied one and an audit trail should not record it as one. The caller receives
-///         whatever an <see cref="IMessageRefusalMapper{TMessage,TMessageResult}" /> supplies, or
-///         <see cref="LiteBusMessageInvalidException" /> when none is registered.
+///         The caller receives what an <c>IMessageRefusalMapper&lt;TMessage, TMessageResult&gt;</c> supplies, or <see cref="LiteBusMessageInvalidException" /> when none is registered.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Reject a capture with a non-positive amount:
+///     <code><![CDATA[
+/// public sealed class CapturePaymentValidator : IMessageValidator<CapturePayment>
+/// {
+///     public Task<Validity> ValidateAsync(CapturePayment message, CancellationToken cancellationToken)
+///     {
+///         return Task.FromResult(message.Amount > 0m
+///             ? Validity.Valid
+///             : Validity.Invalid([new ValidationFailure("Amount must be positive.", nameof(message.Amount))])));
+///     }
+/// }
+///     ]]></code>
+/// </example>
 public interface IMessageValidator<in TMessage> : IMessagePreStageHandler
     where TMessage : notnull
 {
@@ -39,7 +36,7 @@ public interface IMessageValidator<in TMessage> : IMessagePreStageHandler
     ///     Decides whether the message is well-formed.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels validation before completion.</param>
     /// <returns>
     ///     <see cref="Validity.Valid" /> when nothing is wrong, otherwise a validity carrying every failure this
     ///     validator found.

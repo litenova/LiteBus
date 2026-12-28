@@ -13,9 +13,10 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageMetadataNotFoundException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageMetadataNotFoundException" /> class.
+    ///     Creates the exception for a type the message registry does not hold.
     /// </summary>
     /// <param name="messageType">The type whose metadata was requested.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="messageType" /> is <see langword="null" />.</exception>
     public MessageMetadataNotFoundException(Type messageType)
         : base(BuildMessage(messageType))
     {
@@ -25,6 +26,7 @@ public sealed class MessageMetadataNotFoundException : Exception
     /// <summary>
     ///     Gets the type whose metadata was requested.
     /// </summary>
+    /// <value>The type whose metadata was requested.</value>
     public Type MessageType { get; }
 
     private static string BuildMessage(Type messageType)

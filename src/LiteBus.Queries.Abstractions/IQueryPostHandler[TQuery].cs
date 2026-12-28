@@ -3,13 +3,10 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a post-handler that executes after a specific query type <typeparamref name="TQuery" /> is processed.
+///     Runs after the handler for <typeparamref name="TQuery" /> completes.
 /// </summary>
-/// <typeparam name="TQuery">The specific query type this post-handler targets.</typeparam>
+/// <typeparam name="TQuery">The query type this post-handler runs for.</typeparam>
 /// <remarks>
-///     Type-specific query post-handlers run after the main query handler for the specified query type.
-///     They can be used for query-specific logging, metrics collection, or other cross-cutting concerns that apply
-///     only to the specified query type. Multiple type-specific post-handlers can be registered for each query type
-///     and will execute in sequence after the query handler has processed the query.
+///     Multiple post-handlers may be registered for one query type and run in sequence after the main handler.
 /// </remarks>
 public interface IQueryPostHandler<in TQuery> : IMessagePostHandler<TQuery, object> where TQuery : IQuery;

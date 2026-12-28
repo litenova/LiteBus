@@ -4,31 +4,30 @@ using System.Diagnostics;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a lazily initialized handler with its associated descriptor.
+///     Pairs a handler with its descriptor and creates the handler instance on first access.
 /// </summary>
-/// <typeparam name="THandler">The type of the handler.</typeparam>
-/// <typeparam name="TDescriptor">The type of the handler descriptor.</typeparam>
+/// <typeparam name="THandler">The handler type.</typeparam>
+/// <typeparam name="TDescriptor">The descriptor type.</typeparam>
 /// <remarks>
-///     This structure allows for lazy initialization of handlers, which can improve performance
-///     by deferring the creation of handler instances until they are actually needed.
+///     Resolution records the descriptor without creating the handler. The instance is created
+///     on first access to <see cref="Handler" />, so handlers that never run are never constructed.
 /// </remarks>
 [DebuggerDisplay("Handler={Handler}, Descriptor={Descriptor}")]
 public struct LazyHandler<THandler, TDescriptor>
 {
     /// <summary>
-    ///     Gets or initializes the lazily initialized handler.
+    ///     Lazy factory for the handler instance. Required at construction.
     /// </summary>
     /// <remarks>
-    ///     The handler is created only when its Value property is accessed for the first time.
+    ///     The factory creates the handler on first access to its <c>Value</c> and caches it after that.
     /// </remarks>
     public required Lazy<THandler> Handler { get; init; }
 
     /// <summary>
-    ///     Gets or initializes the descriptor associated with the handler.
+    ///     Descriptor recorded for the handler at registration. Required at construction.
     /// </summary>
     /// <remarks>
-    ///     The descriptor provides metadata about the handler, such as the message type it handles,
-    ///     its execution order, and any associated tags.
+    ///     Carries the message type, priority, registration sequence, and tags for this handler.
     /// </remarks>
     public required TDescriptor Descriptor { get; init; }
 }

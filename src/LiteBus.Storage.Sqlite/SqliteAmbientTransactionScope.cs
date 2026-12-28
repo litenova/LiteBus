@@ -26,7 +26,7 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     private int _disposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAmbientTransactionScope" /> class.
+    ///     Creates an active scope over an open connection and its transaction.
     /// </summary>
     /// <param name="connection">The open SQLite connection backing the outer transaction.</param>
     /// <param name="transaction">The active outer SQLite transaction.</param>
@@ -48,28 +48,27 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     }
 
     /// <summary>
-    ///     Gets the open SQLite connection backing the active outer transaction.
+    ///     Open connection backing the active outer transaction.
     /// </summary>
     public SqliteConnection Connection { get; }
 
     /// <summary>
-    ///     Gets the active outer SQLite transaction.
+    ///     Active outer SQLite transaction on <see cref="Connection" />.
     /// </summary>
     public SqliteTransaction Transaction { get; }
 
     /// <summary>
-    ///     Gets the outer DI scope service provider associated with the transaction, or <see langword="null" /> when
-    ///     none was supplied.
+    ///     Outer scope service provider, or <see langword="null" /> when none was supplied.
     /// </summary>
     public IServiceProvider? ScopeServices { get; }
 
     /// <summary>
-    ///     Gets the optional normalized database key identifying which SQLite database this scope targets.
+    ///     Normalized database key this scope targets, or <see langword="null" /> for any database.
     /// </summary>
     public string? DatabaseKey { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the outer transaction is still active and accepts enlisted operations.
+    ///     Whether the outer transaction still accepts enlisted operations.
     /// </summary>
     public bool IsActive => Volatile.Read(ref _active) == 1;
 
@@ -93,8 +92,9 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     /// </summary>
     /// <typeparam name="T">The result type returned by <paramref name="action" />.</typeparam>
     /// <param name="action">The operation to run exclusively on the active connection and transaction.</param>
-    /// <param name="cancellationToken">A token used to cancel waiting on the scope gate.</param>
+    /// <param name="cancellationToken">Cancels waiting for the scope gate. Cancellation does not cancel <paramref name="action" /> once it starts.</param>
     /// <returns>The value returned by <paramref name="action" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="action" /> is <see langword="null" />.</exception>
     public async Task<T> RunExclusiveAsync<T>(
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken = default)
@@ -116,6 +116,7 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     ///     Registers a callback to run after the outer transaction completes and releases its SQLite write gate.
     /// </summary>
     /// <param name="callback">The asynchronous callback to execute after transaction completion.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="callback" /> is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException">The ambient transaction scope is no longer active.</exception>
     public void OnAfterCompletion(Func<CancellationToken, Task> callback)
     {
@@ -147,7 +148,7 @@ public sealed class SqliteAmbientTransactionScope : IDisposable
     /// <summary>
     ///     Drains and executes all deferred callbacks registered through <see cref="OnAfterCompletion" /> in order.
     /// </summary>
-    /// <param name="cancellationToken">A token forwarded to each deferred callback.</param>
+    /// <param name="cancellationToken">Token forwarded to each deferred callback. Cancelling it does not stop the drain; a callback that observes it faults and is reported after the drain finishes.</param>
     /// <returns>A task that completes when every deferred callback has finished.</returns>
     /// <remarks>
     ///     Every registered callback runs even when an earlier callback throws so no post-completion write is skipped.

@@ -3,20 +3,23 @@ using System;
 namespace LiteBus.Runtime.Abstractions;
 
 /// <summary>
-///     Describes how a dependency should be registered in the dependency injection container.
-///     This is LiteBus's abstraction over dependency registration that can be translated
-///     to different DI container formats.
+///     One dependency registration: the dependency type, its implementation, instance, or factory,
+///     and its lifetime.
 /// </summary>
 public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for transient registration.
+    ///     Creates a transient type registration from <paramref name="dependencyType" /> to
+    ///     <paramref name="implementationType" />.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
-    /// <param name="implementationType">The implementation type for the dependency.</param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />
-    ///     .
+    /// <param name="implementationType">The implementation type registered for the dependency.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="implementationType" /> is not a concrete class assignable to
+    ///     <paramref name="dependencyType" />.
     /// </exception>
     public DependencyDescriptor(Type dependencyType, Type implementationType)
         : this(dependencyType, implementationType, InstanceLifetime.Transient)
@@ -24,15 +27,21 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for type registration with an explicit
-    ///     lifetime.
+    ///     Creates a type registration from <paramref name="dependencyType" /> to
+    ///     <paramref name="implementationType" /> with <paramref name="lifetime" />.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
-    /// <param name="implementationType">The implementation type for the dependency.</param>
+    /// <param name="implementationType">The implementation type registered for the dependency.</param>
     /// <param name="lifetime">The instance lifetime for resolved instances.</param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />
-    ///     .
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="implementationType" /> is not a concrete class assignable to
+    ///     <paramref name="dependencyType" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
     /// </exception>
     public DependencyDescriptor(Type dependencyType, Type implementationType, InstanceLifetime lifetime)
         : this(dependencyType, implementationType, lifetime, false, false)
@@ -40,10 +49,10 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class with explicit collection metadata.
+    ///     Creates a type registration with explicit collection metadata.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
-    /// <param name="implementationType">The implementation type for the dependency.</param>
+    /// <param name="implementationType">The implementation type registered for the dependency.</param>
     /// <param name="lifetime">The instance lifetime for resolved instances.</param>
     /// <param name="isCollectionRegistration">
     ///     When <see langword="true" />, the descriptor participates in multi-registration collection resolution.
@@ -51,9 +60,15 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="isLiteBusDefault">
     ///     When <see langword="true" />, the descriptor registers a LiteBus default implementation for a replaceable port.
     /// </param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />
-    ///     .
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="implementationType" /> is not a concrete class assignable to
+    ///     <paramref name="dependencyType" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
     /// </exception>
     internal DependencyDescriptor(
         Type dependencyType,
@@ -75,12 +90,16 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for singleton instance registration.
+    ///     Creates a singleton instance registration of <paramref name="instance" /> as
+    ///     <paramref name="dependencyType" />.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
     /// <param name="instance">The singleton instance to register.</param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="instance" /> is <see langword="null" />.
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="instance" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="instance" /> is not assignable to <paramref name="dependencyType" />.
     /// </exception>
     public DependencyDescriptor(Type dependencyType, object instance)
         : this(dependencyType, instance, false, false)
@@ -88,7 +107,7 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for singleton instance registration.
+    ///     Creates a singleton instance registration with explicit collection metadata.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
     /// <param name="instance">The singleton instance to register.</param>
@@ -98,8 +117,11 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="isLiteBusDefault">
     ///     When <see langword="true" />, the descriptor registers a LiteBus default implementation for a replaceable port.
     /// </param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="instance" /> is <see langword="null" />.
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="instance" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="instance" /> is not assignable to <paramref name="dependencyType" />.
     /// </exception>
     internal DependencyDescriptor(Type dependencyType, object instance, bool isCollectionRegistration, bool isLiteBusDefault)
     {
@@ -122,12 +144,12 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for factory registration.
+    ///     Creates a transient factory registration for <paramref name="dependencyType" />.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
     /// <param name="factory">The factory function that creates instances of the dependency.</param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
     /// </exception>
     public DependencyDescriptor(Type dependencyType, Func<IServiceProvider, object> factory)
         : this(dependencyType, factory, InstanceLifetime.Transient)
@@ -135,14 +157,16 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for factory registration with an
-    ///     explicit lifetime.
+    ///     Creates a factory registration for <paramref name="dependencyType" /> with <paramref name="lifetime" />.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
     /// <param name="factory">The factory function that creates instances of the dependency.</param>
     /// <param name="lifetime">The instance lifetime for factory-created instances.</param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
     /// </exception>
     public DependencyDescriptor(
         Type dependencyType,
@@ -153,8 +177,7 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DependencyDescriptor" /> class for factory registration with explicit
-    ///     metadata.
+    ///     Creates a factory registration with explicit collection metadata.
     /// </summary>
     /// <param name="dependencyType">The dependency type to register.</param>
     /// <param name="factory">The factory function that creates instances of the dependency.</param>
@@ -165,8 +188,11 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="isLiteBusDefault">
     ///     When <see langword="true" />, the descriptor registers a LiteBus default implementation for a replaceable port.
     /// </param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
     /// </exception>
     internal DependencyDescriptor(
         Type dependencyType,
@@ -187,37 +213,37 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Gets the dependency type that will be registered.
+    ///     Dependency type registered with the container.
     /// </summary>
-    /// <value>The type that will be used to resolve the dependency from the container.</value>
+    /// <value>The type used to resolve the dependency from the container.</value>
     public Type DependencyType { get; }
 
     /// <summary>
-    ///     Gets the implementation type for the dependency, if applicable.
+    ///     Implementation type created for the dependency.
     /// </summary>
-    /// <value>The concrete type that implements the dependency, or null for instance/factory registrations.</value>
+    /// <value>The concrete type that implements <see cref="DependencyType" />, or <see langword="null" /> for instance and factory registrations.</value>
     public Type? ImplementationType { get; }
 
     /// <summary>
-    ///     Gets the singleton instance for the dependency, if applicable.
+    ///     Pre-created singleton instance registered for the dependency.
     /// </summary>
-    /// <value>The singleton instance to register, or null for type/factory registrations.</value>
+    /// <value>The instance returned on resolution, or <see langword="null" /> for type and factory registrations.</value>
     public object? Instance { get; }
 
     /// <summary>
-    ///     Gets the factory function for creating dependency instances, if applicable.
+    ///     Factory that creates instances of the dependency.
     /// </summary>
-    /// <value>The factory function that creates dependency instances, or null for type/instance registrations.</value>
+    /// <value>The function that creates resolved instances, or <see langword="null" /> for type and instance registrations.</value>
     public Func<IServiceProvider, object>? Factory { get; }
 
     /// <summary>
-    ///     Gets the lifetime of the dependency registration.
+    ///     Lifetime controlling whether resolution reuses one instance or creates a new one.
     /// </summary>
-    /// <value>The instance lifetime that determines how instances are created and managed.</value>
+    /// <value>The <see cref="InstanceLifetime" /> that determines how instances are created and managed.</value>
     public InstanceLifetime Lifetime { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether this descriptor registers one item in a multi-registration collection.
+    ///     True when this descriptor is one entry in a multi-registration collection.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> when the descriptor was created for <see cref="IDependencyRegistry.RegisterCollection" />;
@@ -226,7 +252,7 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     public bool IsCollectionRegistration { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether this descriptor registers a LiteBus default implementation for a replaceable port.
+    ///     True when this descriptor registers the LiteBus default implementation for a replaceable port.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> when the descriptor was created for a port default; otherwise,
@@ -236,18 +262,20 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     public bool IsLiteBusDefault { get; }
 
     /// <summary>
-    ///     Determines whether the specified <see cref="DependencyDescriptor" /> is equal to the current instance.
-    ///     Type registrations compare dependency type, implementation type, lifetime, and collection metadata; instance
-    ///     and factory registrations compare dependency type, lifetime, collection metadata, and the registered
-    ///     instance or factory reference. The LiteBus default port marker records provenance for the composition
-    ///     model and does not affect equality, so a default and an explicit registration of the same binding
-    ///     are identical under the registration conflict rule.
+    ///     Determines whether <paramref name="other" /> describes the same registration as this descriptor.
     /// </summary>
     /// <param name="other">The descriptor to compare with the current instance.</param>
     /// <returns>
     ///     <see langword="true" /> if the specified descriptor is equal to the current instance; otherwise,
     ///     <see langword="false" />.
     /// </returns>
+    /// <remarks>
+    ///     Type registrations compare dependency type, implementation type, lifetime, and collection metadata; instance
+    ///     and factory registrations compare dependency type, lifetime, collection metadata, and the registered
+    ///     instance or factory reference. The LiteBus default port marker records provenance for the composition
+    ///     model and does not affect equality, so a default and an explicit registration of the same binding
+    ///     are identical under the registration conflict rule.
+    /// </remarks>
     public bool Equals(DependencyDescriptor? other)
     {
         if (other is null) return false;
@@ -293,6 +321,16 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="implementationType">The implementation type registered for the collection.</param>
     /// <param name="lifetime">The instance lifetime for resolved instances.</param>
     /// <returns>A descriptor marked for collection registration.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="implementationType" /> is not a concrete class assignable to
+    ///     <paramref name="dependencyType" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
+    /// </exception>
     public static DependencyDescriptor ForCollection(
         Type dependencyType,
         Type implementationType,
@@ -307,6 +345,12 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="dependencyType">The service type resolved as <c>IEnumerable&lt;T&gt;</c>.</param>
     /// <param name="instance">The singleton instance to register in the collection.</param>
     /// <returns>A descriptor marked for collection registration.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="instance" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="instance" /> is not assignable to <paramref name="dependencyType" />.
+    /// </exception>
     public static DependencyDescriptor ForCollection(Type dependencyType, object instance)
     {
         return new DependencyDescriptor(dependencyType, instance, true, false);
@@ -319,6 +363,12 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="factory">The factory that creates collection item instances.</param>
     /// <param name="lifetime">The instance lifetime for factory-created instances.</param>
     /// <returns>A descriptor marked for collection registration.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
+    /// </exception>
     public static DependencyDescriptor ForCollection(
         Type dependencyType,
         Func<IServiceProvider, object> factory,
@@ -334,6 +384,16 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="implementationType">The default implementation type registered for the port.</param>
     /// <param name="lifetime">The instance lifetime for resolved instances.</param>
     /// <returns>A descriptor marked as a LiteBus default port registration.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="implementationType" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="implementationType" /> is not a concrete class assignable to
+    ///     <paramref name="dependencyType" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
+    /// </exception>
     public static DependencyDescriptor ForDefaultPort(
         Type dependencyType,
         Type implementationType,
@@ -348,6 +408,12 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="dependencyType">The port type resolved from the mediation scope.</param>
     /// <param name="instance">The default singleton instance registered for the port.</param>
     /// <returns>A descriptor marked as a LiteBus default port registration.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="instance" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="instance" /> is not assignable to <paramref name="dependencyType" />.
+    /// </exception>
     public static DependencyDescriptor ForDefaultPort(Type dependencyType, object instance)
     {
         return new DependencyDescriptor(dependencyType, instance, false, true);
@@ -360,6 +426,12 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     /// <param name="factory">The factory that creates default port instances.</param>
     /// <param name="lifetime">The instance lifetime for factory-created instances.</param>
     /// <returns>A descriptor marked as a LiteBus default port registration.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dependencyType" /> or <paramref name="factory" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="lifetime" /> is not a defined <see cref="InstanceLifetime" /> value.
+    /// </exception>
     public static DependencyDescriptor ForDefaultPort(
         Type dependencyType,
         Func<IServiceProvider, object> factory,
@@ -419,7 +491,7 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
     }
 
     /// <summary>
-    ///     Returns the hash code for this instance.
+    ///     Computes a hash code from the fields that equality compares.
     /// </summary>
     /// <returns>A 32-bit signed integer hash code.</returns>
     public override int GetHashCode()

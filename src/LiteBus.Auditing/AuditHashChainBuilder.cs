@@ -7,14 +7,22 @@ using LiteBus.Auditing.Segments;
 namespace LiteBus.Auditing;
 
 /// <summary>
-///     Configures the audit hash chain: the stored document, segmenting, the write scheme, checkpointing, signing,
-///     publishing, and verification sources.
+///     Configures the stored document, segmenting, write scheme, checkpointing, signing, publishing, and
+///     verification sources for the audit hash chain.
 /// </summary>
 /// <remarks>
 ///     Reached through <see cref="AuditingModuleBuilder.UseHashChain" />. Every piece has a default, so a chain that
 ///     needs nothing special writes no code beyond enabling it. A storage package supplies the default document,
 ///     mapper, and segmenter for its store; an explicit call here always wins over those defaults.
 /// </remarks>
+/// <example>
+///     Store order audit documents, segment by business key, and checkpoint every hundred records:
+///     <code>
+///         chainBuilder.StoreAs&lt;OrderAuditDocument, OrderAuditMapper&gt;();
+///         chainBuilder.SegmentBy&lt;OrderAuditDocument&gt;(document =&gt; document.Segment);
+///         chainBuilder.CheckpointWhen(CheckpointPolicies.EveryRecords(100));
+///     </code>
+/// </example>
 public sealed class AuditHashChainBuilder
 {
     private readonly AuditHashChainOptions _options;
@@ -29,7 +37,7 @@ public sealed class AuditHashChainBuilder
     internal AuditingModuleBuilder Owner { get; }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditHashChainBuilder" /> class.
+    ///     Creates a chain builder that writes <paramref name="options" /> on <paramref name="owner" />.
     /// </summary>
     /// <param name="options">The options this builder writes.</param>
     /// <param name="owner">The auditing module builder this chain builder configures the chain on.</param>
@@ -105,6 +113,7 @@ public sealed class AuditHashChainBuilder
     /// </summary>
     /// <param name="schemeName">The scheme new records are written with, resolved by name when the chain runs.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException"><paramref name="schemeName" /> is null, empty, or whitespace.</exception>
     public AuditHashChainBuilder UseScheme(string schemeName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schemeName);
@@ -115,7 +124,7 @@ public sealed class AuditHashChainBuilder
     }
 
     /// <summary>
-    ///     Defines a record hash scheme of the application's own, such as a keyed hasher, under a name the chain can
+    ///     Registers a record hash scheme of the application's own, such as a keyed hasher, under a name the chain can
     ///     write with through <see cref="UseScheme" />.
     /// </summary>
     /// <param name="schemeName">The scheme name stored on every record hashed with it, such as <c>hmac-sha256-v1</c>.</param>
@@ -154,6 +163,7 @@ public sealed class AuditHashChainBuilder
     /// </summary>
     /// <param name="policy">The policy that decides when a checkpoint is due.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="policy" /> is <see langword="null" />.</exception>
     public AuditHashChainBuilder CheckpointWhen(ICheckpointPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -235,6 +245,7 @@ public sealed class AuditHashChainBuilder
     /// </summary>
     /// <param name="age">The age past which an unlinked record is reported. Must be positive.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="age" /> is zero or negative.</exception>
     public AuditHashChainBuilder UnlinkedAfter(TimeSpan age)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(age, TimeSpan.Zero);
@@ -250,6 +261,7 @@ public sealed class AuditHashChainBuilder
     /// </summary>
     /// <param name="age">The age past which a last checkpoint is stale. Must be positive.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="age" /> is zero or negative.</exception>
     public AuditHashChainBuilder CheckpointStaleAfter(TimeSpan age)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(age, TimeSpan.Zero);

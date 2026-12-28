@@ -17,9 +17,10 @@ public sealed class TransportObservableMetrics : IDisposable
     private int _disposeState;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportObservableMetrics" /> class.
+    ///     Creates transport observable metrics over a service provider.
     /// </summary>
-    /// <param name="serviceProvider">The service provider used to resolve transport dependencies.</param>
+    /// <param name="serviceProvider">Service provider used to resolve the circuit breaker registry and broker identity.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public TransportObservableMetrics(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

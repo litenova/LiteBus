@@ -4,52 +4,45 @@ namespace LiteBus.Messaging.Abstractions;
 ///     The coarse kinds of refusal, used for default mappings on every transport.
 /// </summary>
 /// <remarks>
-///     <para>
-///         A code already implies a kind today, but only the HTTP package knows the mapping. This type moves that
-///         knowledge into the mediation contracts, so HTTP, gRPC, dead-lettering, and command-line tools share one
-///         classification instead of each deriving it from code prefixes.
-///     </para>
-///     <para>
-///         The set is closed to the five kinds declared here. A fault is never a kind: a configuration or dependency
-///         failure ends the mediation as <see cref="MediationOutcome.Failed" /> with a fault code, while a refusal is
-///         an expected end the caller can act on.
-///     </para>
+///     The set is closed to the five kinds declared here, so every transport classifies a refusal the same way. A fault is never a kind: a configuration or dependency failure ends the mediation as <see cref="MediationOutcome.Failed" /> with a fault code, while a refusal is an expected end the caller can act on.
 /// </remarks>
 public abstract record RefusalKind
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalKind" /> class.
+    ///     Restricts derivation to the nested kinds in this type.
     /// </summary>
-    /// <remarks>
-    ///     Internal so only the nested kinds declared here can derive from this record.
-    /// </remarks>
     internal RefusalKind()
     {
     }
 
     /// <summary>
-    ///     Gets a refusal the pipeline denied.
+    ///     Gets the refusal kind for a denial by the pipeline.
     /// </summary>
+    /// <value>The shared <see cref="DeniedKind" /> instance.</value>
     public static DeniedKind Denied { get; } = new();
 
     /// <summary>
-    ///     Gets input the validators rejected.
+    ///     Gets the refusal kind for input the validators rejected.
     /// </summary>
+    /// <value>The shared <see cref="InvalidKind" /> instance.</value>
     public static InvalidKind Invalid { get; } = new();
 
     /// <summary>
-    ///     Gets a state conflict such as a concurrency or idempotency collision.
+    ///     Gets the refusal kind for a state conflict such as a concurrency or idempotency collision.
     /// </summary>
+    /// <value>The shared <see cref="ConflictKind" /> instance.</value>
     public static ConflictKind Conflict { get; } = new();
 
     /// <summary>
-    ///     Gets a missing resource.
+    ///     Gets the refusal kind for a missing resource.
     /// </summary>
+    /// <value>The shared <see cref="NotFoundKind" /> instance.</value>
     public static NotFoundKind NotFound { get; } = new();
 
     /// <summary>
-    ///     Gets a refusal caused by a dependency that is temporarily unavailable.
+    ///     Gets the refusal kind for a refusal caused by a temporarily unavailable dependency.
     /// </summary>
+    /// <value>The shared <see cref="UnavailableKind" /> instance.</value>
     public static UnavailableKind Unavailable { get; } = new();
 
     /// <summary>

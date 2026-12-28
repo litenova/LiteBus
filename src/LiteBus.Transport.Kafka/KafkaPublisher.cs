@@ -16,10 +16,13 @@ public sealed class KafkaPublisher : ITransportPublisher, IDisposable
     private readonly IProducer<string, byte[]> _producer;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaPublisher" /> class.
+    ///     Creates a Kafka publisher over a producer and a circuit breaker registry.
     /// </summary>
-    /// <param name="producer">The Kafka producer used to publish records.</param>
-    /// <param name="circuitBreakerRegistry">The registry that scopes publish resilience by destination.</param>
+    /// <param name="producer">Kafka producer used to publish records.</param>
+    /// <param name="circuitBreakerRegistry">Registry that scopes publish resilience by destination.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="producer" /> or <paramref name="circuitBreakerRegistry" /> is <see langword="null" />.
+    /// </exception>
     public KafkaPublisher(
         IProducer<string, byte[]> producer,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -31,10 +34,13 @@ public sealed class KafkaPublisher : ITransportPublisher, IDisposable
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaPublisher" /> class from the shared producer owner.
+    ///     Creates a Kafka publisher over the shared producer owner.
     /// </summary>
-    /// <param name="owner">The singleton owner of the shared Kafka producer.</param>
-    /// <param name="circuitBreakerRegistry">The registry that scopes publish resilience by destination.</param>
+    /// <param name="owner">Singleton owner of the shared Kafka producer. The owner flushes and disposes the producer at shutdown.</param>
+    /// <param name="circuitBreakerRegistry">Registry that scopes publish resilience by destination.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="owner" /> or <paramref name="circuitBreakerRegistry" /> is <see langword="null" />.
+    /// </exception>
     internal KafkaPublisher(
         KafkaProducerOwner owner,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -47,8 +53,8 @@ public sealed class KafkaPublisher : ITransportPublisher, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Producer lifetime is owned by <see cref="KafkaProducerOwner" />, which flushes once at shutdown. This method
-    ///     intentionally does nothing so dispatch-scope teardown never blocks on a flush.
+    ///     Disposal does not flush the producer, so dispatch-scope teardown never blocks on a flush.
+    ///     <see cref="KafkaProducerOwner" /> flushes and disposes the shared producer once at shutdown.
     /// </remarks>
     public void Dispose()
     {
@@ -56,9 +62,9 @@ public sealed class KafkaPublisher : ITransportPublisher, IDisposable
 
     /// <inheritdoc />
     /// <remarks>
-    ///     <see cref="ProduceException{K,V}" /> and <see cref="KafkaException" /> are handled explicitly so broker
-    ///     failures increment the destination circuit. Unexpected application failures are traced and rethrown
-    ///     without changing broker resilience state.
+    ///     <c>ProduceException</c> and <see cref="KafkaException" /> record a circuit failure for the
+    ///     destination before rethrowing. Cancellation releases the permit and rethrows. Unexpected failures are
+    ///     traced, release the permit, and rethrow.
     /// </remarks>
     public async Task PublishAsync(TransportPublishRequest request, CancellationToken cancellationToken = default)
     {

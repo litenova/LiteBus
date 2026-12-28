@@ -12,24 +12,20 @@ using LiteBus.Messaging.Pipeline;
 namespace LiteBus.Events.MediationStrategies;
 
 /// <summary>
-///     Implements a publish-subscribe message mediation strategy that broadcasts a message to multiple handlers.
-///     This strategy orchestrates the full execution pipeline, including pre-handlers, main handlers, post-handlers,
-///     and error handlers, while respecting configured concurrency settings.
+///     Broadcasts an event to all matching main handlers in priority order, through pre-handlers, post-handlers,
+///     and error handlers, applying the configured concurrency and fault settings.
 /// </summary>
-/// <typeparam name="TMessage">The type of the message to be broadcast. Must be a non-nullable type.</typeparam>
+/// <typeparam name="TMessage">The event type broadcast.</typeparam>
 public sealed class AsyncBroadcastMediationStrategy<TMessage> : IMessageMediationStrategy<TMessage, Task>
     where TMessage : notnull
 {
     private readonly EventMediationSettings _settings;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AsyncBroadcastMediationStrategy{TMessage}" /> class.
+    ///     Broadcasts to matching handlers in priority order under the supplied settings.
     /// </summary>
-    /// <param name="settings">
-    ///     The event mediation settings that configure the broadcasting behavior, such as concurrency and
-    ///     error handling.
-    /// </param>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="settings" /> is <see langword="null" />.</exception>
+    /// <param name="settings">Concurrency, fault handling, and missing-handler settings for the broadcast.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="settings" /> is <see langword="null" />.</exception>
     public AsyncBroadcastMediationStrategy(EventMediationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -37,21 +33,19 @@ public sealed class AsyncBroadcastMediationStrategy<TMessage> : IMessageMediatio
     }
 
     /// <summary>
-    ///     Mediates the given message by broadcasting it to all relevant handlers according to the configured settings.
-    ///     This method orchestrates the execution of pre-handlers, main handlers, and post-handlers, and delegates to error
-    ///     handlers upon exception.
+    ///     Broadcasts the message to all matching handlers and runs post-handlers.
     /// </summary>
     /// <param name="message">The message to broadcast.</param>
-    /// <param name="messageDependencies">A pre-filtered collection of handlers and their descriptors for the message pipeline.</param>
+    /// <param name="messageDependencies">The handlers and descriptors for the message pipeline, after filtering.</param>
     /// <param name="executionContext">The execution context for the mediation.</param>
-    /// <returns>A <see cref="Task" /> that represents the asynchronous completion of the entire broadcast operation.</returns>
+    /// <returns>Completes when the broadcast finishes.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown if <paramref name="message" />, <paramref name="messageDependencies" />,
-    ///     or <paramref name="executionContext" /> is <see langword="null" />.
+    ///     <paramref name="message" />, <paramref name="messageDependencies" />, or <paramref name="executionContext" />
+    ///     is <see langword="null" />.
     /// </exception>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown if <see cref="EventMediationSettings.ThrowIfNoHandlerFound" /> is
-    ///     <see langword="true" /> and no main handlers are found for the message.
+    /// <exception cref="NoHandlerFoundException">
+    ///     <see cref="EventMediationSettings.ThrowIfNoHandlerFound" /> is <see langword="true" /> and no main handler
+    ///     matches the message.
     /// </exception>
     /// <remarks>
     ///     A fault the recoverable filter excludes, such as a missing handler when

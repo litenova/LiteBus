@@ -3,14 +3,16 @@ using System;
 namespace LiteBus.Transport;
 
 /// <summary>
-///     Identifies the active transport broker adapter for telemetry dimensions.
+///     Holds the stable broker name recorded as a dimension on transport metrics.
 /// </summary>
 public sealed class TransportBrokerIdentity
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportBrokerIdentity" /> class.
+    ///     Creates a broker identity from a stable broker name.
     /// </summary>
-    /// <param name="broker">The stable broker name recorded on transport metrics.</param>
+    /// <param name="broker">Stable broker name recorded on transport metrics.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="broker" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="broker" /> is empty or whitespace.</exception>
     public TransportBrokerIdentity(string broker)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(broker);
@@ -18,8 +20,10 @@ public sealed class TransportBrokerIdentity
     }
 
     /// <summary>
-    ///     Gets the stable broker name recorded on transport metrics.
+    ///     Stable broker name recorded on transport metrics.
     /// </summary>
-    /// <value>A lowercase broker identifier such as <c>amqp</c> or <c>kafka</c>.</value>
+    /// <value>
+    ///     The broker name as supplied to the constructor, such as <c>amqp</c> or <c>kafka</c>.
+    /// </value>
     public string Broker { get; }
 }

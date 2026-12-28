@@ -27,9 +27,12 @@ public sealed class RefusalProblemCatalogDiagnosticCheck : IDiagnosticCheck
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalProblemCatalogDiagnosticCheck" /> class.
+    ///     Creates a probe that reports the refusal code mappings in the catalog.
     /// </summary>
-    /// <param name="serviceProvider">The provider used to look for the refusal problem catalog.</param>
+    /// <param name="serviceProvider">The provider used to look up the refusal problem catalog.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="serviceProvider" /> is <see langword="null" />.
+    /// </exception>
     public RefusalProblemCatalogDiagnosticCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

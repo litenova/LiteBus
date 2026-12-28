@@ -28,7 +28,7 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
     private readonly SqliteTransactionalWriteMode _writeMode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteTransactionalSagaStore" /> class.
+    ///     Creates a scoped store that writes on the ambient transaction when one is active.
     /// </summary>
     /// <param name="connectionFactory">
     ///     The SQLite connection factory used for immediate-commit fallback, or <see langword="null" /> when
@@ -41,7 +41,8 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
     /// <param name="clock">The optional clock used to stamp saga row creation and update times.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="connectionFactory" /> is <see langword="null" /> when
-    ///     <paramref name="writeMode" /> is <see cref="SqliteTransactionalWriteMode.AllowImmediateCommit" />.
+    ///     <paramref name="writeMode" /> is <see cref="SqliteTransactionalWriteMode.AllowImmediateCommit" />, or
+    ///     <paramref name="serializer" /> is <see langword="null" />.
     /// </exception>
     public SqliteTransactionalSagaStore(
         SqliteConnectionFactory? connectionFactory,

@@ -20,7 +20,7 @@ public sealed class RecurringTenantSweepModule<TCommand> : IModule, IRequires<Co
     private readonly RecurringTenantSweepDeclaration<TCommand> _declaration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringTenantSweepModule{TCommand}" /> class.
+    ///     Registers the tenant sweep loop for one command when the module builds.
     /// </summary>
     /// <param name="declaration">The declaration carrying the tenant factory, the tenant source, and the host options.</param>
     /// <exception cref="ArgumentNullException"><paramref name="declaration" /> is <see langword="null" />.</exception>

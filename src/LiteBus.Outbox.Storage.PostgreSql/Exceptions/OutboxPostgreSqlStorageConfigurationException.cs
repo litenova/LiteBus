@@ -8,9 +8,9 @@ namespace LiteBus.Outbox.Storage.PostgreSql.Exceptions;
 public sealed class OutboxPostgreSqlStorageConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxPostgreSqlStorageConfigurationException" /> class.
+    ///     Creates the exception with the invalid-configuration message.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The message describing the invalid configuration.</param>
     public OutboxPostgreSqlStorageConfigurationException(string message)
         : base(message)
     {

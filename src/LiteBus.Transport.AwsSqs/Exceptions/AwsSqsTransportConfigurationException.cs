@@ -8,19 +8,21 @@ namespace LiteBus.Transport.AwsSqs.Exceptions;
 public sealed class AwsSqsTransportConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AwsSqsTransportConfigurationException" /> class.
+    ///     Creates an exception for invalid AWS SQS transport configuration or client state.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Description of the invalid configuration or client state.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public AwsSqsTransportConfigurationException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AwsSqsTransportConfigurationException" /> class.
+    ///     Creates an exception for invalid AWS SQS transport configuration or client state with an inner exception.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception that caused this configuration failure.</param>
+    /// <param name="message">Description of the invalid configuration or client state.</param>
+    /// <param name="innerException">Exception that caused this configuration failure.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public AwsSqsTransportConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

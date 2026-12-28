@@ -19,7 +19,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace LiteBus.Outbox;
 
 /// <summary>
-///     Default implementation of <see cref="IOutboxEnvelopeFactory" />.
+///     Creates outbox envelopes from enqueue items, applying contract lookup, serialization, payload protection,
+///     and immediate-dispatch marking.
 /// </summary>
 public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
 {
@@ -50,11 +51,13 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxEnvelopeFactory" /> class.
+    ///     Creates an <see cref="OutboxEnvelopeFactory" /> from the supplied contract registry, serializer, and
+    ///     <paramref name="clock" />, with the supplied optional protections, resolvers, options, services, and
+    ///     logger.
     /// </summary>
-    /// <param name="contractRegistry">The registry used to map event types to stable contracts.</param>
-    /// <param name="messageSerializer">The serializer used to create the serialized payload.</param>
-    /// <param name="clock">The time provider used to stamp storage time.</param>
+    /// <param name="contractRegistry">Registry used to map event types to stable contracts.</param>
+    /// <param name="messageSerializer">Serializer used to create the serialized payload.</param>
+    /// <param name="clock">Time provider used to stamp storage time.</param>
     /// <param name="payloadProtector">The optional outbox protector applied before payloads are written to storage.</param>
     /// <param name="contractTypeResolver">
     ///     The optional resolver that overrides contract lookup type selection. When omitted, the runtime event type is
@@ -73,6 +76,10 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
     ///     envelopes are not reported for dispatch after the commit.
     /// </param>
     /// <param name="logger">The logger used for scheduled immediate dispatch skip diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contractRegistry" />, <paramref name="messageSerializer" />, or
+    ///     <paramref name="clock" /> is <see langword="null" />.
+    /// </exception>
     public OutboxEnvelopeFactory(
         IContractReader contractRegistry,
         IMessageSerializer messageSerializer,

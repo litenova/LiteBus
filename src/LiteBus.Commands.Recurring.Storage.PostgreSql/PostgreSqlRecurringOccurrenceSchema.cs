@@ -11,48 +11,23 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 ///     Creates and validates the PostgreSQL recurring occurrence schema used by <see cref="PostgreSqlRecurringOccurrenceStore" />.
 /// </summary>
 /// <remarks>
-///     <para>
-///         LiteBus supports three schema ownership models:
-///     </para>
-///     <list type="number">
-///         <item>
-///             <description>
-///                 <strong>Migration-owned (recommended for production).</strong> Copy the SQL files listed in
-///                 <see cref="SqlFiles" /> or call <see cref="GetCreateScript(PostgreSqlRecurringLeaseOptions?)" /> in your
-///                 migration pipeline.
-///             </description>
-///         </item>
-///         <item>
-///             <description>
-///                 <strong>Explicit bootstrap.</strong> Call
-///                 <see cref="EnsureAsync(NpgsqlDataSource, PostgreSqlRecurringLeaseOptions?, CancellationToken)" />
-///                 during application startup or a deploy job.
-///             </description>
-///         </item>
-///         <item>
-///             <description>
-///                 <strong>Opt-in host bootstrap.</strong> Set
-///                 <see cref="PostgreSqlRecurringLeaseOptions.EnsureSchemaCreationOnStartup" /> to <see langword="true" /> and
-///                 register the PostgreSQL recurring lease module.
-///             </description>
-///         </item>
-///     </list>
-///     <para>
-///         The recurring occurrence schema uses version 2. Version 1 shipped only the leases table; version 2 adds the
-///         occurrences table beside it. Each row records one scheduled occurrence a loop ran, keyed by the stable
-///         occurrence key, so a restarting loop can decide whether one catch-up pass is still due. Version metadata rows
-///         are keyed per table, so the leases table stays at version 1 while the occurrences table records version 2.
-///     </para>
+///     Schema ownership has three forms. Call <see cref="GetCreateScript(PostgreSqlRecurringLeaseOptions?)" /> or copy
+///     the files in <see cref="SqlFiles" /> in a migration pipeline. Call
+///     <see cref="EnsureAsync(NpgsqlDataSource, PostgreSqlRecurringLeaseOptions?, CancellationToken)" /> at startup or in
+///     a deploy job. Or set <see cref="PostgreSqlRecurringLeaseOptions.EnsureSchemaCreationOnStartup" /> to
+///     <see langword="true" /> and register the module so the schema initializer runs at host startup. The occurrences
+///     table is schema version 2 beside the leases table at version 1. Each row records one scheduled occurrence keyed
+///     by its stable occurrence key, so a restarting loop can decide whether one catch-up pass is still due.
 /// </remarks>
 public static class PostgreSqlRecurringOccurrenceSchema
 {
     /// <summary>
-    ///     Gets the recurring occurrences table schema version implemented by this package release.
+    ///     Schema version of the occurrences table in this package release.
     /// </summary>
     public const int CurrentSchemaVersion = 2;
 
     /// <summary>
-    ///     Gets the component name recorded in the schema version metadata table.
+    ///     Component name recorded in the schema metadata table.
     /// </summary>
     public const string ComponentName = "recurring";
 
@@ -82,10 +57,11 @@ public static class PostgreSqlRecurringOccurrenceSchema
     /// <summary>
     ///     Creates the recurring occurrence schema when required.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The schema and table options.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
+    /// <param name="dataSource">The data source the schema statements run on.</param>
+    /// <param name="options">The schema and occurrence table options.</param>
+    /// <param name="cancellationToken">Cancels creation before the schema reaches the expected version.</param>
     /// <returns>A task that completes when the schema reaches the expected version.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The operation is idempotent and safe to run from multiple application instances. One instance acquires a
     ///     PostgreSQL advisory lock while creating the schema; the others wait until the schema reaches the expected version.
@@ -109,10 +85,11 @@ public static class PostgreSqlRecurringOccurrenceSchema
     /// <summary>
     ///     Validates that the recurring occurrences table matches <see cref="CurrentSchemaVersion" />.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The schema and table options.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
+    /// <param name="dataSource">The data source the schema statements run on.</param>
+    /// <param name="options">The schema and occurrence table options.</param>
+    /// <param name="cancellationToken">Cancels validation before completion.</param>
     /// <returns>A task that completes when validation succeeds.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     /// <exception cref="PostgreSqlSchemaDriftException">
     ///     Thrown when the table is missing, incomplete, or recorded at an unexpected schema version.
     /// </exception>
@@ -146,9 +123,10 @@ public static class PostgreSqlRecurringOccurrenceSchema
     private sealed record OccurrenceTableOptions : PostgreSqlSchemaStoreOptions, IPostgreSqlStoreTableOptions
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="OccurrenceTableOptions" /> class.
+        ///     Creates the adapter that presents the occurrence table as the store table.
         /// </summary>
-        /// <param name="options">The module options supplying the schema and occurrence table names.</param>
+        /// <param name="options">The module options that supply the schema, occurrence table, and metadata names.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
         public OccurrenceTableOptions(PostgreSqlRecurringLeaseOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);

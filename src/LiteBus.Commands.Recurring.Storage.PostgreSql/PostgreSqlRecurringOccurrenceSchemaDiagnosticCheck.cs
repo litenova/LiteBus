@@ -20,9 +20,10 @@ public sealed class PostgreSqlRecurringOccurrenceSchemaDiagnosticCheck : IDiagno
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringOccurrenceSchemaDiagnosticCheck" /> class.
+    ///     Creates the check with the recurring lease configuration it validates.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL recurring lease configuration.</param>
+    /// <param name="registration">The data source and options that name the occurrences table to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlRecurringOccurrenceSchemaDiagnosticCheck(PostgreSqlRecurringLeaseRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

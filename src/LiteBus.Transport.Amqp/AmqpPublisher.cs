@@ -26,12 +26,16 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
     private IChannel? _publishChannel;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpPublisher" /> class.
+    ///     Creates an AMQP publisher using the shared connection manager and circuit breaker registry.
     /// </summary>
-    /// <param name="connectionManager">The connection manager used to open publish channels.</param>
+    /// <param name="connectionManager">Connection manager used to open publish channels.</param>
     /// <param name="circuitBreakerRegistry">
-    ///     The registry that scopes publish resilience by exchange or default-exchange route.
+    ///     Registry that scopes publish resilience by exchange or default-exchange route.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionManager" /> or <paramref name="circuitBreakerRegistry" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public AmqpPublisher(
         IAmqpConnectionManager connectionManager,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -44,9 +48,9 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
 
     /// <inheritdoc />
     /// <remarks>
-    ///     <see cref="OperationInterruptedException" />, <see cref="PublishException" />, and
-    ///     <see cref="BrokerUnreachableException" /> are handled explicitly so broker failures increment the exchange
-    ///     circuit. Unexpected application failures are traced and rethrown without changing broker resilience state.
+    ///     Broker failures increment the exchange circuit. A mandatory publication returned as unroutable throws
+    ///     <see cref="AmqpMessageReturnedException" /> and releases the circuit permit. Cancelled attempts release
+    ///     the permit. Unexpected failures are traced and rethrown without changing broker resilience state.
     /// </remarks>
     public async Task PublishAsync(AmqpPublishRequest request, CancellationToken cancellationToken = default)
     {
@@ -237,14 +241,14 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
     }
 
     /// <summary>
-    ///     Gets the non-empty publisher circuit scope for an AMQP publication.
+    ///     Returns the publisher circuit scope for an AMQP publication.
     /// </summary>
-    /// <param name="request">The publication request containing the exchange and routing key.</param>
-    /// <returns>The exchange scope, or the routing-key scope when publishing through the default exchange.</returns>
     /// <remarks>
     ///     AMQP reserves the empty exchange name for the default exchange. Its routing key identifies the destination
     ///     queue, so default-exchange publications must not share one unnamed circuit or fail destination validation.
     /// </remarks>
+    /// <param name="request">Publication request containing the exchange and routing key.</param>
+    /// <returns>The exchange scope, or the routing-key scope when publishing through the default exchange.</returns>
     private static string GetCircuitDestination(AmqpPublishRequest request)
     {
         return request.Exchange.Length == 0

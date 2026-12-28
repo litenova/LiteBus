@@ -30,10 +30,12 @@ public sealed class EfCoreDomainEventHarvester<TContext> : IDomainEventHarvester
     private readonly TContext _dbContext;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreDomainEventHarvester{TContext}" /> class.
+    ///     Creates a harvester that reads tracked entities of <paramref name="dbContext" /> through
+    ///     <paramref name="accessors" />.
     /// </summary>
     /// <param name="dbContext">The database context whose change tracker entries are harvested.</param>
     /// <param name="accessors">The shared accessor pairs that read one tracked entity.</param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public EfCoreDomainEventHarvester(TContext dbContext, DomainEventAccessors accessors)
     {
         ArgumentNullException.ThrowIfNull(dbContext);

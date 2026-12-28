@@ -9,10 +9,14 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 public sealed class PostgreSqlSagaStoreRegistration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlSagaStoreRegistration" /> class.
+    ///     Creates a <see cref="PostgreSqlSagaStoreRegistration" /> that carries <paramref name="dataSource" /> and
+    ///     <paramref name="options" /> to schema startup work.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The saga store options.</param>
+    /// <param name="dataSource">The PostgreSQL data source the store opens connections from.</param>
+    /// <param name="options">The saga store options applied to the store and schema startup work.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dataSource" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlSagaStoreRegistration(NpgsqlDataSource dataSource, PostgreSqlSagaStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -22,12 +26,12 @@ public sealed class PostgreSqlSagaStoreRegistration
     }
 
     /// <summary>
-    ///     Gets the PostgreSQL data source.
+    ///     PostgreSQL data source the store opens connections from.
     /// </summary>
     public NpgsqlDataSource DataSource { get; }
 
     /// <summary>
-    ///     Gets the saga store options.
+    ///     Saga store options applied to the store and schema startup work.
     /// </summary>
     public PostgreSqlSagaStoreOptions Options { get; }
 }

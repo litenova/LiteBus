@@ -3,12 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a post-handler that executes after any query is processed.
+///     Runs after the main handler completes, for any query type.
 /// </summary>
 /// <remarks>
-///     Query post-handlers run after the main query handler has completed execution.
-///     They can be used for cross-cutting concerns such as logging, metrics collection,
-///     or cleanup operations that should occur after every query is handled. Multiple post-handlers
-///     can be registered in the application and they will all execute after each query is processed.
+///     Multiple post-handlers may be registered and all of them run after each query. A post-handler may replace
+///     what the caller receives by writing to <see cref="IExecutionContext.MessageResult" />, and may skip the
+///     post-handlers that have not run yet by calling <see cref="IExecutionContext.SuppressPostHandlers" />.
 /// </remarks>
 public interface IQueryPostHandler : IMessagePostHandler<IQuery, object>;

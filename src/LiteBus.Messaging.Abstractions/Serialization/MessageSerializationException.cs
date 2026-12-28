@@ -3,17 +3,17 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Thrown when a message payload cannot be serialized or deserialized.
+///     A message payload could not be serialized or deserialized.
 /// </summary>
 [Serializable]
 public sealed class MessageSerializationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageSerializationException" /> class for a CLR message type.
+    ///     Creates the exception for a CLR message type that failed to serialize or deserialize.
     /// </summary>
-    /// <param name="messageType">The message type involved in the serialization operation.</param>
-    /// <param name="operation">The serialization operation name.</param>
-    /// <param name="innerException">The exception raised by the serializer.</param>
+    /// <param name="messageType">CLR message type in the failed operation.</param>
+    /// <param name="operation">Failed operation, named in the exception message.</param>
+    /// <param name="innerException">Exception raised by the serializer.</param>
     public MessageSerializationException(Type messageType, string operation, Exception innerException)
         : base(BuildMessage(messageType.FullName ?? messageType.Name, null, null, operation), innerException)
     {
@@ -22,12 +22,12 @@ public sealed class MessageSerializationException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageSerializationException" /> class for a persisted contract.
+    ///     Creates the exception for a persisted contract that failed to serialize or deserialize.
     /// </summary>
-    /// <param name="contractName">The stable contract name.</param>
-    /// <param name="contractVersion">The contract version.</param>
-    /// <param name="operation">The serialization operation name.</param>
-    /// <param name="innerException">The exception raised by the serializer.</param>
+    /// <param name="contractName">Stable contract name in the failed operation.</param>
+    /// <param name="contractVersion">Contract version in the failed operation.</param>
+    /// <param name="operation">Failed operation, named in the exception message.</param>
+    /// <param name="innerException">Exception raised by the serializer.</param>
     public MessageSerializationException(
         string contractName,
         int contractVersion,
@@ -41,22 +41,22 @@ public sealed class MessageSerializationException : Exception
     }
 
     /// <summary>
-    ///     Gets the message type involved in the serialization operation.
+    ///     CLR message type in the failed operation, or <see langword="null" /> for a persisted contract.
     /// </summary>
     public Type? MessageType { get; }
 
     /// <summary>
-    ///     Gets the contract name involved in the serialization operation.
+    ///     Stable contract name in the failed operation, or <see langword="null" /> for a CLR message type.
     /// </summary>
     public string? ContractName { get; }
 
     /// <summary>
-    ///     Gets the contract version involved in the serialization operation.
+    ///     Contract version in the failed operation, or <see langword="null" /> for a CLR message type.
     /// </summary>
     public int? ContractVersion { get; }
 
     /// <summary>
-    ///     Gets the serialization operation name.
+    ///     Failed operation, named in the exception message.
     /// </summary>
     public string Operation { get; }
 

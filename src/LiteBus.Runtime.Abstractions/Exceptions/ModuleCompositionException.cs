@@ -13,19 +13,20 @@ namespace LiteBus.Runtime.Abstractions.Exceptions;
 public sealed class ModuleCompositionException : LiteBusConfigurationException
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ModuleCompositionException" /> class.
+    ///     Creates a <see cref="ModuleCompositionException" /> with <paramref name="message" /> as its message.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
+    /// <param name="message">Text describing the module graph fault.</param>
     public ModuleCompositionException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ModuleCompositionException" /> class.
+    ///     Creates a <see cref="ModuleCompositionException" /> with <paramref name="message" /> and
+    ///     <paramref name="innerException" /> as its cause.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
-    /// <param name="innerException">The exception that caused this configuration failure.</param>
+    /// <param name="message">Text describing the module graph fault.</param>
+    /// <param name="innerException">The underlying exception that caused the fault.</param>
     public ModuleCompositionException(string message, Exception innerException)
         : base(message, innerException)
     {

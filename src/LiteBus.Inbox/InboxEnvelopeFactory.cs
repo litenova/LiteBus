@@ -10,7 +10,7 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Inbox;
 
 /// <summary>
-///     Default implementation of <see cref="IInboxEnvelopeFactory" />.
+///     Creates inbox envelopes from acceptance items through contract lookup, serialization, and optional payload protection.
 /// </summary>
 public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
 {
@@ -29,21 +29,25 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
     private readonly bool _useAmbientTenant;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxEnvelopeFactory" /> class.
+    ///     Creates an envelope factory from contract, serializer, clock, and optional protection settings.
     /// </summary>
-    /// <param name="contractRegistry">The registry used to map message types to stable contracts.</param>
-    /// <param name="messageSerializer">The serializer used to create the serialized payload.</param>
-    /// <param name="clock">The time provider used to stamp acceptance time.</param>
-    /// <param name="payloadProtector">The optional inbox protector applied before payloads are written to storage.</param>
+    /// <param name="contractRegistry">Registry that maps message types to stable contracts.</param>
+    /// <param name="messageSerializer">Serializer that creates the serialized payload.</param>
+    /// <param name="clock">Clock that stamps acceptance time.</param>
+    /// <param name="payloadProtector">Optional inbox protector applied before payloads are written to storage.</param>
     /// <param name="contractTypeResolver">
-    ///     The optional resolver that overrides contract lookup type selection. When omitted, the declared message type
-    ///     is used, which is the item <c>MessageType</c> when supplied and otherwise the runtime message type.
+    ///     Resolver that overrides contract lookup type selection. When omitted, the declared message type is used:
+    ///     the item <c>MessageType</c> when supplied, otherwise the runtime message type.
     /// </param>
     /// <param name="envelopeOptions">
-    ///     The optional envelope options. When <see cref="InboxEnvelopeOptions.UseAmbientTrace" /> is set, untraced
+    ///     Envelope options. When <see cref="InboxEnvelopeOptions.UseAmbientTrace" /> is set, untraced
     ///     accepts inherit the ambient trace. When <see cref="InboxEnvelopeOptions.UseAmbientTenant" /> is set, unscoped
     ///     accepts inherit the ambient tenant. When omitted, accepts keep the trace and tenant their item carries.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contractRegistry" />, <paramref name="messageSerializer" />, or <paramref name="clock" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public InboxEnvelopeFactory(
         IContractReader contractRegistry,
         IMessageSerializer messageSerializer,

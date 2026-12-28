@@ -10,7 +10,7 @@ using Npgsql;
 namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL recurring command lease and occurrence store.
+///     Registers the PostgreSQL recurring lease and occurrence store as a child of the commands module.
 /// </summary>
 /// <remarks>
 ///     Declared as a child of <see cref="CommandModule" /> through
@@ -22,9 +22,10 @@ public sealed class PostgreSqlRecurringLeaseModule : IModule
     private readonly Action<PostgreSqlRecurringLeaseModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringLeaseModule" /> class.
+    ///     Creates a module whose configuration action runs at composition to set the data source, options, and
+    ///     schema initialization.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configures the data source, options, and schema initialization for this module.</param>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlRecurringLeaseModule(Action<PostgreSqlRecurringLeaseModuleBuilder> builder)
     {

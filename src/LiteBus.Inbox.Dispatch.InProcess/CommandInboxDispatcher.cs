@@ -41,12 +41,15 @@ public sealed class CommandInboxDispatcher : IInboxDispatcher
     private readonly IInboxPayloadProtector? _payloadProtector;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandInboxDispatcher" /> class.
+    ///     Creates a dispatcher that executes deserialized inbox envelopes through <paramref name="commandMediator" />.
     /// </summary>
     /// <param name="commandMediator">The command mediator used to execute deserialized commands.</param>
     /// <param name="contractRegistry">The registry used to resolve persisted contracts back to CLR types.</param>
     /// <param name="messageSerializer">The serializer used to hydrate envelope payloads.</param>
-    /// <param name="payloadProtector">The optional inbox protector used to decrypt stored payloads before deserialization.</param>
+    /// <param name="payloadProtector">The inbox protector used to decrypt stored payloads before deserialization, or <see langword="null" /> when payloads are stored unprotected.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="commandMediator" />, <paramref name="contractRegistry" />, or <paramref name="messageSerializer" /> is <see langword="null" />.
+    /// </exception>
     public CommandInboxDispatcher(
         ICommandMediator commandMediator,
         IContractReader contractRegistry,

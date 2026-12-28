@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 
 /// <summary>
-///     Module for registering the SQLite recurring command lease and occurrence store.
+///     Registers the SQLite recurring command lease and the recurring occurrence store.
 /// </summary>
 /// <remarks>
 ///     Declared as a child of <see cref="CommandModule" /> through
@@ -23,9 +23,9 @@ public sealed class SqliteRecurringLeaseModule : IModule
     private readonly bool _allowDiConnectionFactoryFallback;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringLeaseModule" /> class.
+    ///     Creates the module with a builder action that configures the SQLite recurring lease connection and options.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the SQLite recurring lease module builder before services are registered.</param>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public SqliteRecurringLeaseModule(Action<SqliteRecurringLeaseModuleBuilder> builder)
     {
@@ -35,8 +35,8 @@ public sealed class SqliteRecurringLeaseModule : IModule
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringLeaseModule" /> class that resolves
-    ///     <see cref="SqliteConnectionFactory" /> from dependency injection.
+    ///     Creates the module with no builder action, so <see cref="SqliteConnectionFactory" /> resolves from
+    ///     dependency injection.
     /// </summary>
     internal SqliteRecurringLeaseModule()
     {

@@ -9,11 +9,13 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class HoldConflictException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HoldConflictException" /> class.
+    ///     Creates a hold conflict exception for the refusal code and keys that could not be acquired in time.
     /// </summary>
     /// <param name="conflictRefusalCode">The refusal code identifying the hold conflict.</param>
     /// <param name="keys">The hold keys that could not be acquired in time.</param>
-    /// <param name="message">The human-readable conflict description.</param>
+    /// <param name="message">The conflict description, or <see langword="null" /> to use the default timeout message.</param>
+    /// <exception cref="ArgumentException"><paramref name="conflictRefusalCode" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="keys" /> is <see langword="null" />.</exception>
     public HoldConflictException(
         string conflictRefusalCode,
         IReadOnlyList<HoldKey> keys,
@@ -33,7 +35,7 @@ public sealed class HoldConflictException : Exception
     public string ConflictRefusalCode { get; }
 
     /// <summary>
-    ///     Gets the hold keys involved in the conflict.
+    ///     Gets the hold keys that could not be acquired within the patience window.
     /// </summary>
     public IReadOnlyList<HoldKey> Keys { get; }
 }

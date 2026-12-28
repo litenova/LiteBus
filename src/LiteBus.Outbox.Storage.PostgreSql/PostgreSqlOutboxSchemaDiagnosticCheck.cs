@@ -15,9 +15,11 @@ public sealed class PostgreSqlOutboxSchemaDiagnosticCheck : IDiagnosticCheck
     private readonly PostgreSqlOutboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlOutboxSchemaDiagnosticCheck" /> class.
+    ///     Creates a <see cref="PostgreSqlOutboxSchemaDiagnosticCheck" /> that validates the outbox table named by
+    ///     <paramref name="registration" />.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL outbox store configuration.</param>
+    /// <param name="registration">The registered PostgreSQL outbox store configuration that carries the data source and options to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlOutboxSchemaDiagnosticCheck(PostgreSqlOutboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -26,7 +28,7 @@ public sealed class PostgreSqlOutboxSchemaDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Stable probe name reported to operators.
     /// </summary>
     public string Name => "outbox.postgresql.schema";
 

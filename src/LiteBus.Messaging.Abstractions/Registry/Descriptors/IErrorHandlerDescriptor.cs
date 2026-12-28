@@ -1,8 +1,6 @@
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a descriptor for an error handler, providing metadata about the handler such as the message type it
-///     handles,
-///     its execution order, and any associated tags.
+///     Registration metadata for an error handler that runs when mediation raises an unhandled fault.
 /// </summary>
 public interface IErrorHandlerDescriptor : IHandlerDescriptor;

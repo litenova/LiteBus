@@ -9,7 +9,7 @@ using LiteBus.Transport.InMemory;
 namespace LiteBus.Inbox.Ingress.InMemory;
 
 /// <summary>
-///     Module that registers in-memory inbox ingress services.
+///     Registers in-memory inbox ingress services. Requires <see cref="InboxModule" /> and <see cref="InMemoryTransportModule" />.
 /// </summary>
 public sealed class InMemoryInboxIngressModule :
     IInboxIngressModule,
@@ -19,9 +19,10 @@ public sealed class InMemoryInboxIngressModule :
     private readonly InMemoryInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryInboxIngressModule" /> class.
+    ///     Creates a module that registers in-memory inbox ingress services from <paramref name="builder" />.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The in-memory ingress configuration action applied to the module builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public InMemoryInboxIngressModule(Action<InMemoryInboxIngressModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

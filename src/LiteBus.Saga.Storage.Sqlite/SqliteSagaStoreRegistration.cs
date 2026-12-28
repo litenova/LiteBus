@@ -9,10 +9,11 @@ namespace LiteBus.Saga.Storage.Sqlite;
 public sealed class SqliteSagaStoreRegistration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSagaStoreRegistration" /> class.
+    ///     Creates a registration that carries the saga connection factory and options to startup work.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The saga store options.</param>
+    /// <param name="connectionFactory">Factory that opens the connections the saga store uses.</param>
+    /// <param name="options">Saga table and schema startup options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteSagaStoreRegistration(SqliteConnectionFactory connectionFactory, SqliteSagaStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -22,12 +23,12 @@ public sealed class SqliteSagaStoreRegistration
     }
 
     /// <summary>
-    ///     Gets the SQLite connection factory.
+    ///     Connection factory the saga store uses to open connections.
     /// </summary>
     public SqliteConnectionFactory ConnectionFactory { get; }
 
     /// <summary>
-    ///     Gets the saga store options.
+    ///     Saga table and schema startup options.
     /// </summary>
     public SqliteSagaStoreOptions Options { get; }
 }

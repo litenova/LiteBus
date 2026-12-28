@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace LiteBus.Saga.Orchestration;
 
 /// <summary>
-///     Runs one step orchestrator pass: it loads the persisted orchestration, runs every step that is not completed and
+///     Runs one orchestrator pass: loads the persisted orchestration, runs each step that is not completed and
 ///     whose <see cref="SagaStep{TState}.After" /> dependencies are completed, checkpoints after every step that ran,
 ///     and either completes the saga or holds it with a scheduled wakeup.
 /// </summary>
@@ -21,7 +21,7 @@ namespace LiteBus.Saga.Orchestration;
 ///         run in the same pass.
 ///     </para>
 ///     <para>
-///         Passes for one correlation are serialized by an in-process gate that covers both trigger and wakeup passes,
+///         Passes for one correlation are serialized by an in-process gate covering trigger and wakeup passes,
 ///         so two deliveries for the same saga never run concurrently in one process and never both invoke the
 ///         completion command. A pass that loses an optimistic-concurrency race reloads the row and retries, up to a
 ///         bounded number of attempts. Completion stays at-least-once across processes: a retry that finds the saga
@@ -68,7 +68,7 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     private readonly ILogger<SagaOrchestratorRunner<TState, TTrigger>>? _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaOrchestratorRunner{TState, TTrigger}" /> class.
+    ///     Creates a runner for one orchestrator using the store, scheduler, and command mediator supplied.
     /// </summary>
     /// <param name="orchestrator">The orchestrator that defines the workflow.</param>
     /// <param name="store">The durable saga store that holds the orchestration checkpoints.</param>
@@ -76,6 +76,10 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// <param name="commands">The command mediator used to send participant commands.</param>
     /// <param name="clock">The optional clock used to stamp step completion times.</param>
     /// <param name="logger">The optional logger used for step fault and stale wakeup diagnostics.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="orchestrator" />, <paramref name="store" />, <paramref name="scheduler" />, or
+    ///     <paramref name="commands" /> is <see langword="null" />.
+    /// </exception>
     public SagaOrchestratorRunner(
         ISagaOrchestrator<TState, TTrigger> orchestrator,
         ISagaStore store,
@@ -114,10 +118,14 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// </summary>
     /// <param name="trigger">The trigger message that starts or resumes the workflow.</param>
     /// <param name="tenantId">The optional tenant identifier stored on the saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the pass before completion.</param>
     /// <returns>A task that completes when the pass checkpoints, completes, or schedules its wakeup.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="trigger" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">
     ///     The trigger business key is blank, so no saga instance can be identified.
+    /// </exception>
+    /// <exception cref="SagaConcurrencyException">
+    ///     The pass lost the optimistic concurrency race on its final attempt.
     /// </exception>
     public async Task RunTriggerAsync(TTrigger trigger, string? tenantId, CancellationToken cancellationToken = default)
     {
@@ -149,10 +157,14 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// </summary>
     /// <param name="wakeup">The wakeup message that names the saga instance to resume.</param>
     /// <param name="tenantId">The optional tenant identifier stored on the saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the pass before completion.</param>
     /// <returns>A task that completes when the pass checkpoints, completes, or schedules its wakeup.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="wakeup" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">
     ///     The wakeup names another saga definition or carries a blank correlation key.
+    /// </exception>
+    /// <exception cref="SagaConcurrencyException">
+    ///     The pass lost the optimistic concurrency race on its final attempt.
     /// </exception>
     /// <remarks>
     ///     A wakeup for an orchestration row that no longer exists is skipped, mirroring how a continuer with no
@@ -199,7 +211,7 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// <param name="createInitial">
     ///     The factory that builds the initial state when no row exists, or <see langword="null" /> when the pass only resumes.
     /// </param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the pass before completion.</param>
     /// <returns>A task that completes when the pass checkpoints, completes, or schedules its wakeup.</returns>
     /// <remarks>
     ///     A step runs only when every step its <see cref="SagaStep{TState}.After" /> list names is
@@ -480,7 +492,7 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// <param name="step">The workflow step to run.</param>
     /// <param name="state">The orchestrator state mutated in place by the step.</param>
     /// <param name="commands">The command mediator that stamps the saga tenant and cause on every send.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the step before completion.</param>
     /// <returns>The reported outcome, or a failed outcome when the step threw.</returns>
     /// <remarks>
     ///     The filtered catch takes every exception but cancellation, because a step body is application code that may throw any exception type, and the
@@ -654,18 +666,18 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     private sealed class CorrelationGate
     {
         /// <summary>
-        ///     Gets the semaphore that serializes passes for one saga correlation.
+        ///     Semaphore that serializes passes for one saga correlation.
         /// </summary>
         internal SemaphoreSlim Semaphore { get; } = new(1, 1);
 
         /// <summary>
-        ///     Gets or sets the number of active owners and waiters.
+        ///     Number of active owners and waiters.
         /// </summary>
         internal int WaiterCount { get; set; }
     }
 
     /// <summary>
-    ///     Wraps the command mediator so every participant and completion command runs as a clean root mediation
+    ///     Wraps the command mediator so every participant and completion command runs as a root mediation
     ///     carrying the saga tenant and a <see cref="MediationCauseSource.Saga" /> cause, instead of inheriting the
     ///     ambient identity of the delivery that triggered the pass.
     /// </summary>
@@ -678,7 +690,7 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         private readonly MediationCause _cause;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SagaCommandMediator" /> class.
+        ///     Creates a command mediator wrapper that stamps the saga tenant and cause on every send.
         /// </summary>
         /// <param name="inner">The wrapped command mediator that performs the sends.</param>
         /// <param name="identity">The identity stamped on every send.</param>

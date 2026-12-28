@@ -5,7 +5,8 @@ using LiteBus.Outbox.Abstractions;
 namespace LiteBus.Outbox.Storage.PostgreSql;
 
 /// <summary>
-///     Represents one parameterized outbox row insert owned by the PostgreSQL outbox schema.
+///     Parameterized outbox row insert for the PostgreSQL outbox schema, with parameter values in placeholder
+///     order.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -17,20 +18,19 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 ///     </para>
 ///     <para>
 ///         The statement ends with <c>ON CONFLICT DO NOTHING</c> and has no <c>RETURNING</c> clause, so a conflicting
-///         insert is skipped silently. Idempotency resolution is the caller job: resolve duplicates before queueing
+///         insert is skipped silently. Idempotency resolution is the caller's job: resolve duplicates before queueing
 ///         rather than reading them back from a skipped insert.
 ///     </para>
 /// </remarks>
 public sealed record PostgreSqlOutboxInsertStatement
 {
     /// <summary>
-    ///     Gets the parameterized insert text using Npgsql positional parameters (<c>$1</c> through <c>$n</c>).
+    ///     Parameterized insert text using Npgsql positional parameters (<c>$1</c> through <c>$n</c>).
     /// </summary>
     public required string Sql { get; init; }
 
     /// <summary>
-    ///     Gets the parameter values in placeholder order, with <see cref="System.DBNull.Value" /> for every absent
-    ///     value.
+    ///     Parameter values in placeholder order, with <see cref="System.DBNull.Value" /> for every absent value.
     /// </summary>
     public required IReadOnlyList<object> Values { get; init; }
 

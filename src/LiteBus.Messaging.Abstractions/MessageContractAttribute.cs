@@ -3,24 +3,23 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Marks a message type with the stable contract name and version used by inbox and outbox storage.
+///     Stable contract name and version for a message type, stored with inbox and outbox payloads.
 /// </summary>
 /// <remarks>
-///     Apply this attribute when you want contract metadata to be discovered from the CLR type. Call
-///     <see cref="IContractWriter.AddFromAssembly" /> or
-///     <see cref="IContractWriterExtensions.RegisterFromAssembly(IContractWriter, System.Reflection.Assembly)" />
-///     during module configuration, or register explicitly with <see cref="IContractWriter.Register{TMessage}" />.
-///     The attribute is read at runtime through assembly scanning, not only by compile-time analyzers.
-///     When both an attribute and explicit registration are present, the name and version must match.
+///     Register the type with <see cref="IContractWriter.AddFromAssembly" />,
+///     <see cref="IContractWriterExtensions.RegisterFromAssembly(IContractWriter, System.Reflection.Assembly)" />,
+///     or <see cref="IContractWriter.Register{TMessage}" /> during module configuration. Runtime assembly
+///     scanning reads the attribute as well as compile-time analyzers. When an attribute and an explicit
+///     registration both supply a contract, the name and version must match.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
 public sealed class MessageContractAttribute : Attribute
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageContractAttribute" /> class.
+    ///     Creates a contract attribute with <paramref name="name" /> and <paramref name="version" />.
     /// </summary>
-    /// <param name="name">The stable contract name persisted with the message payload.</param>
-    /// <param name="version">The positive contract version persisted with the message payload.</param>
+    /// <param name="name">Stable contract name persisted with the message payload.</param>
+    /// <param name="version">Contract version persisted with the message payload. Default is <c>1</c>.</param>
     public MessageContractAttribute(string name, int version = 1)
     {
         Name = name;
@@ -28,12 +27,12 @@ public sealed class MessageContractAttribute : Attribute
     }
 
     /// <summary>
-    ///     Gets the stable contract name persisted with the message payload.
+    ///     Stable contract name persisted with the message payload.
     /// </summary>
     public string Name { get; }
 
     /// <summary>
-    ///     Gets the positive contract version persisted with the message payload.
+    ///     Contract version persisted with the message payload. Default is <c>1</c>.
     /// </summary>
     public int Version { get; }
 }
