@@ -10,9 +10,6 @@ namespace LiteBus.Inbox.Abstractions;
 /// </summary>
 public sealed class InboxAcceptanceService
 {
-    /// <summary>
-    ///     Gets the factory used to create envelopes before persistence.
-    /// </summary>
     private readonly IInboxEnvelopeFactory _envelopeFactory;
 
     /// <summary>

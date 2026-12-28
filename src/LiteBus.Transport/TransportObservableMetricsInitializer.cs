@@ -10,9 +10,6 @@ namespace LiteBus.Transport;
 /// </summary>
 public sealed class TransportObservableMetricsInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The service provider used to resolve transport metrics.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>

@@ -23,34 +23,14 @@ namespace LiteBus.Messaging.MediationStrategies;
 internal sealed class SingleStreamHandlerMediationEnumerable<TMessage, TMessageResult> : IAsyncEnumerable<TMessageResult>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The message to be mediated.
-    /// </summary>
     private readonly TMessage _message;
 
-    /// <summary>
-    ///     The dependencies required for message handling.
-    /// </summary>
     private readonly IMessageDependencies _messageDependencies;
 
-    /// <summary>
-    ///     The context in which the mediation is executed.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     The cancellation token captured at mediation time.
-    /// </summary>
     private readonly CancellationToken _cancellationToken;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SingleStreamHandlerMediationEnumerable{TMessage, TMessageResult}" />
-    ///     class.
-    /// </summary>
-    /// <param name="message">The message to be mediated.</param>
-    /// <param name="messageDependencies">The dependencies required for message handling.</param>
-    /// <param name="executionContext">The context in which the mediation is executed.</param>
-    /// <param name="cancellationToken">The cancellation token captured at mediation time.</param>
     public SingleStreamHandlerMediationEnumerable(
         TMessage message,
         IMessageDependencies messageDependencies,

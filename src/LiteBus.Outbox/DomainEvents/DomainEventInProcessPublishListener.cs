@@ -23,21 +23,10 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </remarks>
 internal sealed class DomainEventInProcessPublishListener : IUnitOfWorkCommitListener
 {
-    /// <summary>
-    ///     The dispatch-scope provider used to resolve the event mediator lazily.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>
-    ///     The tracker holding the domain events recorded in this mediation scope.
-    /// </summary>
     private readonly StagedInProcessDomainEvents _staged;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DomainEventInProcessPublishListener" /> class.
-    /// </summary>
-    /// <param name="staged">The tracker holding the domain events recorded in this mediation scope.</param>
-    /// <param name="serviceProvider">The dispatch-scope provider used to resolve the event mediator.</param>
     public DomainEventInProcessPublishListener(StagedInProcessDomainEvents staged, IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(staged);

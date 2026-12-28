@@ -18,14 +18,8 @@ public sealed class SagaOrchestratorTriggerHandler<TState, TTrigger> : IEventHan
     where TState : class
     where TTrigger : notnull
 {
-    /// <summary>
-    ///     Gets the runner that executes the orchestration pass for the trigger.
-    /// </summary>
     private readonly SagaOrchestratorRunner<TState, TTrigger> _runner;
 
-    /// <summary>
-    ///     Gets the ambient saga context that carries the processed envelope tenant.
-    /// </summary>
     private readonly ISagaContext _sagaContext;
 
     /// <summary>

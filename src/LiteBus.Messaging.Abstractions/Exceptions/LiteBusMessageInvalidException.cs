@@ -26,9 +26,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public sealed class LiteBusMessageInvalidException : Exception
 {
-    /// <summary>
-    ///     The empty list used when the exception was constructed without failures.
-    /// </summary>
     private static readonly IReadOnlyList<ValidationFailure> NoFailures = [];
 
     /// <summary>
@@ -113,13 +110,6 @@ public sealed class LiteBusMessageInvalidException : Exception
     /// <value>The concrete validator type that rejected the message, or <see langword="null" /> when unknown.</value>
     public Type? RejectedBy { get; }
 
-    /// <summary>
-    ///     Builds the exception message from the collected failures.
-    /// </summary>
-    /// <param name="messageType">The type of the message that was rejected.</param>
-    /// <param name="failures">The failures the validator stage collected.</param>
-    /// <param name="rejectedBy">The validator that rejected the message, when known.</param>
-    /// <returns>A message naming the message type and listing every failure.</returns>
     private static string BuildMessage(Type messageType, IReadOnlyList<ValidationFailure>? failures, Type? rejectedBy = null)
     {
         if (failures is null || failures.Count == 0)

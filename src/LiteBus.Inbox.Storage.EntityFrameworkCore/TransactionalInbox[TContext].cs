@@ -30,19 +30,10 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
     where TContext : DbContext
 {
-    /// <summary>
-    ///     Gets the shared acceptance pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly InboxAcceptanceService _acceptanceService;
 
-    /// <summary>
-    ///     Gets the database context that owns the ambient transaction for staged envelopes.
-    /// </summary>
     private readonly TContext _dbContext;
 
-    /// <summary>
-    ///     Gets the interceptor that queues envelopes until the next <c>SaveChanges</c> call.
-    /// </summary>
     private readonly LiteBusInboxSaveChangesInterceptor _interceptor;
 
     /// <summary>
@@ -91,12 +82,6 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Resolves a batch before adding any new envelopes to the interceptor pending queue.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current accept batch.</param>
-    /// <param name="cancellationToken">The token used to cancel existing-row lookups.</param>
-    /// <returns>The staged or existing envelope outcome for every batch item.</returns>
     private async Task<IReadOnlyList<InboxAppendResult>> StageBatchAsync(
         IReadOnlyList<InboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -164,13 +149,6 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
         return new InboxAppendResult(envelope, InboxAcceptOutcome.Accepted);
     }
 
-    /// <summary>
-    ///     Finds an existing inbox row matching the attempted message identifier or tenant-scoped idempotency key.
-    /// </summary>
-    /// <param name="envelope">The envelope created for the current accept attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
-    /// <param name="pendingBatch">New envelopes resolved earlier in the current batch, when resolving a batch.</param>
-    /// <returns>The existing envelope when one is already tracked or persisted; otherwise <see langword="null" />.</returns>
     private async Task<InboxEnvelope?> FindExistingAsync(
         InboxEnvelope envelope,
         CancellationToken cancellationToken,
@@ -223,12 +201,6 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
         return tracked is null ? null : ToEnvelope(tracked);
     }
 
-    /// <summary>
-    ///     Finds an envelope already resolved for the current batch before that batch reaches the interceptor.
-    /// </summary>
-    /// <param name="pending">The new envelopes resolved earlier in the current batch.</param>
-    /// <param name="envelope">The envelope being resolved.</param>
-    /// <returns>The matching batch envelope, or <see langword="null" /> when no match exists.</returns>
     private static InboxEnvelope? FindPendingBatchMatch(
         IReadOnlyList<InboxEnvelope> pending,
         InboxEnvelope envelope)
@@ -259,11 +231,6 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
         return pending.FirstOrDefault(candidate => candidate.Id == envelope.Id);
     }
 
-    /// <summary>
-    ///     Throws when a strict batch duplicate carries a changed submission for the same message identifier.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for staging.</param>
-    /// <param name="existing">The envelope already staged in the batch.</param>
     private static void ThrowIfStrictConflict(InboxEnvelope envelope, InboxEnvelope existing)
     {
         if (envelope.Id == existing.Id &&
@@ -285,12 +252,6 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
             $"An inbox message with idempotency key '{envelope.IdempotencyKey}' or message id '{envelope.Id}' already exists.");
     }
 
-    /// <summary>
-    ///     Finds a tracked inbox row matching the attempted message identifier or tenant-scoped idempotency key.
-    /// </summary>
-    /// <param name="inboxDbContext">The inbox database context bound to the current scope.</param>
-    /// <param name="envelope">The envelope created for the current accept attempt.</param>
-    /// <returns>The tracked entity when one matches; otherwise <see langword="null" />.</returns>
     private static InboxMessageEntity? FindLocalMatch(IInboxDbContext inboxDbContext, InboxEnvelope envelope)
     {
         var normalizedTenantId = EfCoreIdempotencyResolution.NormalizeTenantId(envelope.TenantId);
@@ -302,11 +263,6 @@ public sealed class TransactionalInbox<TContext> : ITransactionalInbox<TContext>
             EfCoreIdempotencyResolution.NormalizeTenantId(message.TenantId) == normalizedTenantId);
     }
 
-    /// <summary>
-    ///     Maps a persistence entity to an inbox envelope.
-    /// </summary>
-    /// <param name="entity">The tracked or queried inbox entity.</param>
-    /// <returns>The mapped inbox envelope.</returns>
     private static InboxEnvelope ToEnvelope(InboxMessageEntity entity)
     {
         return new InboxEnvelope

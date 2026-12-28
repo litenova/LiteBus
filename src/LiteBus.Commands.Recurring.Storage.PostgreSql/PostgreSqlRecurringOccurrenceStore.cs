@@ -28,14 +28,8 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlRecurringOccurrenceStore : IRecurringOccurrenceStore
 {
-    /// <summary>
-    ///     The PostgreSQL data source used to open one connection per store statement.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The quoted qualified occurrences table name built from lease options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
     /// <summary>
@@ -118,12 +112,6 @@ public sealed class PostgreSqlRecurringOccurrenceStore : IRecurringOccurrenceSto
             reader.GetFieldValue<DateTimeOffset>(4));
     }
 
-    /// <summary>
-    ///     Adds a nullable text parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional text value.</param>
     private static void AddNullableTextParameter(NpgsqlCommand command, string name, string? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Text)
@@ -132,12 +120,6 @@ public sealed class PostgreSqlRecurringOccurrenceStore : IRecurringOccurrenceSto
         });
     }
 
-    /// <summary>
-    ///     Reads an optional text column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, null.</returns>
     private static string? GetNullableString(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);

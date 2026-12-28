@@ -19,14 +19,8 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </remarks>
 public sealed class InProcessOutboxMissingHandlerWarningStartupTask : IStartupTask
 {
-    /// <summary>
-    ///     Gets the dispatch options that record whether envelopes without a handler are allowed.
-    /// </summary>
     private readonly InProcessOutboxDispatchOptions _options;
 
-    /// <summary>
-    ///     Gets the logger used for the startup warning.
-    /// </summary>
     private readonly ILogger<InProcessOutboxMissingHandlerWarningStartupTask> _logger;
 
     /// <summary>

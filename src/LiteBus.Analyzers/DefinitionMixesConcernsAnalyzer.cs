@@ -22,9 +22,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The suffix stripped from a custom value type name when suggesting the split definition class name.
-    /// </summary>
     private const string DeclarationSuffix = "Declaration";
 
     /// <inheritdoc />
@@ -39,10 +36,6 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterDefinitionAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-type analysis when the compilation references the definition contract.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterDefinitionAnalysis(CompilationStartAnalysisContext context)
     {
         var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -163,13 +156,6 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
         return declared;
     }
 
-    /// <summary>
-    ///     Resolves one declared value to the concern it names.
-    /// </summary>
-    /// <param name="message">The message the value was declared for.</param>
-    /// <param name="value">The declared metadata value type.</param>
-    /// <param name="concerns">The resolved declaration value type symbols.</param>
-    /// <returns>The concern the value names.</returns>
     private static DefinitionConcern ResolveConcern(
         INamedTypeSymbol message,
         ITypeSymbol value,
@@ -201,11 +187,6 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
         return new DefinitionConcern(message, value.Name, StripDeclarationSuffix(value.Name), 4);
     }
 
-    /// <summary>
-    ///     Joins concern display names the way the diagnostic message lists them.
-    /// </summary>
-    /// <param name="concerns">The concerns in report order.</param>
-    /// <returns>The joined concern names.</returns>
     private static string JoinConcernNames(List<DefinitionConcern> concerns)
     {
         if (concerns.Count == 2)
@@ -217,11 +198,6 @@ public sealed class DefinitionMixesConcernsAnalyzer : DiagnosticAnalyzer
             ", and " + concerns[concerns.Count - 1].DisplayName;
     }
 
-    /// <summary>
-    ///     Strips the declaration suffix from a custom value type name for the suggested class name.
-    /// </summary>
-    /// <param name="name">The value type name.</param>
-    /// <returns>The concern name used in the suggested split class name.</returns>
     private static string StripDeclarationSuffix(string name)
     {
         if (name.EndsWith(DeclarationSuffix, StringComparison.Ordinal) && name.Length > DeclarationSuffix.Length)

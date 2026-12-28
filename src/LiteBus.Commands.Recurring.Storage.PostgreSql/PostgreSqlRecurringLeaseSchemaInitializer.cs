@@ -11,14 +11,8 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlRecurringLeaseSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The data source owner resolved so the container creates and later disposes a module-owned data source.
-    /// </summary>
     private readonly PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule> _dataSourceOwner;
 
-    /// <summary>
-    ///     The registered recurring lease configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>

@@ -19,9 +19,6 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringCommandModule<TCommand> : IModule, IRequires<CommandModule>
     where TCommand : notnull
 {
-    /// <summary>
-    ///     The declaration carrying the command factory and the host options.
-    /// </summary>
     private readonly RecurringCommandDeclaration<TCommand> _declaration;
 
     /// <summary>
@@ -122,13 +119,6 @@ public sealed class RecurringCommandModule<TCommand> : IModule, IRequires<Comman
             + "Pass an identity factory to AddRecurring, or use AddRecurringForEachTenant so every send carries a tenant.");
     }
 
-    /// <summary>
-    ///     Throws when the loop requires single-flight but no lease implementation was registered.
-    /// </summary>
-    /// <param name="configuration">The module configuration holding the completed dependency registry.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     No <see cref="IRecurringCommandLease" /> registration is present.
-    /// </exception>
     private static void ThrowIfLeaseMissing(IModuleConfiguration configuration)
     {
         var leaseRegistered = configuration.DependencyRegistry

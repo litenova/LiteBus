@@ -34,9 +34,6 @@ namespace LiteBus.Outbox;
 /// </remarks>
 public sealed class PipelinedOutboxProcessor : IOutboxProcessor
 {
-    /// <summary>
-    ///     Gets the shared pipelined processor engine configured for outbox messages.
-    /// </summary>
     private readonly PipelinedMessageProcessor<OutboxEnvelope, OutboxProcessorOptions> _processor;
 
     /// <summary>

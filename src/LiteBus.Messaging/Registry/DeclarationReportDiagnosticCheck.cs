@@ -32,10 +32,6 @@ public sealed class DeclarationReportDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "litebus.declarations";
 
-    /// <summary>
-    ///     Resolves the catalog and the report without requiring them, so a missing registration is reported rather
-    ///     than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
@@ -145,13 +141,6 @@ public sealed class DeclarationReportDiagnosticCheck : IDiagnosticCheck
             }));
     }
 
-    /// <summary>
-    ///     Names the first dependency the probe could not resolve.
-    /// </summary>
-    /// <param name="catalog">The resolved message catalog, or <see langword="null" />.</param>
-    /// <param name="report">The resolved declaration report, or <see langword="null" />.</param>
-    /// <param name="model">The resolved composition model, or <see langword="null" />.</param>
-    /// <returns>Which registration is missing.</returns>
     private static string MissingRegistration(
         IMessageCatalog? catalog,
         DeclarationReport? report,

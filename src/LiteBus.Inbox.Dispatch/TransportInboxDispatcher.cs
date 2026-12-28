@@ -15,34 +15,16 @@ namespace LiteBus.Inbox.Dispatch;
 /// </summary>
 public sealed class TransportInboxDispatcher : IInboxDispatcher
 {
-    /// <summary>
-    ///     Gets the registry used to resolve persisted contracts back to CLR types.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the serializer used to validate envelope payloads before publication.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
-    /// <summary>
-    ///     Gets the dispatcher options that control destination settings and routing conventions.
-    /// </summary>
     private readonly TransportInboxDispatcherOptions _options;
 
-    /// <summary>
-    ///     Gets the optional inbox protector used to decrypt stored payloads before deserialization.
-    /// </summary>
     private readonly IInboxPayloadProtector? _payloadProtector;
 
-    /// <summary>
-    ///     Gets the optional tenant routing strategy used to resolve transport routes.
-    /// </summary>
     private readonly ITenantRoutingStrategy? _tenantRoutingStrategy;
 
-    /// <summary>
-    ///     Gets the transport used as the dispatch target.
-    /// </summary>
     private readonly ITransportPublisher _transport;
 
     /// <summary>

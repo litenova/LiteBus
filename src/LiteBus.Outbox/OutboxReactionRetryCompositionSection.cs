@@ -17,39 +17,18 @@ namespace LiteBus.Outbox;
 /// </remarks>
 public sealed class OutboxReactionRetryCompositionSection : ICompositionSectionSource
 {
-    /// <summary>
-    ///     Whether a conflicted reaction publishes again inside the same dispatch. Snapshot at construction.
-    /// </summary>
     private readonly bool _enabled;
 
-    /// <summary>
-    ///     The policy type name that decides retries. Snapshot at construction.
-    /// </summary>
     private readonly string _policy;
 
-    /// <summary>
-    ///     Whether the policy is the framework default. Snapshot at construction.
-    /// </summary>
     private readonly bool _isDefault;
 
-    /// <summary>
-    ///     The total in-dispatch attempts per delivery. Snapshot at construction.
-    /// </summary>
     private readonly int _maxAttempts;
 
-    /// <summary>
-    ///     The delay before the first in-dispatch retry, in milliseconds. Snapshot at construction.
-    /// </summary>
     private readonly double _initialDelayMs;
 
-    /// <summary>
-    ///     The upper bound on a calculated in-dispatch retry delay, in milliseconds. Snapshot at construction.
-    /// </summary>
     private readonly double _maxDelayMs;
 
-    /// <summary>
-    ///     Whether in-dispatch retry delays include jitter. Snapshot at construction.
-    /// </summary>
     private readonly bool _useJitter;
 
     /// <summary>
@@ -106,14 +85,6 @@ public sealed class OutboxReactionRetryCompositionSection : ICompositionSectionS
         };
     }
 
-    /// <summary>
-    ///     Names the policy the composition resolves.
-    /// </summary>
-    /// <param name="policy">
-    ///     The configured policy as an implementation type or a pre-created instance, or
-    ///     <see langword="null" /> when the application registered none.
-    /// </param>
-    /// <returns>The default policy type name, or the configured type or instance type name.</returns>
     private static string DescribePolicy(object? policy)
     {
         var type = policy switch

@@ -6,9 +6,6 @@ namespace LiteBus.Messaging.Abstractions.Tenancy;
 /// </summary>
 public sealed record TenantRequiredDeclaration : TenancyDeclaration
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="TenantRequiredDeclaration" /> class.
-    /// </summary>
     private TenantRequiredDeclaration()
     {
     }

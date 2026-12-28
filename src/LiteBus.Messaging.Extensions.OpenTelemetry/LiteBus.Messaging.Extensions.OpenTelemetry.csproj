@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Description>OpenTelemetry tracing and metrics registration for LiteBus in-process mediation.</Description>
+    </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="OpenTelemetry"/>
     </ItemGroup>

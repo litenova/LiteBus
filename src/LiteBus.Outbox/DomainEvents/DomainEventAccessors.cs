@@ -21,9 +21,6 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </remarks>
 public sealed class DomainEventAccessors
 {
-    /// <summary>
-    ///     The configured accessor pairs in registration order.
-    /// </summary>
     private readonly DomainEventAccessor[] _accessors;
 
     /// <summary>
@@ -71,12 +68,6 @@ public sealed class DomainEventAccessors
         }
     }
 
-    /// <summary>
-    ///     Moves the events read by one configured accessor into the collector and clears them on the entity.
-    /// </summary>
-    /// <param name="entity">The tracked aggregate instance to harvest.</param>
-    /// <param name="accessor">The configured accessor that reads the entity type.</param>
-    /// <param name="collector">The collector the outbox stages from.</param>
     private static void HarvestWithAccessor(object entity, DomainEventAccessor accessor, IDomainEventCollector collector)
     {
         foreach (var domainEvent in accessor.ReadEvents(entity))

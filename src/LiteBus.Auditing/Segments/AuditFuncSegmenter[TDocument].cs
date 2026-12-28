@@ -15,9 +15,6 @@ namespace LiteBus.Auditing.Segments;
 public sealed class AuditFuncSegmenter<TDocument> : IAuditSegmenter<TDocument>
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Gets the delegate that assigns a document to its segment.
-    /// </summary>
     private readonly Func<TDocument, string> _segmentOf;
 
     /// <summary>

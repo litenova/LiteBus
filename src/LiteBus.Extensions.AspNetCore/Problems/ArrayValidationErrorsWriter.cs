@@ -50,11 +50,6 @@ public sealed class ArrayValidationErrorsWriter : IValidationErrorsWriter
         problem.Extensions["errors"] = entries;
     }
 
-    /// <summary>
-    ///     Converts a failure member to the JSON pointer of the invalid value.
-    /// </summary>
-    /// <param name="member">The part of the message the failure applies to, when it applies to one.</param>
-    /// <returns>The JSON pointer, or <see langword="null" /> when the failure is about the message as a whole.</returns>
     private static string? ToPointer(string? member)
     {
         if (member is null)

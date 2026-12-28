@@ -10,9 +10,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public static class MessageProcessorDiagnostics
 {
-    /// <summary>
-    ///     The maximum number of characters written to a durable envelope error field.
-    /// </summary>
     private const int MaxPersistedErrorLength = 1024;
 
     /// <summary>

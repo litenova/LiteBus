@@ -12,18 +12,6 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </summary>
 internal static class SqliteIdempotencyStoreCore
 {
-    /// <summary>
-    ///     Attempts to claim an idempotency key inside the supplied SQLite transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active <c>BEGIN IMMEDIATE</c> transaction.</param>
-    /// <param name="tableName">The quoted idempotency keys table name.</param>
-    /// <param name="claimTimeout">How long an unsettled claim blocks its key before takeover.</param>
-    /// <param name="timeProvider">The clock used to timestamp claims and evaluate expiration.</param>
-    /// <param name="key">The scoped idempotency key.</param>
-    /// <param name="fingerprint">The optional request fingerprint.</param>
-    /// <param name="cancellationToken">A token that cancels the database operations.</param>
-    /// <returns>The claim outcome.</returns>
     internal static async Task<IdempotencyClaim> TryClaimAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -138,18 +126,6 @@ internal static class SqliteIdempotencyStoreCore
         }
     }
 
-    /// <summary>
-    ///     Marks an active claim completed inside the supplied SQLite transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active <c>BEGIN IMMEDIATE</c> transaction.</param>
-    /// <param name="tableName">The quoted idempotency keys table name.</param>
-    /// <param name="timeProvider">The clock used to record completion time.</param>
-    /// <param name="key">The scoped idempotency key.</param>
-    /// <param name="claimToken">The token fencing the granted claim.</param>
-    /// <param name="payload">The optional serialized replay payload.</param>
-    /// <param name="cancellationToken">A token that cancels the write.</param>
-    /// <returns>A task representing the asynchronous write.</returns>
     internal static async Task CompleteAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -182,16 +158,6 @@ internal static class SqliteIdempotencyStoreCore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Releases an unsettled claim matching the supplied token inside the supplied SQLite transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active <c>BEGIN IMMEDIATE</c> transaction.</param>
-    /// <param name="tableName">The quoted idempotency keys table name.</param>
-    /// <param name="key">The scoped idempotency key.</param>
-    /// <param name="claimToken">The token fencing the granted claim.</param>
-    /// <param name="cancellationToken">A token that cancels the write.</param>
-    /// <returns>A task representing the asynchronous write.</returns>
     internal static async Task ReleaseAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,

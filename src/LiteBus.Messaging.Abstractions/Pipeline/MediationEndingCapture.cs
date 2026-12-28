@@ -126,11 +126,6 @@ public sealed class MediationEndingCapture
         Find(executionContext)?.StagesRun.Add(stage);
     }
 
-    /// <summary>
-    ///     Reads the capture installed for this mediation, if any.
-    /// </summary>
-    /// <param name="executionContext">The execution context the mediation is running under.</param>
-    /// <returns>The capture, or <see langword="null" /> when the caller installed none.</returns>
     private static MediationEndingCapture? Find(IExecutionContext executionContext)
     {
         return executionContext.Items.TryGetValue(ItemKey, out var stored)

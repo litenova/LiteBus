@@ -17,9 +17,6 @@ namespace LiteBus.Commands;
 /// </summary>
 public sealed class CommandModuleBuilder
 {
-    /// <summary>
-    ///     Command handler contracts accepted by command-specific discovery.
-    /// </summary>
     private static readonly HashSet<Type> HandlerContracts =
     [
         typeof(ICommandHandler<>),
@@ -42,24 +39,12 @@ public sealed class CommandModuleBuilder
         typeof(ICommandCompletionHandler<,>)
     ];
 
-    /// <summary>
-    ///     Deferred contract registrations, applied when the module builds.
-    /// </summary>
     private readonly MessageContractBuilder _contracts = new();
 
-    /// <summary>
-    ///     Command construct types registered one at a time, in call order.
-    /// </summary>
     private readonly List<Type> _types = [];
 
-    /// <summary>
-    ///     Assemblies scanned for command constructs, in call order.
-    /// </summary>
     private readonly List<Assembly> _assemblies = [];
 
-    /// <summary>
-    ///     Child modules declared by feature packages composing through this builder.
-    /// </summary>
     private readonly List<IModule> _childModules = [];
 
     /// <summary>

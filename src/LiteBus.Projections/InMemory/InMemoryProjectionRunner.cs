@@ -27,14 +27,8 @@ namespace LiteBus.Projections;
 /// </remarks>
 public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
 {
-    /// <summary>
-    ///     The in-memory read-model storage that backs projection transactions.
-    /// </summary>
     private readonly InMemoryProjectionStore _store;
 
-    /// <summary>
-    ///     The execution behavior such as optimistic concurrency retry limits.
-    /// </summary>
     private readonly ProjectionOptions _options;
 
     /// <summary>
@@ -167,18 +161,6 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         }
     }
 
-    /// <summary>
-    ///     Applies one stateful projection attempt: claims the event, reloads current rows, and persists updates.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <typeparam name="TEvent">The source event type.</typeparam>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="projection">The pure stateful projection instance.</param>
-    /// <param name="message">The event to apply.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <exception cref="ProjectionConcurrencyException">A concurrent writer changed a row under this attempt.</exception>
     private void ApplyStateful<TReadModel, TKey, TEvent>(
         string projectionName,
         string eventId,

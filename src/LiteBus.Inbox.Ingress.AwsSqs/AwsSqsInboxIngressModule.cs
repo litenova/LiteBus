@@ -16,9 +16,6 @@ public sealed class AwsSqsInboxIngressModule :
     IRequires<InboxModule>,
     IRequires<AwsSqsTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly AwsSqsInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>

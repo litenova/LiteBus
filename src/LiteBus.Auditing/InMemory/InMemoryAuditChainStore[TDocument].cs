@@ -34,29 +34,14 @@ namespace LiteBus.Auditing.InMemory;
 public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The segments keyed by segment key, in ordinal order. Guarded by the store lock.
-    /// </summary>
     private readonly Dictionary<string, SegmentState> _segments = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The stored checkpoints keyed by checkpoint identity. Guarded by the store lock.
-    /// </summary>
     private readonly Dictionary<Guid, AuditCheckpoint> _checkpoints = [];
 
-    /// <summary>
-    ///     The lock that serializes every read and mutation.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The clock that stamps staged entries.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The insertion order assigned to the last staged entry. Guarded by the store lock.
-    /// </summary>
     private long _stageOrder;
 
     /// <summary>
@@ -598,12 +583,6 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         }
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -653,13 +632,6 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         }
     }
 
-    /// <summary>
-    ///     Decides whether a stored head matches a segment filter.
-    /// </summary>
-    /// <param name="head">The stored head.</param>
-    /// <param name="filter">The segments to match.</param>
-    /// <param name="honorExpiry">Whether an expired head matches only when the filter includes expired segments.</param>
-    /// <returns><see langword="true" /> when the head matches every predicate the filter names.</returns>
     private static bool MatchesFilter(AuditSegmentHead head, AuditSegmentFilter filter, bool honorExpiry)
     {
         if (filter.TenantId is not null &&
@@ -681,12 +653,6 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         return MatchesAttributes(head, filter.Attributes);
     }
 
-    /// <summary>
-    ///     Decides whether a stored head carries every attribute a filter names.
-    /// </summary>
-    /// <param name="head">The stored head.</param>
-    /// <param name="attributes">The required attributes, or <see langword="null" /> for any attributes.</param>
-    /// <returns><see langword="true" /> when the head carries every required attribute value.</returns>
     private static bool MatchesAttributes(AuditSegmentHead head, IReadOnlyDictionary<string, string>? attributes)
     {
         if (attributes is null || attributes.Count == 0)
@@ -741,14 +707,8 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     /// <typeparam name="T">The item type.</typeparam>
     private sealed class SnapshotAsyncEnumerable<T> : IAsyncEnumerable<T>
     {
-        /// <summary>
-        ///     The snapshot to yield. Fixed at construction.
-        /// </summary>
         private readonly IReadOnlyList<T> _items;
 
-        /// <summary>
-        ///     The token the read was called with. Observed between items.
-        /// </summary>
         private readonly CancellationToken _cancellationToken;
 
         /// <summary>
@@ -777,24 +737,12 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     /// <typeparam name="T">The item type.</typeparam>
     private sealed class SnapshotAsyncEnumerator<T> : IAsyncEnumerator<T>
     {
-        /// <summary>
-        ///     The snapshot to yield. Fixed at construction.
-        /// </summary>
         private readonly IReadOnlyList<T> _items;
 
-        /// <summary>
-        ///     The token the read was called with. Observed between items.
-        /// </summary>
         private readonly CancellationToken _readToken;
 
-        /// <summary>
-        ///     The token the enumeration runs with. Observed between items.
-        /// </summary>
         private readonly CancellationToken _enumerationToken;
 
-        /// <summary>
-        ///     The index of the current item, or -1 before the first move.
-        /// </summary>
         private int _index = -1;
 
         /// <summary>

@@ -8,9 +8,6 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </summary>
 internal static class InProcessOutboxDispatchLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the envelopes-without-handler startup warning.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception?> EnvelopesWithoutHandlerAllowedMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
@@ -28,9 +25,6 @@ internal static class InProcessOutboxDispatchLogMessages
         EnvelopesWithoutHandlerAllowedMessage(logger, reason, null);
     }
 
-    /// <summary>
-    ///     The delegate that writes the reaction retry notice.
-    /// </summary>
     private static readonly Action<ILogger, Guid, int, double, Exception?> ReactionRetryScheduledMessage =
         LoggerMessage.Define<Guid, int, double>(
             LogLevel.Debug,
@@ -50,9 +44,6 @@ internal static class InProcessOutboxDispatchLogMessages
         ReactionRetryScheduledMessage(logger, envelopeId, reactionAttempt, delay.TotalMilliseconds, null);
     }
 
-    /// <summary>
-    ///     The delegate that writes the reaction retries exhausted notice.
-    /// </summary>
     private static readonly Action<ILogger, Guid, int, Exception?> ReactionRetriesExhaustedMessage =
         LoggerMessage.Define<Guid, int>(
             LogLevel.Information,
@@ -71,9 +62,6 @@ internal static class InProcessOutboxDispatchLogMessages
         ReactionRetriesExhaustedMessage(logger, envelopeId, reactionAttempt, null);
     }
 
-    /// <summary>
-    ///     The delegate that writes the reaction retry policy failure notice.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> ReactionRetryPolicyFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,

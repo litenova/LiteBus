@@ -21,15 +21,8 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 internal sealed class TransactionalOutboxAdapter<TContext> : ITransactionalOutbox
     where TContext : DbContext
 {
-    /// <summary>
-    ///     Gets the scoped generic writer that stages envelopes through the save-changes interceptor.
-    /// </summary>
     private readonly ITransactionalOutbox<TContext> _inner;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="TransactionalOutboxAdapter{TContext}" /> class.
-    /// </summary>
-    /// <param name="inner">The scoped generic writer that stages envelopes.</param>
     public TransactionalOutboxAdapter(ITransactionalOutbox<TContext> inner)
     {
         ArgumentNullException.ThrowIfNull(inner);

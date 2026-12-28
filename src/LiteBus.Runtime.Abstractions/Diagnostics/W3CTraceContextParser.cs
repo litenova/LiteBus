@@ -9,14 +9,8 @@ namespace LiteBus.Runtime.Abstractions.Diagnostics;
 /// </summary>
 public static class W3CTraceContextParser
 {
-    /// <summary>
-    ///     The trace parent property name used in serialized distributed trace context.
-    /// </summary>
     private const string TraceParentPropertyName = "traceparent";
 
-    /// <summary>
-    ///     The trace state property name used in serialized distributed trace context.
-    /// </summary>
     private const string TraceStatePropertyName = "tracestate";
 
     /// <summary>
@@ -51,13 +45,6 @@ public static class W3CTraceContextParser
         return ActivityContext.TryParse(traceParent, traceState, true, out activityContext);
     }
 
-    /// <summary>
-    ///     Reads trace parent and trace state fields from a JSON context object.
-    /// </summary>
-    /// <param name="serializedContext">The serialized JSON trace context.</param>
-    /// <param name="traceParent">The trace parent field when present and string-typed.</param>
-    /// <param name="traceState">The optional trace state field when present and string-typed.</param>
-    /// <returns><see langword="true" /> when the JSON contains a string trace parent; otherwise <see langword="false" />.</returns>
     private static bool TryReadJson(
         string serializedContext,
         out string? traceParent,

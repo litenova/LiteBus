@@ -18,9 +18,6 @@ namespace LiteBus.Commands.Storage.Marten;
 /// </remarks>
 public sealed class MartenIdempotencyModule : IModule, IRequires<CommandModule>
 {
-    /// <summary>
-    ///     Gets the claim timeout configuration captured at registration time.
-    /// </summary>
     private readonly MartenIdempotencyStoreOptions _options;
 
     /// <summary>

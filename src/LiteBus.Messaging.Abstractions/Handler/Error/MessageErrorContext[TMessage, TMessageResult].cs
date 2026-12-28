@@ -10,9 +10,6 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageErrorContext<TMessage, TMessageResult>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     Holds the untyped pipeline context whose mutable outcome state this view exposes.
-    /// </summary>
     private readonly MessageErrorContext _context;
 
     /// <summary>

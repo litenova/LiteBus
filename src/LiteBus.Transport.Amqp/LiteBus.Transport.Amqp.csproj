@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>RabbitMQ (AMQP) transport publisher and consumer built on RabbitMQ.Client for LiteBus.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="LiteBus.Transport.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
     </ItemGroup>

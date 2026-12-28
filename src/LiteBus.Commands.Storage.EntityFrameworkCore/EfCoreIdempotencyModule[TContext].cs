@@ -13,9 +13,6 @@ namespace LiteBus.Commands.Storage.EntityFrameworkCore;
 public sealed class EfCoreIdempotencyModule<TContext> : IModule, IRequires<CommandModule>
     where TContext : DbContext, IIdempotencyDbContext
 {
-    /// <summary>
-    ///     The validated idempotency store options captured at registration time.
-    /// </summary>
     private readonly EntityFrameworkCoreIdempotencyStoreOptions _options;
 
     /// <summary>

@@ -31,48 +31,18 @@ namespace LiteBus.Auditing.Linking;
 internal sealed class AuditChainHeadWriter<TDocument>
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The most times a conflicted append is retried against the winning head before the conflict is
-    ///     reported to the caller.
-    /// </summary>
     private const int MaxConflictRetries = 32;
 
-    /// <summary>
-    ///     The longest pause between conflict retries, so sustained contention backs off without stalling a
-    ///     writer for long.
-    /// </summary>
     private const int MaxConflictBackoffMilliseconds = 25;
 
-    /// <summary>
-    ///     The durable chain operations the appends run against. Held for the life of the writer.
-    /// </summary>
     private readonly IAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     The segmenter that opens new segments and describes the identity stored on the head.
-    ///     Held for the life of the writer.
-    /// </summary>
     private readonly IAuditSegmenter<TDocument> _segmenter;
 
-    /// <summary>
-    ///     The registry that resolves the scheme new records are written with, by scheme name.
-    ///     Held for the life of the writer.
-    /// </summary>
     private readonly IAuditHashSchemeRegistry _schemes;
 
-    /// <summary>
-    ///     The chain configuration carrying the scheme name new records are written with.
-    ///     Held for the life of the writer.
-    /// </summary>
     private readonly AuditHashChainOptions _chainOptions;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditChainHeadWriter{TDocument}" /> class.
-    /// </summary>
-    /// <param name="store">The durable chain operations the appends run against.</param>
-    /// <param name="segmenter">The segmenter that opens new segments.</param>
-    /// <param name="schemes">The registry that resolves the write scheme by name.</param>
-    /// <param name="chainOptions">The chain configuration carrying the write scheme name.</param>
     internal AuditChainHeadWriter(
         IAuditChainStore<TDocument> store,
         IAuditSegmenter<TDocument> segmenter,
@@ -294,12 +264,6 @@ internal sealed class AuditChainHeadWriter<TDocument>
         await Task.Delay(TimeSpan.FromMilliseconds(delayMilliseconds), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Throws when the segment expired and is closed to new writes.
-    /// </summary>
-    /// <param name="segment">The segment named in the error.</param>
-    /// <param name="head">The head read from the store, or <see langword="null" /> when none exists.</param>
-    /// <exception cref="InvalidOperationException">The segment expired.</exception>
     private static void ThrowWhenExpired(string segment, AuditSegmentHead? head)
     {
         if (head is not null && head.Expired)
@@ -309,25 +273,11 @@ internal sealed class AuditChainHeadWriter<TDocument>
         }
     }
 
-    /// <summary>
-    ///     Builds the empty expected head a first append asserts when the store holds no head yet.
-    /// </summary>
-    /// <param name="info">The segment identity the append stores on the created head.</param>
-    /// <returns>An empty head at version zero.</returns>
     private static AuditSegmentHead NewEmptyHead(AuditSegmentInfo info)
     {
         return new AuditSegmentHead(info, 0, null, 0, null, null, false, 0);
     }
 
-    /// <summary>
-    ///     Reads the staged documents of a segment in commit order.
-    /// </summary>
-    /// <param name="segment">The segment to read.</param>
-    /// <param name="olderThan">
-    ///     Only documents staged longer ago than this, or <see langword="null" /> for every staged document.
-    /// </param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>The staged documents in commit order.</returns>
     private async ValueTask<List<TDocument>> CollectUnlinkedAsync(
         string segment,
         TimeSpan? olderThan,
@@ -421,16 +371,6 @@ internal sealed class AuditChainHeadWriter<TDocument>
         return new ChainAssignment(info, linked, sequence - 1, previousHash);
     }
 
-    /// <summary>
-    ///     Hashes one document with a scheme: canonical form, link rule, then the hasher.
-    /// </summary>
-    /// <param name="scheme">The scheme the hash is computed with.</param>
-    /// <param name="document">The document with its chain fields assigned, except the hash itself.</param>
-    /// <param name="segment">The segment the document links into.</param>
-    /// <param name="sequence">The position of the document in the segment.</param>
-    /// <param name="previousHash">The hash of the previous document, or <see langword="null" /> for the first one.</param>
-    /// <param name="cancellationToken">The token used to cancel the hash.</param>
-    /// <returns>The hash stored on the document.</returns>
     private static async ValueTask<string> HashDocumentAsync(
         AuditHashScheme<TDocument> scheme,
         TDocument document,
@@ -445,13 +385,6 @@ internal sealed class AuditChainHeadWriter<TDocument>
         return await scheme.Hasher.HashAsync(linked, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     The documents one head assignment numbered, with the identity and tail they imply.
-    /// </summary>
-    /// <param name="Info">The segment identity the append stores on the head.</param>
-    /// <param name="Linked">The linked documents in ascending sequence order, genesis first when one was created.</param>
-    /// <param name="LastSequence">The sequence of the last linked document.</param>
-    /// <param name="LastHash">The hash of the last linked document.</param>
     private sealed record ChainAssignment(
         AuditSegmentInfo Info,
         IReadOnlyList<TDocument> Linked,

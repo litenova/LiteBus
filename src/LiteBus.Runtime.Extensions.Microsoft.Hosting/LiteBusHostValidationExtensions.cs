@@ -178,11 +178,6 @@ public static class LiteBusHostValidationExtensions
     }
 #pragma warning restore CA1031
 
-    /// <summary>
-    ///     Resolves every LiteBus host registration from the host's root provider.
-    /// </summary>
-    /// <param name="services">The root service provider built by the host.</param>
-    /// <param name="failures">The failure messages collected so far.</param>
     private static void ValidateRegistrations(IServiceProvider services, List<string> failures)
     {
         var manifestInstance = Resolve(services, failures, "host manifest", typeof(LiteBusHostManifest));
@@ -233,14 +228,6 @@ public static class LiteBusHostValidationExtensions
     }
 
 #pragma warning disable CA1031 // A validation helper records failures of every type so one call reports all problems.
-    /// <summary>
-    ///     Resolves one service type and records a failure when it is missing or cannot be constructed.
-    /// </summary>
-    /// <param name="services">The root service provider to resolve from.</param>
-    /// <param name="failures">The failure messages collected so far.</param>
-    /// <param name="description">The description of the target being resolved.</param>
-    /// <param name="serviceType">The service type to resolve.</param>
-    /// <returns>The resolved instance, or <see langword="null" /> when resolution failed.</returns>
     private static object? Resolve(
         IServiceProvider services,
         List<string> failures,
@@ -265,12 +252,6 @@ public static class LiteBusHostValidationExtensions
     }
 #pragma warning restore CA1031
 
-    /// <summary>
-    ///     Formats one failure with the target description, the exception type, and the exception message.
-    /// </summary>
-    /// <param name="description">The description of the target that failed.</param>
-    /// <param name="exception">The exception raised while resolving the target.</param>
-    /// <returns>The formatted failure message.</returns>
     private static string FormatFailure(string description, Exception exception)
     {
         return $"{description}: {exception.GetType().FullName}: {exception.Message}";

@@ -32,24 +32,12 @@ namespace LiteBus.Inbox.Dispatch.InProcess;
 /// </remarks>
 public sealed class CommandInboxDispatcher : IInboxDispatcher
 {
-    /// <summary>
-    ///     Gets the command mediator used to execute deserialized commands.
-    /// </summary>
     private readonly ICommandMediator _commandMediator;
 
-    /// <summary>
-    ///     Gets the registry used to resolve persisted contracts back to CLR types.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the serializer used to hydrate envelope payloads.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
-    /// <summary>
-    ///     Gets the optional inbox protector used to decrypt stored payloads before deserialization.
-    /// </summary>
     private readonly IInboxPayloadProtector? _payloadProtector;
 
     /// <summary>

@@ -10,9 +10,6 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 /// </remarks>
 public static class PostgreSqlOutboxSchemaSqlPaths
 {
-    /// <summary>
-    ///     The repository-relative root folder for canonical SQL files in this package.
-    /// </summary>
     private const string Root = "src/LiteBus.Outbox.Storage.PostgreSql/Sql/";
 
     /// <summary>

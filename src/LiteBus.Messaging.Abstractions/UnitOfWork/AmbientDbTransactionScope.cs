@@ -11,14 +11,8 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public sealed class AmbientDbTransactionScope : IDisposable
 {
-    /// <summary>
-    ///     Restores the previous ambient database transaction scope when this scope deactivates.
-    /// </summary>
     private readonly Action _restoreAmbient;
 
-    /// <summary>
-    ///     Non-zero while this scope is active and accepts enlisted work.
-    /// </summary>
     private int _active = 1;
 
     /// <summary>

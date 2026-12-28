@@ -13,9 +13,6 @@ namespace LiteBus.Runtime.Dependencies;
 /// </summary>
 public sealed class DependencyRegistry : IDependencyRegistry
 {
-    /// <summary>
-    ///     Shared registration policy used to track descriptors and detect conflicts.
-    /// </summary>
     private readonly DependencyRegistrationTracker _tracker = new();
 
     /// <summary>

@@ -41,49 +41,22 @@ namespace LiteBus.Storage.EntityFrameworkCore.Sqlite;
 public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkBoundary, ISqliteTransactionProvider, IAsyncDisposable, IDisposable
     where TContext : DbContext
 {
-    /// <summary>
-    ///     The scoped database context enlisted on the shared SQLite connection and transaction.
-    /// </summary>
     private readonly TContext _dbContext;
 
-    /// <summary>
-    ///     The connection factory supplying the shared SQLite connection and per-database write gate.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The optional DI scope services exposed to nested operations joining the ambient transaction.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
-    /// <summary>
-    ///     The active per-database write gate lease held for the duration of the unit-of-work transaction.
-    /// </summary>
     private IDisposable? _writeGate;
 
-    /// <summary>
-    ///     The active ambient SQLite transaction scope pushed for nested child scopes.
-    /// </summary>
     private SqliteAmbientTransactionScope? _ambientScope;
 
-    /// <summary>
-    ///     The active connection lease opened by <see cref="BeginAsync" />.
-    /// </summary>
     private SqliteConnectionLease? _lease;
 
-    /// <summary>
-    ///     The active <c>BEGIN IMMEDIATE</c> transaction opened by <see cref="BeginAsync" />.
-    /// </summary>
     private SqliteTransaction? _transaction;
 
-    /// <summary>
-    ///     The Entity Framework Core transaction wrapper tracking the enlisted <see cref="SqliteTransaction" />.
-    /// </summary>
     private IDbContextTransaction? _efTransaction;
 
-    /// <summary>
-    ///     Tracks whether the transaction has already been committed or rolled back.
-    /// </summary>
     private bool _completed;
 
     /// <summary>
@@ -143,12 +116,6 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
         return BeginCoreAsync(cancellationToken);
     }
 
-    /// <summary>
-    ///     Asynchronously acquires the SQLite write gate, opens the shared connection, starts
-    ///     <c>BEGIN IMMEDIATE</c>, publishes the ambient transaction scope, and enlists the database context.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel opening the unit-of-work transaction.</param>
-    /// <returns>A task that completes when the transaction has begun.</returns>
     private async Task BeginCoreAsync(CancellationToken cancellationToken)
     {
         if (!string.Equals(
@@ -323,10 +290,6 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
         }
     }
 
-    /// <summary>
-    ///     Detaches and deactivates the active ambient transaction scope before releasing SQLite locks.
-    /// </summary>
-    /// <returns>The detached ambient transaction scope, or <see langword="null" /> when none was active.</returns>
     private SqliteAmbientTransactionScope? DetachAmbientScope()
     {
         var scope = _ambientScope;
@@ -335,11 +298,6 @@ public sealed class EfCoreSqliteUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkB
         return scope;
     }
 
-    /// <summary>
-    ///     Disposes the Entity Framework Core transaction wrapper, the SQLite transaction, the connection lease, and
-    ///     the write gate held by this unit of work.
-    /// </summary>
-    /// <returns>A task that completes when cleanup finishes.</returns>
     private async Task CleanupAsync()
     {
         try

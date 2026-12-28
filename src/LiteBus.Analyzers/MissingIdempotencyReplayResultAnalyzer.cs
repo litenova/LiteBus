@@ -35,14 +35,8 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The name of the <c>Describe</c> method declared on message and catalog definitions.
-    /// </summary>
     private const string DescribeMethodName = "Describe";
 
-    /// <summary>
-    ///     The name of the <c>Replace</c> method declared on message declaration catalogs.
-    /// </summary>
     private const string ReplaceMethodName = "Replace";
 
     /// <inheritdoc />
@@ -57,11 +51,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterAnalysis);
     }
 
-    /// <summary>
-    ///     Registers per-symbol, per-syntax-node, and compilation-end actions when idempotency and result command
-    ///     contracts are present in the compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterAnalysis(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -95,12 +84,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
             endContext => ReportMissingReplayResults(endContext, cache, collector));
     }
 
-    /// <summary>
-    ///     Collects custom typed shortcuts and result-command idempotency definitions declared on one source type.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="collector">The per-compilation fact collector.</param>
     private static void AnalyzeNamedType(
         SymbolAnalysisContext context,
         LiteBusKnownSymbols symbols,
@@ -231,15 +214,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Resolves the property implementing <c>IMessageDefinition&lt;TCommand, IdempotencyDeclaration&gt;.Value</c> or
-    ///     <c>IIdempotencyDefinition&lt;TCommand&gt;.Idempotency</c> on <paramref name="type" />.
-    /// </summary>
-    /// <param name="type">The concrete definition type.</param>
-    /// <param name="definitionInterface">The constructed <c>IMessageDefinition&lt;TCommand, IdempotencyDeclaration&gt;</c> interface.</param>
-    /// <param name="commandType">The described command type.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns>The implementing property symbol, or <see langword="null" /> when no source implementation exists.</returns>
     private static IPropertySymbol? ResolveKeyedDefinitionProperty(
         INamedTypeSymbol type,
         INamedTypeSymbol definitionInterface,
@@ -287,13 +261,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    /// <summary>
-    ///     Inspects an <c>Idempotency</c> or <c>Value</c> property declaration for direct keyed idempotency expressions
-    ///     that omit <c>ReplayResult = true</c>.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="collector">The per-compilation fact collector.</param>
     private static void AnalyzePropertyDeclaration(
         SyntaxNodeAnalysisContext context,
         LiteBusKnownSymbols symbols,
@@ -338,13 +305,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Inspects a <c>Describe</c> method on <c>IMessageDefinition&lt;TCommand&gt;</c> or
-    ///     <c>IMultiMessageDefinition</c> for direct keyed idempotency declarations that omit <c>ReplayResult = true</c>.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="collector">The per-compilation fact collector.</param>
     private static void AnalyzeDescribeMethod(
         SyntaxNodeAnalysisContext context,
         LiteBusKnownSymbols symbols,
@@ -399,16 +359,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Records direct keyed idempotency declarations lacking <c>ReplayResult = true</c> inside an
-    ///     <c>IMessageDefinition&lt;TCommand&gt;.Describe</c> method body.
-    /// </summary>
-    /// <param name="methodDeclaration">The <c>Describe</c> method syntax.</param>
-    /// <param name="method">The declared <c>Describe</c> method symbol.</param>
-    /// <param name="semanticModel">The semantic model for the syntax tree.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="collector">The per-compilation fact collector.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
     private static void RecordDescribeDeclarations(
         MethodDeclarationSyntax methodDeclaration,
         IMethodSymbol method,
@@ -452,16 +402,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Records direct keyed idempotency declarations lacking <c>ReplayResult = true</c> inside an
-    ///     <c>IMultiMessageDefinition.Describe</c> method body.
-    /// </summary>
-    /// <param name="methodDeclaration">The catalog <c>Describe</c> method syntax.</param>
-    /// <param name="catalogSymbol">The <c>IMessageDeclarationCatalog</c> interface symbol.</param>
-    /// <param name="semanticModel">The semantic model for the syntax tree.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="collector">The per-compilation fact collector.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
     private static void RecordCatalogDeclarations(
         MethodDeclarationSyntax methodDeclaration,
         INamedTypeSymbol catalogSymbol,
@@ -541,12 +481,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Reports <c>LB1032</c> at compilation end for every collected finding not covered by a custom typed shortcut.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="cache">The shared compilation cache.</param>
-    /// <param name="collector">The per-compilation fact collector.</param>
     private static void ReportMissingReplayResults(
         CompilationAnalysisContext context,
         LiteBusCompilationCache cache,
@@ -660,19 +594,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Analyzes a declaration expression to determine whether it directly creates a
-    ///     <see cref="KeyedIdempotencyDeclaration" /> and whether <c>ReplayResult = true</c> (or a non-constant
-    ///     expression) is set.
-    /// </summary>
-    /// <param name="expression">The expression producing the declaration value.</param>
-    /// <param name="semanticModel">The semantic model for the syntax tree.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
-    /// <returns>
-    ///     A tuple indicating whether the expression directly constructs a keyed declaration and whether
-    ///     <c>ReplayResult</c> is covered.
-    /// </returns>
     private static (bool IsDirectKeyedCreation, bool HasReplayResultSet) AnalyzeDeclarationExpression(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
@@ -789,17 +710,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Evaluates property initializer assignments in order to determine the effective <c>ReplayResult</c> state.
-    /// </summary>
-    /// <param name="expressions">The initializer expressions inside a <c>with</c> or object initializer.</param>
-    /// <param name="initialReplayResult">The <c>ReplayResult</c> state inherited from the receiver expression.</param>
-    /// <param name="semanticModel">The semantic model for the syntax tree.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
-    /// <returns>
-    ///     <see langword="true" /> when <c>ReplayResult</c> is set to <see langword="true" /> or a non-constant
-    ///     expression; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool ApplyReplayResultAssignments(
         SeparatedSyntaxList<ExpressionSyntax> expressions,
         bool initialReplayResult,
@@ -833,11 +743,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return hasReplayResult;
     }
 
-    /// <summary>
-    ///     Extracts the single expression returned by a property declaration when it is directly readable.
-    /// </summary>
-    /// <param name="property">The property declaration syntax.</param>
-    /// <returns>The value expression, or <see langword="null" /> when the body is multi-statement or absent.</returns>
     private static ExpressionSyntax? GetPropertyValueExpression(PropertyDeclarationSyntax property)
     {
         if (property.ExpressionBody is not null)
@@ -879,12 +784,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    /// <summary>
-    ///     Resolves the result type when <paramref name="commandType" /> implements <c>ICommand&lt;TResult&gt;</c>.
-    /// </summary>
-    /// <param name="commandType">The command type symbol.</param>
-    /// <param name="commandWithResult">The <c>ICommand&lt;TResult&gt;</c> open generic interface symbol.</param>
-    /// <returns>The result type argument, or <see langword="null" /> when the command produces no result.</returns>
     private static ITypeSymbol? TryGetCommandResultType(
         INamedTypeSymbol commandType,
         INamedTypeSymbol commandWithResult)
@@ -907,13 +806,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    /// <summary>
-    ///     Determines whether a command type is covered by a custom typed shortcut directly or through a base type or
-    ///     implemented interface.
-    /// </summary>
-    /// <param name="commandType">The command type symbol.</param>
-    /// <param name="customShortcutMessages">The message types covered by custom typed shortcuts.</param>
-    /// <returns><see langword="true" /> when a custom typed shortcut covers the command; otherwise, <see langword="false" />.</returns>
     private static bool IsCoveredByCustomShortcut(
         INamedTypeSymbol commandType,
         HashSet<INamedTypeSymbol> customShortcutMessages)
@@ -947,24 +839,12 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the shortcut type is LiteBus's built-in idempotency shortcut.
-    /// </summary>
-    /// <param name="type">The shortcut type symbol.</param>
-    /// <returns><see langword="true" /> when the type is <c>IdempotentCommandShortcut</c>; otherwise, <see langword="false" />.</returns>
     private static bool IsBuiltInIdempotencyShortcut(INamedTypeSymbol type)
     {
         return string.Equals(type.Name, "IdempotentCommandShortcut", StringComparison.Ordinal) &&
                type.ContainingAssembly.Name.StartsWith("LiteBus", StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Determines whether an invocation calls <c>IMessageDeclarations.Declare</c> with an idempotency declaration
-    ///     type argument.
-    /// </summary>
-    /// <param name="called">The invoked method symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the call declares an idempotency declaration; otherwise, <see langword="false" />.</returns>
     private static bool IsDeclareIdempotencyCall(IMethodSymbol called, LiteBusKnownSymbols symbols)
     {
         if (!string.Equals(called.Name, "Declare", StringComparison.Ordinal) ||
@@ -987,12 +867,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
                SymbolEqualityComparer.Default.Equals(valueType, symbols.KeyedIdempotencyDeclaration);
     }
 
-    /// <summary>
-    ///     Determines whether a type implements <c>IMultiMessageDefinition</c>.
-    /// </summary>
-    /// <param name="type">The candidate containing type.</param>
-    /// <param name="contract">The <c>IMultiMessageDefinition</c> interface symbol.</param>
-    /// <returns><see langword="true" /> when the type implements the catalog source contract; otherwise, <see langword="false" />.</returns>
     private static bool ImplementsCatalogSource(INamedTypeSymbol type, INamedTypeSymbol contract)
     {
         foreach (var candidate in type.AllInterfaces)
@@ -1006,26 +880,12 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether an invocation calls a member of <c>IMessageDeclarationCatalog</c>.
-    /// </summary>
-    /// <param name="called">The invoked method symbol.</param>
-    /// <param name="catalog">The <c>IMessageDeclarationCatalog</c> interface symbol.</param>
-    /// <returns><see langword="true" /> when the call targets the catalog; otherwise, <see langword="false" />.</returns>
     private static bool IsCallOnCatalog(IMethodSymbol called, INamedTypeSymbol catalog)
     {
         return called.ContainingType is not null &&
                SymbolEqualityComparer.Default.Equals(called.ContainingType.OriginalDefinition, catalog);
     }
 
-    /// <summary>
-    ///     Resolves the message type targeted by a catalog <c>Describe</c> or <c>Replace</c> call.
-    /// </summary>
-    /// <param name="invocation">The catalog invocation syntax.</param>
-    /// <param name="called">The invoked catalog method symbol.</param>
-    /// <param name="semanticModel">The semantic model for the syntax tree.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
-    /// <returns>The described message type, or <see langword="null" /> when it cannot be resolved statically.</returns>
     private static INamedTypeSymbol? GetDescribedCommand(
         InvocationExpressionSyntax invocation,
         IMethodSymbol called,
@@ -1051,12 +911,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    /// <summary>
-    ///     Extracts the inline declaration lambda passed to a catalog <c>Describe</c> or <c>Replace</c> call.
-    /// </summary>
-    /// <param name="invocation">The catalog invocation syntax.</param>
-    /// <param name="called">The invoked catalog method symbol.</param>
-    /// <returns>The inline lambda expression, or <see langword="null" /> when a method group or variable is passed.</returns>
     private static ExpressionSyntax? GetCatalogLambda(InvocationExpressionSyntax invocation, IMethodSymbol called)
     {
         var arguments = invocation.ArgumentList.Arguments;
@@ -1074,13 +928,6 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
             : null;
     }
 
-    /// <summary>
-    ///     Gets the argument expression bound to one parameter of an invocation.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="invocation">The invocation syntax.</param>
-    /// <param name="parameterName">The parameter name to resolve.</param>
-    /// <returns>The bound argument expression, or <see langword="null" /> when not supplied.</returns>
     private static ExpressionSyntax? GetBoundArgumentExpression(
         IMethodSymbol method,
         InvocationExpressionSyntax invocation,
@@ -1117,15 +964,9 @@ public sealed class MissingIdempotencyReplayResultAnalyzer : DiagnosticAnalyzer
     /// </summary>
     private sealed class FactCollector
     {
-        /// <summary>
-        ///     Records missing-replay property locations keyed by <see cref="IPropertySymbol.OriginalDefinition" />.
-        /// </summary>
         private readonly ConcurrentDictionary<IPropertySymbol, ConcurrentBag<Location>> _missingReplayResultProperties =
             new(SymbolEqualityComparer.Default);
 
-        /// <summary>
-        ///     Records missing-replay <c>Describe</c> declaration locations keyed by <see cref="IMethodSymbol.OriginalDefinition" />.
-        /// </summary>
         private readonly ConcurrentDictionary<IMethodSymbol, ConcurrentBag<Location>> _missingReplayResultDescribeMethods =
             new(SymbolEqualityComparer.Default);
 

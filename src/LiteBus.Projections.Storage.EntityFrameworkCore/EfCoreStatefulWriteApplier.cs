@@ -23,20 +23,6 @@ internal static class EfCoreStatefulWriteApplier
     /// </remarks>
     private const int LoadBatchSize = 500;
 
-    /// <summary>
-    ///     Reloads every affected row with one query, then re-runs the pure apply for each requested key.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <typeparam name="TEvent">The source event type.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="projection">The pure stateful projection instance.</param>
-    /// <param name="message">The event to apply.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when every affected row is staged.</returns>
     internal static async Task ApplyAsync<TContext, TReadModel, TKey, TEvent>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
         string projectionName, IStatefulProjection<TReadModel, TKey, TEvent> projection, TEvent message, CancellationToken cancellationToken)
         where TContext : DbContext
@@ -119,17 +105,6 @@ internal static class EfCoreStatefulWriteApplier
         }
     }
 
-    /// <summary>
-    ///     Loads every requested row with one tracked query so retries observe current state.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
-    /// <param name="keys">The distinct keys to load.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The tracked rows matching any requested key.</returns>
     private static async Task<IReadOnlyList<TReadModel>> LoadBatchAsync<TContext, TReadModel, TKey>(
         TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors, TKey[] keys, CancellationToken cancellationToken)
         where TContext : DbContext
@@ -150,13 +125,6 @@ internal static class EfCoreStatefulWriteApplier
         return rows;
     }
 
-    /// <summary>
-    ///     Builds one filter matching any of the requested key component tuples.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <param name="propertyNames">The primary-key property names in key order.</param>
-    /// <param name="keyValues">The requested key component tuples in key order.</param>
-    /// <returns>The filter matching rows whose key equals any requested tuple.</returns>
     private static Expression<Func<TReadModel, bool>> BuildKeyFilter<TReadModel>(
         IReadOnlyList<string> propertyNames, IReadOnlyList<object?[]> keyValues)
         where TReadModel : class
@@ -240,17 +208,6 @@ internal static class EfCoreStatefulWriteApplier
         return null;
     }
 
-    /// <summary>
-    ///     Finds the loaded row whose primary-key components equal one requested key.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
-    /// <param name="rows">The rows loaded by the batched query.</param>
-    /// <param name="key">The requested key to match.</param>
-    /// <returns>The matching row, or <see langword="null" /> when absent.</returns>
     private static TReadModel? FindMatch<TContext, TReadModel, TKey>(
         TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors, IReadOnlyList<TReadModel> rows, TKey key)
         where TContext : DbContext

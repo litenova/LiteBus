@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>ASP.NET Core health check adapter that exposes LiteBus diagnostic probes through IHealthChecksBuilder.</Description>
         <RootNamespace>LiteBus.Extensions.Diagnostics.HealthChecks</RootNamespace>
     </PropertyGroup>
 

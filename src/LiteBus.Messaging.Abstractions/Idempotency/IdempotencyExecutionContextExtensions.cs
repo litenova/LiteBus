@@ -61,9 +61,6 @@ public static class IdempotencyExecutionContextExtensions
         /// </summary>
         internal static IdempotencyClaimReleaseRequest Instance { get; } = new();
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="IdempotencyClaimReleaseRequest" /> class.
-        /// </summary>
         private IdempotencyClaimReleaseRequest()
         {
         }

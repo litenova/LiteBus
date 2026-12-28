@@ -13,29 +13,14 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteTransactionalOutboxParticipant : ITransactionalOutbox
 {
-    /// <summary>
-    ///     Gets the SQLite store registration used to create bound writer stores.
-    /// </summary>
     private readonly SqliteOutboxStoreRegistration _registration;
 
-    /// <summary>
-    ///     Gets the singleton outbox store used when immediate commit fallback is enabled.
-    /// </summary>
     private readonly IOutboxStore _singletonStore;
 
-    /// <summary>
-    ///     Gets the optional ambient transaction provider supplied by the application.
-    /// </summary>
     private readonly ISqliteTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Gets the transactional write mode configured on the SQLite outbox module builder.
-    /// </summary>
     private readonly SqliteTransactionalWriteMode _writeMode;
 
-    /// <summary>
-    ///     Gets the envelope factory used when writing through <see cref="ITransactionalOutbox" />.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory? _envelopeFactory;
 
     /// <summary>
@@ -115,10 +100,6 @@ public sealed class SqliteTransactionalOutboxParticipant : ITransactionalOutbox
         return CreateBoundWriter().EnqueueBatchAsync(items, cancellationToken);
     }
 
-    /// <summary>
-    ///     Creates a <see cref="StoreBoundTransactionalOutbox" /> bound to the current ambient transaction.
-    /// </summary>
-    /// <returns>The bound transactional outbox writer.</returns>
     private StoreBoundTransactionalOutbox CreateBoundWriter()
     {
         if (_envelopeFactory is null)

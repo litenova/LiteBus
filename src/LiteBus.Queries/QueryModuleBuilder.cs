@@ -14,9 +14,6 @@ namespace LiteBus.Queries;
 /// </summary>
 public sealed class QueryModuleBuilder
 {
-    /// <summary>
-    ///     Query handler contracts accepted by query-specific discovery.
-    /// </summary>
     private static readonly HashSet<Type> HandlerContracts =
     [
         typeof(IQueryHandler<,>),
@@ -41,9 +38,6 @@ public sealed class QueryModuleBuilder
         typeof(IQueryCompletionHandler<,>)
     ];
 
-    /// <summary>
-    ///     Gets the message registry to which query types are registered.
-    /// </summary>
     private readonly IMessageRegistry _messageRegistry;
 
     /// <summary>

@@ -11,14 +11,8 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteAuditSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The database owner resolved so the container creates and later disposes a module-owned connection factory.
-    /// </summary>
     private readonly SqliteDatabaseOwner<SqliteAuditModule> _databaseOwner;
 
-    /// <summary>
-    ///     The registered audit store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteAuditStoreRegistration _registration;
 
     /// <summary>

@@ -348,14 +348,8 @@ public static class CheckpointPolicies
     /// </summary>
     private sealed class RecordCountCheckpointPolicy : ILabeledCheckpointPolicy
     {
-        /// <summary>
-        ///     How many sequences past the last checkpoint make a checkpoint due. Fixed for the life of the policy.
-        /// </summary>
         private readonly int _recordCount;
 
-        /// <summary>
-        ///     The label a due cut stores, or <see langword="null" /> for none. Fixed for the life of the policy.
-        /// </summary>
         private readonly string? _label;
 
         /// <summary>
@@ -386,14 +380,8 @@ public static class CheckpointPolicies
     /// </summary>
     private sealed class TimeIntervalCheckpointPolicy : ILabeledCheckpointPolicy
     {
-        /// <summary>
-        ///     How long after the last checkpoint the next one is due. Fixed for the life of the policy.
-        /// </summary>
         private readonly TimeSpan _interval;
 
-        /// <summary>
-        ///     The label a due cut stores, or <see langword="null" /> for none. Fixed for the life of the policy.
-        /// </summary>
         private readonly string? _label;
 
         /// <summary>
@@ -437,9 +425,6 @@ public static class CheckpointPolicies
     /// </summary>
     private sealed class AnyCheckpointPolicy : ICheckpointPolicy
     {
-        /// <summary>
-        ///     The policies consulted in order. Copied at construction and never mutated afterwards.
-        /// </summary>
         private readonly ICheckpointPolicy[] _policies;
 
         /// <summary>
@@ -506,14 +491,8 @@ public static class CheckpointPolicies
     /// </summary>
     private sealed class ScheduleCheckpointPolicy : ILabeledCheckpointPolicy
     {
-        /// <summary>
-        ///     The schedule whose occurrences cut checkpoints. Held for the life of the policy.
-        /// </summary>
         private readonly ISchedule _schedule;
 
-        /// <summary>
-        ///     The label a due cut stores, or <see langword="null" /> for none. Fixed for the life of the policy.
-        /// </summary>
         private readonly string? _label;
 
         /// <summary>
@@ -580,14 +559,8 @@ public static class CheckpointPolicies
     /// </summary>
     private sealed class TenantScheduleCheckpointPolicy : ILabeledCheckpointPolicy
     {
-        /// <summary>
-        ///     The schedule whose per-tenant occurrences cut checkpoints. Held for the life of the policy.
-        /// </summary>
         private readonly ITenantSchedule _schedule;
 
-        /// <summary>
-        ///     The label a due cut stores, or <see langword="null" /> for none. Fixed for the life of the policy.
-        /// </summary>
         private readonly string? _label;
 
         /// <summary>
@@ -648,14 +621,8 @@ public static class CheckpointPolicies
     /// </summary>
     private sealed class TenantMetadataZoneCheckpointPolicy : ILabeledCheckpointPolicy
     {
-        /// <summary>
-        ///     Builds the tenant schedule from a zone resolver bound to the pass's metadata provider.
-        /// </summary>
         private readonly Func<Func<string, CancellationToken, ValueTask<TimeZoneInfo?>>, ITenantSchedule> _schedule;
 
-        /// <summary>
-        ///     The label a due cut stores, or <see langword="null" />.
-        /// </summary>
         private readonly string? _label;
 
         /// <summary>
@@ -702,13 +669,6 @@ public static class CheckpointPolicies
             return new TenantScheduleCheckpointPolicy(schedule, _label).IsDueAsync(candidate, cancellationToken);
         }
 
-        /// <summary>
-        ///     Reads a tenant's zone from its metadata.
-        /// </summary>
-        /// <param name="provider">The tenant metadata provider of the pass.</param>
-        /// <param name="tenantId">The tenant.</param>
-        /// <param name="cancellationToken">The token used to cancel the read.</param>
-        /// <returns>The tenant's zone, or <see langword="null" /> when its metadata names none.</returns>
         private static async ValueTask<TimeZoneInfo?> ZoneOfAsync(
             ITenantMetadataProvider provider,
             string tenantId,

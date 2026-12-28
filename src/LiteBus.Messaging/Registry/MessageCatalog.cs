@@ -15,15 +15,8 @@ namespace LiteBus.Messaging.Registry;
 /// </remarks>
 internal sealed class MessageCatalog : IMessageCatalog
 {
-    /// <summary>
-    ///     The entries, one per concrete registered message type.
-    /// </summary>
     private readonly List<MessageCatalogEntry> _entries;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageCatalog" /> class.
-    /// </summary>
-    /// <param name="reader">The registry holding every registered message descriptor.</param>
     public MessageCatalog(IMessageReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);

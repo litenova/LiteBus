@@ -12,9 +12,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public sealed class MessageContractBuilder : IContractWriter
 {
-    /// <summary>
-    ///     Deferred registrations collected before <see cref="ApplyTo" /> runs.
-    /// </summary>
     private readonly List<PendingRegistration> _pending = [];
 
     /// <summary>

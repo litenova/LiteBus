@@ -5,12 +5,6 @@ namespace LiteBus.Storage.EntityFrameworkCore.Leasing;
 /// </summary>
 internal static class EfCorePostgreSqlLeaseSql
 {
-    /// <summary>
-    ///     Builds PostgreSQL lease SQL for one store table.
-    /// </summary>
-    /// <param name="component">The lease component.</param>
-    /// <param name="qualifiedTableName">The quoted qualified table name.</param>
-    /// <returns>The lease SQL.</returns>
     internal static string Build(EfCoreLeaseComponent component, string qualifiedTableName)
     {
         var idColumn = EfCoreLeaseTableMetadata.GetIdColumn(component);
@@ -53,11 +47,6 @@ internal static class EfCorePostgreSqlLeaseSql
             .Replace("__RETURNING__", returningProjection, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Builds the inbox returning projection for PostgreSQL lease SQL.
-    /// </summary>
-    /// <param name="alias">The inbox table alias.</param>
-    /// <returns>The returning column list.</returns>
     private static string BuildInboxReturning(string alias)
     {
         return $"""
@@ -86,11 +75,6 @@ internal static class EfCorePostgreSqlLeaseSql
                 """;
     }
 
-    /// <summary>
-    ///     Builds the outbox returning projection for PostgreSQL lease SQL.
-    /// </summary>
-    /// <param name="alias">The outbox table alias.</param>
-    /// <returns>The returning column list.</returns>
     private static string BuildOutboxReturning(string alias)
     {
         return $"""

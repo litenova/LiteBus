@@ -12,19 +12,10 @@ namespace LiteBus.Projections;
 /// </summary>
 public sealed class ProjectionModuleBuilder
 {
-    /// <summary>
-    ///     The projection registry populated by configuration callbacks.
-    /// </summary>
     private readonly ProjectionRegistry _registry = new();
 
-    /// <summary>
-    ///     The execution options applied to every projection in this composition.
-    /// </summary>
     private ProjectionOptions _options = new();
 
-    /// <summary>
-    ///     The single storage module owned by this projection composition.
-    /// </summary>
     private IProjectionStorageModule? _storageModule;
 
     /// <summary>
@@ -334,28 +325,11 @@ public sealed class ProjectionModuleBuilder
         return typeof(TProjection).GetCustomAttribute<SubscriberNameAttribute>(inherit: false)?.Name ?? projectionName;
     }
 
-    /// <summary>
-    ///     Determines whether one projection type opts into immediate dispatch.
-    /// </summary>
-    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
-    /// <returns><see langword="true" /> when the projection carries <see cref="DispatchImmediatelyAttribute" />.</returns>
     private static bool IsImmediateDispatch<TProjection>()
     {
         return typeof(TProjection).IsDefined(typeof(DispatchImmediatelyAttribute), inherit: false);
     }
 
-    /// <summary>
-    ///     Records one projection descriptor for an explicit generic registration method.
-    /// </summary>
-    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
-    /// <typeparam name="TEvent">The event type projected or applied by the registration.</typeparam>
-    /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
-    /// <param name="readModelType">The read-model document or row type.</param>
-    /// <param name="keyType">The primary key type of the read model.</param>
-    /// <param name="isStateful">Whether the projection loads current state before applying an event.</param>
-    /// <param name="contextType">The loaded context type for enriched projections, or <see langword="null" />.</param>
-    /// <param name="eventIdSelector">The optional durable event identifier selector.</param>
-    /// <returns>The current builder.</returns>
     private ProjectionModuleBuilder RegisterCore<TProjection, TEvent>(
         string projectionName,
         Type readModelType,
@@ -380,13 +354,6 @@ public sealed class ProjectionModuleBuilder
         return this;
     }
 
-    /// <summary>
-    ///     Classifies a closed interface implemented by a scanned type as one of the supported projection contracts.
-    /// </summary>
-    /// <param name="contract">The implemented interface to inspect.</param>
-    /// <param name="isStateful">When returning <see langword="true" />, whether the contract is stateful.</param>
-    /// <param name="contextType">When returning <see langword="true" />, the loaded context type for enriched contracts, or <see langword="null" />.</param>
-    /// <returns><see langword="true" /> when <paramref name="contract" /> is a supported projection interface.</returns>
     private static bool TryParseProjectionContract(
         Type contract,
         out bool isStateful,

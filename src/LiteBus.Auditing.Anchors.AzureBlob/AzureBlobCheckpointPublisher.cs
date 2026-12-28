@@ -18,19 +18,10 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 /// </remarks>
 public sealed class AzureBlobCheckpointPublisher : ICheckpointPublisher
 {
-    /// <summary>
-    ///     Gets the shared blob service client checkpoints are written with.
-    /// </summary>
     private readonly BlobServiceClient _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the container and the blob name prefix.
-    /// </summary>
     private readonly AzureBlobCheckpointAnchorOptions _options;
 
-    /// <summary>
-    ///     Gets the clock immutability policy expiries are counted from.
-    /// </summary>
     private readonly TimeProvider _clock;
 
     /// <summary>
@@ -84,18 +75,6 @@ public sealed class AzureBlobCheckpointPublisher : ICheckpointPublisher
         await ApplyRetentionAsync(blob, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Confirms a republish matches the checkpoint already stored under its identifier.
-    /// </summary>
-    /// <param name="blob">The anchor blob already holding a checkpoint.</param>
-    /// <param name="blobName">The anchor blob name, named when the stored content differs.</param>
-    /// <param name="content">The republished anchor blob text.</param>
-    /// <param name="checkpointId">The republished checkpoint identifier, named when the stored content differs.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>A task representing the asynchronous comparison.</returns>
-    /// <exception cref="AzureBlobCheckpointAnchorException">
-    ///     Thrown when the stored blob holds a different checkpoint than the republished one.
-    /// </exception>
     private static async ValueTask EnsureRepublishMatchesAsync(
         BlobClient blob,
         string blobName,
@@ -113,12 +92,6 @@ public sealed class AzureBlobCheckpointPublisher : ICheckpointPublisher
         }
     }
 
-    /// <summary>
-    ///     Applies the configured immutability policy and legal hold to a published anchor blob.
-    /// </summary>
-    /// <param name="blob">The published anchor blob.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>A task representing the asynchronous protection.</returns>
     private async ValueTask ApplyRetentionAsync(BlobClient blob, CancellationToken cancellationToken)
     {
         if (_options.ImmutabilityRetention is { } retention)

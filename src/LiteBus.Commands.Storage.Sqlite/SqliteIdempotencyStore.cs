@@ -31,24 +31,12 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteIdempotencyStore : ISeparatelyCommittedIdempotencyStore
 {
-    /// <summary>
-    ///     The SQLite connection factory used to execute <c>BEGIN IMMEDIATE</c> claim and settlement transactions.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The quoted idempotency keys table name built from options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     How long an unsettled claim blocks its key before a new caller takes it over.
-    /// </summary>
     private readonly TimeSpan _claimTimeout;
 
-    /// <summary>
-    ///     The clock used to stamp claims and evaluate claim timeouts.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>

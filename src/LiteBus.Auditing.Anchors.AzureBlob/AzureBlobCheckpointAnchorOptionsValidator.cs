@@ -8,14 +8,8 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 /// </summary>
 internal static class AzureBlobCheckpointAnchorOptionsValidator
 {
-    /// <summary>
-    ///     The shortest container name Azure Storage accepts.
-    /// </summary>
     private const int MinContainerNameLength = 3;
 
-    /// <summary>
-    ///     The longest container name Azure Storage accepts.
-    /// </summary>
     private const int MaxContainerNameLength = 63;
 
     /// <summary>
@@ -78,11 +72,6 @@ internal static class AzureBlobCheckpointAnchorOptionsValidator
         }
     }
 
-    /// <summary>
-    ///     Determines whether a container name follows the Azure Storage naming rules.
-    /// </summary>
-    /// <param name="name">The container name to check.</param>
-    /// <returns><see langword="true" /> when the name is acceptable; otherwise, <see langword="false" />.</returns>
     private static bool IsValidContainerName(string name)
     {
         if (name.Length is < MinContainerNameLength or > MaxContainerNameLength)

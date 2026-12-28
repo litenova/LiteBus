@@ -14,9 +14,6 @@ namespace LiteBus.Outbox;
 /// </summary>
 public sealed class OutboxProcessorBackgroundService : IBackgroundService
 {
-    /// <summary>
-    ///     Gets the shared processor background loop configured for outbox work signals and control.
-    /// </summary>
     private readonly ProcessorBackgroundService<IOutboxProcessor> _loop;
 
     /// <summary>

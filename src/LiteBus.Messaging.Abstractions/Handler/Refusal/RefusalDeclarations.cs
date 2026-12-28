@@ -21,14 +21,8 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public sealed class RefusalDeclarations
 {
-    /// <summary>
-    ///     The suffix that marks a code as a prefix pattern.
-    /// </summary>
     private const string PrefixSuffix = ".*";
 
-    /// <summary>
-    ///     The declarations keyed by code.
-    /// </summary>
     private readonly Dictionary<string, RefusalDeclaration> _byCode;
 
     /// <summary>
@@ -72,14 +66,6 @@ public sealed class RefusalDeclarations
     /// </summary>
     public IReadOnlyCollection<RefusalDeclaration> Values => _byCode.Values;
 
-    /// <summary>
-    ///     Validates one declaration before it is recorded.
-    /// </summary>
-    /// <param name="declaration">The declaration to validate.</param>
-    /// <exception cref="ArgumentException">
-    ///     The declaration carries a blank code or title, or a code containing <c>*</c> anywhere but as a
-    ///     trailing <c>.*</c> with a non-empty prefix.
-    /// </exception>
     private static void Validate(RefusalDeclaration declaration)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(declaration.Code);
@@ -94,11 +80,6 @@ public sealed class RefusalDeclarations
         }
     }
 
-    /// <summary>
-    ///     Determines whether a code covers a prefix rather than one exact code.
-    /// </summary>
-    /// <param name="code">The refusal code.</param>
-    /// <returns><see langword="true" /> when the code ends in <c>.*</c> with a non-empty prefix.</returns>
     private static bool IsPrefixPattern(string code)
     {
         return code.EndsWith(PrefixSuffix, StringComparison.Ordinal) && code.Length > PrefixSuffix.Length;

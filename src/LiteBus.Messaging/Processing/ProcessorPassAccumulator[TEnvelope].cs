@@ -15,24 +15,12 @@ namespace LiteBus.Messaging.Processing;
 /// </remarks>
 public sealed class ProcessorPassAccumulator<TEnvelope> : IProcessorPassRecorder<TEnvelope>
 {
-    /// <summary>
-    ///     The post-transition envelopes to be persisted in one store call.
-    /// </summary>
     private readonly List<TEnvelope> _updates = [];
 
-    /// <summary>
-    ///     The number of envelopes moved to dead-letter state during the pass.
-    /// </summary>
     private int _deadLetteredCount;
 
-    /// <summary>
-    ///     The number of envelopes marked failed for retry during the pass.
-    /// </summary>
     private int _failedCount;
 
-    /// <summary>
-    ///     The number of envelopes that completed successfully during the pass.
-    /// </summary>
     private int _succeededCount;
 
     /// <summary>

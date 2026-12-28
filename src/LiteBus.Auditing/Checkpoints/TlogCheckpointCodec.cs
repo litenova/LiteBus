@@ -25,9 +25,6 @@ namespace LiteBus.Auditing.Checkpoints;
 /// </remarks>
 public static class TlogCheckpointCodec
 {
-    /// <summary>
-    ///     The signature scheme recorded when a parsed checkpoint carries no scheme extension.
-    /// </summary>
     private const string UnknownSchemeName = "unknown";
 
     /// <summary>
@@ -204,11 +201,6 @@ public static class TlogCheckpointCodec
         return true;
     }
 
-    /// <summary>
-    ///     Selects the signatures rendering writes, preferring the list over the single legacy signature.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint to render.</param>
-    /// <returns>The signatures to write, possibly empty.</returns>
     private static IReadOnlyList<AuditCheckpointSignature> SelectSignatures(AuditCheckpoint checkpoint)
     {
         if (checkpoint.Signatures.Count > 0)
@@ -224,11 +216,6 @@ public static class TlogCheckpointCodec
         return [];
     }
 
-    /// <summary>
-    ///     Validates one signature before rendering writes it.
-    /// </summary>
-    /// <param name="signature">The signature to validate.</param>
-    /// <exception cref="ArgumentException">The scheme is empty or the value is not canonical base64.</exception>
     private static void ValidateSignature(AuditCheckpointSignature signature)
     {
         ArgumentNullException.ThrowIfNull(signature);
@@ -253,11 +240,6 @@ public static class TlogCheckpointCodec
         }
     }
 
-    /// <summary>
-    ///     Encodes a stored hash as the base64 root hash line.
-    /// </summary>
-    /// <param name="hash">The stored hash, hexadecimal from the LiteBus hashers.</param>
-    /// <returns>The base64 root hash.</returns>
     private static string ToRootHash(string hash)
     {
         if (TryDecodeHex(hash, out var bytes) && bytes is not null)
@@ -268,11 +250,6 @@ public static class TlogCheckpointCodec
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(hash));
     }
 
-    /// <summary>
-    ///     Decides whether text holds an ASCII control character.
-    /// </summary>
-    /// <param name="value">The text to inspect.</param>
-    /// <returns><see langword="true" /> when a character below U+0020 is present.</returns>
     private static bool ContainsControl(string value)
     {
         foreach (var character in value)
@@ -286,12 +263,6 @@ public static class TlogCheckpointCodec
         return false;
     }
 
-    /// <summary>
-    ///     Reads one signed-note signature line.
-    /// </summary>
-    /// <param name="line">The line after the separating blank line.</param>
-    /// <param name="signature">The signature, or <see langword="null" /> when the line is invalid.</param>
-    /// <returns><see langword="true" /> when the line read; otherwise, <see langword="false" />.</returns>
     private static bool TryParseSignature(string line, out AuditCheckpointSignature? signature)
     {
         signature = null;
@@ -332,12 +303,6 @@ public static class TlogCheckpointCodec
         return true;
     }
 
-    /// <summary>
-    ///     Reads the tree size line as a document count.
-    /// </summary>
-    /// <param name="value">The second line of the checkpoint.</param>
-    /// <param name="count">The count, or zero when the line is invalid.</param>
-    /// <returns><see langword="true" /> when the line read; otherwise, <see langword="false" />.</returns>
     private static bool TryParseCount(string value, out long count)
     {
         count = 0;
@@ -363,12 +328,6 @@ public static class TlogCheckpointCodec
         return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out count);
     }
 
-    /// <summary>
-    ///     Reads the extension lines into keyed values, ignoring lines from newer writers.
-    /// </summary>
-    /// <param name="lines">Every line of the note without the trailing newline.</param>
-    /// <param name="separator">The index of the separating blank line.</param>
-    /// <returns>The extension values by key.</returns>
     private static Dictionary<string, string> ReadExtensions(string[] lines, int separator)
     {
         Dictionary<string, string> extensions = new(StringComparer.Ordinal);
@@ -392,16 +351,6 @@ public static class TlogCheckpointCodec
         return extensions;
     }
 
-    /// <summary>
-    ///     Builds the checkpoint from its parsed lines and extensions.
-    /// </summary>
-    /// <param name="segment">The origin line.</param>
-    /// <param name="count">The tree size.</param>
-    /// <param name="rootBytes">The decoded root hash.</param>
-    /// <param name="extensions">The extension values by key.</param>
-    /// <param name="signatures">The parsed signatures.</param>
-    /// <param name="checkpoint">The checkpoint, or <see langword="null" /> when an extension is invalid.</param>
-    /// <returns><see langword="true" /> when the checkpoint built; otherwise, <see langword="false" />.</returns>
     private static bool TryReadCheckpoint(
         string segment,
         long count,
@@ -490,11 +439,6 @@ public static class TlogCheckpointCodec
         return true;
     }
 
-    /// <summary>
-    ///     Decides whether text is canonical base64 with correct padding.
-    /// </summary>
-    /// <param name="value">The text to inspect.</param>
-    /// <returns><see langword="true" /> when the text is canonical base64.</returns>
     private static bool IsCanonicalBase64(string value)
     {
         if (value.Length == 0 || value.Length % 4 != 0)
@@ -544,12 +488,6 @@ public static class TlogCheckpointCodec
         return string.Equals(Convert.ToBase64String(bytes), value, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Decodes base64 without throwing on invalid input.
-    /// </summary>
-    /// <param name="value">The text to decode.</param>
-    /// <param name="bytes">The decoded bytes, or <see langword="null" /> when the text is invalid.</param>
-    /// <returns><see langword="true" /> when the text decoded; otherwise, <see langword="false" />.</returns>
     private static bool TryDecodeBase64(string value, out byte[]? bytes)
     {
         bytes = null;
@@ -566,12 +504,6 @@ public static class TlogCheckpointCodec
         }
     }
 
-    /// <summary>
-    ///     Decodes lowercase or uppercase hexadecimal without throwing on invalid input.
-    /// </summary>
-    /// <param name="value">The text to decode.</param>
-    /// <param name="bytes">The decoded bytes, or <see langword="null" /> when the text is not hexadecimal.</param>
-    /// <returns><see langword="true" /> when the text decoded; otherwise, <see langword="false" />.</returns>
     private static bool TryDecodeHex(string value, out byte[]? bytes)
     {
         bytes = null;
@@ -601,11 +533,6 @@ public static class TlogCheckpointCodec
         return true;
     }
 
-    /// <summary>
-    ///     Reads one hexadecimal character as its value.
-    /// </summary>
-    /// <param name="character">The character to read.</param>
-    /// <returns>The value from zero to fifteen, or negative one when the character is not hexadecimal.</returns>
     private static int HexValue(char character)
     {
         if (character >= '0' && character <= '9')

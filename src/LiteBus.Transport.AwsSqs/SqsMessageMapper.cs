@@ -14,24 +14,12 @@ namespace LiteBus.Transport.AwsSqs;
 /// </summary>
 internal static class SqsMessageMapper
 {
-    /// <summary>
-    ///     The base64 content encoding marker stored in SQS message attributes.
-    /// </summary>
     private const string Base64ContentEncoding = "base64";
 
-    /// <summary>
-    ///     The attribute used to compact LiteBus headers when the SQS attribute limit would be exceeded.
-    /// </summary>
     private const string PackedHeadersAttribute = "litebus-headers";
 
-    /// <summary>
-    ///     The strict decoder used to validate SQS message body text.
-    /// </summary>
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    /// <summary>
-    ///     The SQS FIFO queue URL suffix that selects ordered, deduplicated delivery.
-    /// </summary>
     private const string FifoQueueSuffix = ".fifo";
 
     /// <summary>
@@ -102,13 +90,6 @@ internal static class SqsMessageMapper
         return sendRequest;
     }
 
-    /// <summary>
-    ///     Maps a received SQS message to the transport-neutral delivery model.
-    /// </summary>
-    /// <param name="message">The received SQS message.</param>
-    /// <param name="queueUrl">The queue URL configured for the consumer.</param>
-    /// <param name="ackHandlers">The acknowledgement handlers wired by the consumer.</param>
-    /// <returns>The transport message passed to consumer handlers.</returns>
     internal static TransportMessage ToTransportMessage(
         Message message,
         string queueUrl,
@@ -138,11 +119,6 @@ internal static class SqsMessageMapper
         };
     }
 
-    /// <summary>
-    ///     Decodes the SQS message body using the optional content-encoding attribute.
-    /// </summary>
-    /// <param name="message">The received SQS message.</param>
-    /// <returns>The decoded message body bytes.</returns>
     private static byte[] DecodeBody(Message message)
     {
         var rawBody = message.Body ?? string.Empty;
@@ -156,11 +132,6 @@ internal static class SqsMessageMapper
         return StrictUtf8.GetBytes(rawBody);
     }
 
-    /// <summary>
-    ///     Returns whether the payload is valid UTF-8 text within the SQS allowed character set.
-    /// </summary>
-    /// <param name="body">The publish body bytes.</param>
-    /// <returns><see langword="true" /> when the body can be sent as a plain UTF-8 SQS message body.</returns>
     private static bool IsValidUtf8Text(ReadOnlySpan<byte> body)
     {
         if (body.IsEmpty)
@@ -197,11 +168,6 @@ internal static class SqsMessageMapper
         return true;
     }
 
-    /// <summary>
-    ///     Returns whether a Unicode scalar is allowed by the SQS message body contract.
-    /// </summary>
-    /// <param name="codePoint">The Unicode scalar to validate.</param>
-    /// <returns><see langword="true" /> when SQS accepts the scalar.</returns>
     private static bool IsAllowedSqsCodePoint(int codePoint)
     {
         return codePoint is 0x9 or 0xA or 0xD ||
@@ -210,11 +176,6 @@ internal static class SqsMessageMapper
                codePoint is >= 0x10000 and <= 0x10FFFF;
     }
 
-    /// <summary>
-    ///     Copies publish headers onto SQS message attributes.
-    /// </summary>
-    /// <param name="sendRequest">The send request receiving message attributes.</param>
-    /// <param name="headers">The optional LiteBus headers.</param>
     private static void ApplyHeaders(SendMessageRequest sendRequest, IReadOnlyDictionary<string, object?>? headers)
     {
         if (headers is null || headers.Count == 0)
@@ -234,10 +195,6 @@ internal static class SqsMessageMapper
         }
     }
 
-    /// <summary>
-    ///     Packs non-reserved attributes when the SQS message attribute limit would be exceeded.
-    /// </summary>
-    /// <param name="sendRequest">The send request whose attributes may be compacted.</param>
     private static void PackHeadersIfNeeded(SendMessageRequest sendRequest)
     {
         if (sendRequest.MessageAttributes.Count <= 10)
@@ -266,10 +223,6 @@ internal static class SqsMessageMapper
             JsonSerializer.Serialize(packedHeaders));
     }
 
-    /// <summary>
-    ///     Expands a compacted header attribute while preserving reserved attributes already mapped by SQS.
-    /// </summary>
-    /// <param name="headers">The headers copied from SQS message attributes.</param>
     private static void ExpandPackedHeaders(Dictionary<string, object?> headers)
     {
         if (!headers.TryGetValue(PackedHeadersAttribute, out var packedValue) ||
@@ -295,11 +248,6 @@ internal static class SqsMessageMapper
         }
     }
 
-    /// <summary>
-    ///     Returns whether an attribute is written directly by the SQS mapper and must remain outside packed headers.
-    /// </summary>
-    /// <param name="name">The attribute name.</param>
-    /// <returns><see langword="true" /> for an internal or transport metadata attribute.</returns>
     private static bool IsReservedAttribute(string name)
     {
         return string.Equals(name, PackedHeadersAttribute, StringComparison.Ordinal) ||
@@ -337,21 +285,11 @@ internal static class SqsMessageMapper
         }
     }
 
-    /// <summary>
-    ///     Returns whether a queue URL addresses an SQS FIFO queue.
-    /// </summary>
-    /// <param name="queueUrl">The destination queue URL.</param>
-    /// <returns><see langword="true" /> when the URL ends with the FIFO suffix; otherwise, <see langword="false" />.</returns>
     private static bool IsFifoQueue(string queueUrl)
     {
         return queueUrl.EndsWith(FifoQueueSuffix, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Creates a string-typed SQS message attribute.
-    /// </summary>
-    /// <param name="value">The attribute value.</param>
-    /// <returns>The message attribute value.</returns>
     private static MessageAttributeValue CreateStringAttribute(string value)
     {
         return new MessageAttributeValue
@@ -361,11 +299,6 @@ internal static class SqsMessageMapper
         };
     }
 
-    /// <summary>
-    ///     Copies SQS message attributes into a read-only header dictionary.
-    /// </summary>
-    /// <param name="attributes">The SQS message attributes, which AWSSDK 4 leaves null when the message carries none.</param>
-    /// <returns>A read-only header dictionary.</returns>
     private static Dictionary<string, object?> CopyMessageAttributes(
         Dictionary<string, MessageAttributeValue>? attributes)
     {
@@ -384,12 +317,6 @@ internal static class SqsMessageMapper
         return headers;
     }
 
-    /// <summary>
-    ///     Reads a string header value when present.
-    /// </summary>
-    /// <param name="headers">The header dictionary from the received message.</param>
-    /// <param name="name">The header name to read.</param>
-    /// <returns>The header value, or <see langword="null" /> when absent.</returns>
     private static string? GetAttribute(Dictionary<string, object?> headers, string name)
     {
         return headers.TryGetValue(name, out var value) ? Convert.ToString(value, CultureInfo.InvariantCulture) : null;

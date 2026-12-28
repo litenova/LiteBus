@@ -7,9 +7,6 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </summary>
 internal static class S3CheckpointAnchorKeys
 {
-    /// <summary>
-    ///     The file suffix marking an object as a stored checkpoint.
-    /// </summary>
     private const string CheckpointSuffix = ".checkpoint";
 
     /// <summary>
@@ -54,11 +51,6 @@ internal static class S3CheckpointAnchorKeys
         return objectKey.EndsWith(CheckpointSuffix, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Normalizes a configured object key prefix to a form object keys can be appended to.
-    /// </summary>
-    /// <param name="prefix">The configured prefix.</param>
-    /// <returns>The prefix with a trailing slash, or an empty string when no prefix is configured.</returns>
     private static string NormalizePrefix(string prefix)
     {
         if (prefix.Length == 0)

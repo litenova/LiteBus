@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>OpenTelemetry tracing and metrics registration for the LiteBus RabbitMQ (AMQP) transport.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="OpenTelemetry"/>
     </ItemGroup>

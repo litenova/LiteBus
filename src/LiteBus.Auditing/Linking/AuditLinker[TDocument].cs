@@ -23,25 +23,10 @@ namespace LiteBus.Auditing.Linking;
 internal sealed class AuditLinker<TDocument> : IAuditLinker
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The durable chain operations unlinked segments and heads are listed from. Held for the life of
-    ///     the linker.
-    /// </summary>
     private readonly IAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     The writer that assigns positions and appends under head contention.
-    ///     Held for the life of the linker.
-    /// </summary>
     private readonly AuditChainHeadWriter<TDocument> _headWriter;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditLinker{TDocument}" /> class.
-    /// </summary>
-    /// <param name="store">The durable chain operations the linking runs against.</param>
-    /// <param name="segmenter">The segmenter that opens new segments.</param>
-    /// <param name="schemes">The registry that resolves the write scheme by name.</param>
-    /// <param name="chainOptions">The chain configuration carrying the write scheme name.</param>
     internal AuditLinker(
         IAuditChainStore<TDocument> store,
         IAuditSegmenter<TDocument> segmenter,

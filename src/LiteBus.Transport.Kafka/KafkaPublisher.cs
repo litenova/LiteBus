@@ -11,14 +11,8 @@ namespace LiteBus.Transport.Kafka;
 /// </summary>
 public sealed class KafkaPublisher : ITransportPublisher, IDisposable
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by destination.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the Kafka producer used to publish records.
-    /// </summary>
     private readonly IProducer<string, byte[]> _producer;
 
     /// <summary>

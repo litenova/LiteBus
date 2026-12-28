@@ -34,36 +34,14 @@ namespace LiteBus.Messaging.Mediator;
 /// </remarks>
 internal sealed class MessageMediator : IMessageMediator
 {
-    /// <summary>
-    ///     The message reader used to resolve message descriptors during mediation.
-    /// </summary>
     private readonly IMessageReader _messageReader;
 
-    /// <summary>
-    ///     The message writer used when plain messages are registered on the spot.
-    /// </summary>
     private readonly IMessageWriter _messageWriter;
 
-    /// <summary>
-    ///     The factory that creates per-mediation dependency injection scopes for handler resolution.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _dispatchScopeFactory;
 
-    /// <summary>
-    ///     The clock each mediation's handled instant is read from.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageMediator" /> class.
-    /// </summary>
-    /// <param name="messageReader">The reader containing message handler information.</param>
-    /// <param name="messageWriter">The writer used for on-the-spot message registration.</param>
-    /// <param name="dispatchScopeFactory">The factory that creates per-mediation dependency injection scopes.</param>
-    /// <param name="timeProvider">
-    ///     The clock each mediation's handled instant is read from. The container supplies the one the messaging
-    ///     module registered; a harness that builds the mediator by hand gets <see cref="TimeProvider.System" />.
-    /// </param>
     public MessageMediator(
         IMessageReader messageReader,
         IMessageWriter messageWriter,
@@ -462,15 +440,6 @@ internal sealed class MessageMediator : IMessageMediator
         }
     }
 
-    /// <summary>
-    ///     Determines whether a registered message type covers a runtime message type.
-    /// </summary>
-    /// <param name="registeredMessageType">The message type of a registered descriptor.</param>
-    /// <param name="messageType">The runtime message type.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the runtime type is assignable to the registered type, or is constructed from it
-    ///     when the registered type is a generic type definition, directly, through a base type, or through an interface.
-    /// </returns>
     private static bool Covers(Type registeredMessageType, Type messageType)
     {
         if (registeredMessageType.IsAssignableFrom(messageType))

@@ -14,11 +14,6 @@ namespace LiteBus.Saga.Orchestration;
 /// </remarks>
 internal static class SagaDispatchTenant
 {
-    /// <summary>
-    ///     Resolves the tenant identifier for one orchestrator dispatch.
-    /// </summary>
-    /// <param name="sagaContext">The ambient saga context the processor hook attaches during durable dispatch.</param>
-    /// <returns>The tenant on the processed envelope, the ambient identity tenant, or <see langword="null" /> when unscoped.</returns>
     internal static string? Resolve(ISagaContext sagaContext)
     {
         ArgumentNullException.ThrowIfNull(sagaContext);

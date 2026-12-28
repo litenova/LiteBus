@@ -13,19 +13,10 @@ namespace LiteBus.Inbox;
 /// </summary>
 public sealed class InboxModule : ICompositeModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     The module builder callback invoked during <see cref="DeclareChildren" />.
-    /// </summary>
     private readonly Action<InboxModuleBuilder> _configure;
 
-    /// <summary>
-    ///     The builder populated when child modules are declared.
-    /// </summary>
     private InboxModuleBuilder? _builder;
 
-    /// <summary>
-    ///     The child modules already declared through the module registry, compared by reference.
-    /// </summary>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
@@ -218,11 +209,6 @@ public sealed class InboxModule : ICompositeModule, IRequires<MessageModule>
 
     }
 
-    /// <summary>
-    ///     Determines whether a child module was already declared through the module registry.
-    /// </summary>
-    /// <param name="subModule">The child module collected from the builder.</param>
-    /// <returns><see langword="true" /> when the same instance was already declared; otherwise, <see langword="false" />.</returns>
     private bool IsAlreadyDeclared(IModule subModule)
     {
         foreach (var declared in _declaredChildren)
@@ -236,10 +222,6 @@ public sealed class InboxModule : ICompositeModule, IRequires<MessageModule>
         return false;
     }
 
-    /// <summary>
-    ///     Registers inbox observable OpenTelemetry gauges when they have not already been configured.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving the metrics registration.</param>
     private static void RegisterObservableMetrics(IModuleConfiguration configuration)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -266,11 +248,6 @@ public sealed class InboxModule : ICompositeModule, IRequires<MessageModule>
         }
     }
 
-    /// <summary>
-    ///     Creates an <see cref="Abstractions.IInboxProcessor" /> from the dependency injection container.
-    /// </summary>
-    /// <param name="services">The service provider used to resolve processor dependencies.</param>
-    /// <returns>The configured inbox processor instance.</returns>
     private static object CreateInboxProcessor(IServiceProvider services)
     {
         return InboxProcessorFactory.Create(services);

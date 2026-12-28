@@ -10,9 +10,6 @@ namespace LiteBus.Transport.Kafka;
 /// </summary>
 public sealed class KafkaTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the connection settings configured by the application.
-    /// </summary>
     private readonly KafkaTransportOptions _options;
 
     /// <summary>
@@ -144,7 +141,6 @@ public sealed class KafkaTransportModule : IModule
             typeof(IMessageConsumer),
             typeof(KafkaConsumer),
             InstanceLifetime.Transient));
-
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(KafkaConnectivityDiagnosticCheck),

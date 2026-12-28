@@ -10,19 +10,10 @@ namespace LiteBus.Transport;
 /// </summary>
 public sealed class TransportObservableMetrics : IDisposable
 {
-    /// <summary>
-    ///     The meter retained for the lifetime of this metrics registrar.
-    /// </summary>
     private readonly Meter _meter;
 
-    /// <summary>
-    ///     The service provider used to resolve the circuit breaker registry at observation time.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>
-    ///     Tracks whether the meter has been disposed.
-    /// </summary>
     private int _disposeState;
 
     /// <summary>
@@ -58,10 +49,6 @@ public sealed class TransportObservableMetrics : IDisposable
         }
     }
 
-    /// <summary>
-    ///     Observes whether the transport circuit breaker is currently open.
-    /// </summary>
-    /// <returns>The circuit breaker open measurement, if a circuit breaker is registered.</returns>
     private IEnumerable<Measurement<int>> ObserveCircuitBreakerOpen()
     {
         var registry = ResolveCircuitBreakerRegistry();
@@ -76,10 +63,6 @@ public sealed class TransportObservableMetrics : IDisposable
             CreateBrokerTags());
     }
 
-    /// <summary>
-    ///     Observes the current transport circuit breaker failure count.
-    /// </summary>
-    /// <returns>The circuit breaker failure count measurement, if a circuit breaker is registered.</returns>
     private IEnumerable<Measurement<long>> ObserveCircuitBreakerFailureCount()
     {
         var registry = ResolveCircuitBreakerRegistry();
@@ -94,10 +77,6 @@ public sealed class TransportObservableMetrics : IDisposable
             CreateBrokerTags());
     }
 
-    /// <summary>
-    ///     Creates the broker dimension tags applied to circuit breaker measurements.
-    /// </summary>
-    /// <returns>The broker tag collection when a broker identity is registered.</returns>
     private KeyValuePair<string, object?>[] CreateBrokerTags()
     {
         if (_serviceProvider.GetService(typeof(TransportBrokerIdentity)) is TransportBrokerIdentity identity)
@@ -111,10 +90,6 @@ public sealed class TransportObservableMetrics : IDisposable
         return [];
     }
 
-    /// <summary>
-    ///     Resolves the circuit breaker registry from the service provider, when available.
-    /// </summary>
-    /// <returns>The circuit breaker registry, or <see langword="null" /> when transport is not registered.</returns>
     private ITransportCircuitBreakerRegistry? ResolveCircuitBreakerRegistry()
     {
         return _serviceProvider.GetService(typeof(ITransportCircuitBreakerRegistry)) as ITransportCircuitBreakerRegistry;

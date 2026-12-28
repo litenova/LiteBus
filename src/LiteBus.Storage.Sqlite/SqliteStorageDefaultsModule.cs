@@ -18,9 +18,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteStorageDefaultsModule : IModule
 {
-    /// <summary>
-    ///     The defaults builder action supplied at registration time.
-    /// </summary>
     private readonly Action<SqliteStorageDefaultsBuilder> _configure;
 
     /// <summary>

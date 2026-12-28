@@ -17,9 +17,6 @@ namespace LiteBus.Storage.EntityFrameworkCore.Sqlite;
 public sealed class EfCoreSqliteUnitOfWorkModule<TContext> : IModule, IRequires<CommandModule>
     where TContext : DbContext
 {
-    /// <summary>
-    ///     The optional module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<EfCoreSqliteUnitOfWorkModuleBuilder>? _builder;
 
     /// <summary>

@@ -15,9 +15,6 @@ public sealed class AmqpInboxIngressModule :
     IRequires<InboxModule>,
     IRequires<AmqpTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly AmqpInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>

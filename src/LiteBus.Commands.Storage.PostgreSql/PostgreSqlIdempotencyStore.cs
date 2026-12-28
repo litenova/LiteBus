@@ -53,19 +53,10 @@ namespace LiteBus.Commands.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlIdempotencyStore : ISeparatelyCommittedIdempotencyStore
 {
-    /// <summary>
-    ///     How long an unsettled claim blocks its key before a new caller takes it over.
-    /// </summary>
     private readonly TimeSpan _claimTimeout;
 
-    /// <summary>
-    ///     The PostgreSQL data source used to open commands against the idempotency keys table.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The quoted qualified idempotency keys table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
     /// <summary>

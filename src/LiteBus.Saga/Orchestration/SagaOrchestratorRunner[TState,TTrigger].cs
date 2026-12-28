@@ -35,73 +35,36 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     where TState : class
     where TTrigger : notnull
 {
-    /// <summary>
-    ///     The retry delay recorded when a step throws instead of reporting an outcome.
-    /// </summary>
     private static readonly TimeSpan DefaultStepRetryDelay = TimeSpan.FromHours(1);
 
-    /// <summary>
-    ///     The maximum number of times one pass reloads and retries after an optimistic-concurrency conflict.
-    /// </summary>
     private const int MaxPassAttempts = 3;
 
-    /// <summary>
-    ///     The synchronization object that guards <see cref="CorrelationGates" /> registration and removal.
-    /// </summary>
     private static readonly object CorrelationGateSync = new();
 
-    /// <summary>
-    ///     The per-correlation gates that serialize passes for one saga instance, shared by every runner instance for
-    ///     this state and trigger pair so scoped runners still exclude each other.
-    /// </summary>
     private static readonly Dictionary<string, CorrelationGate> CorrelationGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Writes the step fault event when a step throws instead of reporting an outcome.
-    /// </summary>
     private static readonly Action<ILogger, string, string, Exception?> StepFaultMessage =
         LoggerMessage.Define<string, string>(
             LogLevel.Warning,
             new EventId(3001, nameof(StepFault)),
             "Saga step '{StepKey}' for saga definition '{SagaDefinitionId}' threw and is recorded as failed.");
 
-    /// <summary>
-    ///     Writes the stale wakeup event when a wakeup arrives for an orchestration row that no longer exists.
-    /// </summary>
     private static readonly Action<ILogger, string, string, Exception?> StaleWakeupMessage =
         LoggerMessage.Define<string, string>(
             LogLevel.Debug,
             new EventId(3002, nameof(StaleWakeup)),
             "Saga orchestrator wakeup for saga definition '{SagaDefinitionId}' and correlation '{CorrelationKey}' has no orchestration row and is skipped.");
 
-    /// <summary>
-    ///     Gets the orchestrator that defines the workflow.
-    /// </summary>
     private readonly ISagaOrchestrator<TState, TTrigger> _orchestrator;
 
-    /// <summary>
-    ///     Gets the durable saga store that holds the orchestration checkpoints.
-    /// </summary>
     private readonly ISagaStore _store;
 
-    /// <summary>
-    ///     Gets the scheduler used to wake held and failed passes.
-    /// </summary>
     private readonly ISagaScheduler _scheduler;
 
-    /// <summary>
-    ///     Gets the command mediator used to send participant commands.
-    /// </summary>
     private readonly ICommandMediator _commands;
 
-    /// <summary>
-    ///     Gets the clock used to stamp step completion times.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the optional logger used for step fault and stale wakeup diagnostics.
-    /// </summary>
     private readonly ILogger<SagaOrchestratorRunner<TState, TTrigger>>? _logger;
 
     /// <summary>
@@ -283,15 +246,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         }
     }
 
-    /// <summary>
-    ///     Runs one orchestration pass attempt for the supplied correlation.
-    /// </summary>
-    /// <param name="correlation">The saga correlation that identifies the orchestration row.</param>
-    /// <param name="createInitial">
-    ///     The factory that builds the initial state when no row exists, or <see langword="null" /> when the pass only resumes.
-    /// </param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the pass checkpoints, completes, faults, or schedules its wakeup.</returns>
     private async Task RunPassCoreAsync(
         SagaCorrelation correlation,
         Func<TState>? createInitial,
@@ -499,16 +453,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         }
     }
 
-    /// <summary>
-    ///     Determines whether every step the supplied step runs after is completed in the current checkpoint list.
-    /// </summary>
-    /// <param name="step">The workflow step whose dependencies are checked.</param>
-    /// <param name="indexByKey">The ordered step indexes keyed by step key.</param>
-    /// <param name="records">The checkpoints aligned with the ordered steps, including completions from this pass.</param>
-    /// <returns>
-    ///     <see langword="true" /> when every <see cref="SagaStep{TState}.After" /> dependency is
-    ///     <see cref="SagaStepStatus.Completed" />; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool AreDependenciesCompleted(
         SagaStep<TState> step,
         Dictionary<string, int> indexByKey,
@@ -582,14 +526,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         return outcome;
     }
 
-    /// <summary>
-    ///     Folds one step outcome into its checkpoint record.
-    /// </summary>
-    /// <param name="stepKey">The stable step key that names the checkpoint.</param>
-    /// <param name="record">The checkpoint record from the previous attempt.</param>
-    /// <param name="outcome">The outcome reported by this attempt.</param>
-    /// <param name="completedAt">The UTC timestamp when a completed step finished.</param>
-    /// <returns>The checkpoint record for this attempt.</returns>
     private static SagaStepRecord ApplyOutcome(string stepKey, SagaStepRecord record, StepOutcome outcome, DateTimeOffset completedAt)
     {
         return outcome switch
@@ -623,12 +559,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         };
     }
 
-    /// <summary>
-    ///     Reports the failure reason for one failed step, falling back to the step key when the error carries no message.
-    /// </summary>
-    /// <param name="stepKey">The stable step key that failed.</param>
-    /// <param name="failed">The failed outcome reported by the attempt.</param>
-    /// <returns>The reason persisted as the saga status reason.</returns>
     private static string FailedReason(string stepKey, StepOutcome.Failed failed)
     {
         var message = failed.Error?.Message;
@@ -636,13 +566,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         return string.IsNullOrWhiteSpace(message) ? $"Step '{stepKey}' failed." : message;
     }
 
-    /// <summary>
-    ///     Reports the fault reason for one faulted step, preferring the explicit reason and falling back to the
-    ///     error message, then to the step key.
-    /// </summary>
-    /// <param name="stepKey">The stable step key that faulted.</param>
-    /// <param name="faulted">The faulted outcome reported by the attempt.</param>
-    /// <returns>The reason persisted as the saga status reason.</returns>
     private static string FaultedReason(string stepKey, StepOutcome.Faulted faulted)
     {
         if (!string.IsNullOrWhiteSpace(faulted.Reason))
@@ -655,33 +578,16 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         return string.IsNullOrWhiteSpace(message) ? $"Step '{stepKey}' faulted." : message;
     }
 
-    /// <summary>
-    ///     Maps a step retry delay to a schedulable delay. A zero or negative delay would wake the saga immediately
-    ///     or be rejected by the scheduler after the held checkpoint already saved, so it falls back to the default
-    ///     retry delay instead.
-    /// </summary>
-    /// <param name="retryAfter">The delay the step reported.</param>
-    /// <returns>The delay to schedule, always positive.</returns>
     private static TimeSpan NormalizeRetryAfter(TimeSpan retryAfter)
     {
         return retryAfter <= TimeSpan.Zero ? DefaultStepRetryDelay : retryAfter;
     }
 
-    /// <summary>
-    ///     Builds the in-process gate key for one saga correlation.
-    /// </summary>
-    /// <param name="correlation">The saga correlation that identifies the orchestration row.</param>
-    /// <returns>The stable gate key covering tenant, saga definition, and correlation.</returns>
     private static string CorrelationGateKeyFor(SagaCorrelation correlation)
     {
         return $"{correlation.TenantId ?? string.Empty}\u001f{correlation.SagaDefinitionId}\u001f{correlation.CorrelationId}";
     }
 
-    /// <summary>
-    ///     Gets or creates the gate for one correlation and records one active waiter.
-    /// </summary>
-    /// <param name="key">The correlation gate key.</param>
-    /// <returns>The gate registration.</returns>
     private static CorrelationGate AcquireCorrelationGate(string key)
     {
         lock (CorrelationGateSync)
@@ -697,11 +603,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         }
     }
 
-    /// <summary>
-    ///     Removes one waiter registration and disposes an unused gate.
-    /// </summary>
-    /// <param name="key">The correlation gate key.</param>
-    /// <param name="gate">The gate registration to release.</param>
     private static void ReleaseCorrelationGate(string key, CorrelationGate gate)
     {
         lock (CorrelationGateSync)
@@ -715,23 +616,11 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         }
     }
 
-    /// <summary>
-    ///     Builds the stable schedule key for one orchestration row so a later pass supersedes the pending wakeup.
-    /// </summary>
-    /// <param name="correlation">The saga correlation that identifies the orchestration row.</param>
-    /// <returns>The stable schedule key for wakeup scheduling and cancellation.</returns>
     private static string ScheduleKeyFor(SagaCorrelation correlation)
     {
         return $"saga-orchestrator:{correlation.TenantId ?? string.Empty}:{correlation.SagaDefinitionId}:{correlation.CorrelationId}";
     }
 
-    /// <summary>
-    ///     Writes the step fault event when a logger is present.
-    /// </summary>
-    /// <param name="logger">The optional logger used for step fault diagnostics.</param>
-    /// <param name="stepKey">The stable step key that faulted.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the orchestration.</param>
-    /// <param name="stepFault">The fault that stopped the step.</param>
     private static void StepFault(
         ILogger<SagaOrchestratorRunner<TState, TTrigger>>? logger,
         string stepKey,
@@ -746,12 +635,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
         StepFaultMessage(logger, stepKey, sagaDefinitionId, stepFault);
     }
 
-    /// <summary>
-    ///     Writes the stale wakeup event when a logger is present.
-    /// </summary>
-    /// <param name="logger">The optional logger used for stale wakeup diagnostics.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier named by the wakeup.</param>
-    /// <param name="correlationKey">The correlation key named by the wakeup.</param>
     private static void StaleWakeup(
         ILogger<SagaOrchestratorRunner<TState, TTrigger>>? logger,
         string sagaDefinitionId,
@@ -788,19 +671,10 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
     /// </summary>
     private sealed class SagaCommandMediator : ICommandMediator
     {
-        /// <summary>
-        ///     The wrapped command mediator that performs the sends.
-        /// </summary>
         private readonly ICommandMediator _inner;
 
-        /// <summary>
-        ///     The identity stamped on every send: the saga correlation tenant.
-        /// </summary>
         private readonly ExecutionIdentity _identity;
 
-        /// <summary>
-        ///     The cause stamped on every send: the saga correlation caused by the step or completion.
-        /// </summary>
         private readonly MediationCause _cause;
 
         /// <summary>
@@ -865,12 +739,6 @@ public sealed class SagaOrchestratorRunner<TState, TTrigger> : ISagaOrchestrator
             return _inner.EvaluateAsync(command, Stamp(commandMediationSettings), cancellationToken);
         }
 
-        /// <summary>
-        ///     Merges caller settings with the saga identity and cause, keeping caller routing and items and letting
-        ///     an explicit caller identity or cause win over the stamp.
-        /// </summary>
-        /// <param name="settings">The settings the step supplied, when any.</param>
-        /// <returns>The settings passed to the wrapped mediator.</returns>
         private CommandMediationSettings Stamp(CommandMediationSettings? settings)
         {
             var stamped = new CommandMediationSettings

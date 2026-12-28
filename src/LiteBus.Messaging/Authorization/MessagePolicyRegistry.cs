@@ -18,9 +18,6 @@ namespace LiteBus.Messaging.Authorization;
 /// </remarks>
 public sealed class MessagePolicyRegistry
 {
-    /// <summary>
-    ///     The registered policies by name, compared ordinally.
-    /// </summary>
     private readonly Dictionary<string, MessagePolicy> _policies;
 
     /// <summary>

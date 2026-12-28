@@ -14,31 +14,14 @@ namespace LiteBus.Runtime.Extensions.Hosting;
 /// </summary>
 internal sealed class BackgroundServiceHostWrapper : IHostedService
 {
-    /// <summary>
-    ///     The background service executed by this wrapper.
-    /// </summary>
     private readonly IBackgroundService _backgroundService;
 
-    /// <summary>
-    ///     The logger used for host shutdown diagnostics.
-    /// </summary>
     private readonly ILogger<BackgroundServiceHostWrapper> _logger;
 
-    /// <summary>
-    ///     The task executing the background service loop.
-    /// </summary>
     private Task? _executeTask;
 
-    /// <summary>
-    ///     The cancellation source linked to host shutdown for the background service loop.
-    /// </summary>
     private CancellationTokenSource? _stoppingCts;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="BackgroundServiceHostWrapper" /> class.
-    /// </summary>
-    /// <param name="backgroundService">The background service executed by the wrapper.</param>
-    /// <param name="logger">The optional logger for host shutdown diagnostics.</param>
     public BackgroundServiceHostWrapper(IBackgroundService backgroundService, ILogger<BackgroundServiceHostWrapper>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(backgroundService);

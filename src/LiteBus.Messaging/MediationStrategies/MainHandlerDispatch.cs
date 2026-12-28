@@ -31,9 +31,6 @@ namespace LiteBus.Messaging.MediationStrategies;
 /// </remarks>
 internal static class MainHandlerDispatch
 {
-    /// <summary>
-    ///     Holds one bound invoker per closed main handler contract for the lifetime of the process.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<IMessageHandler, object, CancellationToken, object>> Invokers = new();
 
     /// <summary>
@@ -75,12 +72,6 @@ internal static class MainHandlerDispatch
         return invoker(handler, message, cancellationToken);
     }
 
-    /// <summary>
-    ///     Binds the invoker that matches the shape of one closed main handler contract.
-    /// </summary>
-    /// <param name="contractType">The closed <see cref="IMessageHandler{TMessage,TMessageResult}" /> contract.</param>
-    /// <returns>The bound invoker.</returns>
-    /// <exception cref="PipelineContractException">The contract is not a closed main handler contract.</exception>
     [RequiresUnreferencedCode("Main handler dispatch closes handler contracts over registered message types.")]
     private static Func<IMessageHandler, object, CancellationToken, object> Bind(Type contractType)
     {
@@ -115,12 +106,6 @@ internal static class MainHandlerDispatch
         return BindInvoker(nameof(InvokeSynchronous), messageType, resultType);
     }
 
-    /// <summary>
-    ///     Closes one of the typed invokers over the supplied type arguments and creates its delegate.
-    /// </summary>
-    /// <param name="methodName">The name of the typed invoker.</param>
-    /// <param name="typeArguments">The type arguments to close the invoker over.</param>
-    /// <returns>The bound delegate.</returns>
     [RequiresUnreferencedCode("Main handler dispatch closes handler contracts over registered message types.")]
     private static Func<IMessageHandler, object, CancellationToken, object> BindInvoker(
         string methodName,
@@ -132,14 +117,6 @@ internal static class MainHandlerDispatch
             .CreateDelegate<Func<IMessageHandler, object, CancellationToken, object>>();
     }
 
-    /// <summary>
-    ///     Invokes a handler registered under <c>IMessageHandler&lt;TMessage, Task&gt;</c>.
-    /// </summary>
-    /// <typeparam name="TMessage">The message type the handler was registered for.</typeparam>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="message">The message to pass to the handler.</param>
-    /// <param name="cancellationToken">The cancellation token passed to an asynchronous handler.</param>
-    /// <returns>The task the handler returned.</returns>
     [SuppressMessage("Performance", "CA1859", Justification = "Bound by reflection into one delegate shape shared by every contract.")]
     private static object InvokeAsync<TMessage>(IMessageHandler handler, object message, CancellationToken cancellationToken)
         where TMessage : notnull
@@ -152,15 +129,6 @@ internal static class MainHandlerDispatch
         return ((IMessageHandler<TMessage, Task>) handler).Handle((TMessage) message);
     }
 
-    /// <summary>
-    ///     Invokes a handler registered under <c>IMessageHandler&lt;TMessage, Task&lt;TMessageResult&gt;&gt;</c>.
-    /// </summary>
-    /// <typeparam name="TMessage">The message type the handler was registered for.</typeparam>
-    /// <typeparam name="TMessageResult">The result type the handler produces.</typeparam>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="message">The message to pass to the handler.</param>
-    /// <param name="cancellationToken">The cancellation token passed to an asynchronous handler.</param>
-    /// <returns>The task the handler returned.</returns>
     [SuppressMessage("Performance", "CA1859", Justification = "Bound by reflection into one delegate shape shared by every contract.")]
     private static object InvokeAsyncWithResult<TMessage, TMessageResult>(
         IMessageHandler handler,
@@ -176,15 +144,6 @@ internal static class MainHandlerDispatch
         return ((IMessageHandler<TMessage, Task<TMessageResult>>) handler).Handle((TMessage) message);
     }
 
-    /// <summary>
-    ///     Invokes a handler registered under <c>IMessageHandler&lt;TMessage, IAsyncEnumerable&lt;TMessageResult&gt;&gt;</c>.
-    /// </summary>
-    /// <typeparam name="TMessage">The message type the handler was registered for.</typeparam>
-    /// <typeparam name="TMessageResult">The streamed item type.</typeparam>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="message">The message to pass to the handler.</param>
-    /// <param name="cancellationToken">The cancellation token passed to a stream handler.</param>
-    /// <returns>The stream the handler returned.</returns>
     [SuppressMessage("Performance", "CA1859", Justification = "Bound by reflection into one delegate shape shared by every contract.")]
     private static object InvokeStream<TMessage, TMessageResult>(
         IMessageHandler handler,
@@ -200,15 +159,6 @@ internal static class MainHandlerDispatch
         return ((IMessageHandler<TMessage, IAsyncEnumerable<TMessageResult>>) handler).Handle((TMessage) message);
     }
 
-    /// <summary>
-    ///     Invokes a handler registered under a synchronous <c>IMessageHandler&lt;TMessage, TMessageResult&gt;</c>.
-    /// </summary>
-    /// <typeparam name="TMessage">The message type the handler was registered for.</typeparam>
-    /// <typeparam name="TMessageResult">The result type the handler produces.</typeparam>
-    /// <param name="handler">The handler instance.</param>
-    /// <param name="message">The message to pass to the handler.</param>
-    /// <param name="cancellationToken">Unused; a synchronous contract takes no cancellation token.</param>
-    /// <returns>The handler's result.</returns>
     private static object InvokeSynchronous<TMessage, TMessageResult>(
         IMessageHandler handler,
         object message,

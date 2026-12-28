@@ -9,15 +9,8 @@ namespace LiteBus.Inbox;
 /// </summary>
 internal sealed class InboxProcessorEnvelopeAdapter : IProcessorEnvelope
 {
-    /// <summary>
-    ///     The inbox envelope being adapted.
-    /// </summary>
     private readonly InboxEnvelope _envelope;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxProcessorEnvelopeAdapter" /> class.
-    /// </summary>
-    /// <param name="envelope">The inbox envelope to expose through the orchestration contract.</param>
     public InboxProcessorEnvelopeAdapter(InboxEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);

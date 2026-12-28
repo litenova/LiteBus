@@ -57,11 +57,6 @@ public sealed class PostgreSqlHoldsModule : IModule
             "IHoldProvider registration; remove the explicit registration or do not call UsePostgreSqlHolds().");
     }
 
-    /// <summary>
-    ///     Describes one existing hold provider binding for a conflict message.
-    /// </summary>
-    /// <param name="descriptor">The descriptor already registered for <see cref="IHoldProvider" />.</param>
-    /// <returns>A short description of the binding.</returns>
     private static string Describe(DependencyDescriptor descriptor)
     {
         if (descriptor.ImplementationType is not null)

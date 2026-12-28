@@ -23,14 +23,8 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 public sealed class InMemoryRecurringOccurrenceStore : IRecurringOccurrenceStore
 {
-    /// <summary>
-    ///     The recorded occurrences keyed by loop, tenant, and occurrence key.
-    /// </summary>
     private readonly ConcurrentDictionary<(string LoopName, string? TenantId, string OccurrenceKey), RecurringOccurrence> _occurrences = new();
 
-    /// <summary>
-    ///     The most recent recorded occurrence per loop and tenant.
-    /// </summary>
     private readonly ConcurrentDictionary<(string LoopName, string? TenantId), RecurringOccurrence> _lastByLoop = new();
 
     /// <inheritdoc />
@@ -68,15 +62,6 @@ public sealed class InMemoryRecurringOccurrenceStore : IRecurringOccurrenceStore
         return new ValueTask<RecurringOccurrence?>(last);
     }
 
-    /// <summary>
-    ///     Determines whether one recorded occurrence is more recent than another.
-    /// </summary>
-    /// <param name="candidate">The occurrence to compare.</param>
-    /// <param name="existing">The occurrence to compare against.</param>
-    /// <returns>
-    ///     <see langword="true" /> when <paramref name="candidate" /> was recorded later, or was recorded at the
-    ///     same instant for a later scheduled occurrence.
-    /// </returns>
     private static bool IsLater(RecurringOccurrence candidate, RecurringOccurrence existing)
     {
         return candidate.RecordedAt > existing.RecordedAt

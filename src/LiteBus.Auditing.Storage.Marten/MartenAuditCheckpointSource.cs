@@ -17,9 +17,6 @@ namespace LiteBus.Auditing.Storage.Marten;
 /// </remarks>
 public sealed class MartenAuditCheckpointSource : ICheckpointSource
 {
-    /// <summary>
-    ///     Gets the document store that opens the sessions checkpoint reads run on.
-    /// </summary>
     private readonly IDocumentStore _documentStore;
 
     /// <summary>

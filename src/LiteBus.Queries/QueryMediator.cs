@@ -15,9 +15,6 @@ namespace LiteBus.Queries;
 /// </summary>
 public sealed class QueryMediator : IQueryMediator
 {
-    /// <summary>
-    ///     Gets the core message mediator used to execute the query pipeline.
-    /// </summary>
     private readonly IMessageMediator _messageMediator;
 
     /// <summary>

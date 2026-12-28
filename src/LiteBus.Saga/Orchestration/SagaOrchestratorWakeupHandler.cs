@@ -17,19 +17,10 @@ namespace LiteBus.Saga.Orchestration;
 [SubscriberName("litebus.saga-orchestrator-wakeup")]
 public sealed class SagaOrchestratorWakeupHandler : IEventHandler<SagaOrchestratorWakeup>
 {
-    /// <summary>
-    ///     Gets the router that maps saga definition identifiers to closed runner types.
-    /// </summary>
     private readonly SagaOrchestratorWakeupRouter _router;
 
-    /// <summary>
-    ///     Gets the provider used to resolve the routed runner from the composed container.
-    /// </summary>
     private readonly IServiceProvider _services;
 
-    /// <summary>
-    ///     Gets the ambient saga context that carries the processed envelope tenant.
-    /// </summary>
     private readonly ISagaContext _sagaContext;
 
     /// <summary>

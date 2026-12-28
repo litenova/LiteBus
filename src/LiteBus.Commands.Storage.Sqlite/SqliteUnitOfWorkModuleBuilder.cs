@@ -8,9 +8,6 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteUnitOfWorkModuleBuilder
 {
-    /// <summary>
-    ///     Holds the configured connection factory and ownership metadata.
-    /// </summary>
     private readonly SqliteConnectionFactorySettings _connectionSettings = new();
 
     /// <summary>

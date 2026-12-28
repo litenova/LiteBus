@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Broker-neutral transport dispatcher that publishes leased LiteBus outbox envelopes over ITransportPublisher.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="LiteBus.Outbox.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
     </ItemGroup>

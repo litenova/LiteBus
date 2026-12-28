@@ -27,30 +27,14 @@ namespace LiteBus.Auditing.Hashing;
 /// </remarks>
 internal sealed class AuditHashSchemeRegistry : IAuditHashSchemeRegistry
 {
-    /// <summary>
-    ///     The source label recorded for the shipped schemes, naming them in conflict messages.
-    /// </summary>
     private const string ShippedSource = "the shipped audit hash schemes";
 
-    /// <summary>
-    ///     Resolves the canonicalizer per document type. Held for the life of the registry.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>
-    ///     Guards the scheme cache. Registrations happen at composition and resolutions at runtime, so both take it.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The registered and built schemes by document type and scheme name. Written under the registry lock.
-    /// </summary>
     private readonly Dictionary<SchemeKey, RegisteredScheme> _schemes = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditHashSchemeRegistry" /> class.
-    /// </summary>
-    /// <param name="serviceProvider">The provider the canonicalizer per document type is resolved from.</param>
     public AuditHashSchemeRegistry(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);
@@ -146,12 +130,6 @@ internal sealed class AuditHashSchemeRegistry : IAuditHashSchemeRegistry
         }
     }
 
-    /// <summary>
-    ///     Builds a scheme the application defined on the chain builder, or a shipped one.
-    /// </summary>
-    /// <typeparam name="TDocument">The stored audit document type.</typeparam>
-    /// <param name="schemeName">The scheme name.</param>
-    /// <returns>The scheme and the registration source it is recorded under.</returns>
     private (AuditHashScheme<TDocument> Scheme, string Source) BuildScheme<TDocument>(string schemeName)
         where TDocument : class, IAuditChainDocument
     {
@@ -170,16 +148,6 @@ internal sealed class AuditHashSchemeRegistry : IAuditHashSchemeRegistry
         return (BuildShippedScheme<TDocument>(schemeName), ShippedSource);
     }
 
-    /// <summary>
-    ///     Builds one shipped scheme for a document type.
-    /// </summary>
-    /// <typeparam name="TDocument">The stored audit document type.</typeparam>
-    /// <param name="schemeName">The stable scheme name documents store.</param>
-    /// <returns>The scheme: the canonical form, link rule, and hasher the name selects.</returns>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     The name is not a shipped scheme, or no <see cref="IAuditCanonicalizer{TDocument}" /> is registered for the
-    ///     document type.
-    /// </exception>
     private AuditHashScheme<TDocument> BuildShippedScheme<TDocument>(string schemeName)
         where TDocument : class, IAuditChainDocument
     {
@@ -203,13 +171,6 @@ internal sealed class AuditHashSchemeRegistry : IAuditHashSchemeRegistry
         return new AuditHashScheme<TDocument>(schemeName, canonicalizer, linkRule, new Sha256AuditHasher());
     }
 
-    /// <summary>
-    ///     Resolves the canonicalizer registered for the stored document type.
-    /// </summary>
-    /// <typeparam name="TDocument">The stored audit document type.</typeparam>
-    /// <param name="schemeName">The scheme being built, named in the error.</param>
-    /// <returns>The canonicalizer.</returns>
-    /// <exception cref="LiteBusConfigurationException">No canonicalizer is registered for the document type.</exception>
     private IAuditCanonicalizer<TDocument> RequireCanonicalizer<TDocument>(string schemeName)
         where TDocument : class, IAuditChainDocument
     {
@@ -221,17 +182,7 @@ internal sealed class AuditHashSchemeRegistry : IAuditHashSchemeRegistry
                    "registers its own.");
     }
 
-    /// <summary>
-    ///     Identifies one scheme in the cache: the document type it hashes and the name documents store.
-    /// </summary>
-    /// <param name="DocumentType">The stored audit document type.</param>
-    /// <param name="SchemeName">The stable scheme name documents store, compared ordinally.</param>
     private readonly record struct SchemeKey(Type DocumentType, string SchemeName);
 
-    /// <summary>
-    ///     A cached scheme and the source that supplied it, named when a registration conflicts.
-    /// </summary>
-    /// <param name="Scheme">The registered or built scheme.</param>
-    /// <param name="Source">The source that supplied the scheme.</param>
     private sealed record RegisteredScheme(object Scheme, string Source);
 }

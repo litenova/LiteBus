@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Apache Kafka transport publisher and consumer built on Confluent.Kafka for LiteBus.</Description>
     </PropertyGroup>
 
     <ItemGroup>

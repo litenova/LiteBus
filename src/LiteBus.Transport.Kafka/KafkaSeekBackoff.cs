@@ -8,25 +8,12 @@ namespace LiteBus.Transport.Kafka;
 /// </summary>
 internal sealed class KafkaSeekBackoff
 {
-    /// <summary>
-    ///     Gets the transport options supplying backoff tuning values.
-    /// </summary>
     private readonly KafkaTransportOptions _options;
 
-    /// <summary>
-    ///     Gets the number of consecutive seek failures observed at <see cref="_lastFailedOffset" />.
-    /// </summary>
     private int _consecutiveFailures;
 
-    /// <summary>
-    ///     Gets the offset that most recently failed and triggered a seek.
-    /// </summary>
     private TopicPartitionOffset? _lastFailedOffset;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="KafkaSeekBackoff" /> class.
-    /// </summary>
-    /// <param name="options">The transport options supplying backoff tuning values.</param>
     public KafkaSeekBackoff(KafkaTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -82,11 +69,6 @@ internal sealed class KafkaSeekBackoff
         }
     }
 
-    /// <summary>
-    ///     Computes the exponential backoff delay for the supplied failure count.
-    /// </summary>
-    /// <param name="failureCount">The number of consecutive failures at the same offset.</param>
-    /// <returns>The capped backoff delay.</returns>
     private TimeSpan ComputeDelay(int failureCount)
     {
         var multiplier = Math.Pow(_options.SeekFailureBackoffMultiplier, failureCount - 1);

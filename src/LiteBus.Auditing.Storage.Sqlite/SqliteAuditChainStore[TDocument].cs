@@ -53,83 +53,37 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The number of documents one segment page reads before yielding them.
-    /// </summary>
     private const int SegmentPageSize = 1000;
 
-    /// <summary>
-    ///     SQLite primary error code for constraint violations (<c>SQLITE_CONSTRAINT</c>).
-    /// </summary>
     private const int SqliteConstraint = 19;
 
-    /// <summary>
-    ///     SQLite extended error code for primary-key constraint violations (<c>SQLITE_CONSTRAINT_PRIMARYKEY</c>).
-    /// </summary>
     private const int SqliteConstraintPrimaryKey = 1555;
 
-    /// <summary>
-    ///     SQLite extended error code for unique constraint violations (<c>SQLITE_CONSTRAINT_UNIQUE</c>).
-    /// </summary>
     private const int SqliteConstraintUnique = 2067;
 
-    /// <summary>
-    ///     SQLite extended error code for snapshot isolation conflicts (<c>SQLITE_BUSY_SNAPSHOT</c>).
-    /// </summary>
     private const int SqliteBusySnapshot = 517;
 
-    /// <summary>
-    ///     The JSON options documents, attributes, and signatures are written and read with.
-    /// </summary>
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    /// <summary>
-    ///     The SQLite connection factory used to open connections and serialize writes.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The quoted records table name built from store options at construction time.
-    /// </summary>
     private readonly string _recordsTable;
 
-    /// <summary>
-    ///     The quoted heads table name built from store options at construction time.
-    /// </summary>
     private readonly string _headsTable;
 
-    /// <summary>
-    ///     The quoted checkpoints table name built from store options at construction time.
-    /// </summary>
     private readonly string _checkpointsTable;
 
-    /// <summary>
-    ///     The existing open SQLite connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly SqliteConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The existing SQLite transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly SqliteTransaction? _transaction;
 
-    /// <summary>
-    ///     The clock that stamps staged documents.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The readable identity property of the stored document type.
-    /// </summary>
     private readonly PropertyInfo _identityProperty;
 
-    /// <summary>
-    ///     The readable tenant property of the stored document type, or <see langword="null" /> when the type
-    ///     carries none.
-    /// </summary>
     private readonly PropertyInfo? _tenantProperty;
 
     /// <summary>
@@ -164,13 +118,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         _tenantProperty = ResolveTenantProperty();
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditChainStore{TDocument}" /> class bound to an
-    ///     existing transaction.
-    /// </summary>
-    /// <param name="source">The store the bound copy inherits its configuration from.</param>
-    /// <param name="transactionConnection">The existing open SQLite connection.</param>
-    /// <param name="transaction">The existing SQLite transaction.</param>
     private SqliteAuditChainStore(
         SqliteAuditChainStore<TDocument> source,
         SqliteConnection transactionConnection,
@@ -1048,10 +995,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return scope.MatchesDatabase(_connectionFactory.DatabaseKey);
     }
 
-    /// <summary>
-    ///     Gets the active ambient SQLite transaction scope when it targets this store's database, or
-    ///     <see langword="null" /> when no matching scope is active.
-    /// </summary>
     private SqliteAmbientTransactionScope? MatchingAmbientScope =>
         SqliteAmbientTransaction.Current is { } ambient && MatchesAmbientDatabase(ambient) ? ambient : null;
 
@@ -1131,18 +1074,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Executes a non-returning write callback on the bound connection, an ambient transaction, a matching
-    ///     ambient SQLite transaction scope, or a factory-managed <c>BEGIN IMMEDIATE</c> transaction.
-    /// </summary>
-    /// <param name="ambient">The optional ambient transaction provider to enlist with.</param>
-    /// <param name="action">The write callback.</param>
-    /// <param name="joinAmbientTransaction">
-    ///     <see langword="true" /> to enlist in the matching ambient SQLite transaction scope when neither a bound
-    ///     connection nor <paramref name="ambient" /> supplies a transaction; otherwise, <see langword="false" />.
-    /// </param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>A task representing the asynchronous write.</returns>
     private async ValueTask ExecuteWriteAsync(
         ISqliteTransactionProvider? ambient,
         Func<SqliteConnection, SqliteTransaction?, CancellationToken, ValueTask> action,
@@ -1160,23 +1091,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Stages an unlinked document, joining the business transaction a provider reports when it has one.
-    /// </summary>
-    /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
-    /// <param name="document">The document without a chain position.</param>
-    /// <param name="ambient">
-    ///     The provider of the business transaction to join, or <see langword="null" /> when no provider supplies
-    ///     one.
-    /// </param>
-    /// <param name="joinAmbientTransaction">
-    ///     <see langword="true" /> to enlist in the matching ambient SQLite transaction scope when
-    ///     <paramref name="ambient" /> supplies no transaction; <see langword="false" /> to always stage on the
-    ///     store's own connection.
-    /// </param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private ValueTask StageCoreAsync(
         string segment,
         TDocument document,
@@ -1194,16 +1108,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Stages an unlinked document on an open connection and transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction, or <see langword="null" />.</param>
-    /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
-    /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private async ValueTask StageInScopeAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -1250,14 +1154,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Reads the head of a segment on an open connection and transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction, or <see langword="null" />.</param>
-    /// <param name="segment">The segment key.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>The head, or <see langword="null" /> when the segment has no head yet.</returns>
     private async ValueTask<AuditSegmentHead?> ReadHeadInScopeAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -1287,14 +1183,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Inserts the head a first append creates from the described identity.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction, or <see langword="null" />.</param>
-    /// <param name="updated">The head after the append.</param>
-    /// <param name="cancellationToken">The token used to cancel the insert.</param>
-    /// <returns>A task representing the asynchronous insert.</returns>
     private async ValueTask InsertHeadAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -1443,12 +1331,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -1530,11 +1412,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return matched;
     }
 
-    /// <summary>
-    ///     Appends SQLite <c>json_each</c> containment predicates for each attribute in <paramref name="attributes" />.
-    /// </summary>
-    /// <param name="sql">The SQL builder receiving the predicates.</param>
-    /// <param name="attributes">The required segment attributes, or <see langword="null" />.</param>
     private static void AppendAttributePredicates(
         StringBuilder sql,
         IReadOnlyDictionary<string, string>? attributes)
@@ -1552,11 +1429,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Adds SQL parameters for tenant, attributes, and opened-before predicates on a segment filter.
-    /// </summary>
-    /// <param name="command">The command receiving the parameters.</param>
-    /// <param name="filter">The segment filter.</param>
     private static void AddFilterParameters(SqliteCommand command, AuditSegmentFilter filter)
     {
         if (filter.TenantId is not null)
@@ -1582,15 +1454,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Returns the text identity of a stored document.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>
-    ///     The lowercase <c>"D"</c> UUID string when the identity is a <see cref="Guid" />, or the invariant-culture
-    ///     string representation otherwise.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">The document carries no identity.</exception>
     private string DocumentKey(TDocument document)
     {
         var value = _identityProperty.GetValue(document);
@@ -1609,11 +1472,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
-    /// <summary>
-    ///     Returns the tenant a stored document belongs to, when the document type carries one.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The tenant, or <see langword="null" /> when the type carries no tenant.</returns>
     private string? DocumentTenant(TDocument document)
     {
         if (_tenantProperty is null)
@@ -1626,11 +1484,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return string.IsNullOrWhiteSpace(tenant) ? null : tenant;
     }
 
-    /// <summary>
-    ///     Resolves the readable identity property of the stored document type.
-    /// </summary>
-    /// <returns>The <c>Id</c> property, matched case-insensitively.</returns>
-    /// <exception cref="InvalidOperationException">The stored document type carries no readable <c>Id</c>.</exception>
     private static PropertyInfo ResolveIdentityProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1647,10 +1500,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return property;
     }
 
-    /// <summary>
-    ///     Resolves the readable tenant property of the stored document type, when it has one.
-    /// </summary>
-    /// <returns>The string <c>TenantId</c> property, or <see langword="null" /> when the type carries none.</returns>
     private static PropertyInfo? ResolveTenantProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1665,14 +1514,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return property;
     }
 
-    /// <summary>
-    ///     Deserializes one stored document.
-    /// </summary>
-    /// <param name="json">The stored JSON document.</param>
-    /// <param name="key">The document identity, named when deserialization fails.</param>
-    /// <param name="segment">The segment the document was read from, named when deserialization fails.</param>
-    /// <returns>The document.</returns>
-    /// <exception cref="InvalidOperationException">The stored JSON does not deserialize to a document.</exception>
     private static TDocument DeserializeDocument(string json, string key, string segment)
     {
         return JsonSerializer.Deserialize<TDocument>(json, JsonOptions)
@@ -1680,11 +1521,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
                 $"The stored audit document '{key}' of segment '{segment}' does not deserialize to '{typeof(TDocument).FullName}'.");
     }
 
-    /// <summary>
-    ///     Reads one head row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the head row to read.</param>
-    /// <returns>The head.</returns>
     private static AuditSegmentHead MapHead(SqliteDataReader reader)
     {
         var attributes = JsonSerializer.Deserialize<Dictionary<string, string>>(
@@ -1709,11 +1545,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             reader.GetInt64(10));
     }
 
-    /// <summary>
-    ///     Reads one checkpoint row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the checkpoint row to read.</param>
-    /// <returns>The checkpoint.</returns>
     private static AuditCheckpoint MapCheckpoint(SqliteDataReader reader)
     {
         var scheme = GetNullableString(reader, 8);
@@ -1742,14 +1573,6 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         };
     }
 
-    /// <summary>
-    ///     Creates a <see cref="SqliteCommand" /> bound to <paramref name="connection" /> and optional
-    ///     <paramref name="transaction" />.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active transaction, or <see langword="null" />.</param>
-    /// <param name="sql">The SQL command text.</param>
-    /// <returns>The configured command.</returns>
     private static SqliteCommand CreateCommand(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -1761,48 +1584,21 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return command;
     }
 
-    /// <summary>
-    ///     Reads an optional text column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, <see langword="null" />.</returns>
     private static string? GetNullableString(SqliteDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Reads an optional 64-bit integer column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, <see langword="null" />.</returns>
     private static long? GetNullableInt64(SqliteDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetInt64(ordinal);
     }
 
-    /// <summary>
-    ///     Adds a nullable parameter, writing <see cref="DBNull.Value" /> when <paramref name="value" /> is
-    ///     <see langword="null" />.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The value, or <see langword="null" /> for database null.</param>
     private static void AddNullableParameter(SqliteCommand command, string name, object? value)
     {
         command.Parameters.AddWithValue(name, value ?? DBNull.Value);
     }
 
-    /// <summary>
-    ///     Decides whether a SQLite exception reports a lost head write race or unique sequence conflict.
-    /// </summary>
-    /// <param name="exception">The SQLite exception raised during <see cref="AppendAsync" />.</param>
-    /// <returns>
-    ///     <see langword="true" /> for a primary-key/unique constraint violation or snapshot conflict; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool IsHeadWriteConflict(SqliteException exception)
     {
         if (exception.SqliteExtendedErrorCode is SqliteConstraintPrimaryKey or SqliteConstraintUnique or SqliteBusySnapshot)
@@ -1821,22 +1617,10 @@ public sealed class SqliteAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     private sealed class AuditReadScope : IAsyncDisposable
     {
-        /// <summary>
-        ///     The leased connection owned by this scope, or <see langword="null" /> when borrowing a caller connection.
-        /// </summary>
         private readonly SqliteConnectionLease? _lease;
 
-        /// <summary>
-        ///     Tracks whether this scope has already been disposed.
-        /// </summary>
         private bool _disposed;
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="AuditReadScope" /> class.
-        /// </summary>
-        /// <param name="connection">The SQLite connection commands execute on.</param>
-        /// <param name="transaction">The borrowed SQLite transaction, or <see langword="null" />.</param>
-        /// <param name="lease">The leased connection to dispose when done, or <see langword="null" />.</param>
         private AuditReadScope(
             SqliteConnection connection,
             SqliteTransaction? transaction,

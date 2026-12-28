@@ -10,19 +10,10 @@ namespace LiteBus.Outbox.Abstractions;
 /// </summary>
 public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
 {
-    /// <summary>
-    ///     Gets the factory used to create envelopes before store writes.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
-    /// <summary>
-    ///     Gets the bound outbox store participating in the caller transaction.
-    /// </summary>
     private readonly ITransactionalOutboxStore _store;
 
-    /// <summary>
-    ///     Gets the shared enqueue pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
@@ -99,11 +90,6 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Reports newly enqueued envelopes to the factory so it records the immediate ones for dispatch after the commit.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
-    /// <param name="results">The append results returned by the bound store, in input order.</param>
     private void RecordStagedImmediateEnvelopes(
         IReadOnlyList<OutboxEnvelope> envelopes,
         IReadOnlyList<OutboxAppendResult> results)
@@ -128,10 +114,6 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
     private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)

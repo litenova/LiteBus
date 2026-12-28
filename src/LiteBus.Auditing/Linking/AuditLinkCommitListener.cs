@@ -26,27 +26,12 @@ namespace LiteBus.Auditing.Linking;
 /// </remarks>
 internal sealed class AuditLinkCommitListener : IUnitOfWorkCommitListener
 {
-    /// <summary>
-    ///     The holder with the segments staged in this mediation scope.
-    /// </summary>
     private readonly AuditStagedSegments _staged;
 
-    /// <summary>
-    ///     The linker that assigns chain positions to staged records.
-    /// </summary>
     private readonly IAuditLinker _linker;
 
-    /// <summary>
-    ///     The logger that records link failures.
-    /// </summary>
     private readonly ILogger<AuditLinkCommitListener> _logger;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditLinkCommitListener" /> class.
-    /// </summary>
-    /// <param name="staged">The holder with the segments staged in this mediation scope.</param>
-    /// <param name="linker">The linker that assigns chain positions to staged records.</param>
-    /// <param name="logger">The logger that records link failures, or <see langword="null" /> to discard them.</param>
     public AuditLinkCommitListener(
         AuditStagedSegments staged,
         IAuditLinker linker,

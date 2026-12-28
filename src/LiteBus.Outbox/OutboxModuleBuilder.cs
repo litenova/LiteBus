@@ -17,131 +17,54 @@ namespace LiteBus.Outbox.Abstractions;
 /// </summary>
 public sealed class OutboxModuleBuilder
 {
-    /// <summary>
-    ///     Deferred contract registrations applied when the outbox module builds.
-    /// </summary>
     private readonly MessageContractBuilder _contracts = new();
 
-    /// <summary>
-    ///     Consumer-owned diagnostic probes registered for this outbox.
-    /// </summary>
     private readonly List<DiagnosticCheckRegistration> _diagnosticChecks = [];
 
-    /// <summary>
-    ///     The configured domain event accessor pairs in registration order.
-    /// </summary>
     private readonly List<DomainEventAccessor> _domainEventAccessors = [];
 
-    /// <summary>
-    ///     The translator registrations by closed domain event type.
-    /// </summary>
     private readonly Dictionary<Type, DomainEventTranslatorRegistration> _domainEventTranslators = [];
 
-    /// <summary>
-    ///     The domain event types dropped without staging.
-    /// </summary>
     private readonly HashSet<Type> _ignoredDomainEvents = [];
 
-    /// <summary>
-    ///     The domain event types published in process after the commit.
-    /// </summary>
     private readonly HashSet<Type> _inProcessDomainEvents = [];
 
-    /// <summary>
-    ///     The domain event types staged unchanged.
-    /// </summary>
     private readonly HashSet<Type> _stagedDomainEvents = [];
 
-    /// <summary>
-    ///     Whether <see cref="StageSubscribedDomainEvents" /> was called.
-    /// </summary>
     private bool _stageSubscribedEvents;
 
-    /// <summary>
-    ///     What the staging handler does with a domain event type that has no registered decision.
-    /// </summary>
     private UndecidedDomainEventPolicy _undecidedDomainEventPolicy = UndecidedDomainEventPolicy.StageAsIs;
 
-    /// <summary>
-    ///     The configured dispatcher sub-module, if any.
-    /// </summary>
     private IOutboxDispatcherModule? _dispatcherModule;
 
-    /// <summary>
-    ///     The processor options supplied by the application or the framework defaults.
-    /// </summary>
     private OutboxProcessorOptions _processorOptions = new();
 
-    /// <summary>
-    ///     The contract resolver registered through <see cref="UseContractResolver" />, if any.
-    /// </summary>
     private IMessageContractResolver? _contractResolver;
 
-    /// <summary>
-    ///     Whether <see cref="EnableCleanup" /> was called.
-    /// </summary>
     private bool _enableCleanup;
 
-    /// <summary>
-    ///     Whether <see cref="EnableOutboxProcessor" /> was called.
-    /// </summary>
     private bool _enableOutboxProcessor;
 
-    /// <summary>
-    ///     The optional payload encryptor registered through <see cref="UsePayloadEncryption" />.
-    /// </summary>
     private IPayloadEncryptor? _payloadEncryptor;
 
-    /// <summary>
-    ///     The configured storage sub-module, if any.
-    /// </summary>
     private IOutboxStorageModule? _storageModule;
 
-    /// <summary>
-    ///     Whether <see cref="StageCollectedEvents" /> was called.
-    /// </summary>
     private bool _stageCollectedEvents;
 
-    /// <summary>
-    ///     Whether <see cref="UseAmbientTrace" /> was called.
-    /// </summary>
     private bool _useAmbientTrace;
 
-    /// <summary>
-    ///     Whether <see cref="UseAmbientTenant" /> was called.
-    /// </summary>
     private bool _useAmbientTenant;
 
-    /// <summary>
-    ///     Whether <see cref="EnablePerHandlerDelivery" /> was called.
-    /// </summary>
     private bool _perHandlerDelivery;
 
-    /// <summary>
-    ///     The immediate dispatch options, created by <see cref="EnableImmediateDispatch" />; <see langword="null" />
-    ///     while immediate dispatch is off.
-    /// </summary>
     private OutboxImmediateDispatchOptions? _immediateDispatch;
 
-    /// <summary>
-    ///     Whether <see cref="AllowPerHandlerDeliveryWithTransportDispatch" /> was called.
-    /// </summary>
     private bool _allowPerHandlerDeliveryWithTransportDispatch;
 
-    /// <summary>
-    ///     The saga feature bridge modules registered through <see cref="RegisterSaga" />.
-    /// </summary>
     private readonly List<IModule> _featureBridgeModules = [];
 
-    /// <summary>
-    ///     The reaction retry policy registered through <see cref="UseReactionRetryPolicy{TPolicy}" /> or
-    ///     <see cref="UseReactionRetryPolicyInstance" />, as an implementation type or a pre-created instance.
-    /// </summary>
     private object? _reactionRetryPolicy;
 
-    /// <summary>
-    ///     The lifetime a reaction retry policy implementation type is registered with.
-    /// </summary>
     private InstanceLifetime _reactionRetryPolicyLifetime = InstanceLifetime.Singleton;
 
     /// <summary>

@@ -24,9 +24,6 @@ public sealed class RefusalProblemCatalogDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "litebus.problem-catalog";
 
-    /// <summary>
-    ///     Resolves the catalog without requiring it, so a missing registration is reported rather than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>

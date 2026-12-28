@@ -14,9 +14,6 @@ namespace LiteBus.Events;
 /// </summary>
 public sealed class EventMediator : IEventMediator
 {
-    /// <summary>
-    ///     Gets the core message mediator used to execute the event pipeline.
-    /// </summary>
     private readonly IMessageMediator _messageMediator;
 
     /// <summary>

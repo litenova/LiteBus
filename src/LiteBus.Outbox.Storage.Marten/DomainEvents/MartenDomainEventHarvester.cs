@@ -24,14 +24,8 @@ namespace LiteBus.Outbox.Storage.Marten.DomainEvents;
 /// </remarks>
 public sealed class MartenDomainEventHarvester : IDomainEventHarvester
 {
-    /// <summary>
-    ///     The shared accessor pairs that read one tracked document.
-    /// </summary>
     private readonly DomainEventAccessors _accessors;
 
-    /// <summary>
-    ///     The document session whose pending inserts, updates, and deletions are harvested.
-    /// </summary>
     private readonly IDocumentSession _session;
 
     /// <summary>
@@ -71,11 +65,6 @@ public sealed class MartenDomainEventHarvester : IDomainEventHarvester
         }
     }
 
-    /// <summary>
-    ///     Harvests one pending document unless the session returned no instance for it.
-    /// </summary>
-    /// <param name="document">The pending document instance, if any.</param>
-    /// <param name="collector">The collector the outbox stages from.</param>
     private void HarvestDocument(object? document, IDomainEventCollector collector)
     {
         if (document is null)

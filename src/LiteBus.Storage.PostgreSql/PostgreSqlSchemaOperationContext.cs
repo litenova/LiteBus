@@ -12,16 +12,6 @@ namespace LiteBus.Storage.PostgreSql;
 /// </remarks>
 internal sealed class PostgreSqlSchemaOperationContext
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlSchemaOperationContext" /> class.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="component">The LiteBus store component name.</param>
-    /// <param name="storeTable">The physical store table under operation.</param>
-    /// <param name="metadataTable">The LiteBus schema version metadata table.</param>
-    /// <param name="definition">The component schema definition that supplies version metadata, when present.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
     private PostgreSqlSchemaOperationContext(
         NpgsqlConnection connection,
         IPostgreSqlStoreTableOptions options,
@@ -45,39 +35,18 @@ internal sealed class PostgreSqlSchemaOperationContext
         Logger = logger;
     }
 
-    /// <summary>
-    ///     Gets the open PostgreSQL connection.
-    /// </summary>
     public NpgsqlConnection Connection { get; }
 
-    /// <summary>
-    ///     Gets the store table and metadata options.
-    /// </summary>
     public IPostgreSqlStoreTableOptions Options { get; }
 
-    /// <summary>
-    ///     Gets the component schema definition that supplies version metadata, when present.
-    /// </summary>
     public PostgreSqlComponentSchemaDefinition? Definition { get; }
 
-    /// <summary>
-    ///     Gets the LiteBus store component name.
-    /// </summary>
     public string Component { get; }
 
-    /// <summary>
-    ///     Gets the physical store table under operation.
-    /// </summary>
     public PostgreSqlTableReference StoreTable { get; }
 
-    /// <summary>
-    ///     Gets the LiteBus schema version metadata table.
-    /// </summary>
     public PostgreSqlTableReference MetadataTable { get; }
 
-    /// <summary>
-    ///     Gets the schema logger that receives operational output.
-    /// </summary>
     public IPostgreSqlSchemaLogger Logger { get; }
 
     /// <summary>

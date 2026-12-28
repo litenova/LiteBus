@@ -25,34 +25,16 @@ namespace LiteBus.Auditing.Hashing;
 /// </remarks>
 public static class AuditHashSchemeSelfTest
 {
-    /// <summary>
-    ///     The segment of the fixed sample the checks mutate.
-    /// </summary>
     private const string SampleSegment = "audit/self-test";
 
-    /// <summary>
-    ///     The sequence of the fixed sample the checks mutate.
-    /// </summary>
     private const long SampleSequence = 7;
 
-    /// <summary>
-    ///     The previous hash of the fixed sample the checks mutate.
-    /// </summary>
     private const string SamplePreviousHash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
-    /// <summary>
-    ///     The segment the sample moves to. Fixed so the check is deterministic.
-    /// </summary>
     private const string MutatedSegment = "audit/self-test-moved";
 
-    /// <summary>
-    ///     The sequence the sample moves to. Fixed so the check is deterministic.
-    /// </summary>
     private const long MutatedSequence = 8;
 
-    /// <summary>
-    ///     The previous hash the sample moves to. Fixed so the check is deterministic.
-    /// </summary>
     private const string MutatedPreviousHash = "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35";
 
     /// <summary>
@@ -241,54 +223,26 @@ public static class AuditHashSchemeSelfTest
         }
     }
 
-    /// <summary>
-    ///     Builds the fixed sample the checks mutate.
-    /// </summary>
-    /// <returns>The link input every check starts from.</returns>
     private static AuditLinkInput DefaultSampleInput()
     {
         return SampleInput(SampleSegment, SampleSequence, SamplePreviousHash, SampleCanonicalBytes());
     }
 
-    /// <summary>
-    ///     Builds one link input from explicit fields.
-    /// </summary>
-    /// <param name="segment">The segment to frame.</param>
-    /// <param name="sequence">The sequence to frame.</param>
-    /// <param name="previousHash">The previous hash to frame.</param>
-    /// <param name="canonicalBytes">The canonical bytes to frame.</param>
-    /// <returns>The link input.</returns>
     private static AuditLinkInput SampleInput(string segment, long sequence, string? previousHash, byte[] canonicalBytes)
     {
         return new AuditLinkInput(segment, sequence, previousHash, canonicalBytes);
     }
 
-    /// <summary>
-    ///     Builds the canonical bytes of the fixed sample.
-    /// </summary>
-    /// <returns>Eight fixed bytes. Built per call because link inputs hold the array reference.</returns>
     private static byte[] SampleCanonicalBytes()
     {
         return [8, 7, 6, 5, 4, 3, 2, 1];
     }
 
-    /// <summary>
-    ///     Builds canonical bytes that differ from the fixed sample in every position.
-    /// </summary>
-    /// <returns>Eight fixed bytes that share no position with the sample bytes.</returns>
     private static byte[] MutatedCanonicalBytes()
     {
         return [1, 2, 3, 4, 5, 6, 7, 8];
     }
 
-    /// <summary>
-    ///     Links one sample, failing composition when the rule returns no bytes.
-    /// </summary>
-    /// <param name="schemeName">The scheme the rule belongs to, named when the rule misbehaves.</param>
-    /// <param name="linkRule">The rule under check.</param>
-    /// <param name="input">The sample to link.</param>
-    /// <returns>The linked bytes.</returns>
-    /// <exception cref="LiteBusConfigurationException">The rule returned no bytes.</exception>
     private static byte[] LinkOrThrow(string schemeName, IAuditLinkRule linkRule, AuditLinkInput input)
     {
         return linkRule.Link(input)
@@ -297,15 +251,6 @@ public static class AuditHashSchemeSelfTest
                 "return the bytes the hasher receives.");
     }
 
-    /// <summary>
-    ///     Links and hashes one sample.
-    /// </summary>
-    /// <param name="schemeName">The scheme the rule and hasher belong to, named when the rule misbehaves.</param>
-    /// <param name="linkRule">The rule under check.</param>
-    /// <param name="hasher">The hasher that hashes the linked bytes.</param>
-    /// <param name="input">The sample to hash.</param>
-    /// <param name="cancellationToken">The token used to cancel the hash.</param>
-    /// <returns>The hash of the sample.</returns>
     private static async ValueTask<string> HashAsync(
         string schemeName,
         IAuditLinkRule linkRule,

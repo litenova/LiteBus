@@ -10,19 +10,10 @@ namespace LiteBus.Auditing.Recording;
 /// </summary>
 internal sealed class AuditScopeState
 {
-    /// <summary>
-    ///     Gets or sets the actor the handler attributed the action to.
-    /// </summary>
     public AuditActor? Actor { get; set; }
 
-    /// <summary>
-    ///     Gets or sets the identifier of the resource the message acted on.
-    /// </summary>
     public string? TargetId { get; set; }
 
-    /// <summary>
-    ///     Gets or sets the reason the action was taken.
-    /// </summary>
     public string? Reason { get; set; }
 
     /// <summary>

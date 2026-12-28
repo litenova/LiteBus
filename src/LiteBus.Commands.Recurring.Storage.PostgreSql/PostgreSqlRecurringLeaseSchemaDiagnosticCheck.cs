@@ -17,9 +17,6 @@ public sealed class PostgreSqlRecurringLeaseSchemaDiagnosticCheck : IDiagnosticC
     /// </summary>
     public const string CheckName = "recurring.postgresql.schema";
 
-    /// <summary>
-    ///     The registered recurring lease configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>

@@ -35,24 +35,12 @@ public sealed class StatefulProjectionHandler<TReadModel, TKey, TEvent> : IEvent
     where TKey : notnull
     where TEvent : notnull
 {
-    /// <summary>
-    ///     The pure stateful projection that computes updated read-model rows.
-    /// </summary>
     private readonly IStatefulProjection<TReadModel, TKey, TEvent> _projection;
 
-    /// <summary>
-    ///     The runner that applies the projection transactionally with deduplication.
-    /// </summary>
     private readonly IProjectionTransactionRunner _runner;
 
-    /// <summary>
-    ///     The execution context of the mediation being handled, carrying the durable event identifier.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     The registration that names this handler and carries its event identifier selector.
-    /// </summary>
     private readonly ProjectionDescriptor _descriptor;
 
     /// <summary>
@@ -103,15 +91,6 @@ public sealed class StatefulProjectionHandler<TReadModel, TKey, TEvent> : IEvent
         await _runner.RunStatefulAsync<TReadModel, TKey, TEvent>(_descriptor.ProjectionName, eventId, _projection, message, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Finds the single registration for one projection runtime type.
-    /// </summary>
-    /// <param name="projection">The projection instance the handler was built around.</param>
-    /// <param name="projections">The projection registry holding every registration.</param>
-    /// <returns>The registration for <paramref name="projection" />.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     No registration uses the runtime type of <paramref name="projection" />, or several do.
-    /// </exception>
     private static ProjectionDescriptor FindDescriptor(
         IStatefulProjection<TReadModel, TKey, TEvent> projection,
         IProjectionRegistry projections)

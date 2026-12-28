@@ -17,9 +17,6 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 /// </remarks>
 public sealed class AzureBlobCheckpointAnchorModule : IModule
 {
-    /// <summary>
-    ///     Gets the anchor settings configured by the application.
-    /// </summary>
     private readonly AzureBlobCheckpointAnchorOptions _options;
 
     /// <summary>

@@ -23,9 +23,6 @@ namespace LiteBus.Messaging.Parsing;
 /// </remarks>
 public sealed class ParsedMessage<TParsed> : IParsedMessage<TParsed>
 {
-    /// <summary>
-    ///     The execution context of the mediation in flight, read for the parsed value its parser published.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
     /// <summary>

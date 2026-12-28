@@ -15,9 +15,6 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 public sealed class EfCoreAuditDbContextFactory<TContext> : IAuditDbContextFactory
     where TContext : DbContext, IAuditDbContext
 {
-    /// <summary>
-    ///     The Entity Framework factory that owns context construction.
-    /// </summary>
     private readonly IDbContextFactory<TContext> _dbContextFactory;
 
     /// <summary>

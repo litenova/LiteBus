@@ -49,14 +49,8 @@ namespace LiteBus.Messaging.Authorization;
 public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The named policies the composition registered.
-    /// </summary>
     private readonly MessagePolicyRegistry _registry;
 
-    /// <summary>
-    ///     The dispatch scope the evaluation resolves conditions and ports from.
-    /// </summary>
     private readonly IServiceProvider _services;
 
     /// <summary>
@@ -176,12 +170,6 @@ public sealed class PolicyAuthorizationGuard<TMessage> : AuthorizationGuard<TMes
 
 #pragma warning restore CA1031
 
-    /// <summary>
-    ///     Creates the pipeline fault a fault result raises.
-    /// </summary>
-    /// <param name="messageType">The type of the message being mediated when the fault surfaced.</param>
-    /// <param name="fault">The fault result the evaluation reported.</param>
-    /// <returns>The fault that ends the mediation as a fault.</returns>
     private static MessageFaultException CreateFaultException(Type messageType, PolicyFault fault)
     {
         ArgumentNullException.ThrowIfNull(messageType);

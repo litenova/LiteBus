@@ -22,16 +22,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public readonly struct Refusal : IEquatable<Refusal>
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="Refusal" /> struct.
-    /// </summary>
-    /// <param name="outcome">The outcome the mediation reports.</param>
-    /// <param name="reason">The reason the decision supplied.</param>
-    /// <param name="code">The optional code the decision supplied.</param>
-    /// <remarks>
-    ///     Private so that a refusal can only ever carry <see cref="MediationOutcome.Denied" /> or
-    ///     <see cref="MediationOutcome.Invalid" />. Create one through <see cref="Denied" /> or <see cref="Invalid" />.
-    /// </remarks>
     private Refusal(MediationOutcome outcome, string reason, string? code)
     {
         Outcome = outcome;

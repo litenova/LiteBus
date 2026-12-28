@@ -10,9 +10,6 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlInboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered inbox store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlInboxStoreRegistration _registration;
 
     /// <summary>

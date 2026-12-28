@@ -28,29 +28,14 @@ public sealed class EnrichedStatefulProjectionHandler<TReadModel, TKey, TEvent, 
     where TKey : notnull
     where TEvent : notnull
 {
-    /// <summary>
-    ///     The pure enriched stateful projection that computes updated read-model rows.
-    /// </summary>
     private readonly IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext> _projection;
 
-    /// <summary>
-    ///     The scoped carrier exposing the loaded context produced for this mediation.
-    /// </summary>
     private readonly IMessageContext<TContext> _messageContext;
 
-    /// <summary>
-    ///     The runner that applies the projection transactionally with deduplication.
-    /// </summary>
     private readonly IProjectionTransactionRunner _runner;
 
-    /// <summary>
-    ///     The execution context of the mediation being handled, carrying the durable event identifier.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     The registration that names this handler and carries its event identifier selector.
-    /// </summary>
     private readonly ProjectionDescriptor _descriptor;
 
     /// <summary>
@@ -109,14 +94,8 @@ public sealed class EnrichedStatefulProjectionHandler<TReadModel, TKey, TEvent, 
     /// </summary>
     private sealed class EnrichedStatefulProjectionAdapter : IStatefulProjection<TReadModel, TKey, TEvent>
     {
-        /// <summary>
-        ///     The underlying enriched stateful projection.
-        /// </summary>
         private readonly IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext> _projection;
 
-        /// <summary>
-        ///     The loaded context captured for this mediation.
-        /// </summary>
         private readonly TContext _context;
 
         /// <summary>

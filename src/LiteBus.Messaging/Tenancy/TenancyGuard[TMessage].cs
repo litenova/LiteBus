@@ -48,9 +48,6 @@ namespace LiteBus.Messaging.Tenancy;
 public sealed class TenancyGuard<TMessage> : DeclarationGuard<TMessage, TenancyDeclaration>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The dispatch scope the decision resolves the tenant validator from.
-    /// </summary>
     private readonly IServiceProvider _services;
 
     /// <summary>

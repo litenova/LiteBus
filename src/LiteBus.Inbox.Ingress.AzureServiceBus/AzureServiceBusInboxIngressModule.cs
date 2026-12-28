@@ -16,9 +16,6 @@ public sealed class AzureServiceBusInboxIngressModule :
     IRequires<InboxModule>,
     IRequires<AzureServiceBusTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly AzureServiceBusInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>

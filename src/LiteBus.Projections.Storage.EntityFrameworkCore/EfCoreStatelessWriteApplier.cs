@@ -13,18 +13,6 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 /// </summary>
 internal static class EfCoreStatelessWriteApplier
 {
-    /// <summary>
-    ///     Stages every stateless write in tracking order so one save persists them together.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="writes">The ordered writes produced by the stateless projection.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when every write is staged.</returns>
     internal static async Task ApplyAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
         string projectionName, IReadOnlyList<ProjectionWrite<TReadModel, TKey>> writes, CancellationToken cancellationToken)
         where TContext : DbContext
@@ -236,17 +224,6 @@ internal static class EfCoreStatelessWriteApplier
         return true;
     }
 
-    /// <summary>
-    ///     Loads one read-model row by its decomposed primary-key components.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="keyAccessors">The composite-key accessors for this composition.</param>
-    /// <param name="key">The key of the row to load.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The tracked row, or <see langword="null" /> when absent.</returns>
     private static Task<TReadModel?> FindAsync<TContext, TReadModel, TKey>(TContext dbContext, ProjectionKeyAccessorRegistry keyAccessors,
         TKey key, CancellationToken cancellationToken)
         where TContext : DbContext

@@ -14,14 +14,8 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteOutboxStoreRegistration
 {
-    /// <summary>
-    ///     The optional in-process work signal associated with the outbox store.
-    /// </summary>
     private readonly SqliteOutboxWorkSignal? _workSignal;
 
-    /// <summary>
-    ///     The optional clock carried into transactional stores created from this registration.
-    /// </summary>
     private readonly TimeProvider? _timeProvider;
 
     /// <summary>

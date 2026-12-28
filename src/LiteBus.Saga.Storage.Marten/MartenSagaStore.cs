@@ -32,19 +32,10 @@ namespace LiteBus.Saga.Storage.Marten;
 /// </remarks>
 public sealed class MartenSagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The time provider used to stamp create and update timestamps.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The Marten document store each call opens its short session from.
-    /// </summary>
     private readonly IDocumentStore _documentStore;
 
-    /// <summary>
-    ///     The serializer used to convert saga state objects to JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
     /// <summary>
@@ -425,12 +416,6 @@ public sealed class MartenSagaStore : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Applies the optional query filter predicates to one Marten saga document query.
-    /// </summary>
-    /// <param name="query">The saga document query.</param>
-    /// <param name="filter">The optional query predicates.</param>
-    /// <returns>The query with every supplied predicate applied.</returns>
     private static IQueryable<MartenSagaDocument> ApplyQueryFilters(
         IQueryable<MartenSagaDocument> query,
         SagaQueryFilter filter)
@@ -488,12 +473,6 @@ public sealed class MartenSagaStore : ISagaStore
         return query;
     }
 
-    /// <summary>
-    ///     Applies the optional purge filter predicates to one Marten saga document query.
-    /// </summary>
-    /// <param name="query">The saga document query.</param>
-    /// <param name="filter">The optional purge predicates.</param>
-    /// <returns>The query with every supplied predicate applied.</returns>
     private static IQueryable<MartenSagaDocument> ApplyPurgeFilters(
         IQueryable<MartenSagaDocument> query,
         SagaPurgeFilter filter)
@@ -539,11 +518,6 @@ public sealed class MartenSagaStore : ISagaStore
         return query;
     }
 
-    /// <summary>
-    ///     Maps one Marten saga document to a query summary.
-    /// </summary>
-    /// <param name="document">The saga document.</param>
-    /// <returns>The query summary.</returns>
     private static SagaInstanceSummary ToSummary(MartenSagaDocument document)
     {
         return new SagaInstanceSummary
@@ -563,11 +537,6 @@ public sealed class MartenSagaStore : ISagaStore
         };
     }
 
-    /// <summary>
-    ///     Decides whether a failure a save session raised is a lost saga write race worth mapping.
-    /// </summary>
-    /// <param name="exception">The failure a save session raised, whatever wrapper Marten put around it.</param>
-    /// <returns><see langword="true" /> when the chain reports a Marten concurrency or existence conflict.</returns>
     private static bool IsConcurrencyConflict(Exception exception)
     {
         foreach (var current in EnumerateExceptions(exception))
@@ -618,11 +587,6 @@ public sealed class MartenSagaStore : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Builds the escaped composite document identity for one saga correlation.
-    /// </summary>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <returns>The document identity stored as <see cref="MartenSagaDocument.Id" />.</returns>
     private static string BuildDocumentId(SagaCorrelation correlation)
     {
         return string.Concat(
@@ -633,23 +597,11 @@ public sealed class MartenSagaStore : ISagaStore
             Uri.EscapeDataString(correlation.CorrelationId));
     }
 
-    /// <summary>
-    ///     Preserves an omitted tenant filter while normalizing an explicit unscoped tenant.
-    /// </summary>
-    /// <param name="tenantId">The optional tenant filter.</param>
-    /// <returns>
-    ///     <see langword="null" /> when the query should include all tenants; otherwise, the normalized tenant identifier.
-    /// </returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : NormalizeTenantId(tenantId);
     }
 
-    /// <summary>
-    ///     Normalizes tenant identifiers for primary-key storage.
-    /// </summary>
-    /// <param name="tenantId">The tenant identifier.</param>
-    /// <returns>The normalized tenant identifier stored in saga rows.</returns>
     private static string NormalizeTenantId(string? tenantId)
     {
         return string.IsNullOrWhiteSpace(tenantId) ? string.Empty : tenantId;

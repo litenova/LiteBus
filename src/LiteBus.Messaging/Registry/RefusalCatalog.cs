@@ -35,20 +35,10 @@ namespace LiteBus.Messaging.Registry;
 /// </remarks>
 internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSource
 {
-    /// <summary>
-    ///     The suffix that marks a mapping pattern as a prefix pattern.
-    /// </summary>
     private const string PrefixSuffix = ".*";
 
-    /// <summary>
-    ///     The owner recorded for the mappings LiteBus registers.
-    /// </summary>
     private const string LiteBusOwner = "LiteBus";
 
-    /// <summary>
-    ///     The fault codes LiteBus reports through <see cref="MessageFaultException" />, which the catalog refuses
-    ///     to register.
-    /// </summary>
     private static readonly HashSet<string> FaultCodes = new(StringComparer.Ordinal)
     {
         AuthorizationPolicyRefusalCodes.UnknownPolicy,
@@ -65,26 +55,12 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         DomainEventFaultCodes.InProcessPublishUnavailable,
     };
 
-    /// <summary>
-    ///     The registered mappings by exact code or prefix pattern.
-    /// </summary>
     private readonly ConcurrentDictionary<string, RefusalEntry> _mappings = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The exception-type translations collected from <see cref="RefusalMappingAttribute" /> registrations, in
-    ///     registration order.
-    /// </summary>
     private readonly List<ExceptionTranslation> _exceptionTranslations = [];
 
-    /// <summary>
-    ///     The lock guarding <see cref="_exceptionTranslations" />, which registrations append to while builds read
-    ///     a snapshot of it.
-    /// </summary>
     private readonly object _exceptionTranslationsLock = new();
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalCatalog" /> class.
-    /// </summary>
     public RefusalCatalog()
     {
     }
@@ -194,13 +170,6 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         }
     }
 
-    /// <summary>
-    ///     One exception-type translation declared by <see cref="RefusalMappingAttribute" />.
-    /// </summary>
-    /// <param name="ExceptionType">The exception type the attribute maps.</param>
-    /// <param name="Code">The refusal code the mediation ends with.</param>
-    /// <param name="Kind">The refusal kind the attribute declares.</param>
-    /// <param name="Title">The stable short title the attribute declares.</param>
     internal sealed record ExceptionTranslation(Type ExceptionType, string Code, RefusalKind Kind, string Title);
 
     /// <inheritdoc />
@@ -347,12 +316,6 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         };
     }
 
-    /// <summary>
-    ///     Validates a code mapping before it is registered.
-    /// </summary>
-    /// <param name="code">The exact refusal code, or a prefix pattern ending in <c>.*</c>.</param>
-    /// <param name="kind">The refusal kind transports map to their own status.</param>
-    /// <param name="title">The stable short title.</param>
     private static void ValidateMapping(string code, RefusalKind kind, string title)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
@@ -367,11 +330,6 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         }
     }
 
-    /// <summary>
-    ///     Normalizes an owner name, treating a blank name as unknown.
-    /// </summary>
-    /// <param name="owner">The owner name the caller supplied.</param>
-    /// <returns>The owner name, or <see langword="null" /> when unknown.</returns>
     private static string? NormalizeOwner(string? owner)
     {
         return string.IsNullOrWhiteSpace(owner) ? null : owner;
@@ -397,14 +355,6 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         }
     }
 
-    /// <summary>
-    ///     Names the source that declared a message's refusals, for catalog ownership.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor holding the declarations.</param>
-    /// <returns>
-    ///     The definition or attribute type name when one declared the value, the scope a default or convention
-    ///     declared it for otherwise, or the message type name when provenance is unavailable.
-    /// </returns>
     private static string DescribeSource(IMessageDescriptor descriptor)
     {
         if (descriptor.Metadata is MessageMetadata metadata)
@@ -421,11 +371,6 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         return descriptor.MessageType.Name;
     }
 
-    /// <summary>
-    ///     Describes a mapping for a conflict message.
-    /// </summary>
-    /// <param name="entry">The mapping to describe.</param>
-    /// <returns>The kind, title, and retryability of the mapping.</returns>
     private static string DescribeMapping(RefusalEntry entry)
     {
         return entry.Retryable
@@ -433,21 +378,11 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
             : $"{KindName(entry.Kind)} '{entry.Title}', not retryable";
     }
 
-    /// <summary>
-    ///     Describes the origin of a mapping for a conflict message.
-    /// </summary>
-    /// <param name="owner">The owner that registered the mapping, when known.</param>
-    /// <returns>The origin clause, or an empty string when the origin is unknown.</returns>
     private static string DescribeOwner(string? owner)
     {
         return owner is null ? string.Empty : $" by {owner}";
     }
 
-    /// <summary>
-    ///     Names a refusal kind for conflict messages and the composition export.
-    /// </summary>
-    /// <param name="kind">The refusal kind.</param>
-    /// <returns>The kind name, such as <c>Denied</c>.</returns>
     private static string KindName(RefusalKind kind)
     {
         return kind switch
@@ -461,21 +396,11 @@ internal sealed class RefusalCatalog : IRefusalCatalog, ICompositionSectionSourc
         };
     }
 
-    /// <summary>
-    ///     Determines whether a mapping pattern covers a prefix rather than one exact code.
-    /// </summary>
-    /// <param name="code">The mapping pattern.</param>
-    /// <returns><see langword="true" /> when the pattern ends in <c>.*</c> with a non-empty prefix.</returns>
     private static bool IsPrefixPattern(string code)
     {
         return code.EndsWith(PrefixSuffix, StringComparison.Ordinal) && code.Length > PrefixSuffix.Length;
     }
 
-    /// <summary>
-    ///     Finds the longest prefix mapping that covers a refusal code.
-    /// </summary>
-    /// <param name="code">The refusal code.</param>
-    /// <returns>The longest matching mapping, or <see langword="null" /> when no prefix covers the code.</returns>
     private RefusalEntry? FindLongestPrefixMatch(string code)
     {
         RefusalEntry? match = null;

@@ -45,45 +45,20 @@ public sealed class EfCoreInboxStore :
     ITransactionalInboxStore,
     IAsyncDisposable
 {
-    /// <summary>
-    ///     Resolves a database context for direct factory construction used in tests.
-    /// </summary>
     private readonly Func<CancellationToken, Task<IInboxDbContext>>? _contextFactory;
 
-    /// <summary>
-    ///     Creates and owns database contexts for store operations registered through the EF Core adapter.
-    /// </summary>
     private readonly IEfCoreInboxDbContextFactory? _operationContextFactory;
 
-    /// <summary>
-    ///     The existing database context used when callers need to participate in an outer transaction.
-    /// </summary>
     private readonly IInboxDbContext? _existingContext;
 
-    /// <summary>
-    ///     Serializes in-memory inbox leasing across all store instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryLeaseLock = new(1, 1);
 
-    /// <summary>
-    ///     Store options that define schema and table names for raw SQL leasing.
-    /// </summary>
     private readonly EntityFrameworkCoreInboxStoreOptions _options;
 
-    /// <summary>
-    ///     Gets a value indicating whether add operations call
-    ///     <see cref="DbContext.SaveChangesAsync(System.Threading.CancellationToken)" /> immediately.
-    /// </summary>
     private readonly bool _saveChangesOnAdd = true;
 
-    /// <summary>
-    ///     The clock used for lease visibility and fallback terminal timestamps.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Whether an explicit <see cref="TimeProvider" /> was supplied instead of reading the database clock.
-    /// </summary>
     private readonly bool _useExplicitClock;
 
     /// <summary>
@@ -139,17 +114,6 @@ public sealed class EfCoreInboxStore :
         _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxStore" /> class bound to an existing context.
-    /// </summary>
-    /// <param name="context">The existing inbox database context.</param>
-    /// <param name="options">The store options.</param>
-    /// <param name="saveChangesOnAdd">
-    ///     <see langword="true" /> to call <see cref="DbContext.SaveChangesAsync(System.Threading.CancellationToken)" />
-    ///     inside
-    ///     <see cref="AddAsync(InboxEnvelope, CancellationToken)" />; otherwise, <see langword="false" />.
-    /// </param>
-    /// <param name="timeProvider">Optional clock propagated from the owning store instance.</param>
     private EfCoreInboxStore(
         IInboxDbContext context,
         EntityFrameworkCoreInboxStoreOptions options,
@@ -801,13 +765,6 @@ public sealed class EfCoreInboxStore :
         return new EfCoreInboxStore(context, _options, false, _timeProvider);
     }
 
-    /// <summary>
-    ///     Applies completed status for one or more envelopes.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The completed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> ApplyCompletedAsync(
         IInboxDbContext context,
         IReadOnlyList<InboxEnvelope> envelopes,
@@ -903,13 +860,6 @@ public sealed class EfCoreInboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Applies failed status and retry metadata for one or more envelopes.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> ApplyFailedAsync(
         IInboxDbContext context,
         IReadOnlyList<InboxEnvelope> envelopes,
@@ -1003,13 +953,6 @@ public sealed class EfCoreInboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Applies dead-letter status for one or more envelopes.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> ApplyDeadLetteredAsync(
         IInboxDbContext context,
         IReadOnlyList<InboxEnvelope> envelopes,
@@ -1103,12 +1046,6 @@ public sealed class EfCoreInboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Determines whether a terminal persist can be applied to one tracked in-flight row.
-    /// </summary>
-    /// <param name="entity">The tracked entity loaded from storage.</param>
-    /// <param name="envelope">The post-transition envelope supplied by the processor.</param>
-    /// <returns><see langword="true" /> when the row is still leased by the same owner; otherwise, <see langword="false" />.</returns>
     private static bool CanApplyInFlightTerminalState(InboxMessageEntity entity, InboxEnvelope envelope)
     {
         return entity.Status == InboxStatus.Processing &&
@@ -1144,11 +1081,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Detaches an entity that lost a lease race so its stale update is not retried by a later save.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="entity">The conflicted entity.</param>
     private static void DetachConflictedEntity(IInboxDbContext context, InboxMessageEntity entity)
     {
         if (context is DbContext dbContext)
@@ -1157,13 +1089,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Runs one store operation against a resolved database context.
-    /// </summary>
-    /// <typeparam name="TResult">The operation result type.</typeparam>
-    /// <param name="action">The action that uses the context.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The action result.</returns>
     private async Task<TResult> ExecuteAsync<TResult>(
         Func<IInboxDbContext, CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken)
@@ -1198,11 +1123,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Disposes a database context created for one store operation.
-    /// </summary>
-    /// <param name="context">The context to dispose.</param>
-    /// <returns>A task that completes when disposal finishes.</returns>
     private static async ValueTask DisposeContextAsync(IInboxDbContext context)
     {
         if (context is IAsyncDisposable asyncDisposable)
@@ -1217,12 +1137,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Runs one store operation that does not return a value.
-    /// </summary>
-    /// <param name="action">The action that uses the context.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that returns <see langword="true" /> after the operation completes.</returns>
     private Task<bool> ExecuteAsync(
         Func<IInboxDbContext, CancellationToken, Task> action,
         CancellationToken cancellationToken)
@@ -1234,14 +1148,6 @@ public sealed class EfCoreInboxStore :
         }, cancellationToken);
     }
 
-    /// <summary>
-    ///     Leases commands using a supported relational provider dialect.
-    /// </summary>
-    /// <param name="dbContext">The database context.</param>
-    /// <param name="provider">The resolved storage provider.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased command envelopes.</returns>
     private async Task<IReadOnlyList<InboxEnvelope>> LeasePendingRelationalAsync(
         DbContext dbContext,
         EfCoreStorageProvider provider,
@@ -1317,13 +1223,6 @@ public sealed class EfCoreInboxStore :
         return rows.Select(ToEnvelope).ToArray();
     }
 
-    /// <summary>
-    ///     Leases commands using in-memory queries guarded by a process lock.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased command envelopes.</returns>
     private async Task<IReadOnlyList<InboxEnvelope>> LeasePendingInMemoryAsync(
         IInboxDbContext context,
         InboxLeaseRequest request,
@@ -1341,13 +1240,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Leases commands from the in-memory or SQLite provider inside the in-process lease lock.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased command envelopes.</returns>
     private async Task<IReadOnlyList<InboxEnvelope>> LeasePendingInMemoryCoreAsync(
         IInboxDbContext context,
         InboxLeaseRequest request,
@@ -1387,15 +1279,6 @@ public sealed class EfCoreInboxStore :
         return candidates.Select(ToEnvelope).ToArray();
     }
 
-    /// <summary>
-    ///     Leases SQLite rows atomically inside a <c>BEGIN IMMEDIATE</c> transaction with a single
-    ///     <c>UPDATE ... RETURNING</c> statement.
-    /// </summary>
-    /// <param name="dbContext">The SQLite database context.</param>
-    /// <param name="context">The LiteBus inbox context.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The rows claimed by this transaction.</returns>
     private async Task<IReadOnlyList<InboxEnvelope>> LeasePendingSqliteAsync(
         DbContext dbContext,
         IInboxDbContext context,
@@ -1505,14 +1388,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Finds a tracked inbox row matching the message identifier or idempotency key.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="messageId">The message identifier.</param>
-    /// <param name="tenantId">The tenant identifier.</param>
-    /// <param name="idempotencyKey">The optional idempotency key.</param>
-    /// <returns>The tracked entity when found; otherwise, <see langword="null" />.</returns>
     private static InboxMessageEntity? FindLocalEntity(
         IInboxDbContext context,
         Guid messageId,
@@ -1528,13 +1403,6 @@ public sealed class EfCoreInboxStore :
             EfCoreIdempotencyResolution.NormalizeTenantId(message.TenantId) == normalizedTenantId);
     }
 
-    /// <summary>
-    ///     Records one batch result so later duplicate identifiers resolve to the same envelope.
-    /// </summary>
-    /// <param name="seenIds">The message identifiers already resolved in the batch.</param>
-    /// <param name="seenIdempotencyScopes">The tenant-scoped idempotency keys already resolved in the batch.</param>
-    /// <param name="envelope">The source envelope from the batch request.</param>
-    /// <param name="result">The resolved envelope returned for the batch slot.</param>
     private static void RememberBatchResult(
         Dictionary<Guid, InboxEnvelope> seenIds,
         Dictionary<string, InboxEnvelope> seenIdempotencyScopes,
@@ -1551,15 +1419,6 @@ public sealed class EfCoreInboxStore :
             envelope => envelope.IdempotencyKey);
     }
 
-    /// <summary>
-    ///     Finds an existing row after a duplicate insert attempt.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="messageId">The message identifier from the attempted insert.</param>
-    /// <param name="tenantId">The tenant identifier from the attempted insert.</param>
-    /// <param name="idempotencyKey">The idempotency key from the attempted insert.</param>
-    /// <param name="cancellationToken">A token that cancels the lookup.</param>
-    /// <returns>The existing entity when found; otherwise, <see langword="null" />.</returns>
     private static async Task<InboxMessageEntity?> FindExistingEntityAsync(
         IInboxDbContext context,
         Guid messageId,
@@ -1588,12 +1447,6 @@ public sealed class EfCoreInboxStore :
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists pending changes through the underlying <see cref="DbContext" />.
-    /// </summary>
-    /// <param name="context">The inbox database context.</param>
-    /// <param name="cancellationToken">A token that cancels the save operation.</param>
-    /// <returns>The number of state entries written to the database.</returns>
     private static Task<int> SaveChangesAsync(IInboxDbContext context, CancellationToken cancellationToken)
     {
         if (context is not DbContext dbContext)
@@ -1604,13 +1457,6 @@ public sealed class EfCoreInboxStore :
         return dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>
-    ///     Reloads a tracked entity from the database so provider-specific JSON columns return canonical values.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="entity">The entity to reload.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the entity has been reloaded.</returns>
     private static async Task ReloadEntityAsync(
         IInboxDbContext context,
         InboxMessageEntity entity,
@@ -1622,11 +1468,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Detaches a failed insert entity so the context can continue tracking other rows.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="entity">The entity that failed to insert.</param>
     private static void DetachFailedInsert(IInboxDbContext context, InboxMessageEntity entity)
     {
         if (context is DbContext dbContext)
@@ -1716,11 +1557,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Detaches a failed insert entity so the context can continue tracking other rows.
-    /// </summary>
-    /// <param name="entity">The entity to map.</param>
-    /// <returns>The mapped envelope.</returns>
     private static InboxEnvelope ToEnvelope(InboxMessageEntity entity)
     {
         return new InboxEnvelope
@@ -1751,11 +1587,6 @@ public sealed class EfCoreInboxStore :
         };
     }
 
-    /// <summary>
-    ///     Maps a lease SQL row to an inbox envelope.
-    /// </summary>
-    /// <param name="row">The row returned by PostgreSQL lease SQL.</param>
-    /// <returns>The mapped envelope.</returns>
     private static InboxEnvelope ToEnvelope(InboxMessageLeaseRow row)
     {
         return new InboxEnvelope
@@ -1785,11 +1616,6 @@ public sealed class EfCoreInboxStore :
         };
     }
 
-    /// <summary>
-    ///     Maps an inbox envelope to a persistence entity for insert.
-    /// </summary>
-    /// <param name="envelope">The envelope to map.</param>
-    /// <returns>The mapped entity.</returns>
     private static InboxMessageEntity ToEntity(InboxEnvelope envelope)
     {
         return new InboxMessageEntity
@@ -1814,12 +1640,6 @@ public sealed class EfCoreInboxStore :
         };
     }
 
-    /// <summary>
-    ///     Copies lease, status, and error fields from an envelope transition onto a tracked entity.
-    /// </summary>
-    /// <param name="entity">The entity to update.</param>
-    /// <param name="envelope">The envelope produced by a transition method.</param>
-    /// <param name="leasedAt">The lease timestamp recorded as <c>last_attempted_at</c> when supplied.</param>
     private void ApplyMutableState(
         InboxMessageEntity entity,
         InboxEnvelope envelope,
@@ -1868,15 +1688,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Applies optional inbox message filters to an Entity Framework query.
-    /// </summary>
-    /// <param name="query">The inbox messages to filter.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
-    /// <param name="singleCollectionParameter">
-    ///     Whether the message-id list is sent as one collection parameter, as <see cref="EfCoreCollectionParameters" /> decides.
-    /// </param>
-    /// <returns>The filtered query.</returns>
     private static IQueryable<InboxMessageEntity> ApplyFilter(
         IQueryable<InboxMessageEntity> query,
         InboxMessageFilter filter,
@@ -1936,12 +1747,6 @@ public sealed class EfCoreInboxStore :
         return query;
     }
 
-    /// <summary>
-    ///     Applies keyset pagination to an Entity Framework query.
-    /// </summary>
-    /// <param name="query">The inbox messages to page.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
-    /// <returns>The query positioned after the supplied cursor.</returns>
     private static IQueryable<InboxMessageEntity> ApplyCursor(
         IQueryable<InboxMessageEntity> query,
         string? cursor)
@@ -1961,12 +1766,6 @@ public sealed class EfCoreInboxStore :
             message.CreatedAt == cursorCreatedAt && message.Id > cursorMessageId);
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="envelopes">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static InboxMessagePage BuildPage(List<InboxEnvelope> envelopes, int pageSize)
     {
         var hasMore = envelopes.Count > pageSize;
@@ -1979,10 +1778,6 @@ public sealed class EfCoreInboxStore :
         return new InboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is within the supported range.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0 || pageSize > InboxMessagePageRequest.MaxPageSize)
@@ -1994,11 +1789,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Copies status filters into a primitive array that Entity Framework can translate.
-    /// </summary>
-    /// <param name="statuses">The optional status filter values.</param>
-    /// <returns>The copied status values, or <see langword="null" /> when status is not filtered.</returns>
     private static int[]? MaterializeStatusFilter(IReadOnlyList<InboxStatus>? statuses)
     {
         if (statuses is not { Count: > 0 })
@@ -2181,14 +1971,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Throws when a batch message identifier already exists for another tenant.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The envelope already resolved in the batch.</param>
-    /// <exception cref="IdempotencyConflictException">
-    ///     The resolved envelope shares the message id but belongs to a different tenant.
-    /// </exception>
     private static void ThrowIfCrossTenantMessageIdMatch(InboxEnvelope envelope, InboxEnvelope existing)
     {
         if (existing.Id == envelope.Id &&
@@ -2202,11 +1984,6 @@ public sealed class EfCoreInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Throws when a duplicate idempotency key or message identifier is rejected under strict conflict mode.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The conflicting entity already stored or tracked by the context.</param>
     private static void ThrowIfStrictConflict(InboxEnvelope envelope, InboxMessageEntity existing)
     {
         if (envelope.IdempotencyConflictMode != IdempotencyConflictMode.Strict)
@@ -2233,11 +2010,6 @@ public sealed class EfCoreInboxStore :
             $"An inbox message with idempotency key '{envelope.IdempotencyKey}' or message id '{envelope.Id}' already exists.");
     }
 
-    /// <summary>
-    ///     Throws when a batch duplicate is rejected under strict conflict mode.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The envelope already resolved in the batch.</param>
     private static void ThrowIfStrictConflict(InboxEnvelope envelope, InboxEnvelope existing)
     {
         if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict &&

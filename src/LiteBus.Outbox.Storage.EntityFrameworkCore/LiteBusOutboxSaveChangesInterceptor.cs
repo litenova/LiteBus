@@ -42,9 +42,6 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 /// </remarks>
 public sealed class LiteBusOutboxSaveChangesInterceptor : SaveChangesInterceptor
 {
-    /// <summary>
-    ///     Holds pending envelopes keyed by the <see cref="DbContext" /> that will flush them.
-    /// </summary>
     private readonly ConditionalWeakTable<DbContext, List<OutboxEnvelope>> _pendingEnvelopesByContext = new();
 
     /// <summary>
@@ -123,10 +120,6 @@ public sealed class LiteBusOutboxSaveChangesInterceptor : SaveChangesInterceptor
         return new ValueTask<InterceptionResult<int>>(result);
     }
 
-    /// <summary>
-    ///     Writes pending envelopes to the outbox set tracked by the current context.
-    /// </summary>
-    /// <param name="context">The context currently saving changes.</param>
     private void FlushPendingEnvelopes(DbContext? context)
     {
         if (context is null)
@@ -184,12 +177,6 @@ public sealed class LiteBusOutboxSaveChangesInterceptor : SaveChangesInterceptor
         _pendingEnvelopesByContext.Remove(context);
     }
 
-    /// <summary>
-    ///     Collapses duplicate message identifiers for <see cref="IdempotencyConflictMode.ReturnExisting" /> and duplicate
-    ///     tenant-scoped idempotency keys within one pending batch, while strict duplicates are preserved for rejection.
-    /// </summary>
-    /// <param name="pending">The envelopes queued for the current flush.</param>
-    /// <returns>The envelopes that should be appended to the change tracker.</returns>
     private static List<OutboxEnvelope> PrepareEnvelopesForFlush(List<OutboxEnvelope> pending)
     {
         var seenIds = new HashSet<Guid>();
@@ -225,13 +212,6 @@ public sealed class LiteBusOutboxSaveChangesInterceptor : SaveChangesInterceptor
         return envelopes;
     }
 
-    /// <summary>
-    ///     Determines whether a pending envelope should be skipped because an equivalent row is already tracked.
-    /// </summary>
-    /// <param name="outboxDbContext">The outbox database context currently saving changes.</param>
-    /// <param name="envelope">The pending envelope under consideration.</param>
-    /// <param name="trackedIds">The message identifiers already tracked on the context.</param>
-    /// <returns><see langword="true" /> when the envelope should not be appended again.</returns>
     private static bool ShouldSkipFlush(
         IOutboxDbContext outboxDbContext,
         OutboxEnvelope envelope,
@@ -263,11 +243,6 @@ public sealed class LiteBusOutboxSaveChangesInterceptor : SaveChangesInterceptor
             EfCoreIdempotencyResolution.NormalizeTenantId(message.TenantId) == normalizedTenantId);
     }
 
-    /// <summary>
-    ///     Maps an envelope to an Entity Framework Core outbox entity.
-    /// </summary>
-    /// <param name="envelope">The envelope to map.</param>
-    /// <returns>The mapped persistence entity.</returns>
     private static OutboxMessageEntity ToEntity(OutboxEnvelope envelope)
     {
         return new OutboxMessageEntity

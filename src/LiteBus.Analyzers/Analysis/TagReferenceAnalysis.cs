@@ -13,24 +13,12 @@ namespace LiteBus.Analyzers.Analysis;
 /// </summary>
 internal static class TagReferenceAnalysis
 {
-    /// <summary>
-    ///     The metadata name of the command routing settings type that owns mediation tags.
-    /// </summary>
     private const string CommandRoutingSettingsMetadataName = "LiteBus.Commands.Abstractions.CommandRoutingSettings";
 
-    /// <summary>
-    ///     The metadata name of the query routing settings type that owns mediation tags.
-    /// </summary>
     private const string QueryRoutingSettingsMetadataName = "LiteBus.Queries.Abstractions.QueryRoutingSettings";
 
-    /// <summary>
-    ///     The metadata name of the event routing settings type that owns mediation tags.
-    /// </summary>
     private const string EventRoutingSettingsMetadataName = "LiteBus.Events.Abstractions.EventRoutingSettings";
 
-    /// <summary>
-    ///     Mediator extension method names that accept a tag argument.
-    /// </summary>
     private static readonly HashSet<string> TagExtensionMethodNames = new(StringComparer.Ordinal)
     {
         "SendAsync",
@@ -39,13 +27,6 @@ internal static class TagReferenceAnalysis
         "StreamAsync"
     };
 
-    /// <summary>
-    ///     Collects referenced tags from one assignment expression node.
-    /// </summary>
-    /// <param name="assignment">The assignment expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     internal static void CollectTagsFromAssignment(
         AssignmentExpressionSyntax assignment,
         SemanticModel semanticModel,
@@ -121,13 +102,6 @@ internal static class TagReferenceAnalysis
         }
     }
 
-    /// <summary>
-    ///     Collects referenced tags from one invocation expression node.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     internal static void CollectTagsFromInvocation(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -143,13 +117,6 @@ internal static class TagReferenceAnalysis
         CollectTagFromMediatorExtensionInvocation(invocation, semanticModel, tags, cancellationToken);
     }
 
-    /// <summary>
-    ///     Collects a tag literal from mediator extension method invocations such as <c>SendAsync(command, "tag")</c>.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     private static void CollectTagFromMediatorExtensionInvocation(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -166,15 +133,6 @@ internal static class TagReferenceAnalysis
         CollectTagFromSymbolFallback(invocation, semanticModel, tags, cache, cancellationToken);
     }
 
-    /// <summary>
-    ///     Collects the tag argument through operation-based argument-to-parameter mapping.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns><see langword="true" /> when an operation resolved the invocation; otherwise, <see langword="false" />.</returns>
     private static bool TryCollectTagFromOperation(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -209,14 +167,6 @@ internal static class TagReferenceAnalysis
         return true;
     }
 
-    /// <summary>
-    ///     Collects the tag argument by matching the invocation argument list against the resolved parameter list.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     private static void CollectTagFromSymbolFallback(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -299,13 +249,6 @@ internal static class TagReferenceAnalysis
                HasFullyQualifiedName(firstParameterType, "IEventMediator", "LiteBus", "Events", "Abstractions");
     }
 
-    /// <summary>
-    ///     Determines whether a type is the cached symbol resolved for one metadata name.
-    /// </summary>
-    /// <param name="type">The type symbol to compare.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="metadataName">The fully qualified metadata name.</param>
-    /// <returns><see langword="true" /> when the type is the cached symbol.</returns>
     private static bool IsCachedType(INamedTypeSymbol type, LiteBusCompilationCache cache, string metadataName)
     {
         var cached = cache.GetTypeByMetadataName(metadataName);
@@ -350,14 +293,6 @@ internal static class TagReferenceAnalysis
         return currentNamespace is not null && currentNamespace.IsGlobalNamespace;
     }
 
-    /// <summary>
-    ///     Determines whether an assignment targets a mediation tag collection.
-    /// </summary>
-    /// <param name="assignment">The assignment expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns><see langword="true" /> when the assignment configures mediation tags.</returns>
     private static bool IsMediationTagsAssignment(
         AssignmentExpressionSyntax assignment,
         SemanticModel semanticModel,
@@ -375,12 +310,6 @@ internal static class TagReferenceAnalysis
         return symbol is not null && IsMediationTagsProperty(symbol, cache);
     }
 
-    /// <summary>
-    ///     Determines whether the property symbol is a mediation tag filter property.
-    /// </summary>
-    /// <param name="property">The property symbol.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <returns><see langword="true" /> when the property stores mediation tags.</returns>
     private static bool IsMediationTagsProperty(IPropertySymbol property, LiteBusCompilationCache cache)
     {
         if (property.Name != "Tags")
@@ -416,13 +345,6 @@ internal static class TagReferenceAnalysis
                HasFullyQualifiedName(type, "EventRoutingSettings", "LiteBus", "Events", "Abstractions");
     }
 
-    /// <summary>
-    ///     Collects string literals and constant string references from an expression subtree.
-    /// </summary>
-    /// <param name="expression">The expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     private static void CollectStringLiterals(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
@@ -448,13 +370,6 @@ internal static class TagReferenceAnalysis
         }
     }
 
-    /// <summary>
-    ///     Adds the constant string value of an expression to the tag collection when it has one.
-    /// </summary>
-    /// <param name="expression">The expression syntax.</param>
-    /// <param name="semanticModel">The semantic model for the containing tree.</param>
-    /// <param name="tags">The tag collection to populate.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     private static void AddConstantString(
         ExpressionSyntax expression,
         SemanticModel semanticModel,

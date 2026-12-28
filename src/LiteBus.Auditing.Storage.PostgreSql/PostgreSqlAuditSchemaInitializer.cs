@@ -11,14 +11,8 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlAuditSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The data source owner resolved so the container creates and later disposes a module-owned data source.
-    /// </summary>
     private readonly PostgreSqlDataSourceOwner<PostgreSqlAuditModule> _dataSourceOwner;
 
-    /// <summary>
-    ///     The registered audit store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlAuditStoreRegistration _registration;
 
     /// <summary>

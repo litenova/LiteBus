@@ -17,9 +17,6 @@ namespace LiteBus.Auditing;
 /// </remarks>
 public sealed class AuditHashChainBuilder
 {
-    /// <summary>
-    ///     The options this builder writes.
-    /// </summary>
     private readonly AuditHashChainOptions _options;
 
     /// <summary>
@@ -276,10 +273,6 @@ public sealed class AuditHashChainBuilder
         return this;
     }
 
-    /// <summary>
-    ///     Records a signer type unless it is already registered.
-    /// </summary>
-    /// <param name="signerType">The signer type to record.</param>
     private void AddSignerType(Type signerType)
     {
         if (!_options.SignerTypes.Contains(signerType))
@@ -288,10 +281,6 @@ public sealed class AuditHashChainBuilder
         }
     }
 
-    /// <summary>
-    ///     Records a publisher type unless it is already registered.
-    /// </summary>
-    /// <param name="publisherType">The publisher type to record.</param>
     private void AddPublisherType(Type publisherType)
     {
         if (!_options.PublisherTypes.Contains(publisherType))
@@ -300,10 +289,6 @@ public sealed class AuditHashChainBuilder
         }
     }
 
-    /// <summary>
-    ///     Records a checkpoint source type unless it is already registered.
-    /// </summary>
-    /// <param name="sourceType">The source type to record.</param>
     private void AddSourceType(Type sourceType)
     {
         if (!_options.SourceTypes.Contains(sourceType))

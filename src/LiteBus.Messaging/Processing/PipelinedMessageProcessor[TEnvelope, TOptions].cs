@@ -17,49 +17,20 @@ namespace LiteBus.Messaging.Processing;
 internal sealed class PipelinedMessageProcessor<TEnvelope, TOptions>
     where TOptions : ProcessorOptions
 {
-    /// <summary>
-    ///     Gets the time provider used for leasing and retry timestamps.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the lease owner name assigned to messages claimed by this processor instance.
-    /// </summary>
     private readonly string _leaseOwner;
 
-    /// <summary>
-    ///     Gets the lease store used to claim and renew message ownership during processing.
-    /// </summary>
     private readonly ILeaseRenewable _leaseStore;
 
-    /// <summary>
-    ///     The time a lease release may take after the processor cancelled a dispatch during shutdown.
-    /// </summary>
     private static readonly TimeSpan LeaseReleaseBudget = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    ///     Gets the logger used for lease, pass, and dispatch diagnostics.
-    /// </summary>
     private readonly ILogger _logger;
 
-    /// <summary>
-    ///     Gets the axis-specific operations used for leasing, dispatch, and persistence.
-    /// </summary>
     private readonly IPipelinedMessageProcessorOperations<TEnvelope, TOptions> _operations;
 
-    /// <summary>
-    ///     Gets the batch, lease, owner, and retry settings for this processor instance.
-    /// </summary>
     private readonly TOptions _options;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PipelinedMessageProcessor{TEnvelope, TOptions}" /> class.
-    /// </summary>
-    /// <param name="leaseStore">The lease store used to claim and renew message ownership during processing.</param>
-    /// <param name="options">The batch, lease, owner, and retry settings for this processor instance.</param>
-    /// <param name="clock">The time provider used for leasing and retry timestamps.</param>
-    /// <param name="operations">The axis-specific operations used for leasing, dispatch, and persistence.</param>
-    /// <param name="logger">The logger used for lease, pass, and dispatch diagnostics.</param>
     public PipelinedMessageProcessor(
         ILeaseRenewable leaseStore,
         TOptions options,
@@ -153,14 +124,6 @@ internal sealed class PipelinedMessageProcessor<TEnvelope, TOptions>
             _logger);
     }
 
-    /// <summary>
-    ///     Keeps one leased envelope alive from acquisition through dispatch and terminal persistence.
-    /// </summary>
-    /// <param name="envelope">The leased envelope.</param>
-    /// <param name="accumulator">The pass accumulator that collects outcomes from this worker.</param>
-    /// <param name="workerSlots">The semaphore limiting active dispatch workers.</param>
-    /// <param name="cancellationToken">A token used to cancel dispatch.</param>
-    /// <returns>A task that completes when the envelope reaches a terminal outcome or is abandoned.</returns>
     private async Task RunEnvelopeAsync(
         TEnvelope envelope,
         ConcurrentProcessorPassAccumulator<TEnvelope> accumulator,
@@ -275,11 +238,6 @@ internal sealed class PipelinedMessageProcessor<TEnvelope, TOptions>
         }
     }
 
-    /// <summary>
-    ///     Creates the lease heartbeat inputs for one envelope and reuses the same owner for terminal persistence.
-    /// </summary>
-    /// <param name="envelope">The envelope whose lease is being maintained.</param>
-    /// <returns>The heartbeat context for dispatch and terminal persistence.</returns>
     private LeaseHeartbeatContext CreateHeartbeatContext(TEnvelope envelope)
     {
         return new LeaseHeartbeatContext(

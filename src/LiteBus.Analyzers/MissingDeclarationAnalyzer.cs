@@ -131,14 +131,6 @@ public sealed class MissingDeclarationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Reports messages that state no position on each configured value type.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="symbols">The resolved declaration symbols.</param>
-    /// <param name="globalNames">The required declaration names from the global options.</param>
     private static void ReportUndeclared(
         CompilationAnalysisContext context,
         LiteBusCompilationCache cache,

@@ -23,12 +23,6 @@ public sealed class LiteBusDependencyResolutionException : Exception
     /// </summary>
     public Type ServiceType { get; }
 
-    /// <summary>
-    ///     Builds the exception message for the unresolved service type.
-    /// </summary>
-    /// <param name="serviceType">The unresolved service type.</param>
-    /// <returns>The exception message naming the unresolved service type.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="serviceType" /> is <see langword="null" />.</exception>
     private static string BuildMessage(Type serviceType)
     {
         ArgumentNullException.ThrowIfNull(serviceType);

@@ -18,23 +18,8 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal static class RecurringOccurrencePlanner
 {
-    /// <summary>
-    ///     The most missed occurrences one evaluation counts before skipping to the next occurrence after now.
-    /// </summary>
     private const int MaxCountedMissedOccurrences = 1000;
 
-    /// <summary>
-    ///     Plans what a scheduled loop does at <paramref name="basis" /> given the last occurrence it ran.
-    /// </summary>
-    /// <param name="nextAfter">Gets the next occurrence strictly after the supplied instant.</param>
-    /// <param name="last">The last occurrence the loop ran, or <see langword="null" /> when none was recorded.</param>
-    /// <param name="basis">The instant the plan is computed for.</param>
-    /// <param name="policy">Decides whether a missed occurrence within its window fires one catch-up pass.</param>
-    /// <param name="cancellationToken">A token that stops the evaluation.</param>
-    /// <returns>The catch-up occurrence, the next occurrence, and how many were missed.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="nextAfter" /> or <paramref name="policy" /> is <see langword="null" />.
-    /// </exception>
     internal static async ValueTask<RecurringOccurrencePlan> PlanAsync(
         Func<DateTimeOffset, CancellationToken, ValueTask<DateTimeOffset?>> nextAfter,
         DateTimeOffset? last,

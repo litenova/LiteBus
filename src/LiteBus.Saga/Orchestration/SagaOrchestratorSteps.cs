@@ -10,16 +10,6 @@ namespace LiteBus.Saga.Orchestration;
 /// </summary>
 internal static class SagaOrchestratorSteps
 {
-    /// <summary>
-    ///     Orders workflow steps so every step runs after the steps its <c>After</c> names, keeping registration order between independent steps.
-    /// </summary>
-    /// <typeparam name="TState">The orchestrator state type.</typeparam>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the steps, named in composition failures.</param>
-    /// <param name="steps">The workflow steps in registration order.</param>
-    /// <returns>The steps in an order that respects every <c>After</c> edge.</returns>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     A step key repeats, an <c>After</c> entry names a missing step, or the <c>After</c> edges form a cycle.
-    /// </exception>
     internal static IReadOnlyList<SagaStep<TState>> OrderSteps<TState>(string sagaDefinitionId, IReadOnlyList<SagaStep<TState>> steps)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sagaDefinitionId);

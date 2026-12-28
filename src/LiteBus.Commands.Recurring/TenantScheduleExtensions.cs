@@ -38,9 +38,6 @@ public static class TenantScheduleExtensions
     /// </summary>
     private sealed class TenantScheduleAdapter : ITenantRecurringSchedule
     {
-        /// <summary>
-        ///     The shared tenant schedule occurrence computation delegates to.
-        /// </summary>
         private readonly ITenantSchedule _schedule;
 
         /// <summary>

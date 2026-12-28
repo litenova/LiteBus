@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>RabbitMQ (AMQP) ingress adapter that consumes broker messages into the LiteBus durable inbox.</Description>
     </PropertyGroup>
 
     <ItemGroup>

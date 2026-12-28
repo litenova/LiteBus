@@ -12,9 +12,6 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpConnectivityDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     The connection manager used to open the shared broker connection.
-    /// </summary>
     private readonly IAmqpConnectionManager _connectionManager;
 
     /// <summary>
@@ -77,11 +74,6 @@ public sealed class AmqpConnectivityDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Creates an unhealthy diagnostic result for a connection failure without exposing SDK exception text.
-    /// </summary>
-    /// <param name="exception">The exception observed while opening the broker connection.</param>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult(Exception exception)
     {
         return new DiagnosticResult(

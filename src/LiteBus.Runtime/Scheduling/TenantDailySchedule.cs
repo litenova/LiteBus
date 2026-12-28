@@ -10,22 +10,10 @@ namespace LiteBus.Runtime.Scheduling;
 /// </summary>
 internal sealed class TenantDailySchedule : ITenantSchedule
 {
-    /// <summary>
-    ///     The local time each occurrence fires at.
-    /// </summary>
     private readonly TimeOnly _time;
 
-    /// <summary>
-    ///     Resolves the zone one tenant's local time is read in.
-    /// </summary>
     private readonly Func<string, CancellationToken, ValueTask<TimeZoneInfo?>> _zoneOf;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="TenantDailySchedule" /> class.
-    /// </summary>
-    /// <param name="time">The local time each occurrence fires at.</param>
-    /// <param name="zoneOf">Resolves the zone one tenant's local time is read in.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="zoneOf" /> is <see langword="null" />.</exception>
     public TenantDailySchedule(TimeOnly time, Func<string, CancellationToken, ValueTask<TimeZoneInfo?>> zoneOf)
     {
         ArgumentNullException.ThrowIfNull(zoneOf);

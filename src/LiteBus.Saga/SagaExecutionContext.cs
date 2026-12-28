@@ -13,14 +13,8 @@ namespace LiteBus.Saga;
 /// </remarks>
 public sealed class SagaExecutionContext : ISagaContext
 {
-    /// <summary>
-    ///     The active dispatch scopes keyed by durable message identifier.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, Scope> _scopes = new();
 
-    /// <summary>
-    ///     The durable message identifier for the active scope on the current asynchronous execution flow.
-    /// </summary>
     private readonly AsyncLocal<Guid?> _ambientDispatchId = new();
 
     /// <summary>
@@ -238,10 +232,6 @@ public sealed class SagaExecutionContext : ISagaContext
         return GetRequiredActiveScope().State;
     }
 
-    /// <summary>
-    ///     Gets the active scope for the current asynchronous execution flow.
-    /// </summary>
-    /// <returns>The active scope when one is attached; otherwise, <see langword="null" />.</returns>
     private Scope? GetActiveScope()
     {
         if (_ambientDispatchId.Value is { } dispatchId && _scopes.TryGetValue(dispatchId, out var attachedScope))
@@ -252,21 +242,12 @@ public sealed class SagaExecutionContext : ISagaContext
         return null;
     }
 
-    /// <summary>
-    ///     Gets the active scope or throws when the current execution flow has not attached one.
-    /// </summary>
-    /// <returns>The active dispatch scope.</returns>
     private Scope GetRequiredActiveScope()
     {
         return GetActiveScope()
             ?? throw new InvalidOperationException("No saga scope is active for the current dispatch.");
     }
 
-    /// <summary>
-    ///     Verifies that a saga operation uses the state type registered for the active definition.
-    /// </summary>
-    /// <param name="scope">The active saga scope.</param>
-    /// <param name="stateType">The state type requested by the operation.</param>
     private static void EnsureStateType(Scope scope, Type stateType)
     {
         if (scope.StateType != stateType)

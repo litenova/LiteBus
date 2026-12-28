@@ -19,9 +19,6 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class FieldValidationErrorsWriter : IValidationErrorsWriter
 {
-    /// <summary>
-    ///     The member names the written entries use.
-    /// </summary>
     private readonly FieldValidationErrorsWriterOptions _options;
 
     /// <summary>
@@ -82,10 +79,6 @@ public sealed class FieldValidationErrorsWriter : IValidationErrorsWriter
         problem.Extensions[_options.ExtensionName] = entries;
     }
 
-    /// <summary>
-    ///     Validates the member names the writer writes with.
-    /// </summary>
-    /// <param name="options">The member names the written entries use.</param>
     private static void ValidateOptions(FieldValidationErrorsWriterOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(options.ExtensionName);

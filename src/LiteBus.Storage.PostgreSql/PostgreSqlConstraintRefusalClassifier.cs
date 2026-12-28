@@ -24,19 +24,10 @@ namespace LiteBus.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlConstraintRefusalClassifier : IFaultRefusalClassifier
 {
-    /// <summary>
-    ///     The SQLSTATE code PostgreSQL reports for a unique violation.
-    /// </summary>
     private const string UniqueViolationSqlState = "23505";
 
-    /// <summary>
-    ///     The SQLSTATE code PostgreSQL reports for an exclusion violation.
-    /// </summary>
     private const string ExclusionViolationSqlState = "23P01";
 
-    /// <summary>
-    ///     The constraint names this classifier recognizes, each mapped to the refusal code it reports.
-    /// </summary>
     private readonly Dictionary<string, string> _constraintCodes;
 
     /// <summary>
@@ -126,12 +117,6 @@ public sealed class PostgreSqlConstraintRefusalClassifier : IFaultRefusalClassif
         }
     }
 
-    /// <summary>
-    ///     Reads the constraint map out of the supplied options.
-    /// </summary>
-    /// <param name="options">The options carrying the constraint names to recognize.</param>
-    /// <returns>The constraint map the dictionary constructor snapshots.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     private static IReadOnlyDictionary<string, string> ResolveConstraintCodes(Options options)
     {
         ArgumentNullException.ThrowIfNull(options);

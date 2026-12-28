@@ -12,14 +12,8 @@ namespace LiteBus.Inbox.Storage.Sqlite;
 /// </summary>
 internal static class SqliteInboxSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds inbox schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteInboxSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by inbox schema version 1.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
         "message_id",
@@ -47,17 +41,11 @@ internal static class SqliteInboxSchemaScripts
         "lease_generation"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each inbox schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns
     ];
 
-    /// <summary>
-    ///     The database column types required by the current inbox schema.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -65,9 +53,6 @@ internal static class SqliteInboxSchemaScripts
             ["lease_generation"] = "INTEGER"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the inbox SQLite package.
-    /// </summary>
     internal static IReadOnlyList<SqliteSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -78,9 +63,6 @@ internal static class SqliteInboxSchemaScripts
             "Ensures the current inbox indexes exist.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition consumed by shared SQLite schema bootstrap helpers.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition Definition { get; } = new()
     {
         Component = SqliteSchemaComponents.Inbox,
@@ -94,11 +76,6 @@ internal static class SqliteInboxSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current inbox schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(ISqliteStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -110,11 +87,6 @@ internal static class SqliteInboxSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Builds the baseline inbox create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -123,11 +95,6 @@ internal static class SqliteInboxSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current inbox indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -136,11 +103,6 @@ internal static class SqliteInboxSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current inbox schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(ISqliteStoreTableOptions options)
     {
         return
@@ -150,11 +112,6 @@ internal static class SqliteInboxSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by inbox SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(ISqliteStoreTableOptions options)
     {
         var tokens = SqliteSchemaSqlTokens.ForStoreTable(options);

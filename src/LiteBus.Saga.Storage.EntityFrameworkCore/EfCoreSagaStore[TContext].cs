@@ -18,34 +18,16 @@ namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 public sealed class EfCoreSagaStore<TContext> : ISagaStore
     where TContext : DbContext, ISagaDbContext
 {
-    /// <summary>
-    ///     Serializes in-memory saga mutations across all store instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryLock = new(1, 1);
 
-    /// <summary>
-    ///     Creates a database context for each store operation.
-    /// </summary>
     private readonly Func<CancellationToken, Task<TContext>> _contextFactory;
 
-    /// <summary>
-    ///     The serializer used to convert saga state objects to and from JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     The optional caller-owned context joined when it has an open transaction.
-    /// </summary>
     private readonly TContext? _ambientContext;
 
-    /// <summary>
-    ///     The validated saga store options.
-    /// </summary>
     private readonly EntityFrameworkCoreSagaStoreOptions _options;
 
-    /// <summary>
-    ///     The clock used to stamp creation and update timestamps.
-    /// </summary>
     private readonly TimeProvider _clock;
 
     /// <summary>
@@ -559,13 +541,6 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Runs one store operation on the ambient context when it has an open transaction, or on a factory-created
-    ///     context otherwise.
-    /// </summary>
-    /// <param name="operation">The operation that runs against the resolved context.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the operation succeeds.</returns>
     private Task<object?> ExecuteOnContextAsync(Func<TContext, Task> operation, CancellationToken cancellationToken)
     {
         return ExecuteOnContextAsync<object?>(
@@ -577,17 +552,6 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Saves saga state on the non-relational in-memory provider under a process-wide lock.
-    /// </summary>
-    /// <typeparam name="TState">The saga state type.</typeparam>
-    /// <param name="dbContext">The in-memory database context.</param>
-    /// <param name="item">The save item.</param>
-    /// <param name="tenantId">The normalized tenant identifier.</param>
-    /// <param name="stateJson">The serialized state JSON.</param>
-    /// <param name="now">The current UTC timestamp.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the state has been saved.</returns>
     private static async Task SaveInMemoryAsync<TState>(
         DbContext dbContext,
         SagaSaveItem<TState> item,
@@ -664,18 +628,6 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Writes the final saga state and marks the instance completed on the non-relational in-memory provider under
-    ///     a process-wide lock.
-    /// </summary>
-    /// <typeparam name="TState">The saga state type.</typeparam>
-    /// <param name="dbContext">The in-memory database context.</param>
-    /// <param name="item">The save-and-complete item.</param>
-    /// <param name="tenantId">The normalized tenant identifier.</param>
-    /// <param name="stateJson">The serialized final state JSON.</param>
-    /// <param name="now">The current UTC timestamp.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the atomic save and completion succeeds.</returns>
     private static async Task SaveAndCompleteInMemoryAsync<TState>(
         DbContext dbContext,
         SagaSaveItem<TState> item,
@@ -752,15 +704,6 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Marks a saga completed on the non-relational in-memory provider under a process-wide lock.
-    /// </summary>
-    /// <param name="dbContext">The in-memory database context.</param>
-    /// <param name="item">The completion item.</param>
-    /// <param name="tenantId">The normalized tenant identifier.</param>
-    /// <param name="now">The current UTC timestamp.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when completion has been recorded.</returns>
     private static async Task CompleteInMemoryAsync(
         DbContext dbContext,
         SagaCompleteItem item,
@@ -809,11 +752,6 @@ public sealed class EfCoreSagaStore<TContext> : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Normalizes tenant identifiers for composite primary-key storage.
-    /// </summary>
-    /// <param name="tenantId">The optional tenant identifier.</param>
-    /// <returns>The normalized tenant identifier stored in saga rows.</returns>
     private static string NormalizeTenantId(string? tenantId)
     {
         return string.IsNullOrWhiteSpace(tenantId) ? string.Empty : tenantId;

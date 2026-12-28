@@ -48,19 +48,10 @@ namespace LiteBus.Testing;
 public sealed class MediationHarness<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The handler instances the pipeline resolves, keyed by their concrete type.
-    /// </summary>
     private readonly Dictionary<Type, object> _handlers = [];
 
-    /// <summary>
-    ///     The registry the pipeline reads, one per harness so nothing leaks between tests.
-    /// </summary>
     private readonly IMessageRegistry _registry = MessageRegistryFactory.Create();
 
-    /// <summary>
-    ///     The tags the mediation runs under.
-    /// </summary>
     private readonly List<string> _tags = [];
 
     /// <summary>
@@ -249,10 +240,6 @@ public sealed class MediationHarness<TMessage>
         };
     }
 
-    /// <summary>
-    ///     Builds the mediator over this harness's registry and handler instances.
-    /// </summary>
-    /// <returns>The mediator that runs the shipped pipeline.</returns>
     private IMessageMediator CreateMediator()
     {
         var provider = new HarnessServiceProvider(_handlers);
@@ -270,9 +257,6 @@ public sealed class MediationHarness<TMessage>
     /// </remarks>
     private sealed class HarnessServiceProvider : IServiceProvider
     {
-        /// <summary>
-        ///     The instances the harness was given, keyed by concrete type.
-        /// </summary>
         private readonly Dictionary<Type, object> _handlers;
 
         /// <summary>

@@ -10,9 +10,6 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlOutboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered outbox store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlOutboxStoreRegistration _registration;
 
     /// <summary>

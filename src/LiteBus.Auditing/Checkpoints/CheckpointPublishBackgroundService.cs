@@ -25,24 +25,12 @@ namespace LiteBus.Auditing.Checkpoints;
 /// </remarks>
 public sealed class CheckpointPublishBackgroundService : IBackgroundService
 {
-    /// <summary>
-    ///     Resolves the checkpoint lifecycle the passes run on. Held for the life of the service.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>
-    ///     The clock that measures poll and backoff delays. Held for the life of the service.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The logger failed passes are reported to. Held for the life of the service.
-    /// </summary>
     private readonly ILogger<CheckpointPublishBackgroundService> _logger;
 
-    /// <summary>
-    ///     How often passes run and how failed passes back off. Held for the life of the service.
-    /// </summary>
     private readonly CheckpointPublishHostOptions _options;
 
     /// <summary>

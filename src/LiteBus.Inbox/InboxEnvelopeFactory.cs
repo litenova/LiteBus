@@ -14,39 +14,18 @@ namespace LiteBus.Inbox;
 /// </summary>
 public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
 {
-    /// <summary>
-    ///     Gets the time provider used to stamp acceptance time and resolve relative visibility.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the registry used to map the runtime message type to a stable contract.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the optional resolver that selects the CLR type used for contract lookup.
-    /// </summary>
     private readonly IMessageContractResolver? _contractTypeResolver;
 
-    /// <summary>
-    ///     Gets the serializer used to create the serialized payload.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
-    /// <summary>
-    ///     Gets the optional inbox protector applied before payloads are written to storage.
-    /// </summary>
     private readonly IInboxPayloadProtector? _payloadProtector;
 
-    /// <summary>
-    ///     Gets a value indicating whether untraced accepts inherit the ambient trace.
-    /// </summary>
     private readonly bool _useAmbientTrace;
 
-    /// <summary>
-    ///     Gets a value indicating whether unscoped accepts inherit the ambient tenant.
-    /// </summary>
     private readonly bool _useAmbientTenant;
 
     /// <summary>
@@ -121,14 +100,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
         return await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Creates one inbox envelope from a message instance and acceptance metadata.
-    /// </summary>
-    /// <param name="message">The message instance to serialize.</param>
-    /// <param name="messageType">The runtime message type used for contract lookup.</param>
-    /// <param name="metadata">The acceptance metadata applied outside the payload.</param>
-    /// <param name="cancellationToken">A token used to cancel serialization.</param>
-    /// <returns>The inbox envelope ready for store persistence or staging.</returns>
     private async Task<InboxEnvelope> CreateCoreAsync(
         object message,
         Type messageType,
@@ -187,14 +158,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
         };
     }
 
-    /// <summary>
-    ///     Resolves the trace metadata persisted with an envelope, propagating ambient state when opted in.
-    /// </summary>
-    /// <param name="trace">The trace metadata supplied by the caller.</param>
-    /// <returns>
-    ///     The caller trace when the opt-in is off or the trace is explicit; otherwise, the ambient trace, or
-    ///     <see cref="MessageTrace.None" /> outside a mediation.
-    /// </returns>
     private MessageTrace ResolveTrace(MessageTrace trace)
     {
         if (!_useAmbientTrace || trace is not MessageTrace.None)
@@ -205,14 +168,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
         return MessageTrace.FromAmbient();
     }
 
-    /// <summary>
-    ///     Resolves the tenant metadata persisted with an envelope, propagating ambient state when opted in.
-    /// </summary>
-    /// <param name="tenant">The tenant metadata supplied by the caller.</param>
-    /// <returns>
-    ///     The caller tenant when the opt-in is off or the tenant is explicit; otherwise, the ambient tenant, or
-    ///     <see cref="TenantScope.Unscoped" /> outside a mediation or when the ambient identity carries no tenant.
-    /// </returns>
     private TenantScope ResolveTenant(TenantScope tenant)
     {
         if (!_useAmbientTenant || tenant is not TenantScope.Unscoped)
@@ -227,12 +182,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
             : new TenantScope.Isolated(ambientTenantId);
     }
 
-    /// <summary>
-    ///     Resolves the CLR type passed to <see cref="IContractReader.GetContract" /> for one acceptance call.
-    /// </summary>
-    /// <param name="declaredType">The declared message type supplied by the caller.</param>
-    /// <param name="message">The message instance being accepted.</param>
-    /// <returns>The CLR type used for contract lookup.</returns>
     private Type ResolveContractType(Type declaredType, object message)
     {
         return _contractTypeResolver?.ResolveContractType(declaredType, message) ?? declaredType;

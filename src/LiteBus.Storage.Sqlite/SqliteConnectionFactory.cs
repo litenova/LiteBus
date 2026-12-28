@@ -14,47 +14,20 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Shared in-process write gates keyed by normalized database path/key so concurrent writers in one process
-    ///     do not spin on <c>SQLITE_BUSY</c>.
-    /// </summary>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> ProcessWriteGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The connection options supplied for this factory.
-    /// </summary>
     private readonly SqliteConnectionOptions _options;
 
-    /// <summary>
-    ///     The optional caller-supplied connection that this factory borrows without disposing.
-    /// </summary>
     private readonly SqliteConnection? _existingConnection;
 
-    /// <summary>
-    ///     The optional keep-alive anchor connection for shared in-memory databases (<c>Mode=Memory;Cache=Shared</c>)
-    ///     or plain <c>:memory:</c> databases.
-    /// </summary>
     private readonly SqliteConnection? _anchorConnection;
 
-    /// <summary>
-    ///     Indicates whether this factory reuses a single shared connection (for caller-supplied connections or
-    ///     non-shared <c>:memory:</c> databases) that must not be disposed per operation.
-    /// </summary>
     private readonly bool _reusesSingleConnection;
 
-    /// <summary>
-    ///     The normalized gate key for in-process write serialization.
-    /// </summary>
     private readonly string _gateKey;
 
-    /// <summary>
-    ///     Serializes access when <see cref="_reusesSingleConnection" /> is <see langword="true" />.
-    /// </summary>
     private readonly SemaphoreSlim _singleConnectionLock = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether this factory has been disposed.
-    /// </summary>
     private bool _disposed;
 
     /// <summary>
@@ -358,11 +331,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         _singleConnectionLock.Dispose();
     }
 
-    /// <summary>
-    ///     Ensures a shared connection is open and configured with the expected pragmas.
-    /// </summary>
-    /// <param name="connection">The shared connection.</param>
-    /// <param name="pragmas">The pragma options to apply when opening.</param>
     private static void EnsureConnectionOpenAndConfigured(SqliteConnection connection, SqlitePragmaOptions pragmas)
     {
         if (connection.State != ConnectionState.Open)
@@ -373,13 +341,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         ApplyPragmas(connection, pragmas);
     }
 
-    /// <summary>
-    ///     Asynchronously ensures a shared connection is open and configured with the expected pragmas.
-    /// </summary>
-    /// <param name="connection">The shared connection.</param>
-    /// <param name="pragmas">The pragma options to apply.</param>
-    /// <param name="cancellationToken">A token used to cancel opening.</param>
-    /// <returns>A task that completes when the connection is open and configured.</returns>
     private static async Task EnsureConnectionOpenAndConfiguredAsync(
         SqliteConnection connection,
         SqlitePragmaOptions pragmas,
@@ -393,11 +354,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         await ApplyPragmasAsync(connection, pragmas, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Builds the SQL batch that configures SQLite pragmas for an opened connection.
-    /// </summary>
-    /// <param name="pragmas">The pragma options.</param>
-    /// <returns>The SQL pragma script.</returns>
     private static string BuildPragmaSql(SqlitePragmaOptions pragmas)
     {
         var journal = pragmas.JournalMode switch
@@ -431,9 +387,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     /// </summary>
     private sealed class WriteGateLease : IDisposable
     {
-        /// <summary>
-        ///     The semaphore held until disposal.
-        /// </summary>
         private SemaphoreSlim? _gate;
 
         /// <summary>

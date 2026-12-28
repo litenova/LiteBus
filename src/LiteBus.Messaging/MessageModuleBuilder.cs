@@ -21,67 +21,28 @@ namespace LiteBus.Messaging;
 /// </summary>
 public sealed class MessageModuleBuilder
 {
-    /// <summary>
-    ///     Gets the shared message registry used to register handlers and message types.
-    /// </summary>
     private readonly IMessageRegistry _messageRegistry;
 
-    /// <summary>
-    ///     The per-type samples host validation round trips build through the default sample factory.
-    /// </summary>
     private readonly MessageSampleRegistry _messageSamples = new();
 
-    /// <summary>
-    ///     The ordered sample value providers host validation round trips consult at every member level.
-    /// </summary>
     private readonly List<IMessageSampleValueProvider> _sampleProviders = [];
 
-    /// <summary>
-    ///     The application composition checks to run once every module has been built.
-    /// </summary>
     private readonly List<Action<ICompositionModel>> _compositionChecks = [];
 
-    /// <summary>
-    ///     The declaration requirements collected from this builder, in the order they were added.
-    /// </summary>
     private readonly List<DeclarationRequirement> _requiredDeclarations = [];
 
-    /// <summary>
-    ///     The metadata conventions collected from this builder, in the order they were added.
-    /// </summary>
     private readonly List<MessageDeclarationConvention> _conventions = [];
 
-    /// <summary>
-    ///     Whether the convention build step was registered; <see cref="DeclareConvention{TValue}" /> registers it once
-    ///     for every convention.
-    /// </summary>
     private bool _conventionsRegistered;
 
-    /// <summary>
-    ///     Whether the declaration report build step was registered; the first report-mode requirement registers it once
-    ///     for every report-mode requirement.
-    /// </summary>
     private bool _reportRegistered;
 
-    /// <summary>
-    ///     The fault refusal classifier implementation types and pre-created instances, in registration order.
-    /// </summary>
     private readonly List<object> _faultRefusalClassifiers = [];
 
-    /// <summary>
-    ///     The refusal exception translator implementation types and pre-created instances, in registration order.
-    /// </summary>
     private readonly List<object> _refusalExceptionTranslators = [];
 
-    /// <summary>
-    ///     Whether the translator build step was registered; the first translator registration registers it once
-    ///     for every translator.
-    /// </summary>
     private bool _refusalExceptionTranslatorsRegistered;
 
-    /// <summary>
-    ///     The registration steps that features in this assembly add to the module build, in the order they were added.
-    /// </summary>
     private readonly List<Action<IModuleConfiguration>> _buildSteps = [];
 
     /// <summary>
@@ -539,12 +500,6 @@ public sealed class MessageModuleBuilder
         configuration.RegisterCompositionValidation(() => ApplyConventions(registry, conventions));
     }
 
-    /// <summary>
-    ///     Applies every convention to every concrete message that states no value of the convention's type and
-    ///     records no exemption from it.
-    /// </summary>
-    /// <param name="reader">The registry holding every registered message descriptor.</param>
-    /// <param name="conventions">The conventions to apply, in registration order.</param>
     private static void ApplyConventions(IMessageReader reader, IReadOnlyList<MessageDeclarationConvention> conventions)
     {
         foreach (var descriptor in reader)
@@ -579,23 +534,11 @@ public sealed class MessageModuleBuilder
         }
     }
 
-    /// <summary>
-    ///     Determines whether the metadata holds a value of the convention's type.
-    /// </summary>
-    /// <param name="metadata">The metadata resolved for one message.</param>
-    /// <param name="valueType">The metadata value type the convention produces.</param>
-    /// <returns><see langword="true" /> when a value of that type is present.</returns>
     private static bool StatesValue(IMessageMetadata metadata, Type valueType)
     {
         return metadata.Values.Any(valueType.IsInstanceOfType);
     }
 
-    /// <summary>
-    ///     Determines whether the message deliberately states nothing for the convention's type.
-    /// </summary>
-    /// <param name="metadata">The metadata resolved for one message.</param>
-    /// <param name="valueType">The metadata value type the convention produces.</param>
-    /// <returns><see langword="true" /> when an exemption covers that type.</returns>
     private static bool IsExempt(IMessageMetadata metadata, Type valueType)
     {
         return metadata.TryGet<DeclarationExemptions>(out var exemptions) && exemptions.Covers(valueType);
@@ -1143,12 +1086,6 @@ public sealed class MessageModuleBuilder
         return this;
     }
 
-    /// <summary>
-    ///     Describes the call site that registered a sample.
-    /// </summary>
-    /// <param name="callerFile">The registering file, supplied by the compiler.</param>
-    /// <param name="callerLine">The registering line, supplied by the compiler.</param>
-    /// <returns>The file name and line, so conflict messages and the snapshot stay machine-neutral.</returns>
     private static string DescribeCaller(string? callerFile, int callerLine)
     {
         if (string.IsNullOrWhiteSpace(callerFile))
@@ -1298,14 +1235,8 @@ public sealed class MessageModuleBuilder
     private sealed class DelegateRefusalExceptionTranslator<TException> : IRefusalExceptionTranslator
         where TException : Exception
     {
-        /// <summary>
-        ///     The configured mapping from a recognized exception to its refusal.
-        /// </summary>
         private readonly Func<TException, IRefusalReader, Refusal?> _translate;
 
-        /// <summary>
-        ///     The transport-neutral refusal catalog the delegate reads.
-        /// </summary>
         private readonly IRefusalReader _refusals;
 
         /// <summary>
@@ -1407,9 +1338,6 @@ public sealed class MessageModuleBuilder
     /// </remarks>
     private sealed class AttributeRefusalExceptionTranslator : IRefusalExceptionTranslator
     {
-        /// <summary>
-        ///     The declared translations, in registration order.
-        /// </summary>
         private readonly IReadOnlyList<RefusalCatalog.ExceptionTranslation> _translations;
 
         /// <summary>
@@ -1460,12 +1388,6 @@ public sealed class MessageModuleBuilder
             return new ValueTask<Refusal?>(refusal);
         }
 
-        /// <summary>
-        ///     Counts the inheritance steps from a thrown exception type up to the type a mapping declares.
-        /// </summary>
-        /// <param name="thrownType">The type of the exception that was thrown.</param>
-        /// <param name="mappedType">The exception type a declared mapping covers.</param>
-        /// <returns>The step count, zero for an exact match.</returns>
         private static int InheritanceDistance(Type thrownType, Type mappedType)
         {
             var distance = 0;

@@ -16,9 +16,6 @@ public sealed class KafkaInboxIngressModule :
     IRequires<InboxModule>,
     IRequires<KafkaTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly KafkaInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>

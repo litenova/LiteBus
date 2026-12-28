@@ -55,15 +55,6 @@ public sealed class SqliteSchemaDriftException : Exception
     /// </summary>
     public string Details { get; }
 
-    /// <summary>
-    ///     Builds the exception message describing the detected schema drift.
-    /// </summary>
-    /// <param name="component">The LiteBus store component.</param>
-    /// <param name="tableName">The SQLite table name.</param>
-    /// <param name="expectedVersion">The expected schema version.</param>
-    /// <param name="actualVersion">The recorded schema version, if any.</param>
-    /// <param name="details">Additional validation details.</param>
-    /// <returns>The formatted exception message.</returns>
     private static string BuildMessage(
         string component,
         string tableName,

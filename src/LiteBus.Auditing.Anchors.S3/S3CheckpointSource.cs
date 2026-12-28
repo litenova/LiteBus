@@ -15,14 +15,8 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </summary>
 public sealed class S3CheckpointSource : ICheckpointSource
 {
-    /// <summary>
-    ///     Gets the shared S3 client checkpoints are read with.
-    /// </summary>
     private readonly IAmazonS3 _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the bucket and the object key prefix.
-    /// </summary>
     private readonly S3CheckpointAnchorOptions _options;
 
     /// <summary>
@@ -100,11 +94,6 @@ public sealed class S3CheckpointSource : ICheckpointSource
         return latest;
     }
 
-    /// <summary>
-    ///     Determines whether the checkpoint bucket exists.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns><see langword="true" /> when the bucket exists; otherwise, <see langword="false" />.</returns>
     private async ValueTask<bool> BucketExistsAsync(CancellationToken cancellationToken)
     {
         try
@@ -122,12 +111,6 @@ public sealed class S3CheckpointSource : ICheckpointSource
         }
     }
 
-    /// <summary>
-    ///     Reads and parses one checkpoint object.
-    /// </summary>
-    /// <param name="objectKey">The checkpoint object key.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>The checkpoint the object holds.</returns>
     private async ValueTask<AuditCheckpoint> ReadCheckpointAsync(string objectKey, CancellationToken cancellationToken)
     {
         using var response = await _client.GetObjectAsync(

@@ -21,9 +21,6 @@ namespace LiteBus.Messaging;
 /// </remarks>
 public sealed class DefaultMessageJsonSerializerOptionsProvider : IMessageJsonSerializerOptionsProvider
 {
-    /// <summary>
-    ///     The serializer options the default message serializer uses.
-    /// </summary>
     private readonly JsonSerializerOptions _options;
 
     /// <summary>

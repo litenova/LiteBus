@@ -17,14 +17,8 @@ namespace LiteBus.Saga;
 /// </summary>
 public sealed class SagaModule : ICompositeModule
 {
-    /// <summary>
-    ///     The saga configuration callback supplied at registration time.
-    /// </summary>
     private readonly Action<SagaModuleBuilder> _configure;
 
-    /// <summary>
-    ///     The builder populated while the module graph declares children.
-    /// </summary>
     private SagaModuleBuilder? _builder;
 
     /// <inheritdoc />
@@ -102,13 +96,6 @@ public sealed class SagaModule : ICompositeModule
         }
     }
 
-    /// <summary>
-    ///     Builds the singleton processor hook with a dispatch-scoped store proxy, so the hook never captures a scoped
-    ///     saga store such as an ambient-transaction store.
-    /// </summary>
-    /// <param name="services">The provider the singleton hook is resolved from.</param>
-    /// <returns>The processor hook.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">Thrown when a required saga port is not registered.</exception>
     private static object CreateProcessorHook(IServiceProvider services)
     {
         var stateTypeRegistry = services.GetService(typeof(ISagaStateTypeRegistry)) as ISagaStateTypeRegistry
@@ -198,9 +185,6 @@ public sealed class SagaModule : ICompositeModule
         registry.Register(new DependencyDescriptor(handlerType, handlerType, InstanceLifetime.Scoped));
     }
 
-    /// <summary>
-    ///     The subscriber name prefix for orchestrator trigger handlers.
-    /// </summary>
     private const string TriggerSubscriberNamePrefix = "litebus.saga.";
 
     /// <summary>

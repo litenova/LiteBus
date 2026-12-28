@@ -20,14 +20,8 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public sealed class HandleContextData : IHandleContextData
 {
-    /// <summary>
-    ///     Stores context values keyed by their CLR type and, where the caller supplied one, a key.
-    /// </summary>
     private readonly Dictionary<DataKey, object> _data = [];
 
-    /// <summary>
-    ///     Guards <see cref="_data" /> against concurrent access by parallel event handlers.
-    /// </summary>
     private readonly Lock _gate = new();
 
     /// <inheritdoc />
@@ -97,13 +91,6 @@ public sealed class HandleContextData : IHandleContextData
         Delete(DataKey.Keyed<T>(key));
     }
 
-    /// <summary>
-    ///     Reads the value stored under a slot, or reports that nothing stored one.
-    /// </summary>
-    /// <typeparam name="T">The type the caller expects.</typeparam>
-    /// <param name="slot">The slot to read.</param>
-    /// <returns>The stored value.</returns>
-    /// <exception cref="HandleContextDataNotFoundException">The slot holds no value.</exception>
     private T Read<T>(DataKey slot)
     {
         lock (_gate)
@@ -114,13 +101,6 @@ public sealed class HandleContextData : IHandleContextData
         }
     }
 
-    /// <summary>
-    ///     Attempts to read the value stored under a slot.
-    /// </summary>
-    /// <typeparam name="T">The type the caller expects.</typeparam>
-    /// <param name="slot">The slot to read.</param>
-    /// <param name="value">When this method returns <see langword="true" />, the stored value.</param>
-    /// <returns><see langword="true" /> when the slot holds a value.</returns>
     private bool TryRead<T>(DataKey slot, [MaybeNullWhen(false)] out T value)
     {
         lock (_gate)
@@ -136,11 +116,6 @@ public sealed class HandleContextData : IHandleContextData
         }
     }
 
-    /// <summary>
-    ///     Stores a value in a slot, replacing whatever the slot held.
-    /// </summary>
-    /// <param name="slot">The slot to write.</param>
-    /// <param name="value">The value to store.</param>
     private void Write(DataKey slot, object value)
     {
         lock (_gate)
@@ -149,11 +124,6 @@ public sealed class HandleContextData : IHandleContextData
         }
     }
 
-    /// <summary>
-    ///     Determines whether a slot holds a value.
-    /// </summary>
-    /// <param name="slot">The slot to check.</param>
-    /// <returns><see langword="true" /> when the slot holds a value.</returns>
     private bool Has(DataKey slot)
     {
         lock (_gate)
@@ -162,10 +132,6 @@ public sealed class HandleContextData : IHandleContextData
         }
     }
 
-    /// <summary>
-    ///     Removes whatever a slot holds.
-    /// </summary>
-    /// <param name="slot">The slot to clear.</param>
     private void Delete(DataKey slot)
     {
         lock (_gate)

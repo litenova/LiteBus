@@ -20,9 +20,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public sealed class DeclarationExemptions
 {
-    /// <summary>
-    ///     The exemptions keyed by the metadata type each one covers.
-    /// </summary>
     private readonly Dictionary<Type, DeclarationExemption> _byType;
 
     /// <summary>

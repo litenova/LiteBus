@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Azure Service Bus outbound dispatch adapter for leased LiteBus outbox events.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\LiteBus.Outbox.Abstractions\LiteBus.Outbox.Abstractions.csproj"/>
         <ProjectReference Include="..\LiteBus.Outbox\LiteBus.Outbox.csproj"/>

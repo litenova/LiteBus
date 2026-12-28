@@ -41,50 +41,18 @@ namespace LiteBus.Auditing.Capture;
 internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The auditing configuration this pre-handler reads the builder default and the store capabilities from.
-    /// </summary>
     private readonly AuditingOptions _options;
 
-    /// <summary>
-    ///     Resolves message descriptors so the audit declaration and the capture override can be read without
-    ///     per-dispatch reflection.
-    /// </summary>
     private readonly IMessageReader _reader;
 
-    /// <summary>
-    ///     Receives the intent record.
-    /// </summary>
     private readonly IAuditTrail _trail;
 
-    /// <summary>
-    ///     Reads what an earlier pre-handler pushed for the record.
-    /// </summary>
     private readonly IAuditScope _scope;
 
-    /// <summary>
-    ///     Supplies the time written to the intent record.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Applies the composition's policy when the intent record cannot be written, or <see langword="null" /> to
-    ///     let a failed intent write propagate.
-    /// </summary>
     private readonly AuditRecordWriteGuard? _guard;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditCapturePreHandler{TMessage}" /> class.
-    /// </summary>
-    /// <param name="options">The auditing configuration.</param>
-    /// <param name="reader">The message registry holding audit and capture declarations.</param>
-    /// <param name="trail">The audit trail that receives the intent record.</param>
-    /// <param name="scope">The audit scope an earlier pre-handler pushed to.</param>
-    /// <param name="timeProvider">The time source for the intent record timestamp.</param>
-    /// <param name="guard">
-    ///     Applies the composition's policy when the intent record cannot be written, or <see langword="null" /> to
-    ///     let a failed intent write propagate.
-    /// </param>
     public AuditCapturePreHandler(
         AuditingOptions options,
         IMessageReader reader,
@@ -268,12 +236,6 @@ internal sealed class AuditCapturePreHandler<TMessage> : IMessagePreHandler<TMes
         return string.IsNullOrWhiteSpace(selected) ? null : selected;
     }
 
-    /// <summary>
-    ///     Reads a trace value carried on the mediation in flight, when present.
-    /// </summary>
-    /// <param name="executionContext">The mediation in flight.</param>
-    /// <param name="key">The execution-context item key to read.</param>
-    /// <returns>The value, or <see langword="null" /> when absent.</returns>
     private static string? ReadTraceItem(IExecutionContext executionContext, string key)
     {
         return executionContext.Items.TryGetValue(key, out var value) ? value as string : null;

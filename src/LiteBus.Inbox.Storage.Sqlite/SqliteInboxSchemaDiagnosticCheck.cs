@@ -12,9 +12,6 @@ namespace LiteBus.Inbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteInboxSchemaDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     The registered inbox store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteInboxStoreRegistration _registration;
 
     /// <summary>

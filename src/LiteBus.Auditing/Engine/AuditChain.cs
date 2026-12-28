@@ -23,24 +23,12 @@ namespace LiteBus.Auditing.Engine;
 /// </remarks>
 public sealed class AuditChain : IAuditChain
 {
-    /// <summary>
-    ///     Verifies one segment against its checkpoints. Held for the life of the chain.
-    /// </summary>
     private readonly IAuditVerifier _verifier;
 
-    /// <summary>
-    ///     Cuts checkpoints and publishes pending ones. Held for the life of the chain.
-    /// </summary>
     private readonly ICheckpointLifecycle _checkpoints;
 
-    /// <summary>
-    ///     Lists, expires, and erases segments. Held for the life of the chain.
-    /// </summary>
     private readonly IAuditSegmentManager _segments;
 
-    /// <summary>
-    ///     Reads stored checkpoints back by identity. Held for the life of the chain.
-    /// </summary>
     private readonly IAuditCheckpointStore _checkpointStore;
 
     /// <summary>
@@ -183,12 +171,6 @@ public sealed class AuditChain : IAuditChain
         return await _segments.ExpireAsync(segment, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Builds the verification result for a checkpoint that cannot anchor a segment.
-    /// </summary>
-    /// <param name="segment">The segment verification was asked for.</param>
-    /// <param name="detail">A sentence describing why the checkpoint cannot anchor it, for an operator.</param>
-    /// <returns>The verification carrying one missing-checkpoint break and no records checked.</returns>
     private static AuditChainVerification UntrustedCheckpointVerification(string segment, string detail)
     {
         return new AuditChainVerification

@@ -28,10 +28,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Registers inbox write analysis when the compilation references the inbox and command contracts.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -50,11 +46,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
             SyntaxKind.InvocationExpression);
     }
 
-    /// <summary>
-    ///     Reports inbox writes that use commands with result types.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, LiteBusKnownSymbols knownSymbols)
     {
         if (context.Node is not InvocationExpressionSyntax invocation)
@@ -105,13 +96,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
         ReportWhenCommandHasResult(context, messageType, invocation.GetLocation(), knownSymbols);
     }
 
-    /// <summary>
-    ///     Reports LB1004 when the message type implements <c>ICommand&lt;TResult&gt;</c>.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="messageType">The message type symbol.</param>
-    /// <param name="location">The diagnostic location.</param>
-    /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
     private static void ReportWhenCommandHasResult(
         SyntaxNodeAnalysisContext context,
         ITypeSymbol messageType,
@@ -132,24 +116,11 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
             resultType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
     }
 
-    /// <summary>
-    ///     Determines whether the invoked method writes commands into the inbox.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <returns><see langword="true" /> when the method accepts inbox messages.</returns>
     private static bool IsInboxWriteMethod(IMethodSymbol method)
     {
         return method.Name is "AcceptAsync" or "AcceptBatchAsync";
     }
 
-    /// <summary>
-    ///     Determines whether the method symbol is an inbox acceptance API on
-    ///     <c>LiteBus.Inbox.Abstractions.IInbox</c>, <c>ITransactionalInbox</c>, or
-    ///     <c>ITransactionalInbox{TContext}</c>.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
-    /// <returns><see langword="true" /> when the method accepts messages into the inbox; otherwise, <see langword="false" />.</returns>
     private static bool IsInboxAcceptMethod(IMethodSymbol method, LiteBusKnownSymbols knownSymbols)
     {
         var inboxInterface = knownSymbols.IInbox;
@@ -183,25 +154,11 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
                     MatchesOriginalDefinition(candidate, genericTransactionalInboxInterface)));
     }
 
-    /// <summary>
-    ///     Determines whether the candidate type closes the expected open generic interface.
-    /// </summary>
-    /// <param name="candidate">The candidate type symbol.</param>
-    /// <param name="openGeneric">The open generic interface symbol.</param>
-    /// <returns><see langword="true" /> when the original definitions match; otherwise, <see langword="false" />.</returns>
     private static bool MatchesOriginalDefinition(ITypeSymbol candidate, INamedTypeSymbol openGeneric)
     {
         return SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, openGeneric);
     }
 
-    /// <summary>
-    ///     Gets the message type passed to inbox acceptance APIs.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="invocation">The invocation syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
-    /// <returns>The message type symbol, if resolved.</returns>
     private static ITypeSymbol? GetMessageType(
         IMethodSymbol method,
         InvocationExpressionSyntax invocation,
@@ -311,13 +268,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Gets element expressions from array, collection, or list initialization syntax.
-    /// </summary>
-    /// <param name="expression">The batch argument expression.</param>
-    /// <param name="semanticModel">The semantic model used to resolve local symbols.</param>
-    /// <param name="cancellationToken">The cancellation token for syntax resolution.</param>
-    /// <returns>The element expressions contained in the batch argument.</returns>
     private static IEnumerable<ExpressionSyntax> GetCollectionElementExpressions(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
@@ -330,14 +280,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Gets collection elements recursively, following local initializers and collection spreads.
-    /// </summary>
-    /// <param name="expression">The collection expression to inspect.</param>
-    /// <param name="semanticModel">The semantic model used to resolve local symbols.</param>
-    /// <param name="visited">The syntax nodes already followed while resolving local initializers.</param>
-    /// <param name="cancellationToken">The cancellation token for syntax resolution.</param>
-    /// <returns>The concrete element expressions that can be resolved at the invocation site.</returns>
     private static IEnumerable<ExpressionSyntax> GetCollectionElementExpressions(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
@@ -504,14 +446,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
         return expressionType;
     }
 
-    /// <summary>
-    ///     Reads the message type from the <c>messageType</c> argument of an <c>InboxAcceptItem.From</c> call.
-    /// </summary>
-    /// <param name="method">The invoked <c>From</c> method symbol.</param>
-    /// <param name="invocation">The invocation syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
-    /// <returns>The declared message type, when the call passes one through <c>typeof</c>.</returns>
     private static ITypeSymbol? GetFromMessageTypeArgument(
         IMethodSymbol method,
         InvocationExpressionSyntax invocation,
@@ -584,12 +518,6 @@ public sealed class CommandWithResultScheduledToInboxAnalyzer : DiagnosticAnalyz
         return null;
     }
 
-    /// <summary>
-    ///     Gets the result type when the message implements <c>ICommand&lt;TResult&gt;</c>.
-    /// </summary>
-    /// <param name="messageType">The message type symbol.</param>
-    /// <param name="knownSymbols">The cached well-known symbols for this compilation.</param>
-    /// <returns>The command result type, if present.</returns>
     private static ITypeSymbol? GetCommandResultType(ITypeSymbol messageType, LiteBusKnownSymbols knownSymbols)
     {
         var commandWithResult = knownSymbols.ICommandWithResult;

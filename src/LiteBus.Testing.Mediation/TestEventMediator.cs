@@ -15,14 +15,8 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class TestEventMediator : IEventMediator
 {
-    /// <summary>
-    ///     Gets events recorded by <see cref="PublishAsync" /> overloads.
-    /// </summary>
     private readonly List<object> _events = [];
 
-    /// <summary>
-    ///     Gets the lock that serializes recording mutations and snapshot reads.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>

@@ -11,9 +11,6 @@ namespace LiteBus.Saga.Orchestration;
 /// </remarks>
 public sealed class SagaOrchestratorWakeupRouter
 {
-    /// <summary>
-    ///     The closed runner types keyed by the saga definition identifier that owns their orchestration rows.
-    /// </summary>
     private readonly IReadOnlyDictionary<string, Type> _runnerTypes;
 
     /// <summary>

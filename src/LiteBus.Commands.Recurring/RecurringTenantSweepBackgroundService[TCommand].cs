@@ -75,118 +75,49 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroundService, IRecurringCommandRun
     where TCommand : notnull
 {
-    /// <summary>
-    ///     Builds the command sent for one tenant.
-    /// </summary>
     private readonly Func<string, TCommand> _commandFactory;
 
-    /// <summary>
-    ///     The tenant source each pass enumerates, or null when the loop resolves the source from a dispatch scope.
-    /// </summary>
     private readonly IRecurringTenantSource? _tenantSource;
 
-    /// <summary>
-    ///     The tenant source type each pass resolves, or null when it carries an instance or resolves the port itself.
-    /// </summary>
     private readonly Type? _tenantSourceType;
 
-    /// <summary>
-    ///     The lifecycle and timing settings for this loop.
-    /// </summary>
     private readonly RecurringCommandHostOptions _options;
 
-    /// <summary>
-    ///     Recognizes an optimistic-concurrency conflict thrown by a tenant send, or null to treat every exception as a
-    ///     failure.
-    /// </summary>
     private readonly Func<Exception, bool>? _isConcurrencyConflict;
 
-    /// <summary>
-    ///     Decides when the sweep's passes run per tenant, or null to use the shared schedule or the interval.
-    /// </summary>
     private readonly ITenantRecurringSchedule? _tenantSchedule;
 
-    /// <summary>
-    ///     Chooses what one acquired lease single-flights: the whole loop, one tenant, or one scheduled occurrence
-    ///     of one tenant.
-    /// </summary>
     private readonly RecurringLeaseScope _leaseScope;
 
-    /// <summary>
-    ///     Decides what the sweep does about occurrences it missed while down or busy.
-    /// </summary>
     private readonly RecurringMissedOccurrencePolicy _missedPolicy;
 
-    /// <summary>
-    ///     The identity tenant source reads run under.
-    /// </summary>
     private readonly ExecutionIdentity _sourceIdentity;
 
-    /// <summary>
-    ///     Builds the stable key identifying one scheduled occurrence.
-    /// </summary>
     private readonly IRecurringOccurrenceKey _occurrenceKey;
 
-    /// <summary>
-    ///     Records the occurrences due tenants run, resolved once from the loop's scope when the loop starts.
-    /// </summary>
     private IRecurringOccurrenceStore? _occurrenceStore;
 
-    /// <summary>
-    ///     The delay between passes when the sweep enumerated no tenants.
-    /// </summary>
     private readonly TimeSpan _interval;
 
-    /// <summary>
-    ///     The delay applied after a failure, instead of the normal wait.
-    /// </summary>
     private readonly TimeSpan _errorBackoff;
 
-    /// <summary>
-    ///     The name identifying this sweep in the occurrence store and the default lease name.
-    /// </summary>
     private readonly string _loopName;
 
-    /// <summary>
-    ///     The pending occurrence per tenant from the latest wait computation, used by the pass to decide who is due.
-    /// </summary>
     private readonly Dictionary<string, DateTimeOffset?> _pendingOccurrences = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The tenant occurrences fired since the latest wait computation, so a busy pass re-sends without re-recording.
-    /// </summary>
     private readonly HashSet<(string TenantId, DateTimeOffset Occurrence)> _firedOccurrences = [];
 
-    /// <summary>
-    ///     Records occurrences when no <see cref="IRecurringOccurrenceStore" /> is registered.
-    /// </summary>
     private readonly InMemoryRecurringOccurrenceStore _fallbackStore = new();
 
-    /// <summary>
-    ///     Indicates whether the occurrence store fallback was already logged.
-    /// </summary>
     private bool _fallbackLogged;
 
-    /// <summary>
-    ///     Opens the loop scope once when the loop starts, and a fresh scope for the tenant source on each pass.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _scopeFactory;
 
-    /// <summary>
-    ///     Supplies the delay between passes.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Records pass failures and lifecycle transitions.
-    /// </summary>
     private readonly ILogger<RecurringTenantSweepBackgroundService<TCommand>> _logger;
 
-    /// <summary>
-    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
-    /// </summary>
     private readonly RecurringCommandDueRun _dueRun;
-
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringTenantSweepBackgroundService{TCommand}" /> class.
@@ -269,16 +200,6 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         await _dueRun.RunAsync(runScope.ServiceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the command mediator, the occurrence store, and the lease service from the loop's scope, and
-    ///     returns the pass that sweeps every tenant.
-    /// </summary>
-    /// <param name="serviceProvider">The service provider of the loop's scope.</param>
-    /// <returns>The pass, which reports whether any tenant asked for more work.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">
-    ///     No <see cref="ICommandMediator" /> is registered, or no <see cref="IRecurringCommandLease" /> is
-    ///     registered while the sweep leases per tenant.
-    /// </exception>
     private Func<CancellationToken, Task<bool>> CreatePass(IServiceProvider serviceProvider)
     {
         var mediator = (ICommandMediator?) serviceProvider.GetService(typeof(ICommandMediator));
@@ -309,17 +230,6 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         return cancellationToken => SendSweepOnceAsync(mediator, occurrenceStore, leaseService, cancellationToken);
     }
 
-    /// <summary>
-    ///     Computes the next occurrence the sweep waits for: the earliest pending occurrence across its tenants.
-    /// </summary>
-    /// <param name="tenantSchedule">Decides when the sweep's passes run per tenant.</param>
-    /// <param name="basis">The instant the evaluation is computed for.</param>
-    /// <param name="cancellationToken">A token that stops the evaluation when the host shuts down.</param>
-    /// <returns>
-    ///     The earliest pending occurrence, the interval when the sweep enumerated no tenants, or
-    ///     <see langword="null" /> when every tenant schedule ended.
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="tenantSchedule" /> is <see langword="null" />.</exception>
     private async ValueTask<DateTimeOffset?> ComputeNextSweepOccurrenceAsync(
         ITenantRecurringSchedule tenantSchedule,
         DateTimeOffset basis,
@@ -419,12 +329,6 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         return _pendingOccurrences.Count == 0 ? basis + _errorBackoff : null;
     }
 
-    /// <summary>
-    ///     Reads the tenants one pass sends for, under the configured source identity.
-    /// </summary>
-    /// <param name="cancellationToken">A token that stops the read when the host shuts down or the lease is lost.</param>
-    /// <returns>The tenant identifiers, in the order the pass sends for them.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">No tenant source is registered.</exception>
     private async ValueTask<List<string>> ListTenantsAsync(CancellationToken cancellationToken)
     {
         List<string> tenants = [];
@@ -471,10 +375,6 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         return tenants;
     }
 
-    /// <summary>
-    ///     Returns the process-local occurrence store and logs the fallback once.
-    /// </summary>
-    /// <returns>The process-local occurrence store.</returns>
     private InMemoryRecurringOccurrenceStore UseFallbackStore()
     {
         if (!_fallbackLogged)
@@ -486,19 +386,6 @@ public sealed class RecurringTenantSweepBackgroundService<TCommand> : IBackgroun
         return _fallbackStore;
     }
 
-    /// <summary>
-    ///     Reads the tenants and sends one command per tenant through the mediator resolved when the loop started.
-    /// </summary>
-    /// <param name="mediator">The command mediator resolved once when the loop started.</param>
-    /// <param name="occurrenceStore">Records the occurrences due tenants run, or <see langword="null" /> without a tenant schedule.</param>
-    /// <param name="leaseService">Acquires one lease per tenant, or <see langword="null" /> for a loop-level lease or none.</param>
-    /// <param name="cancellationToken">A token that stops the pass when the host shuts down or the lease is lost.</param>
-    /// <returns>
-    ///     <see langword="true" /> when no tenant failed and a command reported more work through
-    ///     <see cref="IRecurringWorkReport" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="mediator" /> is <see langword="null" />.</exception>
-    /// <exception cref="LiteBusDependencyResolutionException">No tenant source is registered.</exception>
     private async Task<bool> SendSweepOnceAsync(
         ICommandMediator mediator,
         IRecurringOccurrenceStore? occurrenceStore,

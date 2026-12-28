@@ -11,9 +11,6 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 public sealed class AzureServiceBusTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the connection settings configured by the application.
-    /// </summary>
     private readonly AzureServiceBusTransportOptions _options;
 
     /// <summary>
@@ -86,7 +83,6 @@ public sealed class AzureServiceBusTransportModule : IModule
             },
             InstanceLifetime.Transient));
 
-
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(AzureServiceBusConnectivityDiagnosticCheck),
             typeof(AzureServiceBusConnectivityDiagnosticCheck),
@@ -97,10 +93,6 @@ public sealed class AzureServiceBusTransportModule : IModule
             "transport.azure_service_bus.connectivity");
     }
 
-    /// <summary>
-    ///     Validates a configured connectivity target before module composition.
-    /// </summary>
-    /// <param name="target">The optional target to validate.</param>
     private static void ValidateConnectivityTarget(AzureServiceBusDiagnosticTarget? target)
     {
         switch (target)

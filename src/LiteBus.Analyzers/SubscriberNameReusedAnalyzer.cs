@@ -33,10 +33,6 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers handler registrations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -82,12 +78,6 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Reports subscriber names used by handlers of different message types.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="collector">The handler registration collector.</param>
-    /// <param name="attribute">The resolved subscriber name attribute symbol.</param>
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
         HandlerRegistrationCollector collector,
@@ -221,11 +211,6 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
         return names;
     }
 
-    /// <summary>
-    ///     Determines whether the handlers sharing one subscriber name handle more than one message type.
-    /// </summary>
-    /// <param name="occurrences">The occurrences sharing one subscriber name.</param>
-    /// <returns><see langword="true" /> when the name is used for different message types.</returns>
     private static bool HandlesDifferentMessages(List<SubscriberNameOccurrence> occurrences)
     {
         HashSet<ITypeSymbol> messages = new(SymbolEqualityComparer.Default);
@@ -273,12 +258,6 @@ public sealed class SubscriberNameReusedAnalyzer : DiagnosticAnalyzer
         return occurrences[1];
     }
 
-    /// <summary>
-    ///     Determines whether two handlers handle the same message types.
-    /// </summary>
-    /// <param name="first">The first handler's message types.</param>
-    /// <param name="second">The second handler's message types.</param>
-    /// <returns><see langword="true" /> when both handlers handle the same message types.</returns>
     private static bool HaveSameMessages(List<ITypeSymbol> first, List<ITypeSymbol> second)
     {
         if (first.Count != second.Count)

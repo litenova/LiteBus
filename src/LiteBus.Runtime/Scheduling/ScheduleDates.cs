@@ -7,13 +7,6 @@ namespace LiteBus.Runtime.Scheduling;
 /// </summary>
 internal static class ScheduleDates
 {
-    /// <summary>
-    ///     Gets the calendar date the supplied instant falls on in the supplied zone.
-    /// </summary>
-    /// <param name="value">The instant to place.</param>
-    /// <param name="zone">The zone whose calendar days are used.</param>
-    /// <returns>The midnight starting that calendar day, with an unspecified kind.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="zone" /> is <see langword="null" />.</exception>
     internal static DateTime ToZonedDate(DateTimeOffset value, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(zone);

@@ -13,9 +13,6 @@ namespace LiteBus.Messaging;
 /// </remarks>
 public sealed class FixedMessageJsonSerializerOptionsProvider : IMessageJsonSerializerOptionsProvider
 {
-    /// <summary>
-    ///     The shared options instance.
-    /// </summary>
     private readonly JsonSerializerOptions _options;
 
     /// <summary>

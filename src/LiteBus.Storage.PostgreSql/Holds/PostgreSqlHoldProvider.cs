@@ -20,14 +20,8 @@ namespace LiteBus.Storage.PostgreSql.Holds;
 /// </remarks>
 public sealed class PostgreSqlHoldProvider : IHoldProvider
 {
-    /// <summary>
-    ///     Supplies the ambient PostgreSQL connection and transaction owned by the current unit of work.
-    /// </summary>
     private readonly IPostgreSqlTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Executes one precomputed lock request instead of running Npgsql commands on the ambient transaction.
-    /// </summary>
     private readonly Func<PostgreSqlHoldLockRequest, CancellationToken, Task>? _lockExecutor;
 
     /// <summary>
@@ -147,25 +141,12 @@ public sealed class PostgreSqlHoldProvider : IHoldProvider
         };
     }
 
-    /// <summary>
-    ///     Creates the lock request for one hold key using the stable two-part advisory lock hashing.
-    /// </summary>
-    /// <param name="key">The hold key to acquire.</param>
-    /// <returns>The lock request executed on the unit-of-work transaction.</returns>
     private static PostgreSqlHoldLockRequest CreateLockRequest(HoldKey key)
     {
         var (key1, key2) = PostgreSqlAdvisoryLockScope.CreateLockKeys(key.Key);
         return new PostgreSqlHoldLockRequest(key, key1, key2, BuildLockCommandText(key.Mode));
     }
 
-    /// <summary>
-    ///     Executes one advisory lock statement on the unit-of-work connection and transaction.
-    /// </summary>
-    /// <param name="connection">The open connection participating in the unit of work.</param>
-    /// <param name="transaction">The transaction that contains the advisory lock.</param>
-    /// <param name="request">The lock request to execute.</param>
-    /// <param name="cancellationToken">A token that cancels the acquisition attempt.</param>
-    /// <returns>A task that completes when PostgreSQL grants the lock.</returns>
     private static async Task ExecuteLockAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,

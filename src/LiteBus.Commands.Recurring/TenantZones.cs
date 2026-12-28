@@ -34,9 +34,6 @@ namespace LiteBus.Commands.Recurring;
 /// </example>
 public static class TenantZones
 {
-    /// <summary>
-    ///     The delegate that writes the unknown-zone event.
-    /// </summary>
     private static readonly Action<ILogger, string, string, Exception?> ZoneUnknownMessage =
         LoggerMessage.Define<string, string>(
             LogLevel.Warning,
@@ -121,13 +118,6 @@ public static class TenantZones
         return FromMetadata(provider, resolver, logger);
     }
 
-    /// <summary>
-    ///     Writes the unknown-zone event the first time one tenant's zone cannot be resolved.
-    /// </summary>
-    /// <param name="logger">The logger receiving the event, or <see langword="null" /> to stay silent.</param>
-    /// <param name="warned">The tenants already reported.</param>
-    /// <param name="tenantId">The tenant whose zone cannot be resolved.</param>
-    /// <param name="reason">Why the zone cannot be resolved.</param>
     private static void WarnOnce(ILogger? logger, ConcurrentDictionary<string, byte> warned, string tenantId, string reason)
     {
         if (logger is null || !warned.TryAdd(tenantId, 0))
@@ -138,12 +128,6 @@ public static class TenantZones
         ZoneUnknown(logger, tenantId, reason);
     }
 
-    /// <summary>
-    ///     Writes the unknown-zone event.
-    /// </summary>
-    /// <param name="logger">The logger receiving the event.</param>
-    /// <param name="tenantId">The tenant whose zone cannot be resolved.</param>
-    /// <param name="reason">Why the zone cannot be resolved.</param>
     private static void ZoneUnknown(ILogger logger, string tenantId, string reason)
     {
         ZoneUnknownMessage(logger, tenantId, reason, null);

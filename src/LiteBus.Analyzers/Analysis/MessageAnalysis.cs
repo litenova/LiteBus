@@ -9,65 +9,39 @@ namespace LiteBus.Analyzers.Analysis;
 /// </summary>
 internal static class MessageAnalysis
 {
-    /// <summary>
-    ///     Metadata names for command message marker interfaces.
-    /// </summary>
     private static readonly string[] CommandMessageMetadataNames =
     [
         "LiteBus.Commands.Abstractions.ICommand",
         "LiteBus.Commands.Abstractions.ICommand`1"
     ];
 
-    /// <summary>
-    ///     Metadata names for query message marker interfaces.
-    /// </summary>
     private static readonly string[] QueryMessageMetadataNames =
     [
         "LiteBus.Queries.Abstractions.IQuery",
         "LiteBus.Queries.Abstractions.IQuery`1"
     ];
 
-    /// <summary>
-    ///     Metadata names for stream query message marker interfaces.
-    /// </summary>
     private static readonly string[] StreamQueryMessageMetadataNames =
     [
         "LiteBus.Queries.Abstractions.IStreamQuery`1"
     ];
 
-    /// <summary>
-    ///     Metadata names for open generic main command handler interfaces.
-    /// </summary>
     private static readonly string[] OpenGenericCommandHandlerMetadataNames =
     [
         "LiteBus.Commands.Abstractions.ICommandHandler`1",
         "LiteBus.Commands.Abstractions.ICommandHandler`2"
     ];
 
-    /// <summary>
-    ///     Metadata names for open generic main query handler interfaces.
-    /// </summary>
     private static readonly string[] OpenGenericQueryHandlerMetadataNames =
     [
         "LiteBus.Queries.Abstractions.IQueryHandler`2"
     ];
 
-    /// <summary>
-    ///     Metadata names for open generic main stream query handler interfaces.
-    /// </summary>
     private static readonly string[] OpenGenericStreamQueryHandlerMetadataNames =
     [
         "LiteBus.Queries.Abstractions.IStreamQueryHandler`2"
     ];
 
-    /// <summary>
-    ///     Determines whether a message type has a main handler in the compilation.
-    /// </summary>
-    /// <param name="messageType">The message type symbol.</param>
-    /// <param name="handlers">The discovered main handler registrations.</param>
-    /// <param name="openGenericHandlers">The discovered open generic main handler type definitions.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when a handler covers the message type; otherwise, <see langword="false" />.</returns>
     internal static bool HasMainHandler(
         INamedTypeSymbol messageType,
         ImmutableArray<HandlerRegistration> handlers,
@@ -93,14 +67,6 @@ internal static class MessageAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether a message type has a main handler using a pre-built <see cref="HandlerLookupIndex" />.
-    /// </summary>
-    /// <param name="messageType">The message type symbol.</param>
-    /// <param name="handlerIndex">The pre-built concrete main handler lookup index.</param>
-    /// <param name="openGenericHandlers">The discovered open generic main handler type definitions.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when a handler covers the message type; otherwise, <see langword="false" />.</returns>
     internal static bool HasMainHandler(
         INamedTypeSymbol messageType,
         HandlerLookupIndex handlerIndex,
@@ -123,13 +89,6 @@ internal static class MessageAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether an open generic handler would close for the supplied message type.
-    /// </summary>
-    /// <param name="openGenericHandler">The open generic handler type definition.</param>
-    /// <param name="messageType">The concrete message type.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when the open generic handler covers the message type; otherwise, <see langword="false" />.</returns>
     internal static bool CoversByOpenGenericHandler(
         INamedTypeSymbol openGenericHandler,
         INamedTypeSymbol messageType,
@@ -138,34 +97,16 @@ internal static class MessageAnalysis
         return OpenGenericHandlerCoversMessageType(openGenericHandler, messageType, compilation);
     }
 
-    /// <summary>
-    ///     Determines whether the type implements <c>IStreamQuery&lt;TResult&gt;</c>.
-    /// </summary>
-    /// <param name="type">The candidate message type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when the type is a stream query; otherwise, <see langword="false" />.</returns>
     internal static bool IsStreamQueryType(INamedTypeSymbol type, Compilation compilation)
     {
         return IsStreamQueryType(type, LiteBusCompilationCache.Get(compilation).Symbols);
     }
 
-    /// <summary>
-    ///     Determines whether the type implements <c>IStreamQuery&lt;TResult&gt;</c>, sharing one type cache for the pass.
-    /// </summary>
-    /// <param name="type">The candidate message type symbol.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <returns><see langword="true" /> when the type is a stream query; otherwise, <see langword="false" />.</returns>
     internal static bool IsStreamQueryType(INamedTypeSymbol type, LiteBusTypeCache typeCache)
     {
         return IsStreamQueryType(type, typeCache.Symbols);
     }
 
-    /// <summary>
-    ///     Determines whether the type implements <c>IStreamQuery&lt;TResult&gt;</c> using the shared symbol table.
-    /// </summary>
-    /// <param name="type">The candidate message type symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the type is a stream query; otherwise, <see langword="false" />.</returns>
     internal static bool IsStreamQueryType(INamedTypeSymbol type, LiteBusKnownSymbols symbols)
     {
         var streamQueryMarker = symbols.IStreamQuery;
@@ -186,11 +127,6 @@ internal static class MessageAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Gets marker interface metadata names for the supplied message kind.
-    /// </summary>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The marker interface metadata names.</returns>
     internal static string[] GetMarkerMetadataNames(MessageKind kind)
     {
         return kind switch
@@ -202,11 +138,6 @@ internal static class MessageAnalysis
         };
     }
 
-    /// <summary>
-    ///     Gets open generic main handler metadata names for the supplied message kind.
-    /// </summary>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The open generic handler metadata names.</returns>
     internal static string[] GetOpenGenericHandlerMetadataNames(MessageKind kind)
     {
         return kind switch
@@ -218,12 +149,6 @@ internal static class MessageAnalysis
         };
     }
 
-    /// <summary>
-    ///     Determines whether any marker interface for the message kind resolves in the compilation.
-    /// </summary>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <param name="kind">The message kind.</param>
-    /// <returns><see langword="true" /> when at least one marker interface resolves; otherwise, <see langword="false" />.</returns>
     internal static bool AnyMarkerInterfaceResolves(LiteBusTypeCache typeCache, MessageKind kind)
     {
         var symbols = typeCache.Symbols;
@@ -237,11 +162,6 @@ internal static class MessageAnalysis
         };
     }
 
-    /// <summary>
-    ///     Determines whether the type symbol is a concrete message type analyzers should inspect.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <returns><see langword="true" /> when the type should be analyzed; otherwise, <see langword="false" />.</returns>
     internal static bool IsAnalyzableMessageType(INamedTypeSymbol type)
     {
         return type.TypeKind is TypeKind.Class or TypeKind.Struct &&
@@ -249,13 +169,6 @@ internal static class MessageAnalysis
                !HandlerAnalysis.IsGenericTypeDefinition(type);
     }
 
-    /// <summary>
-    ///     Determines whether the type implements one of the supplied marker interfaces.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <param name="markerMetadataNames">The marker interface metadata names.</param>
-    /// <returns><see langword="true" /> when a marker interface is implemented; otherwise, <see langword="false" />.</returns>
     internal static bool ImplementsAnyMarkerInterface(
         INamedTypeSymbol type,
         LiteBusTypeCache typeCache,
@@ -274,13 +187,6 @@ internal static class MessageAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the type implements one of the supplied main handler interfaces.
-    /// </summary>
-    /// <param name="type">The candidate handler type symbol.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <param name="handlerMetadataNames">The main handler interface metadata names.</param>
-    /// <returns><see langword="true" /> when a main handler interface is implemented; otherwise, <see langword="false" />.</returns>
     internal static bool ImplementsAnyMainHandlerInterface(
         INamedTypeSymbol type,
         LiteBusTypeCache typeCache,
@@ -299,13 +205,6 @@ internal static class MessageAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether a handler message type covers the supplied concrete message type.
-    /// </summary>
-    /// <param name="handlerMessageType">The handler's declared message type.</param>
-    /// <param name="messageType">The concrete message type.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when the handler covers the message type; otherwise, <see langword="false" />.</returns>
     private static bool HandlerCoversMessageType(
         ITypeSymbol handlerMessageType,
         INamedTypeSymbol messageType,
@@ -508,11 +407,6 @@ internal static class MessageAnalysis
         return type;
     }
 
-    /// <summary>
-    ///     Determines whether the type exposes an accessible parameterless instance constructor.
-    /// </summary>
-    /// <param name="candidateType">The candidate type symbol.</param>
-    /// <returns><see langword="true" /> when a public parameterless constructor exists; otherwise, <see langword="false" />.</returns>
     private static bool HasPublicParameterlessConstructor(ITypeSymbol candidateType)
     {
         return candidateType is INamedTypeSymbol named &&
@@ -521,29 +415,12 @@ internal static class MessageAnalysis
                    constructor.DeclaredAccessibility == Accessibility.Public);
     }
 
-    /// <summary>
-    ///     Determines whether a concrete type can be assigned to a target type.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="source">The source type symbol.</param>
-    /// <param name="target">The target type symbol.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the source type is assignable to the target type; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool IsAssignableTo(Compilation compilation, ITypeSymbol source, ITypeSymbol target)
     {
         return SymbolEqualityComparer.Default.Equals(source, target) ||
                compilation.ClassifyCommonConversion(source, target).IsImplicit;
     }
 
-    /// <summary>
-    ///     Determines whether a concrete type satisfies the generic parameter constraints.
-    /// </summary>
-    /// <param name="typeParameter">The generic type parameter symbol.</param>
-    /// <param name="candidateType">The concrete candidate type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when all constraints are satisfied; otherwise, <see langword="false" />.</returns>
     private static bool SatisfiesGenericConstraints(
         ITypeParameterSymbol typeParameter,
         INamedTypeSymbol candidateType,

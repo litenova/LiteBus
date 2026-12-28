@@ -22,9 +22,6 @@ namespace LiteBus.Saga.Storage.EntityFrameworkCore;
 public sealed class EfCoreSagaModule<TContext> : ISagaStorageModule
     where TContext : DbContext, ISagaDbContext
 {
-    /// <summary>
-    ///     The validated saga store options captured at registration time.
-    /// </summary>
     private readonly EntityFrameworkCoreSagaStoreOptions _options;
 
     /// <summary>

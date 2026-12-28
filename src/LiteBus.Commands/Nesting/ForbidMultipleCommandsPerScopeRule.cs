@@ -35,10 +35,6 @@ public sealed class ForbidMultipleCommandsPerScopeRule : IMediationNestingRule
     /// </summary>
     public const string MultipleCommandsInScope = "commands.multiple-commands-in-scope";
 
-    /// <summary>
-    ///     Synchronizes checking and recording the first command dispatch in an enclosing execution context so
-    ///     concurrent command sends inside one enclosing mediation cannot race past the check.
-    /// </summary>
     private readonly Lock _gate = new();
 
     /// <inheritdoc />

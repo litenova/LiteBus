@@ -14,19 +14,10 @@ namespace LiteBus.Extensions.Diagnostics.HealthChecks;
 /// </summary>
 public sealed class LiteBusHealthCheck : IHealthCheck
 {
-    /// <summary>
-    ///     The host manifest that lists diagnostic probe descriptors.
-    /// </summary>
     private readonly LiteBusHostManifest _manifest;
 
-    /// <summary>
-    ///     The options controlling probe execution and zero-probe policy.
-    /// </summary>
     private readonly LiteBusHealthCheckOptions _options;
 
-    /// <summary>
-    ///     The service provider used to resolve probe implementations.
-    /// </summary>
     private readonly IServiceProvider _services;
 
     /// <summary>
@@ -64,11 +55,6 @@ public sealed class LiteBusHealthCheck : IHealthCheck
         return MapHealthCheckResult(runResult);
     }
 
-    /// <summary>
-    ///     Maps a shared diagnostic run result to ASP.NET Core health check status.
-    /// </summary>
-    /// <param name="runResult">The aggregated diagnostic run result.</param>
-    /// <returns>The health check result reported to the host.</returns>
     private static HealthCheckResult MapHealthCheckResult(DiagnosticCheckRunResult runResult)
     {
         var data = BuildData(runResult.Probes);
@@ -91,11 +77,6 @@ public sealed class LiteBusHealthCheck : IHealthCheck
         };
     }
 
-    /// <summary>
-    ///     Flattens probe outcomes into health check report data.
-    /// </summary>
-    /// <param name="probes">The probe outcomes collected during the check.</param>
-    /// <returns>Structured values, including per-probe names, attached to the health check result.</returns>
     private static Dictionary<string, object> BuildData(IReadOnlyList<DiagnosticProbeOutcome> probes)
     {
         return new Dictionary<string, object>

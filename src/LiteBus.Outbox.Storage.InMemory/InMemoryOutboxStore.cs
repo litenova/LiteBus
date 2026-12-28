@@ -32,29 +32,14 @@ public sealed class InMemoryOutboxStore :
     IOutboxOperationsStore,
     IOutboxTargetedLeaseStore
 {
-    /// <summary>
-    ///     The envelopes keyed by message identifier.
-    /// </summary>
     private readonly Dictionary<Guid, OutboxEnvelope> _envelopes = [];
 
-    /// <summary>
-    ///     The idempotency keys mapped to the accepted message identifier.
-    /// </summary>
     private readonly Dictionary<string, Guid> _idempotencyIndex = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The store options applied at construction time.
-    /// </summary>
     private readonly InMemoryOutboxStoreOptions _options;
 
-    /// <summary>
-    ///     The lock that serializes mutations and lease scans.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The clock used when lease requests omit an explicit timestamp.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -583,21 +568,11 @@ public sealed class InMemoryOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Returns the envelope for the given identifier or throws when it is missing.
-    /// </summary>
-    /// <param name="messageId">The message identifier.</param>
-    /// <returns>The stored envelope.</returns>
     private OutboxEnvelope GetRequired(Guid messageId)
     {
         return _envelopes[messageId];
     }
 
-    /// <summary>
-    ///     Builds one failure summary row from the failing envelopes that share a contract.
-    /// </summary>
-    /// <param name="group">The failing envelopes grouped by contract name and version.</param>
-    /// <returns>The summary row for the contract.</returns>
     private static OutboxFailureSummary BuildFailureSummary(
         IGrouping<(string ContractName, int ContractVersion), OutboxEnvelope> group)
     {
@@ -618,11 +593,6 @@ public sealed class InMemoryOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Requeues one dead-lettered envelope when it is currently in the dead-letter state.
-    /// </summary>
-    /// <param name="messageId">The message identifier.</param>
-    /// <returns><see langword="true" /> when the row was requeued; otherwise <see langword="false" />.</returns>
     private bool RequeueDeadLetterIfNeeded(Guid messageId)
     {
         if (!_envelopes.TryGetValue(messageId, out var envelope) || envelope.Status != OutboxStatus.DeadLettered)
@@ -634,10 +604,6 @@ public sealed class InMemoryOutboxStore :
         return true;
     }
 
-    /// <summary>
-    ///     Removes one envelope and its idempotency index entry when present.
-    /// </summary>
-    /// <param name="messageId">The message identifier.</param>
     private void RemoveEnvelope(Guid messageId)
     {
         if (_envelopes.TryGetValue(messageId, out var envelope) &&
@@ -649,12 +615,6 @@ public sealed class InMemoryOutboxStore :
         _envelopes.Remove(messageId);
     }
 
-    /// <summary>
-    ///     Determines whether one stored row matches the tenant scope on a lease request.
-    /// </summary>
-    /// <param name="requestedTenantId">The tenant filter from the lease request, if any.</param>
-    /// <param name="storedTenantId">The tenant stored on the candidate row.</param>
-    /// <returns><see langword="true" /> when the row is visible to the lease request.</returns>
     private static bool MatchesTenantFilter(string? requestedTenantId, string? storedTenantId)
     {
         return requestedTenantId is null ||
@@ -709,13 +669,6 @@ public sealed class InMemoryOutboxStore :
         return leased;
     }
 
-    /// <summary>
-    ///     Determines whether an envelope can be leased at the supplied time.
-    /// </summary>
-    /// <param name="envelope">The candidate envelope.</param>
-    /// <param name="now">The current time used for visibility and lease expiry checks.</param>
-    /// <param name="staleCutoff">The earliest created timestamp eligible for stale in-flight reclaim.</param>
-    /// <returns><see langword="true" /> when the envelope is eligible for leasing; otherwise, <see langword="false" />.</returns>
     private static bool IsAvailable(OutboxEnvelope envelope, DateTimeOffset now, DateTimeOffset staleCutoff)
     {
         return envelope.Status is OutboxStatus.Pending or OutboxStatus.Failed &&
@@ -724,13 +677,6 @@ public sealed class InMemoryOutboxStore :
                envelope is { Status: OutboxStatus.Publishing, LeaseExpiresAt: null } && envelope.CreatedAt < staleCutoff;
     }
 
-    /// <summary>
-    ///     Determines whether an envelope can be claimed by identifier at the supplied time, ignoring visibility.
-    /// </summary>
-    /// <param name="envelope">The candidate envelope.</param>
-    /// <param name="now">The current time used for lease expiry checks.</param>
-    /// <param name="staleCutoff">The earliest created timestamp eligible for stale in-flight reclaim.</param>
-    /// <returns><see langword="true" /> when the envelope is eligible for a targeted lease; otherwise, <see langword="false" />.</returns>
     private static bool IsTargetedClaimable(OutboxEnvelope envelope, DateTimeOffset now, DateTimeOffset staleCutoff)
     {
         return envelope.Status is OutboxStatus.Pending or OutboxStatus.Failed ||
@@ -738,12 +684,6 @@ public sealed class InMemoryOutboxStore :
                envelope is { Status: OutboxStatus.Publishing, LeaseExpiresAt: null } && envelope.CreatedAt < staleCutoff;
     }
 
-    /// <summary>
-    ///     Applies optional outbox message filters to an in-memory sequence.
-    /// </summary>
-    /// <param name="source">The envelopes to filter.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
-    /// <returns>The filtered sequence.</returns>
     private static IEnumerable<OutboxEnvelope> ApplyFilter(
         IEnumerable<OutboxEnvelope> source,
         OutboxMessageFilter filter)
@@ -804,12 +744,6 @@ public sealed class InMemoryOutboxStore :
         return source;
     }
 
-    /// <summary>
-    ///     Applies keyset pagination to an in-memory sequence.
-    /// </summary>
-    /// <param name="source">The envelopes to page.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
-    /// <returns>The sequence positioned after the supplied cursor.</returns>
     private static IEnumerable<OutboxEnvelope> ApplyCursor(IEnumerable<OutboxEnvelope> source, string? cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor))
@@ -827,12 +761,6 @@ public sealed class InMemoryOutboxStore :
             envelope.CreatedAt == cursorCreatedAt && envelope.Id.CompareTo(cursorMessageId) > 0);
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="ordered">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static OutboxMessagePage BuildPage(List<OutboxEnvelope> ordered, int pageSize)
     {
         var hasMore = ordered.Count > pageSize;
@@ -845,10 +773,6 @@ public sealed class InMemoryOutboxStore :
         return new OutboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is positive.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0)
@@ -857,24 +781,11 @@ public sealed class InMemoryOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Resolves the clock used for lease visibility and expiry checks.
-    /// </summary>
-    /// <param name="request">The lease request.</param>
-    /// <returns>The effective UTC timestamp for the lease pass.</returns>
     private DateTimeOffset ResolveLeaseClock(OutboxLeaseRequest request)
     {
         return request.Now == default ? _timeProvider.GetUtcNow() : request.Now;
     }
 
-    /// <summary>
-    ///     Inserts one envelope or returns the existing row for duplicate identifiers or idempotency keys.
-    /// </summary>
-    /// <param name="envelope">The envelope to store.</param>
-    /// <returns>The stored envelope and its insertion outcome.</returns>
-    /// <exception cref="IdempotencyConflictException">
-    ///     A row with the same message id belongs to a different tenant.
-    /// </exception>
     private OutboxAppendResult AddCore(OutboxEnvelope envelope)
     {
         if (_envelopes.TryGetValue(envelope.Id, out var existingById))
@@ -909,11 +820,6 @@ public sealed class InMemoryOutboxStore :
         return new OutboxAppendResult(normalized, OutboxEnqueueOutcome.Enqueued);
     }
 
-    /// <summary>
-    ///     Persists one terminal envelope when the stored row is still leased by the same owner.
-    /// </summary>
-    /// <param name="envelope">The post-transition envelope supplied by the processor.</param>
-    /// <returns><see langword="true" /> when the row was updated; otherwise <see langword="false" />.</returns>
     private bool TryPersistTerminal(OutboxEnvelope envelope)
     {
         if (!_envelopes.TryGetValue(envelope.Id, out var existing))
@@ -935,11 +841,6 @@ public sealed class InMemoryOutboxStore :
         return true;
     }
 
-    /// <summary>
-    ///     Clears lease metadata on terminal envelopes before they are stored in memory.
-    /// </summary>
-    /// <param name="envelope">The post-transition envelope supplied by the processor.</param>
-    /// <returns>The envelope with lease fields cleared when the status is terminal.</returns>
     private static OutboxEnvelope ClearLeaseWhenTerminal(OutboxEnvelope envelope)
     {
         if (envelope.Status is OutboxStatus.Published or OutboxStatus.Failed or OutboxStatus.DeadLettered)
@@ -983,11 +884,6 @@ public sealed class InMemoryOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Throws when a duplicate idempotency key or message identifier is rejected under strict conflict mode.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The stored envelope that conflicts with the attempt.</param>
     private static void ThrowIfStrictConflict(OutboxEnvelope envelope, OutboxEnvelope existing)
     {
         if (envelope.IdempotencyConflictMode != IdempotencyConflictMode.Strict)

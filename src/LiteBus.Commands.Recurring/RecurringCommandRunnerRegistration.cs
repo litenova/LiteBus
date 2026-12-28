@@ -9,11 +9,6 @@ namespace LiteBus.Commands.Recurring;
 /// </summary>
 internal static class RecurringCommandRunnerRegistration
 {
-    /// <summary>
-    ///     Adds the aggregate runner default and one closed recurring registration to its run collection.
-    /// </summary>
-    /// <typeparam name="TService">The closed recurring background-service type.</typeparam>
-    /// <param name="configuration">The module configuration receiving the registrations.</param>
     internal static void Register<TService>(IModuleConfiguration configuration)
         where TService : IRecurringCommandRun
     {

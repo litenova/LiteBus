@@ -33,9 +33,6 @@ public sealed class SingleStreamHandlerMediationStrategy<TMessage, TMessageResul
     IMessageMediationStrategy<TMessage, IAsyncEnumerable<TMessageResult>>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The cancellation token passed to stream enumeration during mediation.
-    /// </summary>
     private readonly CancellationToken _cancellationToken;
 
     /// <summary>

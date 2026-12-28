@@ -13,80 +13,44 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 public sealed class AzureServiceBusConsumer : IMessageConsumer
 {
-    /// <summary>
-    ///     Gets the shared Service Bus client used to create processors.
-    /// </summary>
     private readonly ServiceBusClient _client;
 
-    /// <summary>
-    ///     Serializes start and stop operations on the processor.
-    /// </summary>
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the transport options controlling reconnect backoff.
-    /// </summary>
     private readonly AzureServiceBusTransportOptions _options;
 
-    /// <summary>
-    ///     Gets the logger used for processor recovery diagnostics.
-    /// </summary>
     private readonly ILogger<AzureServiceBusConsumer> _logger;
 
-    /// <summary>
-    ///     The delegate that writes the processor session restart event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> ProcessorSessionRestartMessage =
         LoggerMessage.Define(
             LogLevel.Warning,
             new EventId(4001, "ProcessorSessionRestarting"),
             "Azure Service Bus consumer processor session failed and will restart with backoff.");
 
-    /// <summary>
-    ///     The delegate that writes the transient Service Bus failure restart event.
-    /// </summary>
     private static readonly Action<ILogger, string?, ServiceBusFailureReason, Exception?> ServiceBusProcessorRestartMessage =
         LoggerMessage.Define<string?, ServiceBusFailureReason>(
             LogLevel.Warning,
             new EventId(4002, "ServiceBusProcessorSessionRestarting"),
             "Azure Service Bus consumer processor session failed for entity {EntityPath} with reason {Reason} and will restart with backoff.");
 
-    /// <summary>
-    ///     The delegate that writes the terminal Service Bus failure event.
-    /// </summary>
     private static readonly Action<ILogger, string?, ServiceBusFailureReason, Exception?> ServiceBusProcessorTerminalMessage =
         LoggerMessage.Define<string?, ServiceBusFailureReason>(
             LogLevel.Error,
             new EventId(4003, "ServiceBusProcessorSessionFailed"),
             "Azure Service Bus consumer processor session failed terminally for entity {EntityPath} with reason {Reason}.");
 
-    /// <summary>
-    ///     The delegate that writes the disposed client terminal event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> ProcessorDisposedMessage =
         LoggerMessage.Define(
             LogLevel.Error,
             new EventId(4004, "ServiceBusProcessorDisposed"),
             "Azure Service Bus consumer processor ended because the Service Bus client was disposed while the consumer was running.");
 
-    /// <summary>
-    ///     Gets the cancellation source used to stop the active recovery loop.
-    /// </summary>
     private CancellationTokenSource? _consumeCts;
 
-    /// <summary>
-    ///     Gets the background task running the processor recovery loop.
-    /// </summary>
     private Task? _consumeTask;
 
-    /// <summary>
-    ///     Signals when the active processor stops because of shutdown or failure.
-    /// </summary>
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
@@ -343,13 +307,6 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
         }
     }
 
-    /// <summary>
-    ///     Starts one processor session and waits until it stops because of an error or cancellation.
-    /// </summary>
-    /// <param name="options">The consumer options for the active subscription.</param>
-    /// <param name="handler">The handler invoked for each delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel the session.</param>
-    /// <returns>A task that completes when the processor session ends.</returns>
     private async Task RunProcessorSessionAsync(
         TransportConsumerOptions options,
         Func<TransportMessage, CancellationToken, Task> handler,
@@ -425,19 +382,11 @@ public sealed class AzureServiceBusConsumer : IMessageConsumer
         }
     }
 
-    /// <summary>
-    ///     Creates a new task source used to observe processor shutdown.
-    /// </summary>
-    /// <returns>The task source for the current consume session.</returns>
     private static TaskCompletionSource CreateStoppedTaskSource()
     {
         return new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    /// <summary>
-    ///     Marks the current consume session as stopped.
-    /// </summary>
-    /// <param name="exception">The broker failure that stopped the session, when one was supplied.</param>
     private void SignalStopped(Exception? exception = null)
     {
         if (exception is not null)

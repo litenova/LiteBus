@@ -17,9 +17,6 @@ public sealed class SqliteAuditSchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "auditing.sqlite.schema";
 
-    /// <summary>
-    ///     The registered audit store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteAuditStoreRegistration _registration;
 
     /// <summary>

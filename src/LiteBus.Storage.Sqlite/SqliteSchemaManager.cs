@@ -10,14 +10,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteSchemaManager
 {
-    /// <summary>
-    ///     Creates or upgrades one LiteBus SQLite store schema inside a <c>BEGIN IMMEDIATE</c> transaction.
-    /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="definition">The component schema definition.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when the schema reaches the expected version.</returns>
     internal static async Task EnsureAsync(
         SqliteConnectionFactory connectionFactory,
         ISqliteStoreTableOptions options,
@@ -53,14 +45,6 @@ internal static class SqliteSchemaManager
             $"Schema creation complete for {definition.Component} table '{options.TableName}'.");
     }
 
-    /// <summary>
-    ///     Validates that one LiteBus SQLite store schema matches the current package version.
-    /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="definition">The component schema definition.</param>
-    /// <param name="cancellationToken">A token used to cancel validation.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     internal static async Task ValidateAsync(
         SqliteConnectionFactory connectionFactory,
         ISqliteStoreTableOptions options,
@@ -95,12 +79,6 @@ internal static class SqliteSchemaManager
             $"Schema validation succeeded for {definition.Component} table '{options.TableName}'.");
     }
 
-    /// <summary>
-    ///     Creates the schema when missing, applies pending upgrades, ensures indexes, and records version metadata.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when bootstrap finishes.</returns>
     private static async Task ApplyEnsureAsync(
         SqliteSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -191,13 +169,6 @@ internal static class SqliteSchemaManager
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Runs pending upgrade scripts that bring an older table to the current schema version.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="upgradeScripts">The ordered upgrade scripts.</param>
-    /// <param name="cancellationToken">A token used to cancel execution.</param>
-    /// <returns>A task that completes when every upgrade script has run.</returns>
     private static async Task ApplyUpgradeScriptsAsync(
         SqliteSchemaOperationContext context,
         IReadOnlyList<SqliteSchemaUpgradeScript> upgradeScripts,
@@ -222,12 +193,6 @@ internal static class SqliteSchemaManager
         }
     }
 
-    /// <summary>
-    ///     Validates table shape and recorded schema version against the current package release.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     private static async Task ValidateCoreAsync(
         SqliteSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -304,13 +269,6 @@ internal static class SqliteSchemaManager
         }
     }
 
-    /// <summary>
-    ///     Returns the ordered upgrade scripts from <paramref name="fromVersion" /> to the current schema version.
-    /// </summary>
-    /// <param name="definition">The component schema definition.</param>
-    /// <param name="fromVersion">The existing version.</param>
-    /// <param name="upgradeScripts">The ordered upgrade scripts when a complete path exists.</param>
-    /// <returns><see langword="true" /> when a full path exists; otherwise <see langword="false" />.</returns>
     private static bool TryGetUpgradePath(
         SqliteComponentSchemaDefinition definition,
         int fromVersion,
@@ -343,22 +301,11 @@ internal static class SqliteSchemaManager
         return true;
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when startup validation should verify required indexes on the store table.
-    /// </summary>
-    /// <param name="options">The store table options.</param>
-    /// <returns><see langword="true" /> when index validation is enabled; otherwise <see langword="false" />.</returns>
     private static bool ShouldValidateIndexes(ISqliteStoreTableOptions options)
     {
         return options is not SqliteSchemaStoreOptions storeOptions || storeOptions.ValidateIndexesOnStartup;
     }
 
-    /// <summary>
-    ///     Validates that all required indexes for the current schema version exist on the store table.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     private static async Task ValidateRequiredIndexesAsync(
         SqliteSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -396,12 +343,6 @@ internal static class SqliteSchemaManager
         throw exception;
     }
 
-    /// <summary>
-    ///     Validates column types that are part of the current component schema contract.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when all required column types match.</returns>
     private static async Task ValidateRequiredColumnDataTypesAsync(
         SqliteSchemaOperationContext context,
         CancellationToken cancellationToken)

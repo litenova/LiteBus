@@ -38,13 +38,6 @@ public sealed class SagaOutboxModule : IModule, IRequires<MessageModule>
         messageRegistry.Register(typeof(SagaOutboxEventScopePreHandler));
     }
 
-    /// <summary>
-    ///     Builds the singleton pre-handler with a dispatch-scoped store proxy, so it never captures a scoped saga
-    ///     store such as an ambient-transaction store.
-    /// </summary>
-    /// <param name="services">The provider the singleton pre-handler is resolved from.</param>
-    /// <returns>The pre-handler.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">Thrown when a required saga port is not registered.</exception>
     private static object CreatePreHandler(IServiceProvider services)
     {
         var context = services.GetService(typeof(SagaExecutionContext)) as SagaExecutionContext

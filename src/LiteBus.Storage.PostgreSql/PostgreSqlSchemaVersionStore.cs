@@ -12,9 +12,6 @@ namespace LiteBus.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlSchemaVersionStore
 {
-    /// <summary>
-    ///     The assembly that embeds shared PostgreSQL schema metadata SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(PostgreSqlSchemaVersionStore).Assembly;
 
     /// <summary>
@@ -131,14 +128,6 @@ internal static class PostgreSqlSchemaVersionStore
         return ConvertVersionResult(result);
     }
 
-    /// <summary>
-    ///     Converts a schema version scalar read from the metadata row to a version number.
-    /// </summary>
-    /// <param name="result">The scalar value read from the metadata row, or <see langword="null" /> when no row exists.</param>
-    /// <returns>The recorded schema version, or <c>0</c> when no version row exists.</returns>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     Thrown when the recorded value is not an <c>int</c>, <c>long</c>, <c>short</c>, or <c>decimal</c>.
-    /// </exception>
     internal static int ConvertVersionResult(object? result)
     {
         return result switch
@@ -239,11 +228,6 @@ internal static class PostgreSqlSchemaVersionStore
             PostgreSqlSchemaSqlTokens.ForMetadata(options));
     }
 
-    /// <summary>
-    ///     Returns the SQL script that reads one recorded schema version row.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered metadata select SQL batch.</returns>
     internal static string GetMetadataSelectVersionScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -252,11 +236,6 @@ internal static class PostgreSqlSchemaVersionStore
             PostgreSqlSchemaSqlTokens.ForMetadata(options));
     }
 
-    /// <summary>
-    ///     Returns the SQL script that inserts or updates one recorded schema version row.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered metadata upsert SQL batch.</returns>
     internal static string GetMetadataUpsertVersionScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(

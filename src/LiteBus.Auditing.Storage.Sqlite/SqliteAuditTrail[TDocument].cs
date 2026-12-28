@@ -49,31 +49,14 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The chain store that stages documents in the business transaction or out of band.
-    /// </summary>
     private readonly SqliteAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     The mapper from an audit record to a new stored document.
-    /// </summary>
     private readonly IAuditRecordMapper<TDocument> _mapper;
 
-    /// <summary>
-    ///     The segmenter that assigns a stored document to its segment.
-    /// </summary>
     private readonly IAuditSegmenter<TDocument> _segmenter;
 
-    /// <summary>
-    ///     The holder collecting staged segments for linking after commit, or <see langword="null" /> when the
-    ///     composition registered none.
-    /// </summary>
     private readonly AuditStagedSegments? _stagedSegments;
 
-    /// <summary>
-    ///     The dispatch-scope provider the record mapper and transaction provider are resolved from, or
-    ///     <see langword="null" />.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
@@ -238,13 +221,6 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
         }
     }
 
-    /// <summary>
-    ///     Gets the segment of a mapped document.
-    /// </summary>
-    /// <param name="record">The record the document was mapped from, named in the error.</param>
-    /// <param name="document">The mapped document.</param>
-    /// <returns>The segment.</returns>
-    /// <exception cref="InvalidOperationException">The segmenter returned no segment.</exception>
     private string SegmentOf(AuditRecord record, TDocument document)
     {
         var segment = _segmenter.SegmentOf(document);
@@ -264,14 +240,8 @@ public sealed class SqliteAuditTrail<TDocument> : IAuditTrail
     /// </summary>
     private sealed class FixedTransactionProvider : ISqliteTransactionProvider
     {
-        /// <summary>
-        ///     The outer connection to supply.
-        /// </summary>
         private readonly SqliteConnection _connection;
 
-        /// <summary>
-        ///     The outer transaction to supply.
-        /// </summary>
         private readonly SqliteTransaction _transaction;
 
         /// <summary>

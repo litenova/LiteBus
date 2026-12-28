@@ -17,9 +17,6 @@ public sealed class SqliteSagaSchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "saga.sqlite.schema";
 
-    /// <summary>
-    ///     The registered saga store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteSagaStoreRegistration _registration;
 
     /// <summary>

@@ -25,10 +25,6 @@ public sealed class TransactionalInboxWithoutDbContextAnalyzer : DiagnosticAnaly
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Registers the per-type analysis when the compilation references transactional inbox storage.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -46,12 +42,6 @@ public sealed class TransactionalInboxWithoutDbContextAnalyzer : DiagnosticAnaly
             SymbolKind.NamedType);
     }
 
-    /// <summary>
-    ///     Reports constructors that inject transactional inbox storage without a database context.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="transactionalInboxStore">The transactional inbox store symbol resolved for this compilation.</param>
-    /// <param name="efCoreDbContext">The Entity Framework Core <c>DbContext</c> symbol, when referenced.</param>
     private static void AnalyzeNamedType(
         SymbolAnalysisContext context,
         INamedTypeSymbol transactionalInboxStore,
@@ -85,12 +75,6 @@ public sealed class TransactionalInboxWithoutDbContextAnalyzer : DiagnosticAnaly
         }
     }
 
-    /// <summary>
-    ///     Determines whether the type implements the expected interface.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="expected">The expected interface symbol.</param>
-    /// <returns><see langword="true" /> when the type implements the interface.</returns>
     private static bool Implements(ITypeSymbol type, INamedTypeSymbol expected)
     {
         return type.AllInterfaces.Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, expected)) || SymbolEqualityComparer.Default.Equals(type, expected);
@@ -131,12 +115,6 @@ public sealed class TransactionalInboxWithoutDbContextAnalyzer : DiagnosticAnaly
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether a namespace matches the expected segments without building a display string.
-    /// </summary>
-    /// <param name="namespaceSymbol">The candidate namespace symbol, or <see langword="null" /> when absent.</param>
-    /// <param name="expectedSegments">The expected namespace segments from outermost to innermost.</param>
-    /// <returns><see langword="true" /> when the namespace equals the expected dotted name.</returns>
     private static bool MatchesNamespace(INamespaceSymbol? namespaceSymbol, params string[] expectedSegments)
     {
         var current = namespaceSymbol;

@@ -10,9 +10,6 @@ namespace LiteBus.Outbox.Storage.InMemory;
 /// </summary>
 public sealed class InMemoryOutboxStorageModule : IOutboxStorageModule, IRequires<OutboxModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<InMemoryOutboxStorageModuleBuilder> _builder;
 
     /// <summary>

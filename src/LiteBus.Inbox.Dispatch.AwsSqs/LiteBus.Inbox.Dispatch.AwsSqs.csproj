@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Amazon SQS outbound dispatch adapter for leased LiteBus inbox commands.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\LiteBus.Inbox.Abstractions\LiteBus.Inbox.Abstractions.csproj"/>
         <ProjectReference Include="..\LiteBus.Inbox\LiteBus.Inbox.csproj"/>

@@ -124,18 +124,6 @@ internal static class AuditCaptureResolver
         return executionContext.Data.TryGet<AuditCapture>(out var capture) ? capture : null;
     }
 
-    /// <summary>
-    ///     Selects the effective capture mode for a requested mode and the registered store.
-    /// </summary>
-    /// <param name="requested">The builder capture mode or the per-message override.</param>
-    /// <param name="overridingMessageType">
-    ///     The message whose declaration overrode the builder default, or <see langword="null" /> when no message
-    ///     declares an override.
-    /// </param>
-    /// <param name="capabilities">
-    ///     What the registered audit store can do, or <see langword="null" /> when no storage package was added.
-    /// </param>
-    /// <returns>The resolution, carrying the store adjustment when one applies.</returns>
     private static AuditCaptureResolution ApplyStoreCapabilities(
         AuditCapture requested,
         Type? overridingMessageType,

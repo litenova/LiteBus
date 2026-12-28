@@ -16,29 +16,14 @@ namespace LiteBus.Messaging.Processing;
 /// </remarks>
 public sealed class ConcurrentProcessorPassAccumulator<TEnvelope> : IProcessorPassRecorder<TEnvelope>
 {
-    /// <summary>
-    ///     The lock that serializes access to the optional deferred update list.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The post-transition envelopes collected for optional batch persistence.
-    /// </summary>
     private readonly List<TEnvelope> _updates = [];
 
-    /// <summary>
-    ///     The number of envelopes moved to dead-letter state during the pass.
-    /// </summary>
     private int _deadLetteredCount;
 
-    /// <summary>
-    ///     The number of envelopes marked failed for retry during the pass.
-    /// </summary>
     private int _failedCount;
 
-    /// <summary>
-    ///     The number of envelopes that completed successfully during the pass.
-    /// </summary>
     private int _succeededCount;
 
     /// <summary>

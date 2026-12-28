@@ -27,11 +27,6 @@ public sealed class MessageMetadataNotFoundException : Exception
     /// </summary>
     public Type MessageType { get; }
 
-    /// <summary>
-    ///     Builds the exception message, naming the type and the registration that is missing.
-    /// </summary>
-    /// <param name="messageType">The type whose metadata was requested.</param>
-    /// <returns>The exception message.</returns>
     private static string BuildMessage(Type messageType)
     {
         ArgumentNullException.ThrowIfNull(messageType);

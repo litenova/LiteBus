@@ -15,19 +15,10 @@ namespace LiteBus.Outbox.ImmediateDispatch;
 /// </remarks>
 internal sealed class OutboxImmediateDispatchMonitor : IOutboxImmediateDispatchMonitor
 {
-    /// <summary>
-    ///     Guards <see cref="_inFlightCount" /> and <see cref="_idleSignal" />.
-    /// </summary>
     private readonly object _gate = new();
 
-    /// <summary>
-    ///     Gets the number of tracked background dispatches that have not finished yet.
-    /// </summary>
     private int _inFlightCount;
 
-    /// <summary>
-    ///     Completes when the tracked count returns to zero; created again when a dispatch starts from idle.
-    /// </summary>
     private TaskCompletionSource? _idleSignal;
 
     /// <inheritdoc />
@@ -63,10 +54,6 @@ internal sealed class OutboxImmediateDispatchMonitor : IOutboxImmediateDispatchM
         }
     }
 
-    /// <summary>
-    ///     Records one background dispatch as in flight until its task finishes.
-    /// </summary>
-    /// <param name="dispatchTask">The background dispatch task to track.</param>
     internal void Track(Task dispatchTask)
     {
         ArgumentNullException.ThrowIfNull(dispatchTask);
@@ -89,9 +76,6 @@ internal sealed class OutboxImmediateDispatchMonitor : IOutboxImmediateDispatchM
             TaskScheduler.Default);
     }
 
-    /// <summary>
-    ///     Marks one tracked background dispatch as finished and wakes waiters when the last one finishes.
-    /// </summary>
     private void CompleteOne()
     {
         TaskCompletionSource? signal = null;

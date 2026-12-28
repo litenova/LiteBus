@@ -25,9 +25,6 @@ public sealed class TestOutboxStore :
     IOutboxTargetedLeaseStore,
     ITransactionalOutboxStore
 {
-    /// <summary>
-    ///     Gets the underlying in-memory store that owns envelope state.
-    /// </summary>
     private readonly InMemoryOutboxStore _inner;
 
     /// <summary>

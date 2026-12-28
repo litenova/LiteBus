@@ -32,10 +32,6 @@ public sealed class TenantMetadataDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "litebus.tenancy.metadata";
 
-    /// <summary>
-    ///     Resolves the tenant metadata provider without requiring it, so a missing registration is reported rather
-    ///     than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>

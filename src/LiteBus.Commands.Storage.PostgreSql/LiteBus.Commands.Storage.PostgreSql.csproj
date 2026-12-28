@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>PostgreSQL command idempotency store for LiteBus commands.</Description>
     </PropertyGroup>
 
     <ItemGroup>

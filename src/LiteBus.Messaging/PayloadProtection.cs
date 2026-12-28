@@ -94,14 +94,6 @@ public static class PayloadProtection
         return UnprotectCoreAsync(payload, encryptor, context, cancellationToken);
     }
 
-    /// <summary>
-    ///     Applies the configured encryptor and passes contextual metadata when supported.
-    /// </summary>
-    /// <param name="payload">The serialized payload.</param>
-    /// <param name="encryptor">The optional encryptor.</param>
-    /// <param name="context">The metadata authenticated by contextual encryptors.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The protected payload text.</returns>
     private static async Task<string> ProtectCoreAsync(
         string payload,
         IPayloadEncryptor? encryptor,
@@ -120,14 +112,6 @@ public static class PayloadProtection
         return encrypted;
     }
 
-    /// <summary>
-    ///     Invokes the configured decryptor with contextual metadata when supported.
-    /// </summary>
-    /// <param name="payload">The stored payload text.</param>
-    /// <param name="encryptor">The optional encryptor.</param>
-    /// <param name="context">The metadata authenticated by contextual encryptors.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The decrypted serialized payload.</returns>
     private static async Task<string> UnprotectCoreAsync(
         string payload,
         IPayloadEncryptor? encryptor,

@@ -113,25 +113,12 @@ public static class MessagePipelineExplainer
         return indirectFirst ? orderedIndirect.Concat(orderedDirect) : orderedDirect.Concat(orderedIndirect);
     }
 
-    /// <summary>
-    ///     Orders one group of handlers the way the pipeline does.
-    /// </summary>
-    /// <typeparam name="TDescriptor">The descriptor kind for the role.</typeparam>
-    /// <param name="handlers">The handlers to order.</param>
-    /// <returns>The handlers ordered by priority and then registration sequence.</returns>
     private static IOrderedEnumerable<TDescriptor> Ordered<TDescriptor>(IEnumerable<TDescriptor> handlers)
         where TDescriptor : IHandlerDescriptor
     {
         return handlers.OrderBy(handler => handler.Priority).ThenBy(handler => handler.RegistrationSequence);
     }
 
-    /// <summary>
-    ///     Converts one descriptor into a plan step.
-    /// </summary>
-    /// <param name="stage">The stage name.</param>
-    /// <param name="handler">The descriptor to describe.</param>
-    /// <param name="isIndirect">Whether the handler was registered for a base type.</param>
-    /// <returns>The step.</returns>
     private static MessagePipelineStep ToStep(string stage, IHandlerDescriptor handler, bool isIndirect)
     {
         return new MessagePipelineStep(

@@ -10,46 +10,18 @@ namespace LiteBus.Messaging.Mediator;
 /// <inheritdoc cref="IMessageDependencies" />
 internal sealed class MessageDependencies : IMessageDependencies
 {
-    /// <summary>
-    ///     Filters handler descriptors before they are resolved from the service provider.
-    /// </summary>
     private readonly Func<IHandlerDescriptor, bool> _handlerPredicate;
 
-    /// <summary>
-    ///     The concrete runtime type of the message being mediated.
-    /// </summary>
     private readonly Type _messageType;
 
-    /// <summary>
-    ///     One bit per <see cref="PreStage" /> that has at least one handler, computed once at resolution.
-    /// </summary>
     private readonly int _occupiedPreStages;
 
-    /// <summary>
-    ///     The mediation tags used to filter handlers by tag intersection.
-    /// </summary>
     private readonly IReadOnlyCollection<string> _tags;
 
-    /// <summary>
-    ///     The fault refusal classifiers, resolved from the dispatch scope on first use so that offering a fault never
-    ///     creates the scope for a mediation that never faults.
-    /// </summary>
     private readonly Lazy<IReadOnlyList<IFaultRefusalClassifier>> _faultRefusalClassifiers;
 
-    /// <summary>
-    ///     The refusal exception translators, resolved from the dispatch scope on first use so that offering a fault
-    ///     never creates the scope for a mediation that never faults.
-    /// </summary>
     private readonly Lazy<IReadOnlyList<IRefusalExceptionTranslator>> _refusalExceptionTranslators;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageDependencies" /> class.
-    /// </summary>
-    /// <param name="messageType">The concrete runtime type of the message being mediated.</param>
-    /// <param name="descriptor">The message descriptor that supplies handler collections.</param>
-    /// <param name="serviceProvider">The service provider used to resolve handler instances.</param>
-    /// <param name="tags">The mediation tags used to filter handlers.</param>
-    /// <param name="handlerPredicate">The predicate that filters handler descriptors before resolution.</param>
     public MessageDependencies(Type messageType,
                                IMessageDescriptor descriptor,
                                IServiceProvider serviceProvider,
@@ -131,12 +103,6 @@ internal sealed class MessageDependencies : IMessageDependencies
         return (_occupiedPreStages & (1 << (int) stage)) != 0;
     }
 
-    /// <summary>
-    ///     Builds the stage-occupancy mask from the resolved pre-stage descriptors.
-    /// </summary>
-    /// <param name="preHandlers">The pre-stage handlers registered for the message type itself.</param>
-    /// <param name="indirectPreHandlers">The pre-stage handlers registered for a base type or interface.</param>
-    /// <returns>A mask with one bit set per stage that has at least one handler.</returns>
     private static int ComputeOccupiedPreStages(
         ILazyHandlerCollection<IMessagePreStageHandler, IPreStageHandlerDescriptor> preHandlers,
         ILazyHandlerCollection<IMessagePreStageHandler, IPreStageHandlerDescriptor> indirectPreHandlers)
@@ -236,29 +202,12 @@ internal sealed class MessageDependencies : IMessageDependencies
             }));
     }
 
-    /// <summary>
-    ///     Determines whether a handler takes part in mediating the current runtime message type.
-    /// </summary>
-    /// <param name="descriptor">The handler descriptor linked to the message.</param>
-    /// <returns>
-    ///     <see langword="false" /> for an open generic handler that cannot be closed over the runtime message, because
-    ///     its message type has another shape or its constraints reject the bound types; otherwise
-    ///     <see langword="true" />.
-    /// </returns>
     private bool AppliesToMessage(IHandlerDescriptor descriptor)
     {
         return !RuntimeHandlerBinder.IsOpen(descriptor) ||
                RuntimeHandlerBinder.TryClose(descriptor, _messageType) is not null;
     }
 
-    /// <summary>
-    ///     Retrieves the handler type to resolve for the current runtime message type.
-    /// </summary>
-    /// <param name="descriptor">The handler descriptor whose service type should be resolved.</param>
-    /// <returns>
-    ///     The handler type closed over the runtime message for an open generic handler, or the registered handler type
-    ///     for every other handler, including a closed handler of a closed generic message.
-    /// </returns>
     private Type GetHandlerType(IHandlerDescriptor descriptor)
     {
         return RuntimeHandlerBinder.IsOpen(descriptor)

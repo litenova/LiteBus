@@ -62,14 +62,6 @@ public sealed class LiteBusHostValidationException : Exception
     /// <value>One entry for every problem found during the validation run.</value>
     public IReadOnlyList<string> Failures { get; }
 
-    /// <summary>
-    ///     Builds the exception message from the collected failures.
-    /// </summary>
-    /// <param name="failures">The descriptions of the registrations that failed validation.</param>
-    /// <returns>A header naming the problem count followed by one failure per line.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="failures" /> is <see langword="null" />.
-    /// </exception>
     private static string BuildMessage(IReadOnlyList<string> failures)
     {
         ArgumentNullException.ThrowIfNull(failures);

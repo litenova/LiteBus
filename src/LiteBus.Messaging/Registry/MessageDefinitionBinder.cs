@@ -14,14 +14,8 @@ namespace LiteBus.Messaging.Registry;
 /// </summary>
 internal static class MessageDefinitionBinder
 {
-    /// <summary>
-    ///     The open generic contract implemented once per value type a definition declares.
-    /// </summary>
     private static readonly Type DefinitionContract = typeof(IMessageDefinition<,>);
 
-    /// <summary>
-    ///     The open generic contract implemented once per message a definition describes in full.
-    /// </summary>
     private static readonly Type DescribeContract = typeof(IMessageDefinition<>);
 
     /// <summary>
@@ -123,14 +117,6 @@ internal static class MessageDefinitionBinder
         return declarations;
     }
 
-    /// <summary>
-    ///     Instantiates a declaration source and reads every value it declares for every message it covers.
-    /// </summary>
-    /// <param name="sourceType">The concrete declaration source type to bind.</param>
-    /// <returns>The declarations the source contributes.</returns>
-    /// <exception cref="MessageDeclarationException">
-    ///     The source has no parameterless constructor or declared nothing.
-    /// </exception>
     [RequiresUnreferencedCode("Message definition binding reads declaration contracts via reflection.")]
     private static IReadOnlyList<MessageDeclaration> BindSource(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors
@@ -185,11 +171,6 @@ internal static class MessageDefinitionBinder
         return collector.Collect();
     }
 
-    /// <summary>
-    ///     Creates a definition instance using its parameterless constructor, public or not.
-    /// </summary>
-    /// <param name="definitionType">The definition type to instantiate.</param>
-    /// <returns>The definition instance.</returns>
     private static object CreateInstance(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors
                                     | DynamicallyAccessedMemberTypes.NonPublicConstructors)]

@@ -13,14 +13,8 @@ namespace LiteBus.Transport.Kafka;
 /// </summary>
 public sealed class KafkaConnectivityDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     Gets the admin client used for the cluster description request.
-    /// </summary>
     private readonly IAdminClient _adminClient;
 
-    /// <summary>
-    ///     Gets the transport settings containing the diagnostic request timeout.
-    /// </summary>
     private readonly KafkaTransportOptions _options;
 
     /// <summary>
@@ -83,10 +77,6 @@ public sealed class KafkaConnectivityDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Creates an unhealthy result without exposing SDK exception text.
-    /// </summary>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult()
     {
         return new DiagnosticResult(

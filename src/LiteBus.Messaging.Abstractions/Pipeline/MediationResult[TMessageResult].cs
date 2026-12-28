@@ -22,25 +22,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public readonly struct MediationResult<TMessageResult> : IEquatable<MediationResult<TMessageResult>>
 {
-    /// <summary>
-    ///     The empty failure list shared by every result that carries none.
-    /// </summary>
     private static readonly IReadOnlyList<ValidationFailure> NoFailures = [];
 
-    /// <summary>
-    ///     The validation failures the validator stage collected, or null when it collected none.
-    /// </summary>
     private readonly IReadOnlyList<ValidationFailure>? _failures;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MediationResult{TMessageResult}" /> struct.
-    /// </summary>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="value">The value the caller receives, when there is one.</param>
-    /// <param name="hasValue">Whether a value was produced.</param>
-    /// <param name="reason">Why the pipeline stopped, when it stopped.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
     private MediationResult(
         MediationOutcome outcome,
         TMessageResult? value,

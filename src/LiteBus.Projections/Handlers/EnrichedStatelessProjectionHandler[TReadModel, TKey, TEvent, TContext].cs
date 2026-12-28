@@ -26,29 +26,14 @@ public sealed class EnrichedStatelessProjectionHandler<TReadModel, TKey, TEvent,
     where TKey : notnull
     where TEvent : notnull
 {
-    /// <summary>
-    ///     The pure enriched stateless projection that computes read-model writes.
-    /// </summary>
     private readonly IEnrichedProjection<TReadModel, TKey, TEvent, TContext> _projection;
 
-    /// <summary>
-    ///     The scoped carrier exposing the loaded context produced for this mediation.
-    /// </summary>
     private readonly IMessageContext<TContext> _messageContext;
 
-    /// <summary>
-    ///     The runner that applies writes transactionally with deduplication.
-    /// </summary>
     private readonly IProjectionTransactionRunner _runner;
 
-    /// <summary>
-    ///     The execution context of the mediation being handled, carrying the durable event identifier.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     The registration that names this handler and carries its event identifier selector.
-    /// </summary>
     private readonly ProjectionDescriptor _descriptor;
 
     /// <summary>

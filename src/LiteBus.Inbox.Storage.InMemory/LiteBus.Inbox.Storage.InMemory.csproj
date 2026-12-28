@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>In-memory persistence adapter for the LiteBus durable inbox, suited for local development and tests.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\LiteBus.Inbox.Abstractions\LiteBus.Inbox.Abstractions.csproj"/>
         <ProjectReference Include="..\LiteBus.Inbox\LiteBus.Inbox.csproj"/>

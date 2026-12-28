@@ -8,9 +8,6 @@ namespace LiteBus.Runtime.Extensions.Hosting;
 /// </summary>
 internal static class BackgroundServiceHostWrapperLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the abandoned background loop event.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception?> LoopAbandonedMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,

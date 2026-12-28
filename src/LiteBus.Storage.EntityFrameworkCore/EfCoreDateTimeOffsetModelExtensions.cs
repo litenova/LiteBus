@@ -14,17 +14,8 @@ namespace LiteBus.Storage.EntityFrameworkCore;
 /// </remarks>
 internal static class EfCoreDateTimeOffsetModelExtensions
 {
-    /// <summary>
-    ///     The MySQL column type for durable timestamps, with microsecond precision.
-    /// </summary>
     private const string MySqlTimestampColumnType = "datetime(6)";
 
-    /// <summary>
-    ///     Maps a required timestamp to sortable UTC ticks on SQLite and to <c>datetime(6)</c> on MySQL.
-    /// </summary>
-    /// <param name="property">The timestamp property builder.</param>
-    /// <param name="provider">The configured storage provider.</param>
-    /// <returns>The same property builder for chaining.</returns>
     internal static PropertyBuilder<DateTimeOffset> ConfigureUtcTimestampColumn(
         this PropertyBuilder<DateTimeOffset> property,
         EfCoreStorageProvider? provider)
@@ -45,12 +36,6 @@ internal static class EfCoreDateTimeOffsetModelExtensions
         return property;
     }
 
-    /// <summary>
-    ///     Maps an optional timestamp to sortable UTC ticks on SQLite and to <c>datetime(6)</c> on MySQL.
-    /// </summary>
-    /// <param name="property">The timestamp property builder.</param>
-    /// <param name="provider">The configured storage provider.</param>
-    /// <returns>The same property builder for chaining.</returns>
     internal static PropertyBuilder<DateTimeOffset?> ConfigureUtcTimestampColumn(
         this PropertyBuilder<DateTimeOffset?> property,
         EfCoreStorageProvider? provider)

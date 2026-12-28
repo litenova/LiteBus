@@ -23,9 +23,6 @@ public sealed class IdempotencyStoreDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "litebus.idempotency.store";
 
-    /// <summary>
-    ///     Resolves the store without requiring it, so a missing registration is reported rather than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>

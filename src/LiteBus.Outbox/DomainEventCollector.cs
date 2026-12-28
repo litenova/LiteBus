@@ -14,14 +14,8 @@ namespace LiteBus.Outbox;
 /// </remarks>
 internal sealed class DomainEventCollector : IDomainEventCollector
 {
-    /// <summary>
-    ///     The collected domain events in collection order.
-    /// </summary>
     private readonly List<object> _events = [];
 
-    /// <summary>
-    ///     The lock that serializes collection and draining.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <inheritdoc />

@@ -15,24 +15,12 @@ namespace LiteBus.Saga;
 /// </summary>
 public sealed class SagaModuleBuilder
 {
-    /// <summary>
-    ///     The saga state type registry populated by configuration callbacks.
-    /// </summary>
     private readonly SagaStateTypeRegistry _registry = new();
 
-    /// <summary>
-    ///     The message business-key registrations populated by configuration callbacks.
-    /// </summary>
     private readonly SagaCorrelationRegistry _correlations = new();
 
-    /// <summary>
-    ///     The single storage module owned by this saga composition.
-    /// </summary>
     private ISagaStorageModule? _storageModule;
 
-    /// <summary>
-    ///     The orchestrator registrations in the order their <c>AddOrchestrator</c> calls ran.
-    /// </summary>
     private readonly List<SagaOrchestratorRegistration> _orchestrators = [];
 
     /// <summary>
@@ -310,19 +298,6 @@ public sealed class SagaModuleBuilder
         return _orchestrators;
     }
 
-    /// <summary>
-    ///     Builds one closed orchestrator runner from the composed container.
-    /// </summary>
-    /// <typeparam name="TOrchestrator">The orchestrator type that defines the workflow.</typeparam>
-    /// <typeparam name="TState">The orchestrator state type.</typeparam>
-    /// <typeparam name="TTrigger">The message type that starts or resumes the orchestrated workflow.</typeparam>
-    /// <param name="orchestrator">The orchestrator instance built at composition time.</param>
-    /// <param name="services">The composed service provider.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the orchestration rows.</param>
-    /// <returns>The closed runner for application injection.</returns>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     The saga store, the saga scheduler, or the command mediator is not registered.
-    /// </exception>
     private static SagaOrchestratorRunner<TState, TTrigger> CreateRunner<TOrchestrator, TState, TTrigger>(
         TOrchestrator orchestrator,
         IServiceProvider services,
@@ -347,12 +322,6 @@ public sealed class SagaModuleBuilder
         return new SagaOrchestratorRunner<TState, TTrigger>(orchestrator, store, scheduler, commands, clock, logger);
     }
 
-    /// <summary>
-    ///     Throws when a business-key registration names a saga definition with no registered state type.
-    /// </summary>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     A business-key registration names a saga definition identifier with no registered state type.
-    /// </exception>
     private void ValidateCorrelationRegistrations()
     {
         var missing = _correlations.CollectRegistrations()

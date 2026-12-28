@@ -10,9 +10,6 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlSagaSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered saga store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlSagaStoreRegistration _registration;
 
     /// <summary>

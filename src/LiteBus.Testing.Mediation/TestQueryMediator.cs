@@ -17,24 +17,12 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class TestQueryMediator : IQueryMediator
 {
-    /// <summary>
-    ///     Gets queries recorded by <see cref="QueryAsync" /> overloads.
-    /// </summary>
     private readonly List<object> _queries = [];
 
-    /// <summary>
-    ///     Queries recorded by <see cref="EvaluateAsync" />, kept apart because evaluating is not executing.
-    /// </summary>
     private readonly List<object> _evaluated = [];
 
-    /// <summary>
-    ///     Gets the lock that serializes recording mutations, snapshot reads, and result stub consumption.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The stubbed result consumed by the next query, stream, or tried query.
-    /// </summary>
     private object? _nextResult;
 
     /// <summary>

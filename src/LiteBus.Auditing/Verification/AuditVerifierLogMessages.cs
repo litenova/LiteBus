@@ -8,9 +8,6 @@ namespace LiteBus.Auditing.Verification;
 /// </summary>
 internal static class AuditVerifierLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the unreachable checkpoint source event.
-    /// </summary>
     private static readonly Action<ILogger, string, string, Exception?> SourceUnreachableMessage =
         LoggerMessage.Define<string, string>(
             LogLevel.Warning,

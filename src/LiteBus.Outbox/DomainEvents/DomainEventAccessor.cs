@@ -16,13 +16,6 @@ internal sealed record DomainEventAccessor(
     Func<object, IEnumerable<object>> ReadEvents,
     Action<object> ClearEvents)
 {
-    /// <summary>
-    ///     Creates an accessor that casts the untyped entity to the aggregate type before delegating.
-    /// </summary>
-    /// <typeparam name="TAggregate">The aggregate type the accessors read.</typeparam>
-    /// <param name="events">Reads the buffered domain events of one aggregate instance.</param>
-    /// <param name="clear">Removes the buffered domain events of one aggregate instance after harvesting.</param>
-    /// <returns>The untyped accessor stored on the registry.</returns>
     internal static DomainEventAccessor Create<TAggregate>(Func<TAggregate, IEnumerable<object>> events, Action<TAggregate> clear)
         where TAggregate : class
     {
@@ -35,13 +28,6 @@ internal sealed record DomainEventAccessor(
             aggregate => clear((TAggregate) aggregate));
     }
 
-    /// <summary>
-    ///     Creates an accessor for one aggregate type given as a <see cref="Type" />, including an open generic definition.
-    /// </summary>
-    /// <param name="aggregateType">The aggregate type the accessors read.</param>
-    /// <param name="events">Reads the buffered domain events of one aggregate instance.</param>
-    /// <param name="clear">Removes the buffered domain events of one aggregate instance after harvesting.</param>
-    /// <returns>The untyped accessor stored on the registry.</returns>
     internal static DomainEventAccessor Create(
         Type aggregateType,
         Func<object, IEnumerable<object>> events,
@@ -58,13 +44,6 @@ internal sealed record DomainEventAccessor(
             clear);
     }
 
-    /// <summary>
-    ///     Creates an accessor for the entity types one predicate selects, for aggregates with no common base.
-    /// </summary>
-    /// <param name="predicate">Tests whether the accessors read one tracked entity type.</param>
-    /// <param name="events">Reads the buffered domain events of one aggregate instance.</param>
-    /// <param name="clear">Removes the buffered domain events of one aggregate instance after harvesting.</param>
-    /// <returns>The untyped accessor stored on the registry.</returns>
     internal static DomainEventAccessor CreateWhere(
         Func<Type, bool> predicate,
         Func<object, IEnumerable<object>> events,

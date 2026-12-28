@@ -19,18 +19,9 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 internal static class IdempotencyKeyItemKeys
 {
-    /// <summary>
-    ///     The <c>HttpContext.Items</c> entry holding the validated header value for the endpoint invocation.
-    /// </summary>
     internal const string HttpContextItem = "__LiteBus.IdempotencyKey.HttpContextItem";
 
-    /// <summary>
-    ///     The mediation settings entry holding the key the guard hands to the idempotency shortcut.
-    /// </summary>
     internal const string MediationItem = "__LiteBus.IdempotencyKey.MediationItem";
 
-    /// <summary>
-    ///     The <c>HttpContext.Items</c> entry holding the resolved tenant for the endpoint invocation.
-    /// </summary>
     internal const string TenantHttpContextItem = "__LiteBus.IdempotencyKey.TenantHttpContextItem";
 }

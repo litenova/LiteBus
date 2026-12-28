@@ -10,9 +10,6 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteRecurringOccurrenceSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered recurring lease configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteRecurringLeaseRegistration _registration;
 
     /// <summary>

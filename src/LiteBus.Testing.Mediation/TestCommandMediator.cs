@@ -16,19 +16,10 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class TestCommandMediator : ICommandMediator
 {
-    /// <summary>
-    ///     Gets commands recorded by <see cref="SendAsync" /> overloads.
-    /// </summary>
     private readonly List<object> _commands = [];
 
-    /// <summary>
-    ///     Commands recorded by <see cref="EvaluateAsync" />, kept apart because evaluating is not sending.
-    /// </summary>
     private readonly List<object> _evaluated = [];
 
-    /// <summary>
-    ///     Gets the lock that serializes recording mutations and snapshot reads.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>

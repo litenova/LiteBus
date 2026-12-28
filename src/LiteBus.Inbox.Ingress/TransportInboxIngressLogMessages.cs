@@ -8,27 +8,18 @@ namespace LiteBus.Inbox.Ingress;
 /// </summary>
 internal static class TransportInboxIngressLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the transport ingress restart event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> IngressRestartingMessage =
         LoggerMessage.Define(
             LogLevel.Warning,
             new EventId(3002, nameof(IngressRestarting)),
             "Transport inbox ingress loop failed and will restart.");
 
-    /// <summary>
-    ///     The delegate that writes the batch flush failure event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> BatchFlushFailedMessage =
         LoggerMessage.Define(
             LogLevel.Error,
             new EventId(3003, nameof(BatchFlushFailed)),
             "Transport inbox ingress batch flush failed after BatchMaxWait elapsed.");
 
-    /// <summary>
-    ///     The delegate that writes the acknowledgement failure after accept event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> AckFailedAfterAcceptMessage =
         LoggerMessage.Define(
             LogLevel.Error,

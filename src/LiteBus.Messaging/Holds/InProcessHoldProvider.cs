@@ -30,9 +30,6 @@ namespace LiteBus.Messaging.Holds;
 /// </remarks>
 public sealed class InProcessHoldProvider : IHoldProvider
 {
-    /// <summary>
-    ///     The reader-writer gate per hold key, created on first use and kept for the life of the provider.
-    /// </summary>
     private readonly ConcurrentDictionary<string, KeyGate> _gates = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
@@ -83,10 +80,6 @@ public sealed class InProcessHoldProvider : IHoldProvider
         }
     }
 
-    /// <summary>
-    ///     Releases acquired holds in reverse acquisition order.
-    /// </summary>
-    /// <param name="acquired">The holds acquired so far, in acquisition order.</param>
     private static void ReleaseAcquired(List<(KeyGate Gate, HoldMode Mode)> acquired)
     {
         for (var index = acquired.Count - 1; index >= 0; index--)
@@ -100,24 +93,12 @@ public sealed class InProcessHoldProvider : IHoldProvider
     /// </summary>
     private sealed class KeyGate
     {
-        /// <summary>
-        ///     Guards the reader count, the writer flag, and the current turn signal.
-        /// </summary>
         private readonly Lock _gate = new();
 
-        /// <summary>
-        ///     The shared holds currently inside the gate.
-        /// </summary>
         private int _readers;
 
-        /// <summary>
-        ///     Whether an exclusive hold currently owns the gate.
-        /// </summary>
         private bool _writer;
 
-        /// <summary>
-        ///     Completes whenever a holder leaves, waking waiters to retry acquisition.
-        /// </summary>
         private TaskCompletionSource<bool> _turn = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>
@@ -204,13 +185,6 @@ public sealed class InProcessHoldProvider : IHoldProvider
             }
         }
 
-        /// <summary>
-        ///     Tries to enter the gate in the requested mode without waiting.
-        /// </summary>
-        /// <param name="mode">The acquisition mode requested for the key.</param>
-        /// <returns>
-        ///     <see langword="true" /> when the gate admitted the request; otherwise, <see langword="false" />.
-        /// </returns>
         private bool TryEnter(HoldMode mode)
         {
             if (mode == HoldMode.Exclusive)

@@ -26,114 +26,48 @@ namespace LiteBus.Auditing;
 /// </remarks>
 public sealed class AuditingCompositionSection : ICompositionSectionSource
 {
-    /// <summary>
-    ///     The capture mode the auditing builder set. Snapshot at construction.
-    /// </summary>
     private readonly string _requestedCapture;
 
-    /// <summary>
-    ///     The capture mode records are captured with. Snapshot at construction.
-    /// </summary>
     private readonly string _effectiveCapture;
 
-    /// <summary>
-    ///     How the effective capture mode was selected. Snapshot at construction.
-    /// </summary>
     private readonly string _captureSelection;
 
-    /// <summary>
-    ///     The linking mode the effective capture mode links with. Snapshot at construction.
-    /// </summary>
     private readonly string _link;
 
-    /// <summary>
-    ///     Whether linking applies: linking applies only with the hash chain on. Snapshot at construction.
-    /// </summary>
     private readonly bool _linkApplies;
 
-    /// <summary>
-    ///     Whether the hash chain is on. Snapshot at construction.
-    /// </summary>
     private readonly bool _chainEnabled;
 
-    /// <summary>
-    ///     The chain store type, or <see langword="null" /> when no chain store is registered. Snapshot at construction.
-    /// </summary>
     private readonly string? _store;
 
-    /// <summary>
-    ///     The backend trail type, or <see langword="null" /> when no trail is registered. Snapshot at construction.
-    /// </summary>
     private readonly string? _trail;
 
-    /// <summary>
-    ///     The stored document type, or <see langword="null" /> when none resolved. Snapshot at construction.
-    /// </summary>
     private readonly string? _document;
 
-    /// <summary>
-    ///     The record mapper type, or <see langword="null" /> when none resolved. Snapshot at construction.
-    /// </summary>
     private readonly string? _mapper;
 
-    /// <summary>
-    ///     The segmenter type, or <see langword="null" /> when none resolved. Snapshot at construction.
-    /// </summary>
     private readonly string? _segmenter;
 
-    /// <summary>
-    ///     The scheme new records are written with, or <see langword="null" /> when the chain is off. Snapshot at construction.
-    /// </summary>
     private readonly string? _scheme;
 
-    /// <summary>
-    ///     The checkpoint policy description, or <see langword="null" /> when the chain is off. Snapshot at construction.
-    /// </summary>
     private readonly string? _checkpointPolicy;
 
-    /// <summary>
-    ///     The checkpoint signer types. Snapshot at construction.
-    /// </summary>
     private readonly IReadOnlyList<string> _signers;
 
-    /// <summary>
-    ///     The checkpoint publisher types. Snapshot at construction.
-    /// </summary>
     private readonly IReadOnlyList<string> _publishers;
 
-    /// <summary>
-    ///     The checkpoint source types, with the store's own source first. Snapshot at construction.
-    /// </summary>
     private readonly IReadOnlyList<string> _sources;
 
-    /// <summary>
-    ///     The age in seconds past which an unlinked record is reported, or <see langword="null" /> when the chain is off. Snapshot at construction.
-    /// </summary>
     private readonly double? _unlinkedAfterSeconds;
 
-    /// <summary>
-    ///     The age in seconds past which a last checkpoint is stale, or <see langword="null" /> when staleness is never reported. Snapshot at construction.
-    /// </summary>
     private readonly double? _checkpointStaleAfterSeconds;
 
-    /// <summary>
-    ///     Whether erasure publishes an erasure notice, or <see langword="null" /> when the chain is off. Snapshot at construction.
-    /// </summary>
     private readonly bool? _erasureNotices;
 
-    /// <summary>
-    ///     The link sweep settings, read when the section is rendered so a change before startup shows.
-    /// </summary>
     private readonly AuditLinkSweepHostOptions _linkSweep;
 
-    /// <summary>
-    ///     The checkpoint publish settings, read when the section is rendered so a change before startup shows.
-    /// </summary>
     private readonly CheckpointPublishHostOptions _checkpointPublishing;
 
-    /// <summary>
-    ///     The record-production settings, or <see langword="null" /> when the section was built without them.
-    /// </summary>
     private readonly AuditRecordingOptions? _recording;
 
     /// <summary>
@@ -223,11 +157,6 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
         return data;
     }
 
-    /// <summary>
-    ///     Names the axes that produce audit records.
-    /// </summary>
-    /// <param name="recording">The record-production settings.</param>
-    /// <returns>The axis names, in command, query, event order.</returns>
     private static List<string> Axes(AuditRecordingOptions recording)
     {
         List<string> axes = [];
@@ -250,11 +179,6 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
         return axes;
     }
 
-    /// <summary>
-    ///     Names a capture mode by the factory that creates it.
-    /// </summary>
-    /// <param name="capture">The capture mode.</param>
-    /// <returns>The factory name, such as WithChange.</returns>
     private static string CaptureName(AuditCapture capture)
     {
         return capture switch
@@ -266,11 +190,6 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
         };
     }
 
-    /// <summary>
-    ///     Names the types a chain option holds.
-    /// </summary>
-    /// <param name="types">The types, or <see langword="null" /> when the chain is off.</param>
-    /// <returns>The type names.</returns>
     private static List<string> TypeNames(IReadOnlyList<Type>? types)
     {
         if (types is null || types.Count == 0)
@@ -288,11 +207,6 @@ public sealed class AuditingCompositionSection : ICompositionSectionSource
         return names;
     }
 
-    /// <summary>
-    ///     Names a type by its full name.
-    /// </summary>
-    /// <param name="type">The type, or <see langword="null" /> when none is configured.</param>
-    /// <returns>The full type name, or <see langword="null" /> when no type is configured.</returns>
     private static string? TypeName(Type? type)
     {
         return type?.FullName ?? type?.Name;

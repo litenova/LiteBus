@@ -13,9 +13,6 @@ namespace LiteBus.Runtime.Dependencies;
 /// </remarks>
 public sealed class RootMessageDispatchScopeFactory : IMessageDispatchScopeFactory
 {
-    /// <summary>
-    ///     The root service provider retained for the lifetime of this factory.
-    /// </summary>
     private readonly IServiceProvider _rootServiceProvider;
 
     /// <summary>
@@ -39,9 +36,6 @@ public sealed class RootMessageDispatchScopeFactory : IMessageDispatchScopeFacto
     /// </summary>
     private sealed class RootMessageDispatchScope : IMessageDispatchScope
     {
-        /// <summary>
-        ///     The provider exposed for dispatch resolution.
-        /// </summary>
         private readonly IServiceProvider _serviceProvider;
 
         /// <summary>

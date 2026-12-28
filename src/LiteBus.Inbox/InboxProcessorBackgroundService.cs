@@ -14,9 +14,6 @@ namespace LiteBus.Inbox;
 /// </summary>
 public sealed class InboxProcessorBackgroundService : IBackgroundService
 {
-    /// <summary>
-    ///     Gets the shared processor background loop configured for inbox work signals and control.
-    /// </summary>
     private readonly ProcessorBackgroundService<IInboxProcessor> _loop;
 
     /// <summary>

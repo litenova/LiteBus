@@ -27,24 +27,12 @@ namespace LiteBus.Projections;
 /// </remarks>
 public class InMemoryProjectionStore
 {
-    /// <summary>
-    ///     Guards rows, versions, and processed-event tracking so one transaction commits atomically.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The read-model rows keyed by read-model type and primary key.
-    /// </summary>
     private readonly Dictionary<RowKey, object?> _rows = new();
 
-    /// <summary>
-    ///     The last applied monotonic source version per read-model row.
-    /// </summary>
     private readonly Dictionary<RowKey, long> _versions = new();
 
-    /// <summary>
-    ///     The processed events keyed by projection name and event identifier.
-    /// </summary>
     private readonly HashSet<ProcessedKey> _processed = new();
 
     /// <summary>

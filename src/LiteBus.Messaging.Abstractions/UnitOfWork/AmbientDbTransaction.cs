@@ -10,10 +10,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public static class AmbientDbTransaction
 {
-    /// <summary>
-    ///     Stores a mutable scope slot inside the execution context so asynchronous begin methods can publish back to
-    ///     their synchronous caller when the slot was initialized before awaiting.
-    /// </summary>
     private static readonly AsyncLocal<ScopeSlot?> FlowSlot = new();
 
     /// <summary>

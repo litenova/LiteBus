@@ -20,9 +20,6 @@ namespace LiteBus.Inbox.Ingress.Amqp;
 /// </remarks>
 public sealed class AmqpInboxIngressHandler
 {
-    /// <summary>
-    ///     Gets the transport-neutral ingress handler.
-    /// </summary>
     private readonly TransportInboxIngressHandler _inner;
 
     /// <summary>

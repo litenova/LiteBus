@@ -10,9 +10,6 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteIdempotencySchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered idempotency store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteIdempotencyStoreRegistration _registration;
 
     /// <summary>

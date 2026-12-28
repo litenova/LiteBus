@@ -19,14 +19,8 @@ namespace LiteBus.Commands.Batching;
 /// </remarks>
 internal sealed class CommandBatchContext
 {
-    /// <summary>
-    ///     Gets a value indicating whether the scope belongs to a command batch.
-    /// </summary>
     public bool IsActive { get; private set; }
 
-    /// <summary>
-    ///     Gets the identifier of the batch, or <see langword="null" /> outside a batch.
-    /// </summary>
     public string? BatchId { get; private set; }
 
     /// <summary>

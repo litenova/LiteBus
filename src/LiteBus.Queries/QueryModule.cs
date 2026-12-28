@@ -16,9 +16,6 @@ namespace LiteBus.Queries;
 /// </summary>
 public sealed class QueryModule : IModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     The configuration callbacks invoked when the module is built, in registration order.
-    /// </summary>
     private readonly List<Action<QueryModuleBuilder>> _builders = [];
 
     /// <summary>
@@ -75,11 +72,6 @@ public sealed class QueryModule : IModule, IRequires<MessageModule>
         ModuleRegistration.RegisterNewHandlers(configuration, messageRegistry, startIndex);
     }
 
-    /// <summary>
-    ///     Registers query-specific services with the dependency registry.
-    /// </summary>
-    /// <param name="configuration">The module configuration.</param>
-    /// <param name="unitOfWorkType">The unit of work implementation type registered through the builder, or <see langword="null" /> when the application commits its own way.</param>
     private static void RegisterQueryServices(IModuleConfiguration configuration, Type? unitOfWorkType)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(

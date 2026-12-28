@@ -12,9 +12,6 @@ public abstract record ProjectionWrite<TReadModel, TKey>
     where TReadModel : class
     where TKey : notnull
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionWrite{TReadModel, TKey}" /> class.
-    /// </summary>
     private ProjectionWrite()
     {
     }

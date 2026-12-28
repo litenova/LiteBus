@@ -46,9 +46,6 @@ public sealed class PostgreSqlOutboxStore :
     IOutboxOperationsStore,
     IOutboxTargetedLeaseStore
 {
-    /// <summary>
-    ///     The shared SELECT column list used by batch idempotency lookups.
-    /// </summary>
     private const string BatchSelectColumns = """
                                               message_id,
                                               contract_name,
@@ -90,46 +87,20 @@ public sealed class PostgreSqlOutboxStore :
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(static column => "outbox." + column.Trim().TrimEnd(',')));
 
-    /// <summary>
-    ///     Limits each batch insert statement to a bounded row count so callers can enqueue batches of any size
-    ///     without approaching the database parameter cap.
-    /// </summary>
     private const int InsertBatchSize = 1000;
 
-    /// <summary>
-    ///     Limits each cleanup statement so retention work cannot monopolize a PostgreSQL table or transaction.
-    /// </summary>
     private const int DeleteBatchSize = 1000;
 
-    /// <summary>
-    ///     The PostgreSQL data source used to open commands against the outbox table.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The store table and metadata options.
-    /// </summary>
     private readonly PostgreSqlOutboxStoreOptions _options;
 
-    /// <summary>
-    ///     The quoted qualified outbox table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     The existing PostgreSQL transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly NpgsqlTransaction? _transaction;
 
-    /// <summary>
-    ///     The existing open PostgreSQL connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly NpgsqlConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The clock used for lease visibility, lease expiry, and terminal timestamp fallbacks when an explicit
-    ///     clock was supplied.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -165,16 +136,6 @@ public sealed class PostgreSqlOutboxStore :
         _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlOutboxStore" /> class bound to an existing transaction.
-    /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The store options carried from the parent store.</param>
-    /// <param name="tableName">The fully qualified outbox table name.</param>
-    /// <param name="transactionConnection">The existing open PostgreSQL connection.</param>
-    /// <param name="transaction">The existing PostgreSQL transaction.</param>
-    /// <param name="timeProvider">The clock carried from the parent store.</param>
-    /// <param name="useExplicitClock">Whether the carried clock replaced the database clock on the parent store.</param>
     private PostgreSqlOutboxStore(
         NpgsqlDataSource dataSource,
         PostgreSqlOutboxStoreOptions options,
@@ -1100,15 +1061,6 @@ public sealed class PostgreSqlOutboxStore :
         return new PostgreSqlOutboxStore(_dataSource, _options, _tableName, connection, transaction, _timeProvider, _useExplicitClock);
     }
 
-    /// <summary>
-    ///     Persists grouped terminal envelopes inside one PostgreSQL transaction when the store is not caller-bound.
-    /// </summary>
-    /// <param name="published">The published envelopes to persist, if any.</param>
-    /// <param name="failed">The failed envelopes to persist, if any.</param>
-    /// <param name="deadLettered">The dead-lettered envelopes to persist, if any.</param>
-    /// <param name="requestedEnvelopes">The original persist request used to preserve outcome order.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns one outcome per requested envelope.</returns>
     private async Task<PersistResult> PersistTerminalGroupsAsync(
         IReadOnlyList<OutboxEnvelope>? published,
         IReadOnlyList<OutboxEnvelope>? failed,
@@ -1157,12 +1109,6 @@ public sealed class PostgreSqlOutboxStore :
         return PersistResult.FromMessageIds(messageIds, persistedMessageIds);
     }
 
-    /// <summary>
-    ///     Persists published status for one or more envelopes.
-    /// </summary>
-    /// <param name="envelopes">The published envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistPublishedAsync(
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1240,12 +1186,6 @@ public sealed class PostgreSqlOutboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists failed status and retry metadata for one or more envelopes.
-    /// </summary>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistFailedAsync(
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1337,12 +1277,6 @@ public sealed class PostgreSqlOutboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists dead-letter status for one or more envelopes.
-    /// </summary>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistDeadLetteredAsync(
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1434,12 +1368,6 @@ public sealed class PostgreSqlOutboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Executes a guarded terminal update and returns the message identifiers that matched the lease guard.
-    /// </summary>
-    /// <param name="command">The update command with terminal guard parameters already bound.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated by the command.</returns>
     private static async Task<HashSet<Guid>> ExecuteTerminalUpdateWithReturningAsync(
         NpgsqlCommand command,
         CancellationToken cancellationToken)
@@ -1456,14 +1384,6 @@ public sealed class PostgreSqlOutboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Reads the row that caused an idempotent insert to be skipped.
-    /// </summary>
-    /// <param name="messageId">The message id from the attempted insert.</param>
-    /// <param name="tenantId">The tenant identifier from the attempted insert.</param>
-    /// <param name="idempotencyKey">The optional idempotency key from the attempted insert.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The existing stored envelope that should be returned to the writer.</returns>
     private async Task<OutboxEnvelope> FindExistingAsync(
         Guid messageId,
         string? tenantId,
@@ -1555,24 +1475,11 @@ public sealed class PostgreSqlOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Adds envelope values to an Npgsql command with the database types expected by the outbox table.
-    /// </summary>
-    /// <param name="command">The command that will insert an outbox row.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
     private static void AddEnvelopeParameters(NpgsqlCommand command, OutboxEnvelope envelope)
     {
         AddEnvelopeParameters(command, envelope, null);
     }
 
-    /// <summary>
-    ///     Adds envelope values to an Npgsql command for a single-row or batched insert.
-    /// </summary>
-    /// <param name="command">The command that will insert one or more outbox rows.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
-    /// <param name="parameterSuffix">
-    ///     The optional batch index appended to parameter names; pass <see langword="null" /> for single-row inserts.
-    /// </param>
     private static void AddEnvelopeParameters(NpgsqlCommand command, OutboxEnvelope envelope, int? parameterSuffix)
     {
         var suffix = parameterSuffix is null ? string.Empty : $"_{parameterSuffix}";
@@ -1605,12 +1512,6 @@ public sealed class PostgreSqlOutboxStore :
         command.Parameters.AddWithValue($"lease_generation{suffix}", envelope.LeaseGeneration);
     }
 
-    /// <summary>
-    ///     Executes a command that returns zero or one outbox envelope.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelope when a row is returned; otherwise, null.</returns>
     private static async Task<OutboxEnvelope?> ReadSingleOrDefaultAsync(NpgsqlCommand command, CancellationToken cancellationToken)
     {
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1620,12 +1521,6 @@ public sealed class PostgreSqlOutboxStore :
             : null;
     }
 
-    /// <summary>
-    ///     Executes a command that returns a batch of outbox envelopes.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelopes returned by the database in query order.</returns>
     private static async Task<IReadOnlyList<OutboxEnvelope>> ReadManyAsync(NpgsqlCommand command, CancellationToken cancellationToken)
     {
         var envelopes = new List<OutboxEnvelope>();
@@ -1640,11 +1535,6 @@ public sealed class PostgreSqlOutboxStore :
         return envelopes;
     }
 
-    /// <summary>
-    ///     Maps the current data-reader row to an outbox envelope.
-    /// </summary>
-    /// <param name="reader">The reader positioned on an outbox row.</param>
-    /// <returns>The mapped envelope.</returns>
     private static OutboxEnvelope ReadEnvelope(NpgsqlDataReader reader)
     {
         return new OutboxEnvelope
@@ -1677,11 +1567,6 @@ public sealed class PostgreSqlOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Maps the current failure-summary row to an <see cref="OutboxFailureSummary" />.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a summary row.</param>
-    /// <returns>The mapped summary.</returns>
     private static OutboxFailureSummary ReadFailureSummary(NpgsqlDataReader reader)
     {
         return new OutboxFailureSummary
@@ -1696,11 +1581,6 @@ public sealed class PostgreSqlOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Normalizes JSON text read from <c>jsonb</c> columns to a compact round-trip form.
-    /// </summary>
-    /// <param name="json">The JSON text returned by PostgreSQL.</param>
-    /// <returns>The normalized JSON text, or <see langword="null" /> when the input is empty.</returns>
     private static string? NormalizeJsonText(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -1770,47 +1650,23 @@ public sealed class PostgreSqlOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Reads a nullable value type from the current row.
-    /// </summary>
-    /// <typeparam name="T">The value type to read.</typeparam>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, null.</returns>
     private static T? GetNullable<T>(NpgsqlDataReader reader, int ordinal)
         where T : struct
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetFieldValue<T>(ordinal);
     }
 
-    /// <summary>
-    ///     Reads a nullable string from the current row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, null.</returns>
     private static string? GetNullableString(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Adds a nullable timestamptz array parameter for batch failure updates.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="visibleAfter">The per-message next visibility timestamps.</param>
     private static void AddVisibleAfterArrayParameter(NpgsqlCommand command, DateTimeOffset?[] visibleAfter)
     {
         var parameter = command.Parameters.Add("visible_after", NpgsqlDbType.Array | NpgsqlDbType.TimestampTz);
         parameter.Value = visibleAfter;
     }
 
-    /// <summary>
-    ///     Adds a timestamptz array parameter for batch terminal timestamp updates.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="timestamps">The per-message terminal timestamps.</param>
     private static void AddTimestampArrayParameter(NpgsqlCommand command, string name, DateTimeOffset[] timestamps)
     {
         var parameter = command.Parameters.Add(name, NpgsqlDbType.Array | NpgsqlDbType.TimestampTz);
@@ -1833,11 +1689,6 @@ public sealed class PostgreSqlOutboxStore :
         parameter.Value = values;
     }
 
-    /// <summary>
-    ///     Creates a command against the configured data source or caller-supplied transaction.
-    /// </summary>
-    /// <param name="sql">The SQL command text.</param>
-    /// <returns>The initialized PostgreSQL command.</returns>
     private NpgsqlCommand CreateCommand(string sql)
     {
         var command = CreateCommand();
@@ -1845,10 +1696,6 @@ public sealed class PostgreSqlOutboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Creates a command object for the current execution mode.
-    /// </summary>
-    /// <returns>The initialized PostgreSQL command.</returns>
     private NpgsqlCommand CreateCommand()
     {
         if (_transactionConnection is null || _transaction is null)
@@ -1861,11 +1708,6 @@ public sealed class PostgreSqlOutboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Adds shared filter parameters to a PostgreSQL command.
-    /// </summary>
-    /// <param name="command">The command receiving filter parameters.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
     private static void AddFilterParameters(NpgsqlCommand command, OutboxMessageFilter filter)
     {
         var hasStatusFilter = filter.Statuses is { Count: > 0 };
@@ -1896,11 +1738,6 @@ public sealed class PostgreSqlOutboxStore :
         AddNullableTimestampParameter(command, "created_before", filter.CreatedBefore);
     }
 
-    /// <summary>
-    ///     Adds keyset cursor parameters to a PostgreSQL command.
-    /// </summary>
-    /// <param name="command">The command receiving cursor parameters.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
     private static void AddCursorParameters(NpgsqlCommand command, string? cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor))
@@ -1919,12 +1756,6 @@ public sealed class PostgreSqlOutboxStore :
         command.Parameters.AddWithValue("cursor_id", messageId);
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="envelopes">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static OutboxMessagePage BuildPage(IReadOnlyList<OutboxEnvelope> envelopes, int pageSize)
     {
         var hasMore = envelopes.Count > pageSize;
@@ -1937,10 +1768,6 @@ public sealed class PostgreSqlOutboxStore :
         return new OutboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is positive.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0)
@@ -1949,22 +1776,11 @@ public sealed class PostgreSqlOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Normalizes a tenant filter value so blank tenants match unscoped rows while a null filter stays unrestricted.
-    /// </summary>
-    /// <param name="tenantId">The tenant filter supplied by the caller.</param>
-    /// <returns><see langword="null" /> when unrestricted; otherwise the normalized tenant identifier.</returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : PostgreSqlIdempotencyResolution.NormalizeTenantParameter(tenantId);
     }
 
-    /// <summary>
-    ///     Adds a nullable text parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional text value.</param>
     private static void AddNullableTextParameter(NpgsqlCommand command, string name, string? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Text)
@@ -1973,12 +1789,6 @@ public sealed class PostgreSqlOutboxStore :
         });
     }
 
-    /// <summary>
-    ///     Adds a nullable timestamp parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional timestamp value.</param>
     private static void AddNullableTimestampParameter(NpgsqlCommand command, string name, DateTimeOffset? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.TimestampTz)

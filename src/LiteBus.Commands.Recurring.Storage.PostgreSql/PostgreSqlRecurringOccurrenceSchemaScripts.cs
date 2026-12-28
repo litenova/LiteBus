@@ -12,9 +12,6 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlRecurringOccurrenceSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds recurring occurrence schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(PostgreSqlRecurringOccurrenceSchemaScripts).Assembly;
 
     /// <summary>
@@ -27,9 +24,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
     /// </remarks>
     internal static readonly IReadOnlyList<string> Version1Columns = [];
 
-    /// <summary>
-    ///     The column names introduced by recurring occurrence schema version 2.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version2Columns =
     [
         "occurrence_key",
@@ -39,9 +33,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
         "recorded_at"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each recurring occurrence schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns,
@@ -64,9 +55,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
             ["recorded_at"] = "timestamp with time zone"
         };
 
-    /// <summary>
-    ///     Gets the canonical occurrence SQL files shipped with the recurring PostgreSQL package.
-    /// </summary>
     internal static IReadOnlyList<PostgreSqlSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -99,11 +87,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current recurring occurrence schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(IPostgreSqlStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -115,11 +98,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Builds the baseline recurring occurrence create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -128,11 +106,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current recurring occurrence indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -141,11 +114,6 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current recurring occurrence schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(IPostgreSqlStoreTableOptions options)
     {
         return
@@ -154,21 +122,11 @@ internal static class PostgreSqlRecurringOccurrenceSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Creates the advisory lock key used during recurring occurrence schema bootstrap.
-    /// </summary>
-    /// <param name="options">The store table options that identify the recurring occurrences table.</param>
-    /// <returns>The stable advisory lock key.</returns>
     internal static string CreateLockKey(IPostgreSqlStoreTableOptions options)
     {
         return $"litebus:{PostgreSqlRecurringOccurrenceSchema.ComponentName}:{options.SchemaName}:{options.TableName}";
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by recurring occurrence SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(IPostgreSqlStoreTableOptions options)
     {
         var tokens = PostgreSqlSchemaSqlTokens.ForStoreTable(options);

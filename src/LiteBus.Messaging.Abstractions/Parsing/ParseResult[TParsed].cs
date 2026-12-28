@@ -8,9 +8,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// <typeparam name="TParsed">The strongly-typed parsed payload produced when validation succeeds.</typeparam>
 public abstract record ParseResult<TParsed>
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ParseResult{TParsed}" /> class.
-    /// </summary>
     private ParseResult()
     {
     }

@@ -21,32 +21,14 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal sealed class RecurringCommandRunner : IRecurringCommandRunner, IDisposable
 {
-    /// <summary>
-    ///     The recurring registrations evaluated in registration order.
-    /// </summary>
     private readonly IReadOnlyList<IRecurringCommandRun> _runs;
 
-    /// <summary>
-    ///     Supplies the one instant shared by every registration in a run.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Records the isolated per-registration failures of a run.
-    /// </summary>
     private readonly ILogger<RecurringCommandRunner> _logger;
 
-    /// <summary>
-    ///     Serializes manual runs so two callers cannot fire the same occurrence concurrently.
-    /// </summary>
     private readonly SemaphoreSlim _runGate = new(1, 1);
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandRunner" /> class.
-    /// </summary>
-    /// <param name="runs">The recurring registrations composed by the command module.</param>
-    /// <param name="timeProvider">The clock that determines which registrations are due.</param>
-    /// <param name="logger">Records isolated per-registration failures, or null to discard them.</param>
     public RecurringCommandRunner(
         IEnumerable<IRecurringCommandRun> runs,
         TimeProvider timeProvider,

@@ -10,9 +10,6 @@ namespace LiteBus.Commands.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlIdempotencySchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered idempotency store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlIdempotencyStoreRegistration _registration;
 
     /// <summary>

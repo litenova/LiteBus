@@ -11,19 +11,10 @@ namespace LiteBus.Saga;
 /// </summary>
 public sealed class InMemorySagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The saga rows keyed by tenant, definition, and correlation.
-    /// </summary>
     private readonly ConcurrentDictionary<SagaStorageKey, SagaRow> _rows = new();
 
-    /// <summary>
-    ///     The clock used to stamp saga row creation and update times.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The serializer used to convert state objects to JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
     /// <summary>
@@ -262,13 +253,6 @@ public sealed class InMemorySagaStore : ISagaStore
         return Task.FromResult(removed);
     }
 
-    /// <summary>
-    ///     Determines whether one row matches the query filter.
-    /// </summary>
-    /// <param name="key">The storage key.</param>
-    /// <param name="row">The saga row.</param>
-    /// <param name="filter">The query filter.</param>
-    /// <returns><see langword="true" /> when the row matches.</returns>
     private static bool MatchesQuery(SagaStorageKey key, SagaRow row, SagaQueryFilter filter)
     {
         return MatchesCorrelationKey(key, filter.TenantId, filter.SagaDefinitionId, filter.CorrelationId) &&
@@ -276,13 +260,6 @@ public sealed class InMemorySagaStore : ISagaStore
                (filter.Status is null || row.Status == filter.Status);
     }
 
-    /// <summary>
-    ///     Determines whether one row matches the purge filter.
-    /// </summary>
-    /// <param name="key">The storage key.</param>
-    /// <param name="row">The saga row.</param>
-    /// <param name="filter">The purge filter.</param>
-    /// <returns><see langword="true" /> when the row matches.</returns>
     private static bool MatchesPurge(SagaStorageKey key, SagaRow row, SagaPurgeFilter filter)
     {
         if (!MatchesCorrelationKey(key, filter.TenantId, filter.SagaDefinitionId, filter.CorrelationId))
@@ -299,14 +276,6 @@ public sealed class InMemorySagaStore : ISagaStore
             (row.Status == SagaStatus.Completed && row.UpdatedAt < filter.CompletedBefore);
     }
 
-    /// <summary>
-    ///     Determines whether one storage key matches optional correlation filters.
-    /// </summary>
-    /// <param name="key">The typed storage key.</param>
-    /// <param name="tenantId">The optional tenant filter.</param>
-    /// <param name="sagaDefinitionId">The optional saga definition filter.</param>
-    /// <param name="correlationId">The optional correlation filter.</param>
-    /// <returns><see langword="true" /> when the key matches.</returns>
     private static bool MatchesCorrelationKey(
         SagaStorageKey key,
         string? tenantId,
@@ -328,12 +297,6 @@ public sealed class InMemorySagaStore : ISagaStore
         return correlationId is null || string.Equals(key.CorrelationId, correlationId, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Maps one in-memory row to a query summary.
-    /// </summary>
-    /// <param name="key">The storage key.</param>
-    /// <param name="row">The saga row.</param>
-    /// <returns>The query summary.</returns>
     private static SagaInstanceSummary ToSummary(SagaStorageKey key, SagaRow row)
     {
         return new SagaInstanceSummary

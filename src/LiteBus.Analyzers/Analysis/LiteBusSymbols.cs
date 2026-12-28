@@ -45,23 +45,11 @@ internal static class LiteBusSymbols
     internal static readonly ImmutableArray<string> QueryHandlerImpureDependencyMetadataNames =
         ImpureDependencyMetadataNames.Remove("LiteBus.Queries.Abstractions.IQueryMediator");
 
-    /// <summary>
-    ///     Resolves a type symbol from the compilation using its metadata name.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="metadataName">The fully qualified metadata name.</param>
-    /// <returns>The resolved type symbol, if present.</returns>
     internal static INamedTypeSymbol? GetType(Compilation compilation, string metadataName)
     {
         return LiteBusCompilationCache.Get(compilation).GetTypeByMetadataName(metadataName);
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="type" /> implements or inherits from <paramref name="baseType" />.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="baseType">The base interface or class symbol.</param>
-    /// <returns><see langword="true" /> when the type implements the base type; otherwise, <see langword="false" />.</returns>
     internal static bool Implements(INamedTypeSymbol type, INamedTypeSymbol? baseType)
     {
         if (baseType is null)
@@ -80,13 +68,6 @@ internal static class LiteBusSymbols
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="type" /> implements a generic interface with the given metadata name.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="interfaceMetadataName">The open generic interface metadata name.</param>
-    /// <returns><see langword="true" /> when the type implements the interface; otherwise, <see langword="false" />.</returns>
     internal static bool ImplementsGenericInterface(
         INamedTypeSymbol type,
         Compilation compilation,
@@ -110,11 +91,6 @@ internal static class LiteBusSymbols
         return false;
     }
 
-    /// <summary>
-    ///     Builds the CLR metadata name for a named type symbol.
-    /// </summary>
-    /// <param name="symbol">The named type symbol.</param>
-    /// <returns>The metadata name used by <see cref="Compilation.GetTypeByMetadataName(string)" />.</returns>
     internal static string GetMetadataName(INamedTypeSymbol symbol)
     {
         if (symbol.ContainingType is not null)
@@ -130,12 +106,6 @@ internal static class LiteBusSymbols
         return symbol.MetadataName;
     }
 
-    /// <summary>
-    ///     Retargets a named type symbol to the compilation's unified symbol model.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="symbol">The candidate type symbol.</param>
-    /// <returns>The retargeted type symbol when found; otherwise, the original symbol.</returns>
     internal static INamedTypeSymbol RetargetToCompilation(Compilation compilation, INamedTypeSymbol symbol)
     {
         if (SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly) &&
@@ -150,12 +120,6 @@ internal static class LiteBusSymbols
         return retargeted ?? symbol;
     }
 
-    /// <summary>
-    ///     Gets a diagnostic location that belongs to the compilation being analyzed.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="location">The candidate location.</param>
-    /// <returns>The original location when it is in the compilation; otherwise, <see cref="Location.None" />.</returns>
     internal static Location GetDiagnosticLocation(Compilation compilation, Location location)
     {
         if (location.SourceTree is not null && compilation.ContainsSyntaxTree(location.SourceTree))

@@ -46,10 +46,6 @@ public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
         KeySelector = keySelector;
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="KeyedIdempotencyDeclaration" /> class whose key is supplied by a
-    ///     pipeline stage rather than projected from the message.
-    /// </summary>
     private KeyedIdempotencyDeclaration()
     {
     }

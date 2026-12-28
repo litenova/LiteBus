@@ -22,9 +22,6 @@ public sealed class TransportOutboxDispatchModule<TTransportModule> :
     /// <inheritdoc />
     public bool PublishesFullEventPerEnvelope => true;
 
-    /// <summary>
-    ///     Gets the dispatcher options configured by the application.
-    /// </summary>
     private readonly TransportOutboxDispatcherOptions _options;
 
     /// <summary>

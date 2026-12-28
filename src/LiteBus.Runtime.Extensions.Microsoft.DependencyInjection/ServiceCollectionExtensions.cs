@@ -83,20 +83,11 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>
-    ///     Registers the host manifest describing startup tasks, background services, and diagnostic probes.
-    /// </summary>
-    /// <param name="services">The service collection receiving the manifest.</param>
-    /// <param name="moduleConfiguration">The module configuration that collected host registrations.</param>
     private static void RegisterHostManifest(IServiceCollection services, ModuleConfiguration moduleConfiguration)
     {
         services.AddSingleton(LiteBusHostManifest.FromConfiguration(moduleConfiguration));
     }
 
-    /// <summary>
-    ///     Registers the Microsoft dependency injection dispatch-scope adapter before module validation.
-    /// </summary>
-    /// <param name="dependencyRegistry">The registry receiving the adapter descriptor.</param>
     private static void RegisterDispatchScopeFactory(MicrosoftDependencyRegistryAdapter dependencyRegistry)
     {
         dependencyRegistry.Register(new DependencyDescriptor(

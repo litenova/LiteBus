@@ -17,9 +17,6 @@ public sealed class PostgreSqlAuditSchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "audit.postgresql.schema";
 
-    /// <summary>
-    ///     The registered audit store configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlAuditStoreRegistration _registration;
 
     /// <summary>

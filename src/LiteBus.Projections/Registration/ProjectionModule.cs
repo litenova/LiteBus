@@ -34,19 +34,10 @@ namespace LiteBus.Projections;
 /// </remarks>
 public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     The configuration callbacks invoked while the module graph declares children, in registration order.
-    /// </summary>
     private readonly List<Action<ProjectionModuleBuilder>> _configurations = [];
 
-    /// <summary>
-    ///     The child modules already declared through the module registry, compared by reference.
-    /// </summary>
     private readonly List<IModule> _declaredChildren = [];
 
-    /// <summary>
-    ///     The builder populated while the module graph declares children.
-    /// </summary>
     private ProjectionModuleBuilder? _builder;
 
     /// <summary>
@@ -153,11 +144,6 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
         }
     }
 
-    /// <summary>
-    ///     Resolves the closed projection interface contract for a descriptor.
-    /// </summary>
-    /// <param name="descriptor">The projection descriptor.</param>
-    /// <returns>The closed projection service contract type.</returns>
     private static Type ResolveServiceType(ProjectionDescriptor descriptor)
     {
         if (descriptor.ContextType is not null)
@@ -174,11 +160,6 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
             .MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
     }
 
-    /// <summary>
-    ///     Resolves the closed event handler adapter type for a descriptor.
-    /// </summary>
-    /// <param name="descriptor">The projection descriptor.</param>
-    /// <returns>The closed event handler type registered into the message registry.</returns>
     private static Type ResolveHandlerType(ProjectionDescriptor descriptor)
     {
         if (descriptor.ContextType is not null)
@@ -195,13 +176,6 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
             .MakeGenericType(descriptor.ReadModelType, descriptor.KeyType, descriptor.EventType);
     }
 
-    /// <summary>
-    ///     Rejects one projection implementation type registered under more than one projection name.
-    /// </summary>
-    /// <param name="registry">The registry holding every descriptor collected from configuration callbacks.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     The same projection type appears under multiple names, so its handlers would register twice.
-    /// </exception>
     private static void ValidateNoDuplicateProjectionTypes(ProjectionRegistry registry)
     {
         foreach (var group in registry.List().GroupBy(descriptor => descriptor.ProjectionType))
@@ -218,11 +192,6 @@ public sealed class ProjectionModule : ICompositeModule, IRequires<MessageModule
         }
     }
 
-    /// <summary>
-    ///     Declares one child module unless the same instance was already declared.
-    /// </summary>
-    /// <param name="subModule">The child module collected from the builder.</param>
-    /// <param name="registerChild">Registers the child module with the module registry.</param>
     private void DeclareChild(IModule subModule, Action<IModule> registerChild)
     {
         foreach (var declared in _declaredChildren)

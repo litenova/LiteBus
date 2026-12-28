@@ -13,9 +13,6 @@ namespace LiteBus.Saga.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteSagaModule : ISagaStorageModule
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<SqliteSagaModuleBuilder> _builder;
 
     /// <summary>
@@ -69,12 +66,6 @@ public sealed class SqliteSagaModule : ISagaStorageModule
         });
     }
 
-    /// <summary>
-    ///     Builds the saga store from the shared SQLite defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
-    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         SqliteSagaModuleBuilder moduleBuilder,
@@ -93,18 +84,6 @@ public sealed class SqliteSagaModule : ISagaStorageModule
                 : sharedDefaults.AmbientTransactionMode);
     }
 
-    /// <summary>
-    ///     Registers the SQLite saga store and its hosting entries from a resolved connection factory.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
-    /// <param name="connectionFactory">The connection factory the store uses.</param>
-    /// <param name="ownsConnectionFactory">
-    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         SqliteSagaModuleBuilder moduleBuilder,
@@ -172,16 +151,6 @@ public sealed class SqliteSagaModule : ISagaStorageModule
         }
     }
 
-    /// <summary>
-    ///     Registers the scoped transactional saga store resolved through the ambient SQLite transaction provider,
-    ///     bound as <see cref="ISagaStore" /> for the resolving scope. The singleton <see cref="SqliteSagaStore" />
-    ///     stays registered under its concrete type and remains the transactional store's internal fallback when no
-    ///     ambient transaction is active and the write mode allows immediate commit.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="connectionFactory">The connection factory the fallback store uses.</param>
-    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
     private static void RegisterAmbientTransactionalSagaStore(
         IModuleConfiguration configuration,
         SqliteConnectionFactory connectionFactory,
@@ -199,12 +168,6 @@ public sealed class SqliteSagaModule : ISagaStorageModule
             InstanceLifetime.Scoped));
     }
 
-    /// <summary>
-    ///     Creates the singleton SQLite saga store from the resolved database owner.
-    /// </summary>
-    /// <param name="services">The provider resolving the store.</param>
-    /// <param name="registration">The store registration carrying the configured options.</param>
-    /// <returns>The saga store.</returns>
     private static SqliteSagaStore CreateSagaStore(
         IServiceProvider services,
         SqliteSagaStoreRegistration registration)
@@ -218,14 +181,6 @@ public sealed class SqliteSagaModule : ISagaStorageModule
             services.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
-    /// <summary>
-    ///     Creates the scoped transactional saga store from the ambient provider in the resolving scope.
-    /// </summary>
-    /// <param name="services">The provider resolving the store.</param>
-    /// <param name="connectionFactory">The connection factory the fallback store uses.</param>
-    /// <param name="moduleBuilder">The configured SQLite saga module builder.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
-    /// <returns>The transactional saga store.</returns>
     private static SqliteTransactionalSagaStore CreateTransactionalSagaStore(
         IServiceProvider services,
         SqliteConnectionFactory connectionFactory,

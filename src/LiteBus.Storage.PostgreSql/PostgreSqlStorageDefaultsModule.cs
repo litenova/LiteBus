@@ -19,9 +19,6 @@ namespace LiteBus.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlStorageDefaultsModule : IModule
 {
-    /// <summary>
-    ///     The defaults builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlStorageDefaultsBuilder> _configure;
 
     /// <summary>

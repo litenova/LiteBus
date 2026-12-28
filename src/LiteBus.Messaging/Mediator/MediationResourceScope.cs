@@ -10,20 +10,10 @@ namespace LiteBus.Messaging.Mediator;
 /// </summary>
 internal sealed class MediationResourceScope : IDisposable, IAsyncDisposable
 {
-    /// <summary>
-    ///     Gets the dispatch scope that owns scoped handler instances.
-    /// </summary>
     private readonly IMessageDispatchScope _dispatchScope;
 
-    /// <summary>
-    ///     Tracks whether the resource scope has already been disposed.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MediationResourceScope" /> class.
-    /// </summary>
-    /// <param name="dispatchScope">The dispatch scope that owns scoped handler instances.</param>
     public MediationResourceScope(
         IMessageDispatchScope dispatchScope)
     {

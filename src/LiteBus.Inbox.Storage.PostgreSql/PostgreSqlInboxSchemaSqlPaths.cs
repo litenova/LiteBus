@@ -10,9 +10,6 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </remarks>
 public static class PostgreSqlInboxSchemaSqlPaths
 {
-    /// <summary>
-    ///     The repository-relative root folder for canonical SQL files in this package.
-    /// </summary>
     private const string Root = "src/LiteBus.Inbox.Storage.PostgreSql/Sql/";
 
     /// <summary>

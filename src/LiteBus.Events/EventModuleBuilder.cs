@@ -13,9 +13,6 @@ namespace LiteBus.Events;
 /// </summary>
 public sealed class EventModuleBuilder
 {
-    /// <summary>
-    ///     Event handler contracts accepted by event-specific discovery.
-    /// </summary>
     private static readonly HashSet<Type> HandlerContracts =
     [
         typeof(IEventHandler<>),
@@ -32,9 +29,6 @@ public sealed class EventModuleBuilder
         typeof(IEventCompletionHandler<>)
     ];
 
-    /// <summary>
-    ///     Gets the message registry to which event types are registered.
-    /// </summary>
     private readonly IMessageRegistry _messageRegistry;
 
     /// <summary>

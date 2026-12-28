@@ -69,9 +69,6 @@ namespace LiteBus.Commands.UnitOfWork;
 internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommandCompletionHandler
     where TUnitOfWork : class, IUnitOfWork
 {
-    /// <summary>
-    ///     The delays before the first, second and third retry of a post-commit idempotency completion.
-    /// </summary>
     private static readonly TimeSpan[] PostCommitRetryDelays =
     [
         TimeSpan.FromMilliseconds(50),
@@ -79,47 +76,18 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
         TimeSpan.FromMilliseconds(200)
     ];
 
-    /// <summary>
-    ///     Tells whether the mediation scope belongs to a command batch, or <see langword="null" /> when the handler
-    ///     was built without a batch context.
-    /// </summary>
     private readonly CommandBatchContext? _batchContext;
 
-    /// <summary>
-    ///     The commit listeners notified after the unit of work commits, in registration order.
-    /// </summary>
     private readonly IEnumerable<IUnitOfWorkCommitListener> _commitListeners;
 
-    /// <summary>
-    ///     Records post-commit work that failed without failing the mediation, such as an idempotency settlement that
-    ///     kept failing after its retries.
-    /// </summary>
     private readonly ILogger<CommandUnitOfWorkCompletionHandler<TUnitOfWork>> _logger;
 
-    /// <summary>
-    ///     Remembers which keys have been applied, or <see langword="null" /> when idempotency is not enabled.
-    /// </summary>
     private readonly IIdempotencyStore? _store;
 
-    /// <summary>
-    ///     Supplies the delay between post-commit idempotency completion retries.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The unit of work committed at the end of mediation.
-    /// </summary>
     private readonly TUnitOfWork _unitOfWork;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandUnitOfWorkCompletionHandler{TUnitOfWork}" /> class.
-    /// </summary>
-    /// <param name="unitOfWork">The unit of work committed at the end of mediation.</param>
-    /// <param name="store">Remembers which keys have been applied, or <see langword="null" /> when idempotency is not enabled.</param>
-    /// <param name="timeProvider">Supplies the delay between post-commit idempotency completion retries, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
-    /// <param name="logger">Records post-commit work that failed without failing the mediation, or <see langword="null" /> to discard it.</param>
-    /// <param name="commitListeners">The commit listeners notified after the unit of work commits, or <see langword="null" /> for none.</param>
-    /// <param name="batchContext">Tells whether the mediation scope belongs to a command batch, or <see langword="null" /> for a single mediation.</param>
     public CommandUnitOfWorkCompletionHandler(
         TUnitOfWork unitOfWork,
         IIdempotencyStore? store = null,
@@ -301,12 +269,6 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
         return ReleaseWithRetryAsync(store, pending);
     }
 
-    /// <summary>
-    ///     Releases the deferred idempotency claim after commit, retrying a failure three times before logging it.
-    /// </summary>
-    /// <param name="store">The idempotency store holding the claim.</param>
-    /// <param name="pending">The deferred settlement to release.</param>
-    /// <returns>A task representing the asynchronous release.</returns>
     private Task ReleaseWithRetryAsync(IIdempotencyStore store, PendingIdempotencySettlement pending)
     {
         return SettleWithRetryAsync(
@@ -315,13 +277,6 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
             pending.Claimed.Value);
     }
 
-    /// <summary>
-    ///     Executes a post-commit store settlement action, retrying a failure three times before logging it.
-    /// </summary>
-    /// <param name="settleAsync">The store settlement delegate to invoke.</param>
-    /// <param name="logFailure">The logger callback invoked when all retry attempts fail.</param>
-    /// <param name="key">The idempotency key being settled.</param>
-    /// <returns>A task representing the asynchronous settlement.</returns>
     private async Task SettleWithRetryAsync(
         Func<Task> settleAsync,
         Action<ILogger, string, Exception> logFailure,
@@ -381,14 +336,6 @@ internal sealed class CommandUnitOfWorkCompletionHandler<TUnitOfWork> : ICommand
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Reads the deferred idempotency settlement recorded for this mediation, when there is one.
-    /// </summary>
-    /// <param name="pending">When this method returns <see langword="true" />, the deferred settlement.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the mediation deferred a settlement; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool TryGetPendingSettlement([NotNullWhen(true)] out PendingIdempotencySettlement? pending)
     {
         pending = null;

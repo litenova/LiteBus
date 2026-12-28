@@ -33,14 +33,8 @@ namespace LiteBus.Messaging.Parsing;
 /// </remarks>
 internal static class ParsedMessageCompositionValidator
 {
-    /// <summary>
-    ///     The open generic contract a parser registers under, read from each pre-stage descriptor.
-    /// </summary>
     private static readonly Type ParserContractDefinition = typeof(IMessageParser<,>);
 
-    /// <summary>
-    ///     The open generic contract a handler requests, read from each handler constructor.
-    /// </summary>
     private static readonly Type ParsedMessageContractDefinition = typeof(IParsedMessage<>);
 
     /// <summary>
@@ -119,11 +113,6 @@ internal static class ParsedMessageCompositionValidator
         return requested;
     }
 
-    /// <summary>
-    ///     Enumerates every handler descriptor linked to a message, across all roles and both specificity levels.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor whose handlers are enumerated.</param>
-    /// <returns>Every handler that may run for the message.</returns>
     private static IEnumerable<IHandlerDescriptor> AllHandlers(IMessageDescriptor descriptor)
     {
         return ((IEnumerable<IHandlerDescriptor>) descriptor.Handlers)
@@ -140,12 +129,6 @@ internal static class ParsedMessageCompositionValidator
             .Concat(descriptor.IndirectRefusalMappers);
     }
 
-    /// <summary>
-    ///     Determines whether a constructor parameter requests a parsed payload.
-    /// </summary>
-    /// <param name="parameterType">The constructor parameter type to test.</param>
-    /// <param name="parsed">When this method returns <see langword="true" />, the requested payload type.</param>
-    /// <returns><see langword="true" /> when the parameter is an <see cref="IParsedMessage{TParsed}" />.</returns>
     private static bool IsParsedMessageRequest(Type parameterType, out Type parsed)
     {
         if (parameterType.IsGenericType
@@ -197,13 +180,6 @@ internal static class ParsedMessageCompositionValidator
                             && NormalizeParsedType(entry.ContractType.GetGenericArguments()[1]) == requested);
     }
 
-    /// <summary>
-    ///     Builds the composition error line for one requested payload with zero or several matching parsers.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor whose handler requests the payload.</param>
-    /// <param name="requested">The normalized requested payload type.</param>
-    /// <param name="matches">The parser descriptors producing that payload for this message.</param>
-    /// <returns>The offender line naming the message, the payload, and the parsers that matched.</returns>
     private static string BuildOffender(
         IMessageDescriptor descriptor,
         Type requested,
@@ -229,12 +205,6 @@ internal static class ParsedMessageCompositionValidator
                + $"'IParsedMessage<{requested.Name}>' {detail}";
     }
 
-    /// <summary>
-    ///     Determines whether a handler type requests a parsed payload through any public constructor.
-    /// </summary>
-    /// <param name="handlerType">The handler type to inspect.</param>
-    /// <param name="requested">The normalized requested payload type.</param>
-    /// <returns><see langword="true" /> when a constructor takes the parsed message contract.</returns>
     private static bool RequestsParsed(Type handlerType, Type requested)
     {
         return handlerType.GetConstructors()

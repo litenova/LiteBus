@@ -13,15 +13,8 @@ namespace LiteBus.Auditing.Engine;
 internal sealed class AuditCheckpointStore<TDocument> : IAuditCheckpointStore
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The durable chain operations checkpoints are read from. Held for the life of the adapter.
-    /// </summary>
     private readonly IAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditCheckpointStore{TDocument}" /> class.
-    /// </summary>
-    /// <param name="store">The durable chain operations checkpoints are read from.</param>
     internal AuditCheckpointStore(IAuditChainStore<TDocument> store)
     {
         ArgumentNullException.ThrowIfNull(store);

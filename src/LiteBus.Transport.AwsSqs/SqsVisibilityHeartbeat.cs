@@ -9,11 +9,6 @@ namespace LiteBus.Transport.AwsSqs;
 /// </summary>
 internal static class SqsVisibilityHeartbeat
 {
-    /// <summary>
-    ///     Computes the visibility extension interval for the configured visibility timeout.
-    /// </summary>
-    /// <param name="visibilityTimeoutSeconds">The SQS visibility timeout in seconds.</param>
-    /// <returns>Half the visibility timeout, or <see cref="TimeSpan.Zero" /> when the timeout is not positive.</returns>
     internal static TimeSpan ComputeExtensionInterval(int visibilityTimeoutSeconds)
     {
         if (visibilityTimeoutSeconds <= 0)

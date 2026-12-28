@@ -48,11 +48,6 @@ internal static class ModuleRegistration
         }
     }
 
-    /// <summary>
-    ///     Registers one handler type with scoped lifetime when it can be instantiated.
-    /// </summary>
-    /// <param name="configuration">The module configuration to register the handler with.</param>
-    /// <param name="handlerType">The closed handler type or open generic handler definition.</param>
     private static void RegisterHandlerType(IModuleConfiguration configuration, Type handlerType)
     {
         if (handlerType is { IsClass: true, IsAbstract: false })

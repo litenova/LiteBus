@@ -15,9 +15,6 @@ namespace LiteBus.Storage.Sqlite;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class SqliteDatabaseOwner<TModule> : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Indicates whether this owner disposes <see cref="ConnectionFactory" /> when disposed.
-    /// </summary>
     private readonly bool _ownsFactory;
 
     /// <summary>

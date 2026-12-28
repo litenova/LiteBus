@@ -14,11 +14,6 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
     where TContext : DbContext
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionContextLease{TContext}" /> class.
-    /// </summary>
-    /// <param name="context">The database context for this attempt.</param>
-    /// <param name="scope">The scope that owns the context, or <see langword="null" /> when the context factory owns it.</param>
     internal EfCoreProjectionContextLease(TContext context, IServiceScope? scope)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -27,14 +22,8 @@ internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
         Scope = scope;
     }
 
-    /// <summary>
-    ///     Gets the database context for this attempt.
-    /// </summary>
     internal TContext Context { get; }
 
-    /// <summary>
-    ///     Gets the scope that owns the context, or <see langword="null" /> when the context factory owns it.
-    /// </summary>
     internal IServiceScope? Scope { get; }
 
     /// <summary>
@@ -53,11 +42,6 @@ internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    ///     Creates the lease factory that opens one context per attempt from an EF Core context factory.
-    /// </summary>
-    /// <param name="dbContextFactory">The factory that creates one context per projection attempt.</param>
-    /// <returns>The delegate that leases one context per projection attempt.</returns>
     internal static Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> FromFactory(
         IDbContextFactory<TContext> dbContextFactory)
     {
@@ -67,11 +51,6 @@ internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
             await dbContextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false), null);
     }
 
-    /// <summary>
-    ///     Creates the lease factory that opens a fresh host scope and resolves the context for every retry attempt.
-    /// </summary>
-    /// <param name="scopeFactory">The host scope factory that opens one scope per projection attempt.</param>
-    /// <returns>The delegate that leases one scoped context per projection attempt.</returns>
     internal static Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> FromScopeFactory(
         IServiceScopeFactory scopeFactory)
     {
@@ -100,11 +79,6 @@ internal sealed class EfCoreProjectionContextLease<TContext> : IAsyncDisposable
         };
     }
 
-    /// <summary>
-    ///     Creates the lease factory that opens one context per attempt from a custom factory delegate.
-    /// </summary>
-    /// <param name="contextFactory">The delegate that creates one context per projection attempt.</param>
-    /// <returns>The delegate that leases one context per projection attempt.</returns>
     internal static Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> FromDelegate(
         Func<CancellationToken, Task<TContext>> contextFactory)
     {

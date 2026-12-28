@@ -14,14 +14,8 @@ namespace LiteBus.Inbox.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteInboxStoreRegistration
 {
-    /// <summary>
-    ///     The optional work signal shared with bound stores when immediate commit mode is active.
-    /// </summary>
     private readonly SqliteInboxWorkSignal? _workSignal;
 
-    /// <summary>
-    ///     The optional clock shared with bound stores created from this registration.
-    /// </summary>
     private readonly TimeProvider? _timeProvider;
 
     /// <summary>

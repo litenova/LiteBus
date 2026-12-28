@@ -33,9 +33,6 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteAuditRecordCanonicalizer : IAuditCanonicalizer<SqliteAuditRecord>
 {
-    /// <summary>
-    ///     The prefix that carries one entry of <see cref="SqliteAuditRecord.Properties" /> in the canonical form.
-    /// </summary>
     private const string PropertyKeyPrefix = "property:";
 
     /// <inheritdoc />

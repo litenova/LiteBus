@@ -15,24 +15,12 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlSagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The time provider used to stamp create and update timestamps.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The PostgreSQL data source used to open commands against the saga table.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The serializer used to convert saga state objects to JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     The quoted qualified saga table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
     /// <summary>
@@ -622,23 +610,11 @@ public sealed class PostgreSqlSagaStore : ISagaStore
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Opens one PostgreSQL connection for a single store operation.
-    /// </summary>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The open connection disposed by the caller.</returns>
     private async Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
         return await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Creates a command bound to a caller-owned connection and optional transaction.
-    /// </summary>
-    /// <param name="connection">The open connection that owns the command lifetime.</param>
-    /// <param name="transaction">The optional enclosing PostgreSQL transaction.</param>
-    /// <param name="sql">The SQL text.</param>
-    /// <returns>The initialized command.</returns>
     private static NpgsqlCommand CreateCommand(NpgsqlConnection connection, NpgsqlTransaction? transaction, string sql)
     {
         var command = new NpgsqlCommand(sql, connection);
@@ -646,11 +622,6 @@ public sealed class PostgreSqlSagaStore : ISagaStore
         return command;
     }
 
-    /// <summary>
-    ///     Adds correlation key parameters to one command.
-    /// </summary>
-    /// <param name="command">The command receiving parameters.</param>
-    /// <param name="correlation">The saga correlation.</param>
     private static void AddCorrelationKeyParameters(NpgsqlCommand command, SagaCorrelation correlation)
     {
         command.Parameters.AddWithValue("correlation_id", correlation.CorrelationId);
@@ -658,16 +629,6 @@ public sealed class PostgreSqlSagaStore : ISagaStore
         command.Parameters.AddWithValue("tenant_id", NormalizeTenantId(correlation.TenantId));
     }
 
-    /// <summary>
-    ///     Adds correlation, state, lifecycle state, and timestamp parameters to one command.
-    /// </summary>
-    /// <param name="command">The command receiving parameters.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="stateJson">The serialized state JSON.</param>
-    /// <param name="now">The current timestamp.</param>
-    /// <param name="appliedMessageId">The durable inbox message identifier applied by this save.</param>
-    /// <param name="status">The lifecycle state value persisted with the saga row.</param>
-    /// <param name="statusReason">The status reason persisted with the saga row.</param>
     private static void AddCorrelationParameters(
         NpgsqlCommand command,
         SagaCorrelation correlation,
@@ -687,13 +648,6 @@ public sealed class PostgreSqlSagaStore : ISagaStore
         command.Parameters.AddWithValue("now", now);
     }
 
-    /// <summary>
-    ///     Adds a nullable parameter with an explicit PostgreSQL type.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name without the SQL prefix.</param>
-    /// <param name="type">The PostgreSQL parameter type.</param>
-    /// <param name="value">The parameter value, or <see langword="null" /> to bind a database null.</param>
     private static void AddOptionalParameter(
         NpgsqlCommand command,
         string name,
@@ -704,23 +658,11 @@ public sealed class PostgreSqlSagaStore : ISagaStore
         parameter.Value = value ?? DBNull.Value;
     }
 
-    /// <summary>
-    ///     Preserves an omitted tenant filter while normalizing an explicit unscoped tenant.
-    /// </summary>
-    /// <param name="tenantId">The optional tenant filter.</param>
-    /// <returns>
-    ///     <see langword="null" /> when the query should include all tenants; otherwise, the normalized tenant identifier.
-    /// </returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : NormalizeTenantId(tenantId);
     }
 
-    /// <summary>
-    ///     Normalizes tenant identifiers for primary-key storage.
-    /// </summary>
-    /// <param name="tenantId">The tenant identifier.</param>
-    /// <returns>The normalized tenant identifier stored in saga rows.</returns>
     private static string NormalizeTenantId(string? tenantId)
     {
         return string.IsNullOrWhiteSpace(tenantId) ? string.Empty : tenantId;

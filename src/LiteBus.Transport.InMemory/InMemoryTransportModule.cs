@@ -9,9 +9,6 @@ namespace LiteBus.Transport.InMemory;
 /// </summary>
 public sealed class InMemoryTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the process-local transport settings configured by the application.
-    /// </summary>
     private readonly InMemoryTransportOptions _options;
 
     /// <summary>

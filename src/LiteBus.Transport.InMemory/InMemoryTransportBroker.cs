@@ -9,19 +9,10 @@ namespace LiteBus.Transport.InMemory;
 /// </summary>
 public sealed class InMemoryTransportBroker : IDisposable
 {
-    /// <summary>
-    ///     Gets the maximum number of unsettled deliveries admitted per destination.
-    /// </summary>
     private readonly int _destinationCapacity;
 
-    /// <summary>
-    ///     Tracks whether disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the destination endpoints keyed by destination name.
-    /// </summary>
     private readonly ConcurrentDictionary<string, InMemoryDestinationEndpoint> _endpoints =
         new(StringComparer.Ordinal);
 

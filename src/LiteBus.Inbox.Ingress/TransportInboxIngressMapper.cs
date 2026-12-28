@@ -81,13 +81,6 @@ internal static class TransportInboxIngressMapper
         return version;
     }
 
-    /// <summary>
-    ///     Resolves message identity metadata from the broker delivery id and optional LiteBus headers.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="mappingOptions">The ingress mapping policy applied to identity resolution.</param>
-    /// <returns>Supplied identity derived from the broker delivery id or LiteBus headers.</returns>
-    /// <exception cref="InboxIngressException">A stable broker delivery id is required but missing.</exception>
     private static MessageIdentity ResolveIdentity(
         TransportMessage message,
         TransportInboxIngressMappingOptions mappingOptions)
@@ -118,13 +111,6 @@ internal static class TransportInboxIngressMapper
         return new MessageIdentity.Supplied(CreateIdentityFromBrokerDeliveryId(message, brokerDeliveryId));
     }
 
-    /// <summary>
-    ///     Resolves idempotency metadata from the broker delivery id and optional LiteBus headers.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="mappingOptions">The ingress mapping policy applied to idempotency resolution.</param>
-    /// <returns>Keyed idempotency scoped to the broker delivery when a stable id is present.</returns>
-    /// <exception cref="InboxIngressException">A stable broker delivery id is required but missing.</exception>
     private static Idempotency ResolveIdempotency(
         TransportMessage message,
         TransportInboxIngressMappingOptions mappingOptions)
@@ -155,15 +141,6 @@ internal static class TransportInboxIngressMapper
         return new Idempotency.Keyed(CreateBrokerScopedIdempotencyKey(message, brokerDeliveryId));
     }
 
-    /// <summary>
-    ///     Resolves visibility metadata from the optional visible-after header when application headers are trusted.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="mappingOptions">The ingress mapping policy applied to visibility resolution.</param>
-    /// <returns>
-    ///     Deferred visibility when headers are trusted and a valid timestamp is present; otherwise immediate
-    ///     visibility. Distrusted visibility headers are ignored so a publisher cannot park a message in the future.
-    /// </returns>
     private static MessageVisibility ResolveVisibility(
         TransportMessage message,
         TransportInboxIngressMappingOptions mappingOptions)
@@ -220,12 +197,6 @@ internal static class TransportInboxIngressMapper
         return MessageTrace.None.Instance;
     }
 
-    /// <summary>
-    ///     Resolves tenant metadata from the optional tenant identifier header when application headers are trusted.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="mappingOptions">The ingress mapping policy applied to tenant resolution.</param>
-    /// <returns>Isolated tenant scope when trusted headers supply a tenant id; otherwise unscoped.</returns>
     private static TenantScope ResolveTenant(
         TransportMessage message,
         TransportInboxIngressMappingOptions mappingOptions)
@@ -242,11 +213,6 @@ internal static class TransportInboxIngressMapper
             : TenantScope.Unscoped.Instance;
     }
 
-    /// <summary>
-    ///     Parses the optional LiteBus message identifier header into a <see cref="Guid" />.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <returns>The message identifier, or <see langword="null" /> when the header is absent or invalid.</returns>
     private static Guid? TryGetMessageId(TransportMessage message)
     {
         var rawValue = TransportHeaderValues.GetString(message.Headers, TransportHeaders.MessageId) ?? message.MessageId;
@@ -259,12 +225,6 @@ internal static class TransportInboxIngressMapper
         return Guid.TryParse(rawValue, out var messageId) ? messageId : null;
     }
 
-    /// <summary>
-    ///     Gets the broker delivery identifier used for ingress identity and idempotency.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="mappingOptions">The ingress mapping policy that controls whether application headers are trusted.</param>
-    /// <returns>The broker delivery id, or <see langword="null" /> when none is available.</returns>
     private static string? TryGetBrokerDeliveryId(TransportMessage message, TransportInboxIngressMappingOptions mappingOptions)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -300,23 +260,12 @@ internal static class TransportInboxIngressMapper
         return CreateDeterministicGuid($"ingress-identity:{destination}:{brokerDeliveryId}");
     }
 
-    /// <summary>
-    ///     Creates a broker-scoped idempotency key for ingress deduplication on redelivery.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="brokerDeliveryId">The broker-scoped delivery identifier.</param>
-    /// <returns>The idempotency key stored with the accepted envelope.</returns>
     private static string CreateBrokerScopedIdempotencyKey(TransportMessage message, string brokerDeliveryId)
     {
         var destination = string.IsNullOrWhiteSpace(message.Destination) ? "unknown" : message.Destination;
         return $"ingress:{destination}:{brokerDeliveryId}";
     }
 
-    /// <summary>
-    ///     Creates a deterministic GUID from a stable string value.
-    /// </summary>
-    /// <param name="value">The input string hashed into a GUID.</param>
-    /// <returns>A name-based GUID suitable for supplied identity metadata.</returns>
     private static Guid CreateDeterministicGuid(string value)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
@@ -327,11 +276,6 @@ internal static class TransportInboxIngressMapper
         return new Guid(guidBytes);
     }
 
-    /// <summary>
-    ///     Parses the optional visible-after header into a UTC timestamp.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <returns>The visible-after timestamp, or <see langword="null" /> when the header is absent or invalid.</returns>
     private static DateTimeOffset? TryGetVisibleAfter(TransportMessage message)
     {
         var rawValue = TransportHeaderValues.GetString(message.Headers, TransportHeaders.VisibleAfter);
@@ -346,11 +290,6 @@ internal static class TransportInboxIngressMapper
             : null;
     }
 
-    /// <summary>
-    ///     Parses the optional relative visibility delay header into a <see cref="TimeSpan" />.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <returns>The relative delay, or <see langword="null" /> when the header is absent or invalid.</returns>
     private static TimeSpan? TryGetVisibleAfterDelay(TransportMessage message)
     {
         var rawValue = TransportHeaderValues.GetString(message.Headers, TransportHeaders.VisibleAfterDelay);

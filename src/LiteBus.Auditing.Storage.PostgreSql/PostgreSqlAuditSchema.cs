@@ -64,14 +64,8 @@ public static class PostgreSqlAuditSchema
     /// </summary>
     public const string ComponentName = "audit";
 
-    /// <summary>
-    ///     The maximum time to wait for another session to finish schema bootstrap.
-    /// </summary>
     private static readonly TimeSpan LockTimeout = TimeSpan.FromMinutes(2);
 
-    /// <summary>
-    ///     The delay between checks while waiting for another session to finish schema bootstrap.
-    /// </summary>
     private static readonly TimeSpan LockPollInterval = TimeSpan.FromMilliseconds(200);
 
     /// <summary>
@@ -187,15 +181,6 @@ public static class PostgreSqlAuditSchema
             $"Schema validation succeeded for {ComponentName} table '{options.SchemaName}.{options.TableName}'.");
     }
 
-    /// <summary>
-    ///     Creates the schema when missing, ensures indexes, and records version metadata while holding the advisory
-    ///     lock.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection holding the advisory lock.</param>
-    /// <param name="options">The schema and table options.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when bootstrap finishes.</returns>
     private static async Task ApplyEnsureAsync(
         NpgsqlConnection connection,
         PostgreSqlAuditStoreOptions options,
@@ -238,14 +223,6 @@ public static class PostgreSqlAuditSchema
         }
     }
 
-    /// <summary>
-    ///     Waits until another session finishes schema bootstrap or the wait times out.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="options">The schema and table options.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
-    /// <param name="cancellationToken">A token used to cancel the wait.</param>
-    /// <returns>A task that completes when the schema reaches the expected version.</returns>
     private static async Task WaitForExpectedVersionAsync(
         NpgsqlConnection connection,
         PostgreSqlAuditStoreOptions options,
@@ -293,16 +270,6 @@ public static class PostgreSqlAuditSchema
             $"'{options.SchemaName}.{options.TableName}' to reach version {CurrentSchemaVersion}.");
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when the audit tables already match the expected schema version.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="options">The schema and table options.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>
-    ///     <see langword="true" /> when metadata or table shape indicate the expected version; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static async Task<bool> IsAtExpectedVersionAsync(
         NpgsqlConnection connection,
         PostgreSqlAuditStoreOptions options,
@@ -340,15 +307,6 @@ public static class PostgreSqlAuditSchema
         return true;
     }
 
-    /// <summary>
-    ///     Validates one audit table shape and recorded schema version against the current package release.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="options">The schema and table options.</param>
-    /// <param name="target">The table and its required columns and indexes.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     private static async Task ValidateTableAsync(
         NpgsqlConnection connection,
         PostgreSqlAuditStoreOptions options,
@@ -431,14 +389,6 @@ public static class PostgreSqlAuditSchema
         }
     }
 
-    /// <summary>
-    ///     Fails bootstrap when an existing audit table does not match the current column contract.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection holding the advisory lock.</param>
-    /// <param name="target">The table and its required columns and indexes.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when the table matches.</returns>
     private static async Task ThrowWhenTableDriftedAsync(
         NpgsqlConnection connection,
         AuditTableTarget target,
@@ -472,14 +422,6 @@ public static class PostgreSqlAuditSchema
         }
     }
 
-    /// <summary>
-    ///     Builds the drift exception for one audit table and logs it.
-    /// </summary>
-    /// <param name="target">The table that failed validation.</param>
-    /// <param name="actualVersion">The schema version recorded in metadata, if any.</param>
-    /// <param name="details">Additional validation details.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
-    /// <returns>The drift exception.</returns>
     private static PostgreSqlSchemaDriftException Drift(
         AuditTableTarget target,
         int? actualVersion,
@@ -499,11 +441,6 @@ public static class PostgreSqlAuditSchema
         return exception;
     }
 
-    /// <summary>
-    ///     Creates the table targets validated and versioned by audit schema bootstrap.
-    /// </summary>
-    /// <param name="options">The schema and table options.</param>
-    /// <returns>The records, heads, and checkpoints targets.</returns>
     private static IReadOnlyList<AuditTableTarget> CreateTargets(PostgreSqlAuditStoreOptions options)
     {
         return
@@ -533,12 +470,6 @@ public static class PostgreSqlAuditSchema
         ];
     }
 
-    /// <summary>
-    ///     Finds the required columns a table does not carry.
-    /// </summary>
-    /// <param name="columns">The column data types read from the table, keyed by column name.</param>
-    /// <param name="requiredColumns">The required column names.</param>
-    /// <returns>The required columns the table does not carry.</returns>
     private static List<string> FindMissingColumns(
         IReadOnlyDictionary<string, string> columns,
         IReadOnlyList<string> requiredColumns)
@@ -556,11 +487,6 @@ public static class PostgreSqlAuditSchema
         return missing;
     }
 
-    /// <summary>
-    ///     Finds the columns whose database type is not part of the current schema contract.
-    /// </summary>
-    /// <param name="columns">The column data types read from the table, keyed by column name.</param>
-    /// <returns>One entry per mismatched column.</returns>
     private static List<string> FindTypeMismatches(IReadOnlyDictionary<string, string> columns)
     {
         List<string> mismatches = [];
@@ -594,16 +520,6 @@ public static class PostgreSqlAuditSchema
         return (key1, key2);
     }
 
-    /// <summary>
-    ///     Attempts to acquire a session advisory lock for the supplied keys.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="key1">The first advisory lock key.</param>
-    /// <param name="key2">The second advisory lock key.</param>
-    /// <param name="cancellationToken">A token used to cancel the attempt.</param>
-    /// <returns>
-    ///     <see langword="true" /> when acquisition succeeded; otherwise, <see langword="false" />.
-    /// </returns>
     private static async Task<bool> TryAcquireLockAsync(
         NpgsqlConnection connection,
         int key1,
@@ -618,13 +534,6 @@ public static class PostgreSqlAuditSchema
         return (bool) (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
-    /// <summary>
-    ///     Releases a session advisory lock held for the supplied keys.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection holding the lock.</param>
-    /// <param name="key1">The first advisory lock key.</param>
-    /// <param name="key2">The second advisory lock key.</param>
-    /// <returns>A task that completes when the lock is released.</returns>
     private static async Task ReleaseLockAsync(NpgsqlConnection connection, int key1, int key2)
     {
         using var command = connection.CreateCommand();
@@ -634,13 +543,6 @@ public static class PostgreSqlAuditSchema
         await command.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Returns whether a table exists as a base table.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="table">The table to look up.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns><see langword="true" /> when the table exists; otherwise, <see langword="false" />.</returns>
     private static async Task<bool> TableExistsAsync(
         NpgsqlConnection connection,
         PostgreSqlTableReference table,
@@ -662,13 +564,6 @@ public static class PostgreSqlAuditSchema
         return (bool) (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
-    /// <summary>
-    ///     Reads the column names and data types of a table.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="table">The table to inspect.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The data types keyed by column name.</returns>
     private static async Task<IReadOnlyDictionary<string, string>> GetColumnDataTypesAsync(
         NpgsqlConnection connection,
         PostgreSqlTableReference table,
@@ -697,14 +592,6 @@ public static class PostgreSqlAuditSchema
         return columns;
     }
 
-    /// <summary>
-    ///     Returns whether an index exists on a table.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="table">The table carrying the index.</param>
-    /// <param name="indexName">The unquoted index name as stored in <c>pg_indexes.indexname</c>.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns><see langword="true" /> when the index exists; otherwise, <see langword="false" />.</returns>
     private static async Task<bool> IndexExistsAsync(
         NpgsqlConnection connection,
         PostgreSqlTableReference table,
@@ -728,14 +615,6 @@ public static class PostgreSqlAuditSchema
         return (bool) (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
-    /// <summary>
-    ///     Returns the recorded schema version, or <c>0</c> when no row exists or the metadata table is missing.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="tableName">The unquoted table name of the store table.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The recorded schema version, or <c>0</c> when no version row exists.</returns>
     private static async Task<int> GetRecordedVersionAsync(
         NpgsqlConnection connection,
         PostgreSqlAuditStoreOptions options,
@@ -766,16 +645,6 @@ public static class PostgreSqlAuditSchema
         return ConvertVersionResult(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
     }
 
-    /// <summary>
-    ///     Records the applied schema version for one audit table.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="tableName">The unquoted table name of the store table.</param>
-    /// <param name="version">The schema version to record.</param>
-    /// <param name="appliedAt">The timestamp stored with the version row.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when the version row is written.</returns>
     private static async Task SetRecordedVersionAsync(
         NpgsqlConnection connection,
         PostgreSqlAuditStoreOptions options,
@@ -803,14 +672,6 @@ public static class PostgreSqlAuditSchema
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Converts a schema version scalar read from the metadata row to a version number.
-    /// </summary>
-    /// <param name="result">The scalar value read from the metadata row, or <see langword="null" /> when no row exists.</param>
-    /// <returns>The recorded schema version, or <c>0</c> when no version row exists.</returns>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     The recorded value is not an <c>int</c>, <c>long</c>, <c>short</c>, or <c>decimal</c>.
-    /// </exception>
     private static int ConvertVersionResult(object? result)
     {
         return result switch
@@ -827,13 +688,6 @@ public static class PostgreSqlAuditSchema
         };
     }
 
-    /// <summary>
-    ///     Executes one SQL batch on an open connection.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="sql">The SQL batch text.</param>
-    /// <param name="cancellationToken">A token used to cancel the execution.</param>
-    /// <returns>A task that completes when the batch runs.</returns>
     private static async Task ExecuteScriptAsync(
         NpgsqlConnection connection,
         string sql,

@@ -96,23 +96,12 @@ public static class IdempotencyKeyEndpointExtensions
         return builder;
     }
 
-    /// <summary>
-    ///     Validates the filter options once at registration, so a misconfigured endpoint fails at startup rather than
-    ///     on its first request.
-    /// </summary>
-    /// <param name="options">The configured filter options.</param>
     private static void ValidateOptions(IdempotencyKeyFilterOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(options.HeaderName);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxKeyLength);
     }
 
-    /// <summary>
-    ///     Reads the configured header value, or reports that no usable key arrived.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="options">The filter options naming the header.</param>
-    /// <returns>The trimmed key, or <see langword="null" /> when the header is absent or blank.</returns>
     private static string? ReadHeaderKey(HttpContext httpContext, IdempotencyKeyFilterOptions options)
     {
         var values = httpContext.Request.Headers[options.HeaderName];
@@ -127,12 +116,6 @@ public static class IdempotencyKeyEndpointExtensions
         return string.IsNullOrEmpty(key) ? null : key;
     }
 
-    /// <summary>
-    ///     Creates the problem response used when a required header is missing or blank.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="options">The filter options naming the header.</param>
-    /// <returns>The missing-key problem response.</returns>
     private static IResult CreateMissingKeyProblem(HttpContext httpContext, IdempotencyKeyFilterOptions options)
     {
         return IdempotencyProblemResponses.Problem(
@@ -143,12 +126,6 @@ public static class IdempotencyKeyEndpointExtensions
             "urn:litebus:idempotency:missing-key");
     }
 
-    /// <summary>
-    ///     Creates the problem response used when the header value exceeds the configured maximum length.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="options">The filter options carrying the length limit.</param>
-    /// <returns>The key-too-long problem response.</returns>
     private static IResult CreateKeyTooLongProblem(HttpContext httpContext, IdempotencyKeyFilterOptions options)
     {
         return IdempotencyProblemResponses.Problem(

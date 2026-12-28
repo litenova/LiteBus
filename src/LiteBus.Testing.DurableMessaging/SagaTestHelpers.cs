@@ -23,9 +23,6 @@ namespace LiteBus.Testing;
 /// </remarks>
 public static class SagaTestHelpers
 {
-    /// <summary>
-    ///     The maximum number of capture-and-deliver passes one due-wakeup run performs before it fails.
-    /// </summary>
     private const int MaxWakeupPasses = 64;
 
     /// <summary>

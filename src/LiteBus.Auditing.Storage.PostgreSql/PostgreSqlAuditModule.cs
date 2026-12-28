@@ -34,9 +34,6 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlAuditModule : IModule
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlAuditModuleBuilder> _builder;
 
     /// <summary>
@@ -89,12 +86,6 @@ public sealed class PostgreSqlAuditModule : IModule
         });
     }
 
-    /// <summary>
-    ///     Builds the audit store from the shared PostgreSQL defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL audit module builder.</param>
-    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         PostgreSqlAuditModuleBuilder moduleBuilder,
@@ -110,17 +101,6 @@ public sealed class PostgreSqlAuditModule : IModule
             sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
     }
 
-    /// <summary>
-    ///     Registers the PostgreSQL audit store and its hosting entries from a resolved data source.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL audit module builder.</param>
-    /// <param name="dataSource">The data source the store uses.</param>
-    /// <param name="ownsDataSource">
-    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlAuditModuleBuilder moduleBuilder,

@@ -11,9 +11,6 @@ namespace LiteBus.Messaging;
 /// <typeparam name="TDescriptor">The handler descriptor type.</typeparam>
 public sealed class LazyHandlerCollection<THandler, TDescriptor> : ILazyHandlerCollection<THandler, TDescriptor> where TDescriptor : IHandlerDescriptor
 {
-    /// <summary>
-    ///     Backing list of lazy handler entries in registration order.
-    /// </summary>
     private readonly List<LazyHandler<THandler, TDescriptor>> _list;
 
     /// <summary>

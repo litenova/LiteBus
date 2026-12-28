@@ -61,10 +61,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers domain event subjects, decisions, and subscriptions for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var state = new CompilationState(LiteBusCompilationCache.Get(context.Compilation));
@@ -89,11 +85,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
             endContext => AnalyzeCompilationEnd(endContext, state));
     }
 
-    /// <summary>
-    ///     Records required decisions and explicit per-type decisions performed by one invocation node.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="state">The per-compilation decision and subscription facts.</param>
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, CompilationState state)
     {
         if (context.Node is not InvocationExpressionSyntax invocation)
@@ -130,12 +121,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Determines whether the invoked method runs on the outbox module builder.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="builder">The outbox module builder symbol, when the compilation references it.</param>
-    /// <returns><see langword="true" /> when the method runs on the outbox module builder; otherwise, <see langword="false" />.</returns>
     private static bool IsOutboxBuilderMethod(IMethodSymbol method, INamedTypeSymbol? builder)
     {
         return builder is not null &&
@@ -234,12 +219,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Determines whether the type implements the domain event marker of this rule.
-    /// </summary>
-    /// <param name="symbol">The declared type symbol.</param>
-    /// <param name="domainEvent">The event symbol, when the compilation references it.</param>
-    /// <returns><see langword="true" /> when the type implements the event; otherwise, <see langword="false" />.</returns>
     private static bool ImplementsEvent(INamedTypeSymbol symbol, INamedTypeSymbol? domainEvent)
     {
         if (domainEvent is null)
@@ -258,11 +237,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the type names a type parameter anywhere in its shape.
-    /// </summary>
-    /// <param name="type">The candidate event type symbol.</param>
-    /// <returns><see langword="true" /> when the type is or contains a type parameter; otherwise, <see langword="false" />.</returns>
     private static bool ContainsTypeParameter(ITypeSymbol type)
     {
         if (type is ITypeParameterSymbol)
@@ -289,11 +263,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Reports declared domain event types with no outbox decision while required decisions are on.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="state">The per-compilation decision and subscription facts.</param>
     private static void AnalyzeCompilationEnd(CompilationAnalysisContext context, CompilationState state)
     {
         if (state.Candidates.IsEmpty)
@@ -364,11 +333,6 @@ public sealed class UndecidedDomainEventAnalyzer : DiagnosticAnalyzer
         return state.RequireFound > 0;
     }
 
-    /// <summary>
-    ///     Determines whether a configured option value enables reporting.
-    /// </summary>
-    /// <param name="value">The raw configuration value.</param>
-    /// <returns><see langword="true" /> when the value is <c>true</c>, ignoring case and surrounding whitespace; otherwise, <see langword="false" />.</returns>
     private static bool IsEnabledOptionValue(string value)
     {
         return string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);

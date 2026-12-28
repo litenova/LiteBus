@@ -35,9 +35,6 @@ namespace LiteBus.Inbox;
 /// </remarks>
 public sealed class PipelinedInboxProcessor : IInboxProcessor
 {
-    /// <summary>
-    ///     Gets the shared pipelined processor engine configured for inbox envelopes.
-    /// </summary>
     private readonly PipelinedMessageProcessor<InboxEnvelope, InboxProcessorOptions> _processor;
 
     /// <summary>

@@ -14,44 +14,20 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
 {
-    /// <summary>
-    ///     Gets the connection manager used to open the consumer channel.
-    /// </summary>
     private readonly IAmqpConnectionManager _connectionManager;
 
-    /// <summary>
-    ///     Serializes start and stop operations on the consumer channel.
-    /// </summary>
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the active consumer channel, if the consume loop has started.
-    /// </summary>
     private IChannel? _consumerChannel;
 
-    /// <summary>
-    ///     Gets the broker-assigned consumer tag for the active subscription.
-    /// </summary>
     private string? _consumerTag;
 
-    /// <summary>
-    ///     Gets the queue name for the active subscription when consuming through <see cref="IMessageConsumer" />.
-    /// </summary>
     private string? _activeQueueName;
 
-    /// <summary>
-    ///     Gets the cancellation source used to stop delivery processing for the active subscription.
-    /// </summary>
     private CancellationTokenSource? _consumeCts;
 
-    /// <summary>
-    ///     Signals when the active consume loop stops because of shutdown, cancellation, or channel failure.
-    /// </summary>
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
@@ -86,13 +62,6 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
         await StartCoreAsync(options, boundedHandler, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Starts the consume loop with an already admission-bounded handler.
-    /// </summary>
-    /// <param name="options">The queue, prefetch, and declaration settings for the subscription.</param>
-    /// <param name="boundedHandler">The admission-bounded delivery handler.</param>
-    /// <param name="cancellationToken">A token that cancels subscription startup.</param>
-    /// <returns>A task that completes when the subscription is active.</returns>
     private async Task StartCoreAsync(
         AmqpConsumerOptions options,
         Func<AmqpReceivedMessage, CancellationToken, Task> boundedHandler,
@@ -391,11 +360,6 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
         };
     }
 
-    /// <summary>
-    ///     Maps an AMQP delivery to the transport-neutral message model.
-    /// </summary>
-    /// <param name="message">The received AMQP delivery.</param>
-    /// <returns>The transport message passed to generic consumer handlers.</returns>
     private TransportMessage ToTransportMessage(AmqpReceivedMessage message)
     {
         return new TransportMessage
@@ -413,19 +377,11 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
         };
     }
 
-    /// <summary>
-    ///     Creates a new task source used to observe consumer shutdown.
-    /// </summary>
-    /// <returns>The task source for the current consume session.</returns>
     private static TaskCompletionSource CreateStoppedTaskSource()
     {
         return new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    /// <summary>
-    ///     Marks the current consume session as stopped.
-    /// </summary>
-    /// <param name="exception">The broker failure that stopped the session, when one was supplied.</param>
     private void SignalStopped(Exception? exception = null)
     {
         if (exception is not null)
@@ -437,25 +393,12 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
         _stoppedTcs.TrySetResult();
     }
 
-    /// <summary>
-    ///     Handles broker-initiated channel shutdown so callers can restart the consumer.
-    /// </summary>
-    /// <param name="sender">The channel that shut down.</param>
-    /// <param name="args">The shutdown details supplied by the broker.</param>
-    /// <returns>A completed task.</returns>
     private Task OnChannelShutdownAsync(object? sender, ShutdownEventArgs args)
     {
         SignalStopped(args.Exception);
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    ///     Creates the public delivery model exposed to consumer handlers.
-    /// </summary>
-    /// <param name="channel">The channel used to acknowledge the delivery.</param>
-    /// <param name="delivery">The broker delivery event arguments.</param>
-    /// <param name="settlement">The settlement tracker shared with the failure-path requeue for the delivery.</param>
-    /// <returns>The received message with settlement-guarded acknowledgement delegates attached.</returns>
     private AmqpReceivedMessage CreateReceivedMessage(
         IChannel channel,
         BasicDeliverEventArgs delivery,
@@ -527,11 +470,6 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
         };
     }
 
-    /// <summary>
-    ///     Copies broker headers into a read-only dictionary for handlers.
-    /// </summary>
-    /// <param name="headers">The optional AMQP headers dictionary.</param>
-    /// <returns>A read-only header dictionary.</returns>
     private static Dictionary<string, object?> CopyHeaders(IDictionary<string, object?>? headers)
     {
         if (headers is null || headers.Count == 0)
@@ -542,11 +480,6 @@ public sealed class AmqpConsumer : IAmqpConsumer, IMessageConsumer
         return new Dictionary<string, object?>(headers, StringComparer.Ordinal);
     }
 
-    /// <summary>
-    ///     Copies queue declaration arguments into a mutable dictionary when supplied.
-    /// </summary>
-    /// <param name="arguments">The optional queue arguments.</param>
-    /// <returns>A queue argument dictionary, or <see langword="null" /> when none were supplied.</returns>
     private static Dictionary<string, object?>? CopyQueueArguments(IReadOnlyDictionary<string, object?>? arguments)
     {
         if (arguments is null || arguments.Count == 0)

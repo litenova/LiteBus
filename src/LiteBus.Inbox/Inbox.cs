@@ -22,14 +22,8 @@ namespace LiteBus.Inbox;
 /// </remarks>
 public sealed class Inbox : IInbox
 {
-    /// <summary>
-    ///     Gets the shared acceptance pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly InboxAcceptanceService _acceptanceService;
 
-    /// <summary>
-    ///     Gets the inbox store used to persist newly accepted envelopes.
-    /// </summary>
     private readonly IInboxStore _store;
 
     /// <summary>

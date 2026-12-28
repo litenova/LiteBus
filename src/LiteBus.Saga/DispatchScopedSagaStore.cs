@@ -25,16 +25,8 @@ namespace LiteBus.Saga;
 /// </remarks>
 internal sealed class DispatchScopedSagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The root provider the singleton hook was constructed from, used to find the dispatch scope factory and, when
-    ///     no factory is registered, to resolve the store directly.
-    /// </summary>
     private readonly IServiceProvider _rootProvider;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DispatchScopedSagaStore" /> class.
-    /// </summary>
-    /// <param name="rootProvider">The root provider used to resolve dispatch scopes and, without one, the store itself.</param>
     internal DispatchScopedSagaStore(IServiceProvider rootProvider)
     {
         ArgumentNullException.ThrowIfNull(rootProvider);
@@ -136,11 +128,6 @@ internal sealed class DispatchScopedSagaStore : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Resolves the store for one operation, opening a dispatch scope when a scope factory is registered.
-    /// </summary>
-    /// <returns>The resolved store and the scope to dispose after the operation, or <see langword="null" /> for the root provider.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">Thrown when no saga store is registered.</exception>
     private (ISagaStore Store, IMessageDispatchScope? Scope) ResolveStore()
     {
         if (_rootProvider.GetService(typeof(IMessageDispatchScopeFactory)) is IMessageDispatchScopeFactory factory)
@@ -163,11 +150,6 @@ internal sealed class DispatchScopedSagaStore : ISagaStore
         return (rootStore, null);
     }
 
-    /// <summary>
-    ///     Disposes one dispatch scope opened for a store operation.
-    /// </summary>
-    /// <param name="scope">The scope to dispose, or <see langword="null" /> when the root provider resolved the store.</param>
-    /// <returns>A task that completes when the scope is disposed.</returns>
     private static async Task DisposeScopeAsync(IMessageDispatchScope? scope)
     {
         if (scope is not null)

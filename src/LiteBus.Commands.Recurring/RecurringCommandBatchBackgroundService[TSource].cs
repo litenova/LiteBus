@@ -67,52 +67,23 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroundService, IRecurringCommandRun
     where TSource : class, IRecurringCommandBatchSource
 {
-    /// <summary>
-    ///     The lifecycle and timing settings for this loop.
-    /// </summary>
     private readonly RecurringCommandHostOptions _options;
 
-    /// <summary>
-    ///     Recognizes an optimistic-concurrency conflict thrown by an item send, or null to treat every exception as a
-    ///     failure.
-    /// </summary>
     private readonly Func<Exception, bool>? _isConcurrencyConflict;
 
-    /// <summary>
-    ///     The identity batch source reads run under.
-    /// </summary>
     private readonly ExecutionIdentity _sourceIdentity;
 
-    /// <summary>
-    ///     Opens the loop scope once when the loop starts, and a fresh scope for the source on each pass.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _scopeFactory;
 
-    /// <summary>
-    ///     Supplies the delay between passes.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Records pass failures and lifecycle transitions.
-    /// </summary>
     private readonly ILogger<RecurringCommandBatchBackgroundService<TSource>> _logger;
 
-    /// <summary>
-    ///     Builds the stable key identifying one scheduled occurrence.
-    /// </summary>
     private readonly IRecurringOccurrenceKey _occurrenceKey;
 
-    /// <summary>
-    ///     The name identifying this batch source in lease and occurrence records.
-    /// </summary>
     private readonly string _loopName;
 
-    /// <summary>
-    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
-    /// </summary>
     private readonly RecurringCommandDueRun _dueRun;
-
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringCommandBatchBackgroundService{TSource}" /> class.
@@ -173,15 +144,6 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
         await _dueRun.RunAsync(runScope.ServiceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the command mediators from the loop's scope and returns the pass that sends one batch from the
-    ///     source.
-    /// </summary>
-    /// <param name="serviceProvider">The service provider of the loop's scope.</param>
-    /// <returns>The pass, which reports whether the batch asked for more work.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">
-    ///     No <see cref="ICommandMediator" /> or no <see cref="ICommandBatchMediator" /> is registered.
-    /// </exception>
     private Func<CancellationToken, Task<bool>> CreatePass(IServiceProvider serviceProvider)
     {
         var mediator = (ICommandMediator?) serviceProvider.GetService(typeof(ICommandMediator));
@@ -199,22 +161,6 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
         return cancellationToken => SendBatchOnceAsync(mediator, batchMediator, cancellationToken);
     }
 
-    /// <summary>
-    ///     Reads one batch from a fresh source scope and sends it through the mediators resolved when the loop
-    ///     started, as one atomic batch or one item at a time according to the batch.
-    /// </summary>
-    /// <param name="mediator">The command mediator resolved once when the loop started.</param>
-    /// <param name="batchMediator">The batch mediator resolved once when the loop started.</param>
-    /// <param name="cancellationToken">A token that stops the pass when the host shuts down or the lease is lost.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the batch sent without failure and reported more work through
-    ///     <see cref="IRecurringWorkReport" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="mediator" /> or <paramref name="batchMediator" /> is <see langword="null" />.
-    /// </exception>
-    /// <exception cref="LiteBusDependencyResolutionException">No <typeparamref name="TSource" /> is registered.</exception>
-    /// <exception cref="InvalidOperationException"><typeparamref name="TSource" /> returned no batch.</exception>
     private async Task<bool> SendBatchOnceAsync(
         ICommandMediator mediator,
         ICommandBatchMediator batchMediator,
@@ -263,22 +209,6 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
         return await SendAtomicAsync(batchMediator, batch, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Sends the batch as one atomic batch through the batch mediator resolved when the loop started.
-    /// </summary>
-    /// <param name="batchMediator">The batch mediator resolved once when the loop started.</param>
-    /// <param name="batch">The batch one pass sends.</param>
-    /// <param name="cancellationToken">A token that stops the pass when the host shuts down or the lease is lost.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the batch committed and reported more work through
-    ///     <see cref="IRecurringWorkReport" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="batchMediator" /> or <paramref name="batch" /> is <see langword="null" />.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    ///     The batch holds no command at some index, or its items carry more than one identity.
-    /// </exception>
     private async Task<bool> SendAtomicAsync(
         ICommandBatchMediator batchMediator,
         RecurringCommandBatch batch,
@@ -363,21 +293,6 @@ public sealed class RecurringCommandBatchBackgroundService<TSource> : IBackgroun
             $"The batch from '{sourceName}' was refused at index {failedIndex} ('{commandTypeName}') and rolled back.");
     }
 
-    /// <summary>
-    ///     Sends the batch one item at a time through the command mediator resolved when the loop started, each item
-    ///     with its own identity.
-    /// </summary>
-    /// <param name="mediator">The command mediator resolved once when the loop started.</param>
-    /// <param name="batch">The batch one pass sends.</param>
-    /// <param name="cancellationToken">A token that stops the pass when the host shuts down or the lease is lost.</param>
-    /// <returns>
-    ///     <see langword="true" /> when no item failed and the batch reported more work through
-    ///     <see cref="IRecurringWorkReport" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="mediator" /> or <paramref name="batch" /> is <see langword="null" />.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">The batch holds no command at some index.</exception>
     private async Task<bool> SendPerItemAsync(
         ICommandMediator mediator,
         RecurringCommandBatch batch,

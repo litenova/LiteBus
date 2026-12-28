@@ -60,14 +60,6 @@ public sealed class MessageSerializationException : Exception
     /// </summary>
     public string Operation { get; }
 
-    /// <summary>
-    ///     Builds the exception message from the available contract or type context.
-    /// </summary>
-    /// <param name="messageTypeName">The CLR message type name, when known.</param>
-    /// <param name="contractName">The contract name, when known.</param>
-    /// <param name="contractVersion">The contract version, when known.</param>
-    /// <param name="operation">The serialization operation name.</param>
-    /// <returns>The formatted exception message.</returns>
     private static string BuildMessage(
         string? messageTypeName,
         string? contractName,

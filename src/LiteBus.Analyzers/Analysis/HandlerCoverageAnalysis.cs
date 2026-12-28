@@ -12,17 +12,6 @@ namespace LiteBus.Analyzers.Analysis;
 /// </summary>
 internal static class HandlerCoverageAnalysis
 {
-    /// <summary>
-    ///     Gets the message types of one kind declared in referenced assemblies that name the analyzed compilation
-    ///     and lack a main handler.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <param name="kind">The message kind to collect.</param>
-    /// <param name="mainHandlers">The discovered main handler registrations.</param>
-    /// <param name="openGenericHandlers">The discovered open generic main handler type definitions.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The unhandled referenced message types, ordered by assembly and metadata name.</returns>
     internal static ImmutableArray<INamedTypeSymbol> GetUnhandledReferencedMessages(
         Compilation compilation,
         LiteBusTypeCache typeCache,

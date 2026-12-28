@@ -15,29 +15,14 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncDisposable
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by exchange or default-exchange route.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the connection manager used to open publish channels.
-    /// </summary>
     private readonly IAmqpConnectionManager _connectionManager;
 
-    /// <summary>
-    ///     Serializes publish operations on the shared publish channel.
-    /// </summary>
     private readonly SemaphoreSlim _publishGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposeState;
 
-    /// <summary>
-    ///     Gets the lazily created channel reused for publications.
-    /// </summary>
     private IChannel? _publishChannel;
 
     /// <summary>
@@ -219,11 +204,6 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
         }
     }
 
-    /// <summary>
-    ///     Gets the reusable publish channel, creating it when needed.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel channel creation.</param>
-    /// <returns>The open publish channel.</returns>
     private async Task<IChannel> GetPublishChannelAsync(CancellationToken cancellationToken)
     {
         if (_publishChannel is { IsOpen: true })
@@ -241,11 +221,6 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
         return _publishChannel;
     }
 
-    /// <summary>
-    ///     Creates AMQP message properties from the publish request.
-    /// </summary>
-    /// <param name="request">The publish request containing body metadata and headers.</param>
-    /// <returns>The AMQP basic properties for the publication.</returns>
     private static BasicProperties CreateBasicProperties(AmqpPublishRequest request)
     {
         var properties = new BasicProperties
@@ -277,11 +252,6 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
             : string.Concat("amqp:exchange:", request.Exchange);
     }
 
-    /// <summary>
-    ///     Copies request headers into a mutable dictionary suitable for AMQP message properties.
-    /// </summary>
-    /// <param name="headers">The optional request headers.</param>
-    /// <returns>A header dictionary, or <see langword="null" /> when no headers were supplied.</returns>
     private static Dictionary<string, object?>? CopyHeaders(IReadOnlyDictionary<string, object?>? headers)
     {
         if (headers is null || headers.Count == 0)

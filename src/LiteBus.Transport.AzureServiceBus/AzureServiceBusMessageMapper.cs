@@ -11,11 +11,6 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 internal static class AzureServiceBusMessageMapper
 {
-    /// <summary>
-    ///     Creates a Service Bus message from a LiteBus publish request.
-    /// </summary>
-    /// <param name="request">The publish request describing destination, body, and headers.</param>
-    /// <returns>The broker message ready for send.</returns>
     internal static ServiceBusMessage ToServiceBusMessage(TransportPublishRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -37,13 +32,6 @@ internal static class AzureServiceBusMessageMapper
         return message;
     }
 
-    /// <summary>
-    ///     Maps a received Service Bus message to the transport-neutral delivery model.
-    /// </summary>
-    /// <param name="message">The received broker message.</param>
-    /// <param name="destination">The destination name configured for the consumer.</param>
-    /// <param name="ackHandlers">The acknowledgement handlers wired by the consumer.</param>
-    /// <returns>The transport message passed to consumer handlers.</returns>
     internal static TransportMessage ToTransportMessage(
         ServiceBusReceivedMessage message,
         string destination,
@@ -66,11 +54,6 @@ internal static class AzureServiceBusMessageMapper
         };
     }
 
-    /// <summary>
-    ///     Copies publish headers onto Service Bus application properties.
-    /// </summary>
-    /// <param name="message">The broker message receiving application properties.</param>
-    /// <param name="headers">The optional LiteBus headers.</param>
     private static void ApplyHeaders(ServiceBusMessage message, IReadOnlyDictionary<string, object?>? headers)
     {
         if (headers is null || headers.Count == 0)
@@ -84,11 +67,6 @@ internal static class AzureServiceBusMessageMapper
         }
     }
 
-    /// <summary>
-    ///     Converts a LiteBus header value into a Service Bus application property value.
-    /// </summary>
-    /// <param name="value">The header value from the publish request.</param>
-    /// <returns>The broker-compatible property value.</returns>
     private static object ConvertHeaderValue(object? value)
     {
         return value switch
@@ -110,11 +88,6 @@ internal static class AzureServiceBusMessageMapper
         };
     }
 
-    /// <summary>
-    ///     Copies Service Bus application properties into a read-only header dictionary.
-    /// </summary>
-    /// <param name="properties">The broker application properties.</param>
-    /// <returns>A read-only header dictionary.</returns>
     private static Dictionary<string, object?> CopyApplicationProperties(
         IReadOnlyDictionary<string, object> properties)
     {

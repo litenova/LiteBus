@@ -56,63 +56,29 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The number of documents one segment page reads before yielding them.
-    /// </summary>
     private const int SegmentPageSize = 1000;
 
-    /// <summary>
-    ///     The JSON options documents, attributes, and signatures are written and read with.
-    /// </summary>
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    /// <summary>
-    ///     The PostgreSQL data source used to open one connection per store operation.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The quoted qualified records table name built from store options at construction time.
-    /// </summary>
     private readonly string _recordsTable;
 
-    /// <summary>
-    ///     The quoted qualified heads table name built from store options at construction time.
-    /// </summary>
     private readonly string _headsTable;
 
-    /// <summary>
-    ///     The quoted qualified checkpoints table name built from store options at construction time.
-    /// </summary>
     private readonly string _checkpointsTable;
 
-    /// <summary>
-    ///     The existing open PostgreSQL connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly NpgsqlConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The existing PostgreSQL transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly NpgsqlTransaction? _transaction;
 
-    /// <summary>
-    ///     The clock that stamps staged documents.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The readable identity property of the stored document type.
-    /// </summary>
     private readonly PropertyInfo _identityProperty;
 
-    /// <summary>
-    ///     The readable tenant property of the stored document type, or <see langword="null" /> when the type
-    ///     carries none.
-    /// </summary>
     private readonly PropertyInfo? _tenantProperty;
 
     /// <summary>
@@ -144,13 +110,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         _tenantProperty = ResolveTenantProperty();
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditChainStore{TDocument}" /> class bound to an
-    ///     existing transaction.
-    /// </summary>
-    /// <param name="source">The store the bound copy inherits its configuration from.</param>
-    /// <param name="transactionConnection">The existing open PostgreSQL connection.</param>
-    /// <param name="transaction">The existing PostgreSQL transaction.</param>
     private PostgreSqlAuditChainStore(
         PostgreSqlAuditChainStore<TDocument> source,
         NpgsqlConnection transactionConnection,
@@ -981,18 +940,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Stages an unlinked document, joining the business transaction a provider reports when it has one.
-    /// </summary>
-    /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
-    /// <param name="document">The document without a chain position.</param>
-    /// <param name="ambient">
-    ///     The provider of the business transaction to join, or <see langword="null" /> to stage on the store's own
-    ///     connection.
-    /// </param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private async ValueTask StageCoreAsync(
         string segment,
         TDocument document,
@@ -1038,15 +985,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return (document, segment);
     }
 
-    /// <summary>
-    ///     Stages an unlinked document on an open scope.
-    /// </summary>
-    /// <param name="scope">The scope to write on.</param>
-    /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
-    /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private async ValueTask StageInScopeAsync(
         AuditStoreScope scope,
         string segment,
@@ -1130,13 +1068,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return MapHead(reader);
     }
 
-    /// <summary>
-    ///     Inserts the head a first append creates from the described identity.
-    /// </summary>
-    /// <param name="scope">The scope the insert runs on.</param>
-    /// <param name="updated">The head after the append.</param>
-    /// <param name="cancellationToken">The token used to cancel the insert.</param>
-    /// <returns>A task representing the asynchronous insert.</returns>
     private async ValueTask InsertHeadAsync(
         AuditStoreScope scope,
         AuditSegmentHead updated,
@@ -1274,12 +1205,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         }
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -1388,12 +1313,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return matched;
     }
 
-    /// <summary>
-    ///     Returns the text identity of a stored document.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The identity converted with the invariant culture.</returns>
-    /// <exception cref="InvalidOperationException">The document carries no identity.</exception>
     private string DocumentKey(TDocument document)
     {
         var value = _identityProperty.GetValue(document);
@@ -1409,11 +1328,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return key ?? string.Empty;
     }
 
-    /// <summary>
-    ///     Returns the tenant a stored document belongs to, when the document type carries one.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The tenant, or <see langword="null" /> when the type carries no tenant.</returns>
     private string? DocumentTenant(TDocument document)
     {
         if (_tenantProperty is null)
@@ -1426,11 +1340,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return string.IsNullOrWhiteSpace(tenant) ? null : tenant;
     }
 
-    /// <summary>
-    ///     Resolves the readable identity property of the stored document type.
-    /// </summary>
-    /// <returns>The <c>Id</c> property, matched case-insensitively.</returns>
-    /// <exception cref="InvalidOperationException">The stored document type carries no readable <c>Id</c>.</exception>
     private static PropertyInfo ResolveIdentityProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1447,10 +1356,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return property;
     }
 
-    /// <summary>
-    ///     Resolves the readable tenant property of the stored document type, when it has one.
-    /// </summary>
-    /// <returns>The string <c>TenantId</c> property, or <see langword="null" /> when the type carries none.</returns>
     private static PropertyInfo? ResolveTenantProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1465,14 +1370,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return property;
     }
 
-    /// <summary>
-    ///     Deserializes one stored document.
-    /// </summary>
-    /// <param name="json">The stored JSON document.</param>
-    /// <param name="key">The document identity, named when deserialization fails.</param>
-    /// <param name="segment">The segment the document was read from, named when deserialization fails.</param>
-    /// <returns>The document.</returns>
-    /// <exception cref="InvalidOperationException">The stored JSON does not deserialize to a document.</exception>
     private static TDocument DeserializeDocument(string json, string key, string segment)
     {
         return JsonSerializer.Deserialize<TDocument>(json, JsonOptions)
@@ -1480,11 +1377,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
                 $"The stored audit document '{key}' of segment '{segment}' does not deserialize to '{typeof(TDocument).FullName}'.");
     }
 
-    /// <summary>
-    ///     Reads one head row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the head row to read.</param>
-    /// <returns>The head.</returns>
     private static AuditSegmentHead MapHead(NpgsqlDataReader reader)
     {
         var attributes = JsonSerializer.Deserialize<Dictionary<string, string>>(
@@ -1509,11 +1401,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             reader.GetInt64(10));
     }
 
-    /// <summary>
-    ///     Reads one checkpoint row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the checkpoint row to read.</param>
-    /// <returns>The checkpoint.</returns>
     private static AuditCheckpoint MapCheckpoint(NpgsqlDataReader reader)
     {
         var scheme = GetNullableString(reader, 8);
@@ -1542,46 +1429,21 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         };
     }
 
-    /// <summary>
-    ///     Reads an optional text column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, null.</returns>
     private static string? GetNullableString(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Reads an optional long column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, null.</returns>
     private static long? GetNullableInt64(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetInt64(ordinal);
     }
 
-    /// <summary>
-    ///     Reads an optional timestamp column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, null.</returns>
     private static DateTimeOffset? GetNullableDateTimeOffset(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetFieldValue<DateTimeOffset>(ordinal);
     }
 
-    /// <summary>
-    ///     Adds a parameter with an explicit PostgreSQL type, writing database null for a missing value.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="dbType">The explicit PostgreSQL type, so null comparisons compile in SQL.</param>
-    /// <param name="value">The value, or <see langword="null" /> for database null.</param>
     private static void AddParameter(NpgsqlCommand command, string name, NpgsqlDbType dbType, object? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, dbType)
@@ -1590,25 +1452,11 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         });
     }
 
-    /// <summary>
-    ///     Adds a nullable text parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional text value.</param>
     private static void AddNullableText(NpgsqlCommand command, string name, string? value)
     {
         AddParameter(command, name, NpgsqlDbType.Text, value);
     }
 
-    /// <summary>
-    ///     Decides whether a PostgreSQL state reports a lost head write race.
-    /// </summary>
-    /// <param name="sqlState">The five-character state the storage error reported.</param>
-    /// <returns>
-    ///     <see langword="true" /> for a unique violation (<c>23505</c>), a serialization failure (<c>40001</c>), or a
-    ///     deadlock (<c>40P01</c>); otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsHeadWriteState(string sqlState)
     {
         return sqlState is "23505" or "40001" or "40P01";
@@ -1624,44 +1472,18 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </remarks>
     private sealed class AuditStoreScope : IAsyncDisposable, IDisposable
     {
-        /// <summary>
-        ///     The connection the scope opened itself, or <see langword="null" /> when it borrows one.
-        /// </summary>
         private readonly NpgsqlConnection? _ownedConnection;
 
-        /// <summary>
-        ///     The transaction the scope opened itself, or <see langword="null" /> when it borrows one or runs
-        ///     without one.
-        /// </summary>
         private readonly NpgsqlTransaction? _ownedTransaction;
 
-        /// <summary>
-        ///     The connection commands run on: the owned one, or the borrowed bound or ambient one.
-        /// </summary>
         private readonly NpgsqlConnection _connection;
 
-        /// <summary>
-        ///     The transaction commands run in, or <see langword="null" /> when statements autocommit.
-        /// </summary>
         private readonly NpgsqlTransaction? _transaction;
 
-        /// <summary>
-        ///     Whether the owned transaction committed. Guarded by the scope, which is never shared.
-        /// </summary>
         private bool _committed;
 
-        /// <summary>
-        ///     Whether the scope disposed. Guarded by the scope, which is never shared.
-        /// </summary>
         private bool _disposed;
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="AuditStoreScope" /> class.
-        /// </summary>
-        /// <param name="connection">The connection commands run on.</param>
-        /// <param name="transaction">The transaction commands run in, or <see langword="null" /> when statements autocommit.</param>
-        /// <param name="ownedConnection">The connection the scope opened itself, or <see langword="null" /> when it borrows one.</param>
-        /// <param name="ownedTransaction">The transaction the scope opened itself, or <see langword="null" /> when it borrows one or runs without one.</param>
         private AuditStoreScope(
             NpgsqlConnection connection,
             NpgsqlTransaction? transaction,

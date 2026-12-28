@@ -464,10 +464,6 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
         return !Equals(left, right);
     }
 
-    /// <summary>
-    ///     Validates an instance lifetime supplied by a public descriptor constructor.
-    /// </summary>
-    /// <param name="lifetime">The lifetime value to validate.</param>
     private static void ValidateLifetime(InstanceLifetime lifetime)
     {
         if (!Enum.IsDefined(lifetime))
@@ -476,11 +472,6 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
         }
     }
 
-    /// <summary>
-    ///     Validates that an implementation type is concrete and compatible with its service type.
-    /// </summary>
-    /// <param name="dependencyType">The service type exposed to consumers.</param>
-    /// <param name="implementationType">The implementation type created by the container.</param>
     private static void ValidateTypeRegistration(Type dependencyType, Type implementationType)
     {
         if (!implementationType.IsClass || implementationType.IsAbstract)
@@ -503,12 +494,6 @@ public sealed class DependencyDescriptor : IEquatable<DependencyDescriptor>
         }
     }
 
-    /// <summary>
-    ///     Determines whether an open generic implementation closes an open generic service contract.
-    /// </summary>
-    /// <param name="dependencyType">The open generic service contract.</param>
-    /// <param name="implementationType">The candidate open generic implementation.</param>
-    /// <returns><see langword="true" /> when the implementation closes the contract.</returns>
     private static bool IsOpenGenericImplementation(Type dependencyType, Type implementationType)
     {
         if (!implementationType.IsGenericTypeDefinition)

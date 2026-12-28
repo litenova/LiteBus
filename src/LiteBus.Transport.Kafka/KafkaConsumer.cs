@@ -40,55 +40,24 @@ public sealed class KafkaConsumer : IMessageConsumer
     /// </remarks>
     private readonly Func<IConsumer<string, byte[]>>? _consumerFactory;
 
-    /// <summary>
-    ///     Serializes start and stop operations on the consume loop.
-    /// </summary>
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Tracks repeated seek failures and computes consume delays between retries.
-    /// </summary>
     private readonly KafkaSeekBackoff _seekBackoff;
 
-    /// <summary>
-    ///     Gets the cancellation source used to stop the active consume loop.
-    /// </summary>
     private CancellationTokenSource? _consumeCts;
 
-    /// <summary>
-    ///     Gets the background task running the consume loop.
-    /// </summary>
     private Task? _consumeTask;
 
-    /// <summary>
-    ///     Gets a value indicating whether the current consumer was closed and must be replaced before the next start.
-    /// </summary>
     private bool _consumerClosed;
 
-    /// <summary>
-    ///     Gets the delay to apply before the next consume call after a seek retry.
-    /// </summary>
     private TimeSpan _pendingConsumeDelay;
 
-    /// <summary>
-    ///     Signals when the active consume loop stops because of shutdown or cancellation.
-    /// </summary>
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
-    /// <summary>
-    ///     The maximum time one <see cref="IConsumer{TKey,TValue}.Consume(TimeSpan)" /> call may block while waiting
-    ///     for records or shutdown.
-    /// </summary>
     private static readonly TimeSpan ConsumePollInterval = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>
-    ///     The delay before polling again after a transient consume error that leaves the client usable.
-    /// </summary>
     private static readonly TimeSpan ConsumeErrorBackoff = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -177,9 +146,6 @@ public sealed class KafkaConsumer : IMessageConsumer
     /// </remarks>
     internal static TimeSpan StopWaitTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    ///     The maximum time to wait for a blocking <see cref="IConsumer{TKey,TValue}.Close" /> call during teardown.
-    /// </summary>
     private static readonly TimeSpan CloseWaitTimeout = TimeSpan.FromSeconds(30);
 
     /// <inheritdoc />
@@ -434,10 +400,6 @@ public sealed class KafkaConsumer : IMessageConsumer
         }
     }
 
-    /// <summary>
-    ///     Commits the offset for one consumed record.
-    /// </summary>
-    /// <param name="result">The consumed record whose offset should be committed.</param>
     private void CommitOffset(ConsumeResult<string, byte[]> result)
     {
         _consumer.Commit(result);
@@ -475,20 +437,11 @@ public sealed class KafkaConsumer : IMessageConsumer
         _pendingConsumeDelay = lastRetryDelay ?? _seekBackoff.RecordSeek(offset);
     }
 
-    /// <summary>
-    ///     Returns whether a Kafka client error is fatal and the client cannot recover from it.
-    /// </summary>
-    /// <param name="exception">The Kafka client exception to inspect.</param>
-    /// <returns><see langword="true" /> when the error is fatal; otherwise, <see langword="false" />.</returns>
     private static bool IsFatalKafkaError(KafkaException exception)
     {
         return exception.Error is not null && exception.Error.IsFatal;
     }
 
-    /// <summary>
-    ///     Closes the owned client without failing teardown when the close cannot complete.
-    /// </summary>
-    /// <returns>A task that completes when the close attempt finishes.</returns>
     private async Task CloseConsumerAsync()
     {
         _consumerClosed = true;
@@ -536,11 +489,6 @@ public sealed class KafkaConsumer : IMessageConsumer
         previousConsumer.Dispose();
     }
 
-    /// <summary>
-    ///     Creates one consumer instance through the supplied factory.
-    /// </summary>
-    /// <param name="consumerFactory">The factory that creates the consumer instance.</param>
-    /// <returns>The consumer instance created by the factory.</returns>
     private static IConsumer<string, byte[]> CreateConsumer(Func<IConsumer<string, byte[]>> consumerFactory)
     {
         ArgumentNullException.ThrowIfNull(consumerFactory);
@@ -549,19 +497,11 @@ public sealed class KafkaConsumer : IMessageConsumer
                throw new InvalidOperationException("The Kafka consumer factory returned null.");
     }
 
-    /// <summary>
-    ///     Creates a new task source used to observe consumer shutdown.
-    /// </summary>
-    /// <returns>The task source for the current consume session.</returns>
     private static TaskCompletionSource CreateStoppedTaskSource()
     {
         return new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    /// <summary>
-    ///     Marks the current consume session as stopped.
-    /// </summary>
-    /// <param name="exception">The broker failure that stopped the session, when one was supplied.</param>
     private void SignalStopped(Exception? exception = null)
     {
         if (exception is not null)

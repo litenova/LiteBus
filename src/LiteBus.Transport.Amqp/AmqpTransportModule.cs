@@ -9,9 +9,6 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the connection settings configured by the application.
-    /// </summary>
     private readonly AmqpConnectionOptions _options;
 
     /// <summary>
@@ -25,10 +22,6 @@ public sealed class AmqpTransportModule : IModule
         _options = options;
     }
 
-    /// <summary>
-    ///     Validates connection and recovery settings before module composition.
-    /// </summary>
-    /// <param name="options">The connection settings to validate.</param>
     private static void ValidateOptions(AmqpConnectionOptions options)
     {
         if (options.Uri is null)
@@ -109,7 +102,6 @@ public sealed class AmqpTransportModule : IModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IAmqpConsumer),
             typeof(AmqpConsumer)));
-
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(AmqpConnectivityDiagnosticCheck),

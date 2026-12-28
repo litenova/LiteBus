@@ -24,19 +24,10 @@ namespace LiteBus.Outbox;
 /// </remarks>
 public sealed class Outbox : IOutbox
 {
-    /// <summary>
-    ///     Gets the outbox writer store used to persist newly accepted envelopes.
-    /// </summary>
     private readonly IOutboxStore _store;
 
-    /// <summary>
-    ///     Gets the factory used to create envelopes and discard immediate marks after direct appends.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
-    /// <summary>
-    ///     Gets the shared enqueue pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
@@ -114,10 +105,6 @@ public sealed class Outbox : IOutbox
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
     private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)

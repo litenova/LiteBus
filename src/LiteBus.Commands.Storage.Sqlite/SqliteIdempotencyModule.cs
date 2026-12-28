@@ -18,9 +18,6 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<SqliteIdempotencyModuleBuilder> _builder;
 
     /// <summary>
@@ -66,14 +63,6 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
         });
     }
 
-    /// <summary>
-    ///     Registers the SQLite idempotency store and its hosting entries from the builder and the shared defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite idempotency module builder.</param>
-    /// <param name="sharedDefaults">
-    ///     The shared SQLite defaults when the bridge uses them; otherwise <see langword="null" />.
-    /// </param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         SqliteIdempotencyModuleBuilder moduleBuilder,
@@ -176,13 +165,6 @@ public sealed class SqliteIdempotencyModule : IModule, IRequires<CommandModule>
             SqliteIdempotencySchemaDiagnosticCheck.CheckName);
     }
 
-    /// <summary>
-    ///     Resolves the <see cref="SqliteConnectionFactory" /> for the module, capturing the module owner when present.
-    /// </summary>
-    /// <param name="services">The dependency injection service provider.</param>
-    /// <param name="configuredFactory">The factory configured directly on the module builder, if any.</param>
-    /// <param name="required">Whether missing resolution should throw <see cref="LiteBusDependencyResolutionException" />.</param>
-    /// <returns>The resolved connection factory, or <see langword="null" /> when optional and unregistered.</returns>
     private static SqliteConnectionFactory? ResolveConnectionFactory(
         IServiceProvider services,
         SqliteConnectionFactory? configuredFactory,

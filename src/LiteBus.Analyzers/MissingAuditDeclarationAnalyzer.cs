@@ -48,10 +48,6 @@ public sealed class MissingAuditDeclarationAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Registers declaration fact collection when the audit and message contracts are referenced.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols.Declarations;
@@ -113,13 +109,6 @@ public sealed class MissingAuditDeclarationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Reports command and query types that declare no audit position.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="symbols">The resolved declaration symbols.</param>
-    /// <param name="auditDeclaration">The audit declaration value type.</param>
     private static void ReportUndeclared(
         CompilationAnalysisContext context,
         DeclarationCollector collector,

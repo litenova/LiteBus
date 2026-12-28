@@ -67,11 +67,6 @@ public static class ApplicationModuleExtensions
         return builder;
     }
 
-    /// <summary>
-    ///     Collects the application module types in an assembly, in type-name order.
-    /// </summary>
-    /// <param name="assembly">The assembly to scan.</param>
-    /// <returns>The module types, ordered by full type name.</returns>
     private static List<Type> CollectApplicationModuleTypes(Assembly assembly)
     {
         Type[] candidates;
@@ -91,11 +86,6 @@ public static class ApplicationModuleExtensions
             .ToList();
     }
 
-    /// <summary>
-    ///     Determines whether a type is a creatable application module.
-    /// </summary>
-    /// <param name="type">The candidate type.</param>
-    /// <returns><see langword="true" /> when the type is a non-abstract public or internal class with a parameterless constructor; otherwise, <see langword="false" />.</returns>
     private static bool IsApplicationModuleCandidate(Type type)
     {
         if (!type.IsClass || type.IsAbstract)

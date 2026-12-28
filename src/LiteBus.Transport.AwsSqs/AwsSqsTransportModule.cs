@@ -13,9 +13,6 @@ namespace LiteBus.Transport.AwsSqs;
 /// </summary>
 public sealed class AwsSqsTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the connection settings configured by the application.
-    /// </summary>
     private readonly AwsSqsTransportOptions _options;
 
     /// <summary>
@@ -60,11 +57,6 @@ public sealed class AwsSqsTransportModule : IModule
         ValidateMultiplier(options.PollBackoffMultiplier, nameof(options.PollBackoffMultiplier));
     }
 
-    /// <summary>
-    ///     Validates one exponential backoff multiplier.
-    /// </summary>
-    /// <param name="multiplier">The multiplier to validate.</param>
-    /// <param name="parameterName">The public option name reported on failure.</param>
     private static void ValidateMultiplier(double multiplier, string parameterName)
     {
         if (!double.IsFinite(multiplier) || multiplier < 1)
@@ -138,7 +130,6 @@ public sealed class AwsSqsTransportModule : IModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IMessageConsumer),
             typeof(SqsConsumer)));
-
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(AwsSqsConnectivityDiagnosticCheck),

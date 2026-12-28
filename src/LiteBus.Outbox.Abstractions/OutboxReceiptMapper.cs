@@ -8,13 +8,6 @@ namespace LiteBus.Outbox.Abstractions;
 /// </summary>
 internal static class OutboxReceiptMapper
 {
-    /// <summary>
-    ///     Maps a stored envelope to an untyped enqueue receipt.
-    /// </summary>
-    /// <param name="storedEnvelope">The envelope returned by the store or staging path.</param>
-    /// <param name="messageType">The runtime message type used for contract lookup.</param>
-    /// <param name="outcome">Whether the store inserted or resolved the envelope.</param>
-    /// <returns>The enqueue receipt returned to callers.</returns>
     internal static OutboxReceipt CreateReceipt(
         OutboxEnvelope storedEnvelope,
         Type messageType,
@@ -39,14 +32,6 @@ internal static class OutboxReceiptMapper
         };
     }
 
-    /// <summary>
-    ///     Maps a stored envelope to a typed enqueue receipt.
-    /// </summary>
-    /// <typeparam name="TEvent">The compile-time event type associated with the receipt.</typeparam>
-    /// <param name="storedEnvelope">The envelope returned by the store or staging path.</param>
-    /// <param name="messageType">The runtime message type used for contract lookup.</param>
-    /// <param name="outcome">Whether the store inserted or resolved the envelope.</param>
-    /// <returns>The typed enqueue receipt returned to callers.</returns>
     internal static OutboxReceipt<TEvent> CreateTypedReceipt<TEvent>(
         OutboxEnvelope storedEnvelope,
         Type messageType,
@@ -67,13 +52,6 @@ internal static class OutboxReceiptMapper
         };
     }
 
-    /// <summary>
-    ///     Reconstructs trace metadata from persisted envelope columns.
-    /// </summary>
-    /// <param name="correlationId">The optional correlation identifier stored with the envelope.</param>
-    /// <param name="causationId">The optional causation identifier stored with the envelope.</param>
-    /// <param name="traceContext">The optional distributed trace context stored with the envelope.</param>
-    /// <returns>The trace metadata represented by the stored columns.</returns>
     private static MessageTrace ResolveTrace(
         string? correlationId,
         string? causationId,
@@ -99,11 +77,6 @@ internal static class OutboxReceiptMapper
         return MessageTrace.None.Instance;
     }
 
-    /// <summary>
-    ///     Reconstructs tenant metadata from the persisted tenant identifier column.
-    /// </summary>
-    /// <param name="tenantId">The optional tenant identifier stored with the envelope.</param>
-    /// <returns>The tenant metadata represented by the stored column.</returns>
     private static TenantScope ResolveTenant(string? tenantId)
     {
         return string.IsNullOrWhiteSpace(tenantId)

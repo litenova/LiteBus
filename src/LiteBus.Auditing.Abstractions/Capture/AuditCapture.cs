@@ -55,9 +55,6 @@ public abstract record AuditCapture
     /// </remarks>
     public sealed record AfterCommitThroughOutboxCapture : AuditCapture
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="AfterCommitThroughOutboxCapture" /> class.
-        /// </summary>
         private AfterCommitThroughOutboxCapture()
         {
         }
@@ -79,9 +76,6 @@ public abstract record AuditCapture
     /// </remarks>
     public sealed record BeforeAndOutcomeCapture : AuditCapture
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="BeforeAndOutcomeCapture" /> class.
-        /// </summary>
         private BeforeAndOutcomeCapture()
         {
         }

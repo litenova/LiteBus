@@ -42,12 +42,6 @@ public class MultipleHandlerFoundException : Exception
     /// </summary>
     public IReadOnlyList<Type> HandlerTypes { get; }
 
-    /// <summary>
-    ///     Builds the exception message from the message type and handler implementation types.
-    /// </summary>
-    /// <param name="messageType">The message type.</param>
-    /// <param name="handlerTypes">The handler implementation types.</param>
-    /// <returns>The formatted exception message.</returns>
     private static string BuildMessage(Type messageType, IReadOnlyList<Type> handlerTypes)
     {
         var handlerNames = handlerTypes.Count == 0

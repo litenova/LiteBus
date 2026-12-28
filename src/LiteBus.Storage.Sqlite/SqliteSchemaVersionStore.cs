@@ -11,9 +11,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteSchemaVersionStore
 {
-    /// <summary>
-    ///     The assembly that embeds shared SQLite schema metadata SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteSchemaVersionStore).Assembly;
 
     /// <summary>
@@ -77,11 +74,6 @@ internal static class SqliteSchemaVersionStore
         return ConvertVersionResult(result);
     }
 
-    /// <summary>
-    ///     Converts a schema version scalar read from the metadata row to a version number.
-    /// </summary>
-    /// <param name="result">The scalar value read from the metadata row, or <see langword="null" />.</param>
-    /// <returns>The recorded schema version, or <c>0</c> when no row exists.</returns>
     internal static int ConvertVersionResult(object? result)
     {
         return result switch
@@ -148,11 +140,6 @@ internal static class SqliteSchemaVersionStore
             SqliteSchemaSqlTokens.ForMetadata(options));
     }
 
-    /// <summary>
-    ///     Returns the SQL script that reads one recorded schema version row.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered metadata select SQL batch.</returns>
     internal static string GetMetadataSelectVersionScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -161,11 +148,6 @@ internal static class SqliteSchemaVersionStore
             SqliteSchemaSqlTokens.ForMetadata(options));
     }
 
-    /// <summary>
-    ///     Returns the SQL script that inserts or updates one recorded schema version row.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered metadata upsert SQL batch.</returns>
     internal static string GetMetadataUpsertVersionScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(

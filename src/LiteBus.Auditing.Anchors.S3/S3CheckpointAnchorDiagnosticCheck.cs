@@ -19,28 +19,16 @@ public sealed class S3CheckpointAnchorDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string ProbeName = "auditing.anchor.s3.connectivity";
 
-    /// <summary>
-    ///     The delegate that writes an unavailable checkpoint bucket failure, naming the bucket.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception?> BucketUnavailableMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
             new EventId(2802, "BucketUnavailable"),
             "The S3 checkpoint bucket '{BucketName}' is unavailable.");
 
-    /// <summary>
-    ///     Gets the shared S3 client used to read the checkpoint bucket.
-    /// </summary>
     private readonly IAmazonS3 _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the checkpoint bucket.
-    /// </summary>
     private readonly S3CheckpointAnchorOptions _options;
 
-    /// <summary>
-    ///     Gets the logger SDK failures are written to, or <see langword="null" /> for none.
-    /// </summary>
     private readonly ILogger<S3CheckpointAnchorDiagnosticCheck>? _logger;
 
     /// <summary>
@@ -115,10 +103,6 @@ public sealed class S3CheckpointAnchorDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Writes an unavailable bucket failure to the logger, when one is configured.
-    /// </summary>
-    /// <param name="exception">The SDK exception the bucket read failed with.</param>
     private void LogUnavailable(Exception exception)
     {
         if (_logger is not null)
@@ -127,10 +111,6 @@ public sealed class S3CheckpointAnchorDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Creates an unhealthy result without exposing SDK exception text.
-    /// </summary>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult()
     {
         return new DiagnosticResult(

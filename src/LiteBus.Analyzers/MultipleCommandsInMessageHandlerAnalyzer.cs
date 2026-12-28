@@ -37,9 +37,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
     /// </summary>
     internal const string ForbidMultipleCommandsOption = "litebus_forbid_multiple_commands_per_scope";
 
-    /// <summary>
-    ///     Handle method names inspected for multiple command dispatches.
-    /// </summary>
     private static readonly string[] HandleMethodNames = ["HandleAsync", "Handle"];
 
     /// <inheritdoc />
@@ -54,11 +51,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         context.RegisterCompilationStartAction(RegisterAnalysis);
     }
 
-    /// <summary>
-    ///     Registers method-body analysis when the compilation references messaging main handler contracts and a
-    ///     command mediator contract.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterAnalysis(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -81,11 +73,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         context.RegisterOperationBlockAction(blockContext => AnalyzeOperationBlock(blockContext, symbols));
     }
 
-    /// <summary>
-    ///     Analyzes a message handler's handle method body for multiple independent command dispatches.
-    /// </summary>
-    /// <param name="context">The operation block analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     private static void AnalyzeOperationBlock(OperationBlockAnalysisContext context, LiteBusKnownSymbols symbols)
     {
         if (context.OwningSymbol is not IMethodSymbol method ||
@@ -156,14 +143,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         }
     }
 
-    /// <summary>
-    ///     Reports LB1036 once per offending invocation.
-    /// </summary>
-    /// <param name="context">The operation block analysis context.</param>
-    /// <param name="handlerType">The enclosing message handler type.</param>
-    /// <param name="invocation">The offending command dispatch invocation.</param>
-    /// <param name="target">The display name of the invoked mediator method.</param>
-    /// <param name="reported">The set of invocations already reported.</param>
     private static void Report(
         OperationBlockAnalysisContext context,
         INamedTypeSymbol handlerType,
@@ -183,12 +162,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
             target));
     }
 
-    /// <summary>
-    ///     Recursively collects command and command-batch dispatch invocations from an operation subtree.
-    /// </summary>
-    /// <param name="operation">The root operation to inspect.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="dispatches">The list receiving matching command dispatch invocations.</param>
     private static void CollectCommandDispatches(
         IOperation operation,
         LiteBusKnownSymbols symbols,
@@ -210,12 +183,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         }
     }
 
-    /// <summary>
-    ///     Determines whether an invocation dispatches a command or a command batch.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns>The mediator interface and method name, or <see langword="null" /> when not a command dispatch.</returns>
     private static string? GetCommandDispatchTarget(IMethodSymbol method, LiteBusKnownSymbols symbols)
     {
         var receiverType = GetReceiverType(method);
@@ -242,13 +209,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return null;
     }
 
-    /// <summary>
-    ///     Determines whether the type implements a messaging-level main handler for a message that is neither a
-    ///     command, nor an event, nor a read-only message.
-    /// </summary>
-    /// <param name="handlerType">The candidate handler type.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the handler is a non-command, non-event, non-read-only message handler.</returns>
     private static bool IsNonCommandNonEventNonReadOnlyMessageHandler(
         INamedTypeSymbol handlerType,
         LiteBusKnownSymbols symbols)
@@ -291,12 +251,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return matchedCustomMessageHandler;
     }
 
-    /// <summary>
-    ///     Determines whether an open generic interface definition is a messaging-level main handler contract.
-    /// </summary>
-    /// <param name="interfaceDefinition">The open generic interface definition.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the interface is a messaging main handler contract.</returns>
     private static bool IsMessagingMainHandler(INamedTypeSymbol interfaceDefinition, LiteBusKnownSymbols symbols)
     {
         return (symbols.IAsyncMessageHandler is not null &&
@@ -307,11 +261,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
                 SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IMessageHandlerWithResult));
     }
 
-    /// <summary>
-    ///     Determines whether the method is a handler entry point named <c>HandleAsync</c> or <c>Handle</c>.
-    /// </summary>
-    /// <param name="method">The candidate method symbol.</param>
-    /// <returns><see langword="true" /> when the method is a handle entry point.</returns>
     private static bool IsHandleMethod(IMethodSymbol method)
     {
         if (method.MethodKind != MethodKind.Ordinary)
@@ -330,11 +279,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether an operation lies inside any loop construct in the enclosing method.
-    /// </summary>
-    /// <param name="operation">The operation to inspect.</param>
-    /// <returns><see langword="true" /> when a loop encloses the operation; otherwise, <see langword="false" />.</returns>
     private static bool IsInsideLoop(IOperation operation)
     {
         for (var current = operation.Parent; current is not null; current = current.Parent)
@@ -348,13 +292,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether two invocations sit in mutually exclusive arms of a shared conditional or switch
-    ///     operation so at most one of them can run in a single method invocation.
-    /// </summary>
-    /// <param name="first">The first invocation operation.</param>
-    /// <param name="second">The second invocation operation.</param>
-    /// <returns><see langword="true" /> when the two invocations are in distinct arms of the same branch.</returns>
     private static bool AreMutuallyExclusive(IOperation first, IOperation second)
     {
         var firstAncestors = new Dictionary<IOperation, IOperation>();
@@ -401,13 +338,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether a statement inside a block encloses <paramref name="operation" /> in a conditional branch
-    ///     that unconditionally exits the method before control can reach subsequent statements in the same block.
-    /// </summary>
-    /// <param name="statement">The enclosing statement in the shared block.</param>
-    /// <param name="operation">The operation inside <paramref name="statement" />.</param>
-    /// <returns><see langword="true" /> when the branch containing <paramref name="operation" /> always returns or throws.</returns>
     private static bool BranchExitsBeforeSibling(IOperation statement, IOperation operation)
     {
         if (statement is not IConditionalOperation conditional)
@@ -428,12 +358,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="ancestor" /> equals or encloses <paramref name="target" />.
-    /// </summary>
-    /// <param name="ancestor">The candidate ancestor operation.</param>
-    /// <param name="target">The target operation.</param>
-    /// <returns><see langword="true" /> when <paramref name="target" /> is inside <paramref name="ancestor" />.</returns>
     private static bool ContainsOperation(IOperation ancestor, IOperation target)
     {
         for (var current = target; current is not null; current = current.Parent)
@@ -447,12 +371,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether executing <paramref name="operation" /> unconditionally transfers control out of the
-    ///     enclosing method via return or throw.
-    /// </summary>
-    /// <param name="operation">The operation to inspect.</param>
-    /// <returns><see langword="true" /> when execution cannot fall through past <paramref name="operation" />.</returns>
     private static bool AlwaysExits(IOperation operation)
     {
         return operation switch
@@ -465,12 +383,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         };
     }
 
-    /// <summary>
-    ///     Determines whether LB1036 reporting is enabled for the syntax tree.
-    /// </summary>
-    /// <param name="context">The operation block analysis context.</param>
-    /// <param name="tree">The syntax tree holding the handle method.</param>
-    /// <returns><see langword="true" /> when <c>litebus_forbid_multiple_commands_per_scope</c> is <c>true</c>.</returns>
     private static bool IsOptionEnabled(OperationBlockAnalysisContext context, SyntaxTree tree)
     {
         if (context.Options.AnalyzerConfigOptionsProvider.GetOptions(tree).TryGetValue(ForbidMultipleCommandsOption, out var treeValue) &&
@@ -488,11 +400,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return false;
     }
 
-    /// <summary>
-    ///     Gets the receiver type of a method call, following extension method receivers.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <returns>The receiver type, if it can be determined.</returns>
     private static ITypeSymbol? GetReceiverType(IMethodSymbol method)
     {
         if (method.ReducedFrom is IMethodSymbol original)
@@ -508,12 +415,6 @@ public sealed class MultipleCommandsInMessageHandlerAnalyzer : DiagnosticAnalyze
         return method.ContainingType;
     }
 
-    /// <summary>
-    ///     Determines whether the receiver type matches or implements the target mediator interface.
-    /// </summary>
-    /// <param name="receiverType">The receiver type symbol.</param>
-    /// <param name="mediator">The mediator interface symbol.</param>
-    /// <returns><see langword="true" /> when the receiver is or implements the mediator contract.</returns>
     private static bool IsReceiver(ITypeSymbol receiverType, INamedTypeSymbol mediator)
     {
         if (SymbolEqualityComparer.Default.Equals(receiverType.OriginalDefinition, mediator))

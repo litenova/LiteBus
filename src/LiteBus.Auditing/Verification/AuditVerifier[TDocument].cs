@@ -43,51 +43,18 @@ namespace LiteBus.Auditing.Verification;
 internal sealed class AuditVerifier<TDocument> : IAuditVerifier
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The durable chain operations segments, unlinked records, and checkpoints are read from. Held for the life
-    ///     of the verifier.
-    /// </summary>
     private readonly IAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     The registry that resolves the hash scheme each document names. Held for the life of the verifier.
-    /// </summary>
     private readonly IAuditHashSchemeRegistry _schemes;
 
-    /// <summary>
-    ///     The chain configuration naming the checkpoint sources and signers and carrying the break thresholds. Held
-    ///     for the life of the verifier.
-    /// </summary>
     private readonly AuditHashChainOptions _chainOptions;
 
-    /// <summary>
-    ///     Resolves pieces the builder named as types, or <see langword="null" /> when every piece was given as an
-    ///     instance. Held for the life of the verifier.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
-    /// <summary>
-    ///     The clock that ages checkpoints for the stale break. Held for the life of the verifier.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The logger unreachable checkpoint sources are reported to. Held for the life of the verifier.
-    /// </summary>
     private readonly ILogger<AuditVerifier<TDocument>> _logger;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditVerifier{TDocument}" /> class.
-    /// </summary>
-    /// <param name="store">The durable chain operations verification reads from.</param>
-    /// <param name="schemes">The registry that resolves the hash scheme each document names.</param>
-    /// <param name="chainOptions">The chain configuration naming the checkpoint sources and signers.</param>
-    /// <param name="serviceProvider">
-    ///     Resolves pieces the builder named as types, or <see langword="null" /> when every piece was given as an
-    ///     instance.
-    /// </param>
-    /// <param name="timeProvider">The clock that ages checkpoints, or <see langword="null" /> for the system clock.</param>
-    /// <param name="logger">The logger unreachable sources are reported to, or <see langword="null" /> for none.</param>
     public AuditVerifier(
         IAuditChainStore<TDocument> store,
         IAuditHashSchemeRegistry schemes,
@@ -138,15 +105,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Verifies one segment, comparing the document at a named trusted sequence against its checkpoint.
-    /// </summary>
-    /// <param name="request">The segment and the thresholds to verify it with.</param>
-    /// <param name="trustedCheckpoint">
-    ///     The named trusted checkpoint, or <see langword="null" /> when the request trusts a sequence alone.
-    /// </param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>Every break found, the head, and one comparison per source.</returns>
     private async ValueTask<AuditChainVerification> VerifyCoreAsync(
         AuditChainVerificationRequest request,
         AuditCheckpoint? trustedCheckpoint,
@@ -251,14 +209,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         };
     }
 
-    /// <summary>
-    ///     Reads the hash at the trusted sequence, or <see langword="null" /> when the trusted position holds no
-    ///     document.
-    /// </summary>
-    /// <param name="segment">The segment under verification.</param>
-    /// <param name="fromSequence">The trusted sequence.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>The trusted hash, or <see langword="null" /> when the trusted position holds no document.</returns>
     private async ValueTask<string?> ReadTrustedHashAsync(
         string segment,
         long fromSequence,
@@ -345,24 +295,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         };
     }
 
-    /// <summary>
-    ///     Streams the segment once, checking links and hashes and comparing every reachable checkpoint.
-    /// </summary>
-    /// <param name="segment">The segment under verification.</param>
-    /// <param name="fromSequence">The trusted sequence, or <see langword="null" /> to verify the whole segment.</param>
-    /// <param name="trustedHash">
-    ///     The hash the first suffix record links against: the named trusted checkpoint hash, or the stored
-    ///     document hash at the trusted sequence, or <see langword="null" /> for a whole pass.
-    /// </param>
-    /// <param name="trustedDocumentHash">
-    ///     The stored document hash at the trusted sequence, compared against a checkpoint at that sequence, or
-    ///     <see langword="null" /> for a whole pass.
-    /// </param>
-    /// <param name="trustedCheckpoint">The named trusted checkpoint, or <see langword="null" /> for a whole pass.</param>
-    /// <param name="loaded">The checkpoint each source holds.</param>
-    /// <param name="signers">The signers checkpoint signatures are verified with.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>The chain pass: breaks, head, comparisons, and the stored checkpoint comparison.</returns>
     private async ValueTask<ChainPass> VerifyChainAsync(
         string segment,
         long? fromSequence,
@@ -752,14 +684,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         }
     }
 
-    /// <summary>
-    ///     Reports one <see cref="AuditChainBreakKind.CheckpointUnpublished" /> break per stored checkpoint of the
-    ///     segment that still waits for publication.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>A task representing the asynchronous report.</returns>
     private async ValueTask ReportUnpublishedAsync(
         string segment,
         List<AuditChainBreak> breaks,
@@ -783,14 +707,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         }
     }
 
-    /// <summary>
-    ///     Reports a <see cref="AuditChainBreakKind.CheckpointStale" /> break when the stored checkpoint is older than
-    ///     the threshold while records exist after it.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in the break.</param>
-    /// <param name="staleAfter">The age past which a last checkpoint is stale, or <see langword="null" /> when staleness is never reported.</param>
-    /// <param name="chain">The chain pass carrying the head and the stored checkpoint comparison.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
     private void ReportStale(
         string segment,
         TimeSpan? staleAfter,
@@ -940,13 +856,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
             $"Sequences {firstMissing} to {lastMissing} are missing from segment '{segment}'. {lastMissing - firstMissing + 1} records are missing."));
     }
 
-    /// <summary>
-    ///     Reports the structural break of one streamed document against the running head.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="document">The streamed document.</param>
-    /// <param name="highestSoFar">The highest sequence seen so far, advanced past the document.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
     private static void ReportStreamingStructuralBreak(
         string segment,
         TDocument document,
@@ -981,14 +890,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         highestSoFar = document.Sequence;
     }
 
-    /// <summary>
-    ///     Reports the structural break of one streamed suffix document against the running head.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="document">The streamed suffix document.</param>
-    /// <param name="trustedSequence">The sequence the trusted checkpoint covers.</param>
-    /// <param name="highestSoFar">The highest sequence seen so far, advanced past the document.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
     private static void ReportStreamingStructuralBreakFrom(
         string segment,
         TDocument document,
@@ -1024,12 +925,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         highestSoFar = document.Sequence;
     }
 
-    /// <summary>
-    ///     Reads the latest checkpoint of the segment from every configured source, in registration order.
-    /// </summary>
-    /// <param name="segment">The segment under verification.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>The checkpoint each source holds, with unreachable sources flagged.</returns>
     private async ValueTask<IReadOnlyList<LoadedCheckpoint>> LoadSourceCheckpointsAsync(
         string segment,
         CancellationToken cancellationToken)
@@ -1063,10 +958,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         return loaded;
     }
 
-    /// <summary>
-    ///     Resolves every configured checkpoint source in registration order, with the store's own source first.
-    /// </summary>
-    /// <returns>The sources verification compares against.</returns>
     private List<ICheckpointSource> ResolveSources()
     {
         if (_chainOptions.SourceTypes.Count == 0)
@@ -1084,11 +975,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         return sources;
     }
 
-    /// <summary>
-    ///     Resolves the checkpoint policy the chain cuts by, from the configured instance or type, or the
-    ///     record-count default the checkpoint lifecycle also falls back to.
-    /// </summary>
-    /// <returns>The policy that decides whether a segment should already hold a checkpoint.</returns>
     private ICheckpointPolicy ResolveCheckpointPolicy()
     {
         if (_chainOptions.CheckpointPolicy is not null)
@@ -1104,10 +990,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         return ResolveService<ICheckpointPolicy>(_chainOptions.CheckpointPolicyType, "checkpoint policy");
     }
 
-    /// <summary>
-    ///     Resolves every configured checkpoint signer in registration order.
-    /// </summary>
-    /// <returns>The signers that verify every compared checkpoint.</returns>
     private List<ICheckpointSigner> ResolveSigners()
     {
         if (_chainOptions.SignerTypes.Count == 0)
@@ -1125,13 +1007,6 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         return signers;
     }
 
-    /// <summary>
-    ///     Resolves a chain piece the builder named as a type from the service provider.
-    /// </summary>
-    /// <typeparam name="TService">The piece contract.</typeparam>
-    /// <param name="implementationType">The implementation type the builder named.</param>
-    /// <param name="pieceName">The piece name used in the error when no provider is available.</param>
-    /// <returns>The resolved piece.</returns>
     private TService ResolveService<TService>(Type implementationType, string pieceName)
         where TService : class
     {
@@ -1152,25 +1027,8 @@ internal sealed class AuditVerifier<TDocument> : IAuditVerifier
         return (TService) service;
     }
 
-    /// <summary>
-    ///     The checkpoint one source holds for the segment under verification.
-    /// </summary>
-    /// <param name="SourceName">The name of the checkpoint source read.</param>
-    /// <param name="Checkpoint">The latest checkpoint the source holds, or <see langword="null" /> when it holds none or could not be reached.</param>
-    /// <param name="Unreachable">Whether the source could not be reached.</param>
     private sealed record LoadedCheckpoint(string SourceName, AuditCheckpoint? Checkpoint, bool Unreachable);
 
-    /// <summary>
-    ///     The result of streaming the segment once: breaks, head, comparisons, and the stored checkpoint comparison.
-    /// </summary>
-    /// <param name="Breaks">The breaks collected so far, still open for unlinked, unpublished, stale, and missing breaks.</param>
-    /// <param name="RecordCount">The number of documents the pass read.</param>
-    /// <param name="HeadSequence">The sequence of the last document read, or the trusted sequence for an empty suffix.</param>
-    /// <param name="HeadHash">The hash of the last document read, or the trusted hash for an empty suffix.</param>
-    /// <param name="Comparisons">One comparison per configured source, in registration order.</param>
-    /// <param name="StoredCheckpoint">The checkpoint the first source holds, or <see langword="null" /> when it holds none.</param>
-    /// <param name="MatchesStoredCheckpoint">Whether the chain matches the stored checkpoint, or <see langword="null" /> when there is no stored checkpoint to compare.</param>
-    /// <param name="StoredSignatureValid">Whether the stored checkpoint signatures verify, or <see langword="null" /> when there is no stored checkpoint or no signer is configured.</param>
     private sealed record ChainPass(
         List<AuditChainBreak> Breaks,
         long RecordCount,

@@ -10,9 +10,6 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteOutboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered outbox store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteOutboxStoreRegistration _registration;
 
     /// <summary>

@@ -36,9 +36,6 @@ namespace LiteBus.Commands.Storage.Marten;
 /// </remarks>
 public sealed class MartenTenantSessionFactory
 {
-    /// <summary>
-    ///     Gets the document store each call opens its session from.
-    /// </summary>
     private readonly IDocumentStore _documentStore;
 
     /// <summary>

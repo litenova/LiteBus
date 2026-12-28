@@ -11,9 +11,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public sealed record PayloadProtectionContext
 {
-    /// <summary>
-    ///     Gets the normalized tenant identifier stored beside the payload.
-    /// </summary>
     private string? _tenantId;
 
     /// <summary>

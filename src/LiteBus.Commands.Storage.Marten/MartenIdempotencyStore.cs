@@ -54,19 +54,10 @@ namespace LiteBus.Commands.Storage.Marten;
 /// </remarks>
 public sealed class MartenIdempotencyStore : ISeparatelyCommittedIdempotencyStore
 {
-    /// <summary>
-    ///     Gets the document store each call opens its short claim session from.
-    /// </summary>
     private readonly IDocumentStore _documentStore;
 
-    /// <summary>
-    ///     Gets the validated claim timeout configuration.
-    /// </summary>
     private readonly MartenIdempotencyStoreOptions _options;
 
-    /// <summary>
-    ///     Gets the clock that stamps claims and measures their age against the timeout.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -238,15 +229,6 @@ public sealed class MartenIdempotencyStore : ISeparatelyCommittedIdempotencyStor
         }
     }
 
-    /// <summary>
-    ///     Decides whether a stored fingerprint and an incoming one describe the same submission.
-    /// </summary>
-    /// <param name="stored">The fingerprint recorded when the key was claimed, when the claimant supplied one.</param>
-    /// <param name="incoming">The fingerprint the repeat supplied, when it supplied one.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the fingerprints match or either side is <see langword="null" />;
-    ///     otherwise, <see langword="false" />.
-    /// </returns>
     private static bool FingerprintsMatch(string? stored, string? incoming)
     {
         return stored is null || incoming is null || string.Equals(stored, incoming, StringComparison.Ordinal);
@@ -305,14 +287,6 @@ public sealed class MartenIdempotencyStore : ISeparatelyCommittedIdempotencyStor
         }
     }
 
-    /// <summary>
-    ///     Decides whether a PostgreSQL state reports a lost claim race.
-    /// </summary>
-    /// <param name="sqlState">The five-character state the storage error reported.</param>
-    /// <returns>
-    ///     <see langword="true" /> for a unique violation (<c>23505</c>), a serialization failure (<c>40001</c>), or a
-    ///     deadlock (<c>40P01</c>); otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsClaimConflictState(string sqlState)
     {
         return sqlState is "23505" or "40001" or "40P01";

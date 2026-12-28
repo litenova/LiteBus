@@ -17,9 +17,6 @@ public sealed class SqliteIdempotencySchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "commands.idempotency.sqlite.schema";
 
-    /// <summary>
-    ///     The registered idempotency store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteIdempotencyStoreRegistration _registration;
 
     /// <summary>

@@ -32,12 +32,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public readonly struct Verdict : IEquatable<Verdict>
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="Verdict" /> struct.
-    /// </summary>
-    /// <param name="isDenied">Whether the guard denied the message.</param>
-    /// <param name="reason">The reason for the denial.</param>
-    /// <param name="code">The code for the denial.</param>
     private Verdict(bool isDenied, string? reason, string? code)
     {
         IsDenied = isDenied;

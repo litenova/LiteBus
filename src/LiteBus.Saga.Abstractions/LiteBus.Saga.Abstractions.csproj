@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Saga state, correlation, step orchestrator, wakeup scheduling, and storage contracts for LiteBus.</Description>
     </PropertyGroup>
 
     <ItemGroup>

@@ -12,11 +12,6 @@ namespace LiteBus.Transport.Kafka;
 /// </summary>
 internal static class KafkaMessageMapper
 {
-    /// <summary>
-    ///     Creates a Kafka message from a LiteBus publish request.
-    /// </summary>
-    /// <param name="request">The publish request describing destination, body, and headers.</param>
-    /// <returns>The Kafka message ready for produce.</returns>
     internal static Message<string, byte[]> ToKafkaMessage(TransportPublishRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -69,11 +64,6 @@ internal static class KafkaMessageMapper
         };
     }
 
-    /// <summary>
-    ///     Copies standard publish metadata and request headers onto Kafka headers.
-    /// </summary>
-    /// <param name="headers">The Kafka headers collection.</param>
-    /// <param name="request">The publish request supplying metadata and headers.</param>
     private static void ApplyStandardHeaders(Headers headers, TransportPublishRequest request)
     {
         AddHeader(headers, TransportHeaders.ContentType, request.ContentType);
@@ -104,22 +94,11 @@ internal static class KafkaMessageMapper
         }
     }
 
-    /// <summary>
-    ///     Adds one UTF-8 encoded header value to the Kafka headers collection.
-    /// </summary>
-    /// <param name="headers">The Kafka headers collection.</param>
-    /// <param name="name">The header name.</param>
-    /// <param name="value">The header value.</param>
     private static void AddHeader(Headers headers, string name, string value)
     {
         headers.Add(name, Encoding.UTF8.GetBytes(value));
     }
 
-    /// <summary>
-    ///     Copies Kafka headers into a read-only dictionary for handlers.
-    /// </summary>
-    /// <param name="headers">The Kafka headers from the consumed record.</param>
-    /// <returns>A read-only header dictionary.</returns>
     private static Dictionary<string, object?> CopyHeaders(Headers headers)
     {
         if (headers.Count == 0)
@@ -139,12 +118,6 @@ internal static class KafkaMessageMapper
         return dictionary;
     }
 
-    /// <summary>
-    ///     Reads one UTF-8 encoded Kafka header value when present.
-    /// </summary>
-    /// <param name="headers">The Kafka headers from the consumed record.</param>
-    /// <param name="name">The header name to read.</param>
-    /// <returns>The header value, or <see langword="null" /> when absent.</returns>
     private static string? GetHeader(Headers headers, string name)
     {
         foreach (var header in headers)

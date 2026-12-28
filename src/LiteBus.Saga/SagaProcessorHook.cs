@@ -16,92 +16,44 @@ namespace LiteBus.Saga;
 /// </summary>
 public sealed class SagaProcessorHook : IProcessorEnvelopeHook
 {
-    /// <summary>
-    ///     The maximum number of optimistic concurrency attempts for completion-only dispatches.
-    /// </summary>
     private const int MaxCompletionAttempts = 3;
 
-    /// <summary>
-    ///     Cached invokers that close the generic serializer call over runtime saga state types.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, SerializeStateInvoker> SerializeInvokers = new();
 
-    /// <summary>
-    ///     The delegate that writes a skipped continuer dispatch event.
-    /// </summary>
     private static readonly Action<ILogger, string, Guid, string, Exception?> ContinuerSkippedMessage =
         LoggerMessage.Define<string, Guid, string>(
             LogLevel.Debug,
             new EventId(2001, nameof(ContinuerSkipped)),
             "Skipping {ContractName} message {MessageId} for saga definition '{SagaDefinitionId}': no saga instance exists for the message business key.");
 
-    /// <summary>
-    ///     The delegate that writes a blank business key dispatch event.
-    /// </summary>
     private static readonly Action<ILogger, string, Guid, Exception?> BlankBusinessKeyMessage =
         LoggerMessage.Define<string, Guid>(
             LogLevel.Warning,
             new EventId(2002, nameof(BlankBusinessKey)),
             "Skipping {ContractName} message {MessageId}: the registered business-key selector returned a blank key, so no saga instance can be identified and the handler does not run without a saga scope.");
 
-    /// <summary>
-    ///     Serializes saga dispatches that target the same tenant, definition, and correlation.
-    /// </summary>
     private readonly object _correlationGateSync = new();
 
-    /// <summary>
-    ///     Tracks correlation gates and waiters while dispatches are active.
-    /// </summary>
     private readonly Dictionary<string, CorrelationGate> _correlationGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Maps active message identifiers to the correlation gate held by their dispatch scope.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, (string Key, CorrelationGate Gate)> _dispatchGates = new();
 
-    /// <summary>
-    ///     Tracks durable messages whose saga mutation was already applied so the dispatcher is not invoked again.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, byte> _suppressedDispatches = new();
 
-    /// <summary>
-    ///     Tracks the saga spans opened for active dispatches so each span ends on the same dispatch.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, Activity?> _sagaActivities = new();
 
-    /// <summary>
-    ///     Gets the ambient saga context exposed to handlers.
-    /// </summary>
     private readonly SagaExecutionContext _context;
 
-    /// <summary>
-    ///     Gets the durable saga store.
-    /// </summary>
     private readonly ISagaStore _sagaStore;
 
-    /// <summary>
-    ///     Gets the serializer used to snapshot saga state for change detection.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     Gets the registry that maps saga definition identifiers to state types.
-    /// </summary>
     private readonly ISagaStateTypeRegistry _stateTypeRegistry;
 
-    /// <summary>
-    ///     Gets the resolver that maps message business keys to saga correlations.
-    /// </summary>
     private readonly ISagaCorrelationResolver _correlationResolver;
 
-    /// <summary>
-    ///     Gets the contract reader used to resolve message types for business-key correlation.
-    /// </summary>
     private readonly IContractReader _contractReader;
 
-    /// <summary>
-    ///     Gets the optional logger used for skipped continuer diagnostics.
-    /// </summary>
     private readonly ILogger<SagaProcessorHook>? _logger;
 
     /// <summary>
@@ -192,18 +144,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         await BeginScopeAsync(envelope, correlation, canStart: true, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Loads saga state for one correlation and attaches the dispatch scope.
-    /// </summary>
-    /// <param name="envelope">The processor envelope.</param>
-    /// <param name="correlation">The saga correlation used by the store.</param>
-    /// <param name="canStart">
-    ///     Whether the dispatch may create the saga instance when no row exists. The envelope correlation path and
-    ///     a message registered through <c>StartsWith</c> create the instance; a message registered through
-    ///     <c>ContinuesWith</c> is skipped instead.
-    /// </param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the scope is attached or the dispatch is skipped.</returns>
     private async Task BeginScopeAsync(
         IProcessorEnvelope envelope,
         SagaCorrelation correlation,
@@ -301,16 +241,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
             correlation.CorrelationId);
     }
 
-    /// <summary>
-    ///     Determines whether one envelope carries a contract with a business-key registration.
-    /// </summary>
-    /// <param name="envelope">The processor envelope.</param>
-    /// <param name="messageType">The resolved CLR message type when a registration matched.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the envelope carries a payload whose contract resolves to a registered
-    ///     message type; otherwise, <see langword="false" />, and the caller keeps the envelope correlation
-    ///     behavior.
-    /// </returns>
     private bool TryFindBusinessKeyMessageType(
         IProcessorEnvelope envelope,
         [NotNullWhen(true)] out Type? messageType)
@@ -355,13 +285,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         return _correlationResolver.TryResolve(message, envelope.TenantId, out var resolution) ? resolution : null;
     }
 
-    /// <summary>
-    ///     Writes a skipped continuer dispatch event.
-    /// </summary>
-    /// <param name="logger">The logger used for skipped continuer diagnostics.</param>
-    /// <param name="contractName">The message contract name of the skipped dispatch.</param>
-    /// <param name="messageId">The durable message identifier of the skipped dispatch.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier with no instance for the business key.</param>
     private static void ContinuerSkipped(
         ILogger<SagaProcessorHook>? logger,
         string contractName,
@@ -376,12 +299,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         ContinuerSkippedMessage(logger, contractName, messageId, sagaDefinitionId, null);
     }
 
-    /// <summary>
-    ///     Writes a blank business key dispatch event.
-    /// </summary>
-    /// <param name="logger">The logger used for blank business key diagnostics.</param>
-    /// <param name="contractName">The message contract name of the skipped dispatch.</param>
-    /// <param name="messageId">The durable message identifier of the skipped dispatch.</param>
     private static void BlankBusinessKey(
         ILogger<SagaProcessorHook>? logger,
         string contractName,
@@ -472,10 +389,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         }
     }
 
-    /// <summary>
-    ///     Ends the saga span opened for one dispatch, when one was opened.
-    /// </summary>
-    /// <param name="messageId">The durable message identifier of the dispatch.</param>
     private void StopSagaActivity(Guid messageId)
     {
         if (_sagaActivities.TryRemove(messageId, out var activity))
@@ -484,11 +397,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         }
     }
 
-    /// <summary>
-    ///     Persists dirty state and completion for the active saga scope.
-    /// </summary>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when persistence succeeds.</returns>
     private async Task PersistActiveScopeAsync(CancellationToken cancellationToken)
     {
         if (_context.Correlation is null)
@@ -647,11 +555,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         return await invoker(_serializer, state, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Creates a cached serialize invoker for one state type.
-    /// </summary>
-    /// <param name="stateType">The saga state type.</param>
-    /// <returns>The serialize invoker delegate.</returns>
     private static SerializeStateInvoker CreateSerializeInvoker(Type stateType)
     {
         var method = typeof(IMessageSerializer)
@@ -662,12 +565,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
             (Task<string>) method.Invoke(serializer, [state, cancellationToken])!;
     }
 
-    /// <summary>
-    ///     Builds the saga correlation for one processor envelope.
-    /// </summary>
-    /// <param name="envelope">The processor envelope.</param>
-    /// <param name="sagaDefinitionId">The resolved saga definition identifier.</param>
-    /// <returns>The saga correlation used by the store.</returns>
     private static SagaCorrelation CreateCorrelation(IProcessorEnvelope envelope, string sagaDefinitionId)
     {
         return new SagaCorrelation
@@ -678,30 +575,16 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         };
     }
 
-    /// <summary>
-    ///     Re-attaches a dispatch scope created during <see cref="BeforeDispatchAsync" /> for one durable message.
-    /// </summary>
-    /// <param name="envelope">The processor envelope.</param>
     private void TryAttachScope(IProcessorEnvelope envelope)
     {
         _context.TryAttach(envelope.MessageId);
     }
 
-    /// <summary>
-    ///     Creates a stable in-process lock key for one saga instance.
-    /// </summary>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <returns>The lock key.</returns>
     private static string CreateCorrelationKey(SagaCorrelation correlation)
     {
         return $"{correlation.TenantId}\u001f{correlation.SagaDefinitionId}\u001f{correlation.CorrelationId}";
     }
 
-    /// <summary>
-    ///     Gets or creates a correlation gate and records one active waiter.
-    /// </summary>
-    /// <param name="key">The correlation lock key.</param>
-    /// <returns>The gate registration.</returns>
     private CorrelationGate AcquireCorrelationGate(string key)
     {
         lock (_correlationGateSync)
@@ -717,10 +600,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         }
     }
 
-    /// <summary>
-    ///     Releases the semaphore and removes an unused correlation gate.
-    /// </summary>
-    /// <param name="messageId">The active message identifier.</param>
     private void ReleaseDispatchGate(Guid messageId)
     {
         if (_dispatchGates.TryRemove(messageId, out var registration))
@@ -730,11 +609,6 @@ public sealed class SagaProcessorHook : IProcessorEnvelopeHook
         }
     }
 
-    /// <summary>
-    ///     Removes one waiter registration and disposes an unused gate.
-    /// </summary>
-    /// <param name="key">The correlation lock key.</param>
-    /// <param name="gate">The correlation gate.</param>
     private void ReleaseCorrelationGate(string key, CorrelationGate gate)
     {
         lock (_correlationGateSync)

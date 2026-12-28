@@ -10,9 +10,6 @@ namespace LiteBus.Inbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteInboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered inbox store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteInboxStoreRegistration _registration;
 
     /// <summary>

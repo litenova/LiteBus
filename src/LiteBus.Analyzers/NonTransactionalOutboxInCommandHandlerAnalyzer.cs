@@ -36,11 +36,6 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Registers the per-type analysis when the compilation resolves the outbox, a command handler contract, and
-    ///     transactional outbox storage.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -181,14 +176,6 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
         return null;
     }
 
-    /// <summary>
-    ///     Reports a diagnostic when the parameter type is the non-transactional outbox.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlerType">The command handler type symbol.</param>
-    /// <param name="parameter">The constructor parameter symbol.</param>
-    /// <param name="outbox">The non-transactional outbox interface symbol.</param>
-    /// <param name="suggestedOutboxName">The transactional outbox type name the message suggests.</param>
     private static void ReportIfNonTransactionalOutbox(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
@@ -210,12 +197,6 @@ public sealed class NonTransactionalOutboxInCommandHandlerAnalyzer : DiagnosticA
             suggestedOutboxName));
     }
 
-    /// <summary>
-    ///     Determines whether the parameter type is the outbox type or implements it.
-    /// </summary>
-    /// <param name="parameterType">The parameter type symbol.</param>
-    /// <param name="outbox">The non-transactional outbox interface symbol.</param>
-    /// <returns><see langword="true" /> when the parameter type is the outbox; otherwise, <see langword="false" />.</returns>
     private static bool IsOutboxType(ITypeSymbol parameterType, INamedTypeSymbol outbox)
     {
         if (SymbolEqualityComparer.Default.Equals(parameterType.OriginalDefinition, outbox))

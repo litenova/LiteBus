@@ -16,9 +16,6 @@ namespace LiteBus.Auditing;
 /// </remarks>
 public sealed class AuditHashChainOptions
 {
-    /// <summary>
-    ///     The record hash schemes the application defined, keyed by name.
-    /// </summary>
     private readonly Dictionary<string, AuditHashSchemeDefinition> _customSchemes = new(StringComparer.Ordinal);
 
     /// <summary>

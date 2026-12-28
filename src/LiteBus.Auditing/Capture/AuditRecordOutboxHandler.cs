@@ -25,9 +25,6 @@ namespace LiteBus.Auditing.Capture;
 /// </remarks>
 public sealed class AuditRecordOutboxHandler : IEventHandler<AuditRecordOutboxMessage>
 {
-    /// <summary>
-    ///     Writes the delivered records to the audit store.
-    /// </summary>
     private readonly IDeliveredAuditRecordWriter _writer;
 
     /// <summary>

@@ -24,9 +24,6 @@ public sealed class TestInboxStore :
     IInboxOperationsStore,
     ITransactionalInboxStore
 {
-    /// <summary>
-    ///     Gets the underlying in-memory store that owns envelope state.
-    /// </summary>
     private readonly InMemoryInboxStore _inner;
 
     /// <summary>

@@ -17,9 +17,6 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringTenantSweepModule<TCommand> : IModule, IRequires<CommandModule>
     where TCommand : notnull
 {
-    /// <summary>
-    ///     The declaration carrying the tenant factory, the tenant source, and the host options.
-    /// </summary>
     private readonly RecurringTenantSweepDeclaration<TCommand> _declaration;
 
     /// <summary>
@@ -86,13 +83,6 @@ public sealed class RecurringTenantSweepModule<TCommand> : IModule, IRequires<Co
         configuration.RegisterBackgroundService(typeof(RecurringTenantSweepBackgroundService<TCommand>));
     }
 
-    /// <summary>
-    ///     Throws when the loop requires single-flight but no lease implementation was registered.
-    /// </summary>
-    /// <param name="configuration">The module configuration holding the completed dependency registry.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     No <see cref="IRecurringCommandLease" /> registration is present.
-    /// </exception>
     private static void ThrowIfLeaseMissing(IModuleConfiguration configuration)
     {
         var leaseRegistered = configuration.DependencyRegistry
@@ -108,13 +98,6 @@ public sealed class RecurringTenantSweepModule<TCommand> : IModule, IRequires<Co
         }
     }
 
-    /// <summary>
-    ///     Throws when the sweep resolves its tenant source from the registry but none was registered.
-    /// </summary>
-    /// <param name="configuration">The module configuration holding the completed dependency registry.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     No <see cref="IRecurringTenantSource" /> registration is present.
-    /// </exception>
     private static void ThrowIfTenantSourceMissing(IModuleConfiguration configuration)
     {
         var sourceRegistered = configuration.DependencyRegistry

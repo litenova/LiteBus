@@ -32,14 +32,8 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class HttpContextExecutionIdentityProvider : IExecutionIdentityProvider
 {
-    /// <summary>
-    ///     Provides the current HTTP context.
-    /// </summary>
     private readonly IHttpContextAccessor _httpContextAccessor;
 
-    /// <summary>
-    ///     Names the claims that carry the tenant identifier, in the order they are tried.
-    /// </summary>
     private readonly ExecutionIdentityOptions _options;
 
     /// <summary>

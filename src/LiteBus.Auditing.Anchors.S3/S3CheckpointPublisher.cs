@@ -22,19 +22,10 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </remarks>
 public sealed class S3CheckpointPublisher : ICheckpointPublisher
 {
-    /// <summary>
-    ///     Gets the shared S3 client checkpoints are written with.
-    /// </summary>
     private readonly IAmazonS3 _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the bucket and the object key prefix.
-    /// </summary>
     private readonly S3CheckpointAnchorOptions _options;
 
-    /// <summary>
-    ///     Gets the clock retention expiries are counted from.
-    /// </summary>
     private readonly TimeProvider _clock;
 
     /// <summary>
@@ -102,17 +93,6 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
         }
     }
 
-    /// <summary>
-    ///     Confirms a republish matches the checkpoint already stored under its identifier.
-    /// </summary>
-    /// <param name="objectKey">The anchor object already holding a checkpoint.</param>
-    /// <param name="content">The republished anchor object text.</param>
-    /// <param name="checkpointId">The republished checkpoint identifier, named when the stored content differs.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>A task representing the asynchronous comparison.</returns>
-    /// <exception cref="S3CheckpointAnchorException">
-    ///     Thrown when the stored object holds a different checkpoint than the republished one.
-    /// </exception>
     private async ValueTask EnsureRepublishMatchesAsync(
         string objectKey,
         string content,
@@ -180,11 +160,6 @@ public sealed class S3CheckpointPublisher : ICheckpointPublisher
         }
     }
 
-    /// <summary>
-    ///     Maps the configured retention mode to the S3 Object Lock mode.
-    /// </summary>
-    /// <param name="mode">The configured retention mode.</param>
-    /// <returns>The S3 Object Lock mode.</returns>
     private static ObjectLockMode ToObjectLockMode(S3CheckpointRetentionMode mode)
     {
         return mode switch

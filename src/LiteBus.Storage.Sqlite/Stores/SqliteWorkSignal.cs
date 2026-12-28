@@ -10,14 +10,8 @@ namespace LiteBus.Storage.Sqlite.Stores;
 /// </summary>
 public sealed class SqliteWorkSignal : IProcessorWorkSignal, IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Signals that work arrived inside the current process or shutdown was requested.
-    /// </summary>
     private readonly SemaphoreSlim _signal = new(0, int.MaxValue);
 
-    /// <summary>
-    ///     Tracks whether this signal has been disposed.
-    /// </summary>
     private volatile bool _disposed;
 
     /// <summary>

@@ -13,9 +13,6 @@ public sealed class TransportInboxDispatchModule<TTransportModule> :
     IRequires<TTransportModule>
     where TTransportModule : class, IModule
 {
-    /// <summary>
-    ///     Gets the dispatcher options configured by the application.
-    /// </summary>
     private readonly TransportInboxDispatcherOptions _options;
 
     /// <summary>

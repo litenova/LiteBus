@@ -26,14 +26,8 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "saga.stuck";
 
-    /// <summary>
-    ///     The maximum number of stuck instance identities reported per status.
-    /// </summary>
     private const int MaxReportedInstances = 10;
 
-    /// <summary>
-    ///     Resolves the saga store without requiring it, so a missing registration is reported rather than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
@@ -67,12 +61,6 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Runs the stuck-instance scan against the resolved store while its dispatch scope stays alive.
-    /// </summary>
-    /// <param name="store">The registered saga store, or <see langword="null" /> when none is registered.</param>
-    /// <param name="cancellationToken">A token that cancels the scan.</param>
-    /// <returns>The diagnostic result for the held and running scans.</returns>
     private async Task<DiagnosticResult> CheckWithStoreAsync(ISagaStore? store, CancellationToken cancellationToken)
     {
         if (store is null)
@@ -160,32 +148,17 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
         return (scope.ServiceProvider.GetService(typeof(ISagaStore)) as ISagaStore, scope);
     }
 
-    /// <summary>
-    ///     Resolves the configured stuck-instance options, falling back to the defaults.
-    /// </summary>
-    /// <returns>The registered options, or a default instance when none is registered.</returns>
     private SagaStuckInstancesOptions ResolveOptions()
     {
         return _serviceProvider.GetService(typeof(SagaStuckInstancesOptions)) as SagaStuckInstancesOptions
             ?? new SagaStuckInstancesOptions();
     }
 
-    /// <summary>
-    ///     Resolves the clock used to measure instance ages, falling back to the system clock.
-    /// </summary>
-    /// <returns>The registered clock, or <see cref="TimeProvider.System" /> when none is registered.</returns>
     private TimeProvider ResolveClock()
     {
         return _serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
     }
 
-    /// <summary>
-    ///     Collects the summaries that have been waiting longer than the configured age.
-    /// </summary>
-    /// <param name="summaries">The saga summaries read for one status.</param>
-    /// <param name="maxAge">The age an instance may reach before it is reported.</param>
-    /// <param name="now">The current UTC timestamp.</param>
-    /// <returns>The summaries waiting strictly longer than <paramref name="maxAge" />.</returns>
     private static List<SagaInstanceSummary> FindStuck(
         IReadOnlyList<SagaInstanceSummary> summaries,
         TimeSpan maxAge,
@@ -211,12 +184,6 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
         return stuck;
     }
 
-    /// <summary>
-    ///     Measures the longest wait among the stuck summaries.
-    /// </summary>
-    /// <param name="stuck">The stuck summaries for one status.</param>
-    /// <param name="now">The current UTC timestamp.</param>
-    /// <returns>The longest wait in seconds, or zero when no summary is stuck.</returns>
     private static double OldestAgeSeconds(IReadOnlyList<SagaInstanceSummary> stuck, DateTimeOffset now)
     {
         var oldest = 0.0;
@@ -241,11 +208,6 @@ public sealed class SagaStuckInstancesDiagnosticCheck : IDiagnosticCheck
         return oldest;
     }
 
-    /// <summary>
-    ///     Describes stuck instances as stable definition and correlation pairs for operators.
-    /// </summary>
-    /// <param name="stuck">The stuck summaries for one status.</param>
-    /// <returns>At most ten <c>definitionId/correlationId</c> pairs.</returns>
     private static string[] DescribeInstances(IReadOnlyList<SagaInstanceSummary> stuck)
     {
         var described = new List<string>();

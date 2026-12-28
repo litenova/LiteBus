@@ -16,94 +16,32 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal sealed class ReferencedAssemblyIndex
 {
-    /// <summary>
-    ///     Gets all handler registrations declared in eligible referenced assemblies.
-    /// </summary>
     internal ImmutableArray<HandlerRegistration> Handlers { get; }
 
-    /// <summary>
-    ///     Gets the open generic main command handler definitions declared in eligible referenced assemblies.
-    /// </summary>
     internal ImmutableArray<INamedTypeSymbol> OpenGenericCommandHandlers { get; }
 
-    /// <summary>
-    ///     Gets the open generic main query handler definitions declared in eligible referenced assemblies.
-    /// </summary>
     internal ImmutableArray<INamedTypeSymbol> OpenGenericQueryHandlers { get; }
 
-    /// <summary>
-    ///     Gets the open generic main stream query handler definitions declared in eligible referenced assemblies.
-    /// </summary>
     internal ImmutableArray<INamedTypeSymbol> OpenGenericStreamQueryHandlers { get; }
 
-    /// <summary>
-    ///     Gets the concrete command message types declared in eligible referenced assemblies, ordered by assembly
-    ///     and metadata name.
-    /// </summary>
     internal ImmutableArray<INamedTypeSymbol> CommandMessages { get; }
 
-    /// <summary>
-    ///     Gets the concrete query message types declared in eligible referenced assemblies, ordered by assembly and
-    ///     metadata name.
-    /// </summary>
     internal ImmutableArray<INamedTypeSymbol> QueryMessages { get; }
 
-    /// <summary>
-    ///     Gets the concrete stream query message types declared in eligible referenced assemblies, ordered by
-    ///     assembly and metadata name.
-    /// </summary>
     internal ImmutableArray<INamedTypeSymbol> StreamQueryMessages { get; }
 
-    /// <summary>
-    ///     Gets the keyed definition targets declared in eligible referenced assemblies, grouped by declaration value
-    ///     type.
-    /// </summary>
     internal ImmutableDictionary<ITypeSymbol, ImmutableHashSet<INamedTypeSymbol>> KeyedDefinitionsByValueType { get; }
 
-    /// <summary>
-    ///     Gets the describing definitions declared in eligible referenced assemblies, pairing each definition type
-    ///     with the message type it describes.
-    /// </summary>
     internal ImmutableArray<(INamedTypeSymbol Definition, INamedTypeSymbol Described)> DescribingDefinitions { get; }
 
-    /// <summary>
-    ///     Gets a value indicating whether any eligible referenced assembly declares a multi-message declaration
-    ///     catalog source.
-    /// </summary>
     internal bool HasCatalogSource { get; }
 
-    /// <summary>
-    ///     Gets the message types covered by a custom typed <c>IMessageShortcut&lt;TMessage, TResult&gt;</c> in
-    ///     eligible referenced assemblies.
-    /// </summary>
     internal ImmutableHashSet<INamedTypeSymbol> CustomTypedShortcutMessages { get; }
 
-    /// <summary>
-    ///     Gets all context loader registrations declared in eligible referenced assemblies.
-    /// </summary>
     internal ImmutableArray<ContextLoaderRegistration> ContextLoaders { get; }
 
-    /// <summary>
-    ///     Gets the number of eligible referenced assemblies walked when building this index.
-    /// </summary>
     internal int ScannedAssemblyCount { get; }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ReferencedAssemblyIndex" /> class.
-    /// </summary>
-    /// <param name="handlers">All referenced handler registrations.</param>
-    /// <param name="openGenericCommandHandlers">Referenced open generic command handlers.</param>
-    /// <param name="openGenericQueryHandlers">Referenced open generic query handlers.</param>
-    /// <param name="openGenericStreamQueryHandlers">Referenced open generic stream query handlers.</param>
-    /// <param name="commandMessages">Referenced concrete command messages.</param>
-    /// <param name="queryMessages">Referenced concrete query messages.</param>
-    /// <param name="streamQueryMessages">Referenced concrete stream query messages.</param>
-    /// <param name="keyedDefinitionsByValueType">Referenced keyed definitions indexed by declaration value type.</param>
-    /// <param name="describingDefinitions">Referenced describing definitions.</param>
-    /// <param name="hasCatalogSource">Whether any referenced catalog source was discovered.</param>
-    /// <param name="customTypedShortcutMessages">Referenced custom typed shortcut target messages.</param>
-    /// <param name="contextLoaders">Referenced context loader registrations.</param>
-    /// <param name="scannedAssemblyCount">The number of referenced assemblies scanned.</param>
     private ReferencedAssemblyIndex(
         ImmutableArray<HandlerRegistration> handlers,
         ImmutableArray<INamedTypeSymbol> openGenericCommandHandlers,
@@ -134,11 +72,6 @@ internal sealed class ReferencedAssemblyIndex
         ScannedAssemblyCount = scannedAssemblyCount;
     }
 
-    /// <summary>
-    ///     Gets the referenced open generic main handlers for one message kind.
-    /// </summary>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The referenced open generic handlers for <paramref name="kind" />.</returns>
     internal ImmutableArray<INamedTypeSymbol> OpenGenericHandlersFor(MessageKind kind)
     {
         return kind switch
@@ -150,11 +83,6 @@ internal sealed class ReferencedAssemblyIndex
         };
     }
 
-    /// <summary>
-    ///     Gets the referenced concrete message types for one message kind.
-    /// </summary>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The referenced concrete messages for <paramref name="kind" />.</returns>
     internal ImmutableArray<INamedTypeSymbol> MessagesFor(MessageKind kind)
     {
         return kind switch
@@ -166,14 +94,6 @@ internal sealed class ReferencedAssemblyIndex
         };
     }
 
-    /// <summary>
-    ///     Builds the referenced-assembly index by walking each eligible assembly once without recursive iterators.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="assemblies">The eligible LiteBus-referencing assemblies to walk, in assembly name order.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The populated referenced-assembly index.</returns>
     internal static ReferencedAssemblyIndex Build(
         Compilation compilation,
         LiteBusKnownSymbols symbols,
@@ -275,25 +195,6 @@ internal sealed class ReferencedAssemblyIndex
             assemblies.Length);
     }
 
-    /// <summary>
-    ///     Extracts all LiteBus handler, message, definition, and shortcut facts from one referenced type in a single
-    ///     pass over its <see cref="INamedTypeSymbol.AllInterfaces" />.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="declarations">The declaration symbols table.</param>
-    /// <param name="type">The referenced type symbol.</param>
-    /// <param name="handlers">Builder receiving concrete handler registrations.</param>
-    /// <param name="openCommandHandlers">Builder receiving open generic command handlers.</param>
-    /// <param name="openQueryHandlers">Builder receiving open generic query handlers.</param>
-    /// <param name="openStreamQueryHandlers">Builder receiving open generic stream query handlers.</param>
-    /// <param name="commandMessages">List receiving concrete command message types.</param>
-    /// <param name="queryMessages">List receiving concrete query message types.</param>
-    /// <param name="streamQueryMessages">List receiving concrete stream query message types.</param>
-    /// <param name="keyedDefinitions">Map receiving keyed definitions by declaration value type.</param>
-    /// <param name="describingDefinitions">Builder receiving describing definitions.</param>
-    /// <param name="customShortcuts">Builder receiving custom typed shortcut target messages.</param>
-    /// <param name="hasCatalogSource">Set to <see langword="true" /> when a catalog source is found.</param>
     private static void IndexType(
         Compilation compilation,
         LiteBusKnownSymbols symbols,
@@ -465,12 +366,6 @@ internal sealed class ReferencedAssemblyIndex
         }
     }
 
-    /// <summary>
-    ///     Determines whether an open generic interface definition is a LiteBus context loader contract.
-    /// </summary>
-    /// <param name="originalDefinition">The open generic interface definition.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the interface is a context loader contract; otherwise, <see langword="false" />.</returns>
     private static bool IsContextLoaderContract(INamedTypeSymbol originalDefinition, LiteBusKnownSymbols symbols)
     {
         return (symbols.IMessageContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IMessageContextLoader)) ||
@@ -479,13 +374,6 @@ internal sealed class ReferencedAssemblyIndex
                (symbols.IEventContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IEventContextLoader));
     }
 
-    /// <summary>
-    ///     Records a <c>(messageType, contextType)</c> pair once per loader type so axis and base interfaces do not duplicate it.
-    /// </summary>
-    /// <param name="seen">The pairs already recorded for the current loader type.</param>
-    /// <param name="messageType">The loader message type argument.</param>
-    /// <param name="contextType">The loader context type argument.</param>
-    /// <returns><see langword="true" /> when the pair was not yet recorded; otherwise, <see langword="false" />.</returns>
     private static bool TryAddLoaderPair(
         ref List<(ITypeSymbol MessageType, ITypeSymbol ContextType)>? seen,
         ITypeSymbol messageType,
@@ -506,22 +394,12 @@ internal sealed class ReferencedAssemblyIndex
         return true;
     }
 
-    /// <summary>
-    ///     Determines whether the shortcut type is LiteBus's built-in idempotency shortcut.
-    /// </summary>
-    /// <param name="type">The shortcut type symbol.</param>
-    /// <returns><see langword="true" /> when the type is <c>IdempotentCommandShortcut</c>; otherwise, <see langword="false" />.</returns>
     private static bool IsBuiltInIdempotencyShortcut(INamedTypeSymbol type)
     {
         return string.Equals(type.Name, "IdempotentCommandShortcut", StringComparison.Ordinal) &&
                type.ContainingAssembly.Name.StartsWith("LiteBus", StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Sorts message symbols deterministically by assembly name and metadata name, computing metadata names once.
-    /// </summary>
-    /// <param name="messages">The collected message symbols.</param>
-    /// <returns>The deterministically sorted immutable array.</returns>
     private static ImmutableArray<INamedTypeSymbol> SortMessages(List<INamedTypeSymbol> messages)
     {
         if (messages.Count == 0)

@@ -27,29 +27,14 @@ namespace LiteBus.Messaging.Authorization;
 /// </example>
 public sealed class MessagePolicyBuilder
 {
-    /// <summary>
-    ///     The named policies collected so far, compared ordinally.
-    /// </summary>
     private readonly Dictionary<string, MessagePolicy> _policies = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The condition implementation types collected so far, in registration order.
-    /// </summary>
     private readonly List<Type> _conditionTypes = [];
 
-    /// <summary>
-    ///     The policy-scoped condition implementation types collected so far, in registration order.
-    /// </summary>
     private readonly List<Type> _registeredConditionTypes = [];
 
-    /// <summary>
-    ///     The permission lookup implementation type, or <see langword="null" /> when none was chosen.
-    /// </summary>
     private Type? _permissionLookupType;
 
-    /// <summary>
-    ///     The sign-in instant source implementation type, or <see langword="null" /> when none was chosen.
-    /// </summary>
     private Type? _signInInstantSourceType;
 
     /// <summary>

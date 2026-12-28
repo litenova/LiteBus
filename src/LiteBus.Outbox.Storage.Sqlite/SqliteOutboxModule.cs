@@ -14,9 +14,6 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<SqliteOutboxModuleBuilder> _builder;
 
     /// <summary>
@@ -70,12 +67,6 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
         });
     }
 
-    /// <summary>
-    ///     Builds the outbox store from the shared SQLite defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite outbox module builder.</param>
-    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         SqliteOutboxModuleBuilder moduleBuilder,
@@ -94,18 +85,6 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
                 : sharedDefaults.AmbientTransactionMode);
     }
 
-    /// <summary>
-    ///     Registers the SQLite outbox store and its hosting entries from a resolved connection factory.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite outbox module builder.</param>
-    /// <param name="connectionFactory">The connection factory the store uses.</param>
-    /// <param name="ownsConnectionFactory">
-    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         SqliteOutboxModuleBuilder moduleBuilder,
@@ -210,11 +189,6 @@ public sealed class SqliteOutboxModule : IOutboxStorageModule, IRequires<OutboxM
         }
     }
 
-    /// <summary>
-    ///     Registers scoped transactional outbox services resolved through the ambient SQLite transaction provider.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalOutbox(
         IModuleConfiguration configuration,
         SqliteTransactionalWriteMode ambientTransactionMode)

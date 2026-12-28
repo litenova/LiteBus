@@ -14,29 +14,14 @@ namespace LiteBus.Runtime.Modules;
 /// </summary>
 internal sealed class ModuleRegistry : IModuleRegistry
 {
-    /// <summary>
-    ///     The modules registered before dependency ordering is computed, in registration order.
-    /// </summary>
     private readonly List<IModule> _orderedModules = [];
 
-    /// <summary>
-    ///     Module types already registered; duplicate registrations throw at configuration time.
-    /// </summary>
     private readonly HashSet<Type> _registeredTypes = [];
 
-    /// <summary>
-    ///     Additional ordering edges inferred from composite parent-child relationships.
-    /// </summary>
     private readonly Dictionary<Type, HashSet<Type>> _implicitDependenciesByModuleType = [];
 
-    /// <summary>
-    ///     Cached module descriptors sorted in dependency order.
-    /// </summary>
     private IReadOnlyList<ModuleDescriptor>? _cachedOrderedModules;
 
-    /// <summary>
-    ///     Indicates whether <see cref="BuildOrder" /> has frozen further registration.
-    /// </summary>
     private bool _isFrozen;
 
     /// <inheritdoc />
@@ -69,14 +54,6 @@ internal sealed class ModuleRegistry : IModuleRegistry
         return this;
     }
 
-    /// <summary>
-    ///     Expands one module and its composite descendants without mutating the live registry.
-    /// </summary>
-    /// <param name="module">The module currently being staged.</param>
-    /// <param name="stagedModules">The modules staged by the current registration call.</param>
-    /// <param name="stagedTypes">The module types staged by the current registration call.</param>
-    /// <param name="stagedDependencies">Composite ordering edges staged by the current registration call.</param>
-    /// <exception cref="ModuleCompositionException">Thrown when a module type is already registered or staged.</exception>
     private void StageModule(
         IModule module,
         List<IModule> stagedModules,
@@ -185,14 +162,6 @@ internal sealed class ModuleRegistry : IModuleRegistry
         return _cachedOrderedModules;
     }
 
-    /// <summary>
-    ///     Performs topological sorting on module descriptors to determine initialization order.
-    /// </summary>
-    /// <param name="descriptors">The module descriptors to sort.</param>
-    /// <returns>Module descriptors in dependency order (dependencies first).</returns>
-    /// <exception cref="ModuleCompositionException">
-    ///     Thrown when circular dependencies are detected or when a dependency is missing.
-    /// </exception>
     private static ReadOnlyCollection<ModuleDescriptor> TopologicalSort(
         IReadOnlyList<ModuleDescriptor> descriptors)
     {
@@ -210,18 +179,6 @@ internal sealed class ModuleRegistry : IModuleRegistry
         return result.AsReadOnly();
     }
 
-    /// <summary>
-    ///     Recursively visits a module and its dependencies using depth-first search.
-    /// </summary>
-    /// <param name="moduleType">The current module type being visited.</param>
-    /// <param name="descriptorsByType">Dictionary mapping module types to their descriptors.</param>
-    /// <param name="visited">Set of already processed module types.</param>
-    /// <param name="visiting">Set of module types currently being processed (for cycle detection).</param>
-    /// <param name="visitingPath">Ordered module path currently being processed for cycle diagnostics.</param>
-    /// <param name="result">The result list where modules are added in dependency order.</param>
-    /// <exception cref="ModuleCompositionException">
-    ///     Thrown when a circular dependency is detected or when a required dependency is missing.
-    /// </exception>
     private static void Visit(
         Type moduleType,
         IReadOnlyDictionary<Type, ModuleDescriptor> descriptorsByType,

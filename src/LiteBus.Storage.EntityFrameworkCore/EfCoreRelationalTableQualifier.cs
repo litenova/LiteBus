@@ -34,11 +34,6 @@ public static class EfCoreRelationalTableQualifier
         };
     }
 
-    /// <summary>
-    ///     Quotes one PostgreSQL identifier and escapes embedded quote characters.
-    /// </summary>
-    /// <param name="identifier">The unquoted identifier.</param>
-    /// <returns>The quoted identifier.</returns>
     private static string QuotePostgreSql(string identifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
@@ -51,11 +46,6 @@ public static class EfCoreRelationalTableQualifier
         return $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 
-    /// <summary>
-    ///     Quotes one SQL Server identifier and escapes embedded closing brackets.
-    /// </summary>
-    /// <param name="identifier">The unquoted identifier.</param>
-    /// <returns>The quoted identifier.</returns>
     private static string QuoteSqlServer(string identifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
@@ -68,11 +58,6 @@ public static class EfCoreRelationalTableQualifier
         return $"[{identifier.Replace("]", "]]", StringComparison.Ordinal)}]";
     }
 
-    /// <summary>
-    ///     Quotes one MySQL identifier and escapes embedded backticks.
-    /// </summary>
-    /// <param name="identifier">The unquoted identifier.</param>
-    /// <returns>The quoted identifier.</returns>
     private static string QuoteMySql(string identifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
@@ -85,11 +70,6 @@ public static class EfCoreRelationalTableQualifier
         return $"`{identifier.Replace("`", "``", StringComparison.Ordinal)}`";
     }
 
-    /// <summary>
-    ///     Quotes one SQLite identifier and escapes embedded quote characters.
-    /// </summary>
-    /// <param name="identifier">The unquoted identifier.</param>
-    /// <returns>The quoted identifier.</returns>
     private static string QuoteSqlite(string identifier)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);

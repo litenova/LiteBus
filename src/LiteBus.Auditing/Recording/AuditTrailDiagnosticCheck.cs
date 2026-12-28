@@ -46,9 +46,6 @@ public sealed class AuditTrailDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "litebus.audit.trail";
 
-    /// <summary>
-    ///     Resolves the audit trail without requiring it, so a missing registration is reported rather than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
@@ -111,13 +108,6 @@ public sealed class AuditTrailDiagnosticCheck : IDiagnosticCheck
         return Task.FromResult(Describe(trail, ReferenceEquals(trail, trailInSecondScope), hasActorResolver));
     }
 
-    /// <summary>
-    ///     Builds the probe result for a resolved trail, or for a missing one.
-    /// </summary>
-    /// <param name="trail">The resolved trail, or <see langword="null" /> when none is registered.</param>
-    /// <param name="isSingleton">Whether two dispatch scopes resolve the same trail instance.</param>
-    /// <param name="hasActorResolver">Whether an <see cref="IAuditActorResolver" /> is registered.</param>
-    /// <returns>The probe result.</returns>
     private static DiagnosticResult Describe(object? trail, bool isSingleton, bool hasActorResolver)
     {
         if (trail is null)

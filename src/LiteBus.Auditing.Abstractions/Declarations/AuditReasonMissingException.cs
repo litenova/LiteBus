@@ -46,12 +46,6 @@ public sealed class AuditReasonMissingException : Exception
     /// </summary>
     public Type MessageType { get; }
 
-    /// <summary>
-    ///     Builds the exception message, naming the action, the message, and both ways out.
-    /// </summary>
-    /// <param name="action">The audit action that declares a reason is required.</param>
-    /// <param name="messageType">The message whose handler supplied no reason.</param>
-    /// <returns>The exception message.</returns>
     private static string BuildMessage(string action, Type messageType)
     {
         ArgumentNullException.ThrowIfNull(messageType);

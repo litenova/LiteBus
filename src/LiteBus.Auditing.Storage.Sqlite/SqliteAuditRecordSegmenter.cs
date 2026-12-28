@@ -20,9 +20,6 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteAuditRecordSegmenter : IAuditSegmenter<SqliteAuditRecord>
 {
-    /// <summary>
-    ///     The category reported for a record that carries none, so the default segment stays stable.
-    /// </summary>
     private const string UncategorizedCategory = "uncategorized";
 
     /// <inheritdoc />
@@ -68,21 +65,11 @@ public sealed class SqliteAuditRecordSegmenter : IAuditSegmenter<SqliteAuditReco
             first.OccurredAt);
     }
 
-    /// <summary>
-    ///     Returns the tenant a document segments by, or <see langword="null" /> when the record carries none.
-    /// </summary>
-    /// <param name="document">The document about to be appended.</param>
-    /// <returns>The tenant used in the segment key, or <see langword="null" /> for an unscoped record.</returns>
     private static string? TenantOf(SqliteAuditRecord document)
     {
         return string.IsNullOrWhiteSpace(document.TenantId) ? null : document.TenantId;
     }
 
-    /// <summary>
-    ///     Returns the category a document segments by, reporting the fallback for a record that carries none.
-    /// </summary>
-    /// <param name="document">The document about to be appended.</param>
-    /// <returns>The category used in the segment key and the segment attributes.</returns>
     private static string CategoryOf(SqliteAuditRecord document)
     {
         return string.IsNullOrWhiteSpace(document.Category) ? UncategorizedCategory : document.Category;

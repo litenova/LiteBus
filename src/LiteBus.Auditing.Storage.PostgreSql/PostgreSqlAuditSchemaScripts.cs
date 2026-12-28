@@ -12,14 +12,8 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlAuditSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds audit schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(PostgreSqlAuditSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by audit schema version 1 on the records table.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1RecordsColumns =
     [
         "document_key",
@@ -34,9 +28,6 @@ internal static class PostgreSqlAuditSchemaScripts
         "staged_order"
     ];
 
-    /// <summary>
-    ///     The column names required by audit schema version 1 on the heads table.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1HeadsColumns =
     [
         "segment",
@@ -52,9 +43,6 @@ internal static class PostgreSqlAuditSchemaScripts
         "version"
     ];
 
-    /// <summary>
-    ///     The column names required by audit schema version 1 on the checkpoints table.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1CheckpointsColumns =
     [
         "id",
@@ -74,9 +62,6 @@ internal static class PostgreSqlAuditSchemaScripts
         "signatures"
     ];
 
-    /// <summary>
-    ///     The database column types required by the current audit schema, keyed by column name.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -85,9 +70,6 @@ internal static class PostgreSqlAuditSchemaScripts
             ["signatures"] = "jsonb"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the audit PostgreSQL package.
-    /// </summary>
     internal static IReadOnlyList<PostgreSqlSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -98,11 +80,6 @@ internal static class PostgreSqlAuditSchemaScripts
             "Ensures the current audit indexes exist.")
     ];
 
-    /// <summary>
-    ///     Builds the full create script for the current audit schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(PostgreSqlAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -114,22 +91,12 @@ internal static class PostgreSqlAuditSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Returns the rendered create script for the current audit schema.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The create script.</returns>
     internal static string GetCreateScript(PostgreSqlAuditStoreOptions? options = null)
     {
         options ??= new PostgreSqlAuditStoreOptions();
         return BuildCreateScript(options);
     }
 
-    /// <summary>
-    ///     Builds the baseline audit create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(PostgreSqlAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -140,11 +107,6 @@ internal static class PostgreSqlAuditSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current audit indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(PostgreSqlAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -186,11 +148,6 @@ internal static class PostgreSqlAuditSchemaScripts
                 """;
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current audit schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(PostgreSqlAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -207,11 +164,6 @@ internal static class PostgreSqlAuditSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Creates the advisory lock key used during audit schema bootstrap.
-    /// </summary>
-    /// <param name="options">The store table options that identify the audit records table.</param>
-    /// <returns>The stable advisory lock key.</returns>
     internal static string CreateLockKey(PostgreSqlAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -219,11 +171,6 @@ internal static class PostgreSqlAuditSchemaScripts
         return $"litebus:{PostgreSqlAuditSchema.ComponentName}:{options.SchemaName}:{options.TableName}";
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by audit SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     internal static Dictionary<string, string> CreateStoreTokens(PostgreSqlAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

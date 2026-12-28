@@ -29,15 +29,8 @@ public sealed class HmacSha256AuditHasher : IAuditHasher
     /// </summary>
     public const string AlgorithmName = "hmac-sha256";
 
-    /// <summary>
-    ///     The key bytes copied at construction, when the hasher was given a fixed key. Never mutated afterwards.
-    /// </summary>
     private readonly byte[]? _key;
 
-    /// <summary>
-    ///     The provider that supplies the key per hash operation, when the hasher was given one. Held for the life of
-    ///     the hasher.
-    /// </summary>
     private readonly Func<CancellationToken, ValueTask<byte[]>>? _keyProvider;
 
     /// <summary>

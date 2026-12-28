@@ -12,24 +12,10 @@ namespace LiteBus.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlSchemaManager
 {
-    /// <summary>
-    ///     The maximum time to wait for another session to finish schema bootstrap.
-    /// </summary>
     private static readonly TimeSpan DefaultLockTimeout = TimeSpan.FromMinutes(2);
 
-    /// <summary>
-    ///     The delay between checks while waiting for another session to finish schema bootstrap.
-    /// </summary>
     private static readonly TimeSpan DefaultLockPollInterval = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>
-    ///     Creates one LiteBus PostgreSQL store schema when required.
-    /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="definition">The component schema definition that supplies SQL builders.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when the schema reaches the expected version.</returns>
     internal static async Task EnsureAsync(
         NpgsqlDataSource dataSource,
         IPostgreSqlStoreTableOptions options,
@@ -56,14 +42,6 @@ internal static class PostgreSqlSchemaManager
             $"Schema creation complete for {definition.Component} table '{storeTable.QualifiedName}'.");
     }
 
-    /// <summary>
-    ///     Validates that one LiteBus PostgreSQL store schema matches the current package version.
-    /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="definition">The component schema definition that supplies validation metadata.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     internal static async Task ValidateAsync(
         NpgsqlDataSource dataSource,
         IPostgreSqlStoreTableOptions options,
@@ -90,12 +68,6 @@ internal static class PostgreSqlSchemaManager
             $"Schema validation succeeded for {definition.Component} table '{storeTable.QualifiedName}'.");
     }
 
-    /// <summary>
-    ///     Applies schema bootstrap under an advisory lock or waits for another session to finish.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when the schema reaches the expected version.</returns>
     private static async Task EnsureWithLockAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -170,13 +142,6 @@ internal static class PostgreSqlSchemaManager
         }
     }
 
-    /// <summary>
-    ///     Creates the schema when missing, applies pending upgrades, ensures indexes, and records version metadata
-    ///     while holding the advisory lock.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when bootstrap finishes.</returns>
     private static async Task ApplyEnsureAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -284,13 +249,6 @@ internal static class PostgreSqlSchemaManager
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Runs pending upgrade scripts that bring an older table to the current schema version.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="upgradeScripts">The upgrade scripts ordered by target version.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when every upgrade script has run.</returns>
     private static async Task ApplyUpgradeScriptsAsync(
         PostgreSqlSchemaOperationContext context,
         IReadOnlyList<PostgreSqlSchemaUpgradeScript> upgradeScripts,
@@ -314,17 +272,6 @@ internal static class PostgreSqlSchemaManager
         }
     }
 
-    /// <summary>
-    ///     Returns the ordered upgrade scripts that bring version <paramref name="fromVersion" /> to the current
-    ///     schema version.
-    /// </summary>
-    /// <param name="definition">The component schema definition that supplies upgrade metadata.</param>
-    /// <param name="fromVersion">The schema version found on the existing table.</param>
-    /// <param name="upgradeScripts">The upgrade scripts ordered by target version when a complete path exists.</param>
-    /// <returns>
-    ///     <see langword="true" /> when every step from <paramref name="fromVersion" /> to the current version has an
-    ///     upgrade script; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool TryGetUpgradePath(
         PostgreSqlComponentSchemaDefinition definition,
         int fromVersion,
@@ -357,13 +304,6 @@ internal static class PostgreSqlSchemaManager
         return true;
     }
 
-    /// <summary>
-    ///     Builds drift details that name an available upgrade path from a found schema version.
-    /// </summary>
-    /// <param name="definition">The component schema definition that supplies upgrade metadata.</param>
-    /// <param name="foundVersion">The schema version found on the existing table.</param>
-    /// <param name="details">The upgrade details when a complete upgrade path exists.</param>
-    /// <returns><see langword="true" /> when a complete upgrade path exists; otherwise, <see langword="false" />.</returns>
     private static bool TryGetUpgradeDetails(
         PostgreSqlComponentSchemaDefinition definition,
         int foundVersion,
@@ -395,12 +335,6 @@ internal static class PostgreSqlSchemaManager
         return true;
     }
 
-    /// <summary>
-    ///     Validates table shape and recorded schema version against the current package release.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     private static async Task ValidateCoreAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -530,11 +464,6 @@ internal static class PostgreSqlSchemaManager
         }
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when startup validation should verify required indexes on the store table.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns><see langword="true" /> when index validation is enabled; otherwise, <see langword="false" />.</returns>
     private static bool ShouldValidateIndexes(IPostgreSqlStoreTableOptions options)
     {
         return options is PostgreSqlSchemaStoreOptions storeOptions
@@ -542,12 +471,6 @@ internal static class PostgreSqlSchemaManager
             : true;
     }
 
-    /// <summary>
-    ///     Validates that all required indexes for the current schema version exist on the store table.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when validation succeeds.</returns>
     private static async Task ValidateRequiredIndexesAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -586,15 +509,6 @@ internal static class PostgreSqlSchemaManager
         throw exception;
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when the store table already matches the expected schema version.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>
-    ///     <see langword="true" /> when metadata or inferred columns indicate the expected version; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static async Task<bool> IsAtExpectedVersionAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -636,12 +550,6 @@ internal static class PostgreSqlSchemaManager
         return await HasRequiredColumnDataTypesAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Validates database types that are part of the current component schema contract.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when the required column types match.</returns>
     private static async Task ValidateRequiredColumnDataTypesAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)
@@ -673,12 +581,6 @@ internal static class PostgreSqlSchemaManager
         throw exception;
     }
 
-    /// <summary>
-    ///     Returns whether database types that are part of the current component schema contract match.
-    /// </summary>
-    /// <param name="context">The schema operation context.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns><see langword="true" /> when every required type matches; otherwise, <see langword="false" />.</returns>
     private static async Task<bool> HasRequiredColumnDataTypesAsync(
         PostgreSqlSchemaOperationContext context,
         CancellationToken cancellationToken)

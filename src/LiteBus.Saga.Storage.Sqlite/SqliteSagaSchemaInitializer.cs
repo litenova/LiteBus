@@ -10,9 +10,6 @@ namespace LiteBus.Saga.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteSagaSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered saga store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteSagaStoreRegistration _registration;
 
     /// <summary>

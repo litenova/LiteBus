@@ -27,15 +27,8 @@ namespace LiteBus.Commands.Storage.EntityFrameworkCore;
 public sealed class EfCoreUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkBoundary, IAsyncDisposable, IDisposable
     where TContext : DbContext
 {
-    /// <summary>
-    ///     The scoped database context committed or rolled back as the mediation ends.
-    /// </summary>
     private readonly TContext _dbContext;
 
-    /// <summary>
-    ///     The database transaction opened by <see cref="BeginAsync" />, or <see langword="null" /> when no transaction
-    ///     is owned by this unit of work.
-    /// </summary>
     private IDbContextTransaction? _transaction;
 
     /// <summary>

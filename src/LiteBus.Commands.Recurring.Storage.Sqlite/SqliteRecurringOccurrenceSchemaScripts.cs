@@ -12,14 +12,8 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 /// </summary>
 internal static class SqliteRecurringOccurrenceSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds recurring occurrence schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteRecurringOccurrenceSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names introduced by recurring occurrence schema version 1.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
         "occurrence_key",
@@ -29,17 +23,11 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
         "recorded_at"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each recurring occurrence schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns
     ];
 
-    /// <summary>
-    ///     The database column types required by the current recurring occurrence schema.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -50,9 +38,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
             ["recorded_at"] = "BIGINT"
         };
 
-    /// <summary>
-    ///     Gets the canonical occurrence SQL files shipped with the recurring SQLite package.
-    /// </summary>
     internal static IReadOnlyList<SqliteSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -63,9 +48,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
             "Ensures the current recurring occurrence indexes exist.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition consumed by shared SQLite schema bootstrap helpers.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition Definition { get; } = new()
     {
         Component = SqliteRecurringOccurrenceSchema.ComponentName,
@@ -79,11 +61,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current recurring occurrence schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(ISqliteStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -95,11 +72,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Builds the baseline recurring occurrence create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -108,11 +80,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current recurring occurrence indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -121,11 +88,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current recurring occurrence schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(ISqliteStoreTableOptions options)
     {
         return
@@ -134,11 +96,6 @@ internal static class SqliteRecurringOccurrenceSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by recurring occurrence SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(ISqliteStoreTableOptions options)
     {
         var tokens = SqliteSchemaSqlTokens.ForStoreTable(options);

@@ -17,9 +17,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public static class AmbientExecutionContext
 {
-    /// <summary>
-    ///     Holds the ambient execution context for the current async flow.
-    /// </summary>
     private static readonly AsyncLocal<IExecutionContext?> ExecutionContextLocal = new();
 
     /// <summary>
@@ -149,24 +146,12 @@ public static class AmbientExecutionContext
     /// </remarks>
     public sealed class ExecutionContextScope : IDisposable, IAsyncDisposable
     {
-        /// <summary>
-        ///     The execution context this scope installed as current.
-        /// </summary>
         private readonly IExecutionContext _newContext;
 
-        /// <summary>
-        ///     The execution context that was current before this scope was created.
-        /// </summary>
         private readonly IExecutionContext? _previousContext;
 
-        /// <summary>
-        ///     The scope that was innermost when this scope was created, or <see langword="null" /> when none was.
-        /// </summary>
         private readonly ExecutionContextScope? _previousScope;
 
-        /// <summary>
-        ///     Indicates whether this scope has already been disposed.
-        /// </summary>
         private bool _disposed;
 
         /// <summary>
@@ -272,10 +257,6 @@ public static class AmbientExecutionContext
             return deepest._previousContext;
         }
 
-        /// <summary>
-        ///     Resolves the nearest previous scope that has not been disposed.
-        /// </summary>
-        /// <returns>The nearest live previous scope, or <see langword="null" /> when none remains.</returns>
         private ExecutionContextScope? NearestLivePreviousScope()
         {
             for (ExecutionContextScope? previous = _previousScope; previous is not null; previous = previous._previousScope)

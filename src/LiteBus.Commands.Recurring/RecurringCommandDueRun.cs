@@ -18,90 +18,34 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal sealed class RecurringCommandDueRun
 {
-    /// <summary>
-    ///     The lifecycle and timing settings for this recurring registration.
-    /// </summary>
     private readonly RecurringCommandHostOptions _options;
 
-    /// <summary>
-    ///     The shared schedule, or null when the registration runs by interval or per-tenant occurrences.
-    /// </summary>
     private readonly ISchedule? _schedule;
 
-    /// <summary>
-    ///     Computes per-tenant occurrences and populates the sweep's pending occurrences, when configured.
-    /// </summary>
     private readonly Func<DateTimeOffset, CancellationToken, ValueTask<DateTimeOffset?>>? _occurrenceProvider;
 
-    /// <summary>
-    ///     Indicates whether the tenant sweep acquires leases around each tenant instead of the whole pass.
-    /// </summary>
     private readonly bool _perTenantLeasing;
 
-    /// <summary>
-    ///     Supplies the construction instant from which the first occurrence is computed.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Records lease skips, missed occurrences, and store fallback.
-    /// </summary>
     private readonly ILogger _logger;
 
-    /// <summary>
-    ///     The name used by log messages for this recurring registration.
-    /// </summary>
     private readonly string _displayName;
 
-    /// <summary>
-    ///     Identifies this registration in lease and occurrence records.
-    /// </summary>
     private readonly string _loopName;
 
-    /// <summary>
-    ///     The instant at which deterministic pacing began.
-    /// </summary>
     private readonly DateTimeOffset _startedAt;
 
-    /// <summary>
-    ///     Builds stable keys for recorded scheduled occurrences.
-    /// </summary>
     private readonly IRecurringOccurrenceKey _occurrenceKey;
 
-    /// <summary>
-    ///     The process-local store used only when no occurrence store is registered.
-    /// </summary>
     private readonly InMemoryRecurringOccurrenceStore _fallbackStore = new();
 
-    /// <summary>
-    ///     The next-run schedule state shared with the hosted loop of this registration.
-    /// </summary>
     private readonly RecurringCommandScheduleState _scheduleState;
 
-    /// <summary>
-    ///     The occurrence store resolved from the run scope, or the process-local fallback.
-    /// </summary>
     private IRecurringOccurrenceStore? _occurrenceStore;
 
-    /// <summary>
-    ///     Indicates whether the missing-store fallback has already been logged.
-    /// </summary>
     private bool _fallbackLogged;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandDueRun" /> class.
-    /// </summary>
-    /// <param name="options">The lifecycle and timing settings for this recurring registration.</param>
-    /// <param name="timeProvider">Supplies the instant from which deterministic pacing begins.</param>
-    /// <param name="logger">Records lease skips, missed occurrences, and store fallback.</param>
-    /// <param name="displayName">The name used by log messages.</param>
-    /// <param name="loopName">Identifies this registration in lease and occurrence records.</param>
-    /// <param name="occurrenceProvider">Computes per-tenant occurrences, or null to use the shared schedule or interval.</param>
-    /// <param name="perTenantLeasing">Whether the pass acquires its own lease per tenant.</param>
-    /// <param name="scheduleState">
-    ///     The next-run schedule state shared with the hosted loop, or <see langword="null" /> for a state owned by
-    ///     this deterministic run alone.
-    /// </param>
     public RecurringCommandDueRun(
         RecurringCommandHostOptions options,
         TimeProvider timeProvider,
@@ -131,10 +75,6 @@ internal sealed class RecurringCommandDueRun
         _scheduleState = scheduleState ?? new RecurringCommandScheduleState();
     }
 
-    /// <summary>
-    ///     Gets the next-run schedule state shared with the hosted loop of this registration.
-    /// </summary>
-    /// <value>The state both execution paths evaluate and advance under the shared gate.</value>
     internal RecurringCommandScheduleState ScheduleState => _scheduleState;
 
     /// <summary>
@@ -184,16 +124,6 @@ internal sealed class RecurringCommandDueRun
         }
     }
 
-    /// <summary>
-    ///     Evaluates the shared schedule and runs the pass while the schedule gate is held.
-    /// </summary>
-    /// <param name="serviceProvider">The run scope that supplies leases and occurrence storage.</param>
-    /// <param name="now">The instant against which the next occurrence is evaluated.</param>
-    /// <param name="passAsync">The pass to invoke at most once, reporting whether it did as much work as it was allowed to.</param>
-    /// <param name="cancellationToken">A token that stops the run and any send in progress.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the pass ran and reported more work; otherwise <see langword="false" />.
-    /// </returns>
     private async Task<bool> RunGatedAsync(
         IServiceProvider serviceProvider,
         DateTimeOffset now,
@@ -344,12 +274,6 @@ internal sealed class RecurringCommandDueRun
         return false;
     }
 
-    /// <summary>
-    ///     Computes the first due instant from the construction time and any recorded occurrence history.
-    /// </summary>
-    /// <param name="serviceProvider">The run scope that supplies occurrence storage.</param>
-    /// <param name="cancellationToken">A token that stops the evaluation.</param>
-    /// <returns>A task that completes when the first due instant is known.</returns>
     private async Task InitializeAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
     {
         _options.Validate();
@@ -381,15 +305,6 @@ internal sealed class RecurringCommandDueRun
         _scheduleState.Initialized = true;
     }
 
-    /// <summary>
-    ///     Records a completed scheduled occurrence and computes the next due instant without waiting.
-    /// </summary>
-    /// <param name="serviceProvider">The run scope that supplies occurrence storage.</param>
-    /// <param name="now">The current instant used to evaluate missed occurrences.</param>
-    /// <param name="scheduledOccurrence">The shared scheduled occurrence that just became due, if any.</param>
-    /// <param name="passCompleted">Whether the pass completed and its occurrence should be recorded.</param>
-    /// <param name="cancellationToken">A token that stops occurrence storage and schedule evaluation.</param>
-    /// <returns>A task that completes when the next due instant is known.</returns>
     private async Task AdvanceAsync(
         IServiceProvider serviceProvider,
         DateTimeOffset now,
@@ -441,11 +356,6 @@ internal sealed class RecurringCommandDueRun
         _scheduleState.NextRunAt = plan.CatchUp ?? plan.Next;
     }
 
-    /// <summary>
-    ///     Resolves the occurrence store from the run scope, or returns the process-local fallback.
-    /// </summary>
-    /// <param name="serviceProvider">The run scope that supplies occurrence storage.</param>
-    /// <returns>The occurrence store for this deterministic registration.</returns>
     private IRecurringOccurrenceStore ResolveOccurrenceStore(IServiceProvider serviceProvider)
     {
         if (_occurrenceStore is not null)
@@ -470,10 +380,6 @@ internal sealed class RecurringCommandDueRun
         return _occurrenceStore;
     }
 
-    /// <summary>
-    ///     Logs the missed occurrences one schedule evaluation counted.
-    /// </summary>
-    /// <param name="plan">The evaluated occurrence plan.</param>
     private void LogMissedPlan(RecurringOccurrencePlan plan)
     {
         if (plan.MissedCount <= 0)

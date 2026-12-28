@@ -17,9 +17,6 @@ public sealed class PostgreSqlIdempotencySchemaDiagnosticCheck : IDiagnosticChec
     /// </summary>
     public const string CheckName = "idempotency.postgresql.schema";
 
-    /// <summary>
-    ///     The registered idempotency store configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlIdempotencyStoreRegistration _registration;
 
     /// <summary>

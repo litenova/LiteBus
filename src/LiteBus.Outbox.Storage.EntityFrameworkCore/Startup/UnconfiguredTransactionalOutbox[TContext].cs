@@ -19,10 +19,6 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore.Startup;
 internal sealed class UnconfiguredTransactionalOutbox<TContext> : ITransactionalOutbox<TContext>
     where TContext : class
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="UnconfiguredTransactionalOutbox{TContext}" /> class.
-    /// </summary>
-    /// <exception cref="LiteBusConfigurationException">Always thrown: the requested context is not configured.</exception>
     public UnconfiguredTransactionalOutbox()
     {
         throw CreateNotConfiguredException();
@@ -53,10 +49,6 @@ internal sealed class UnconfiguredTransactionalOutbox<TContext> : ITransactional
         throw CreateNotConfiguredException();
     }
 
-    /// <summary>
-    ///     Creates the configuration error naming the <c>UseDbContext</c> call the requested context is missing.
-    /// </summary>
-    /// <returns>The configuration error for the unconfigured context.</returns>
     private static LiteBusConfigurationException CreateNotConfiguredException()
     {
         var contextName = typeof(TContext).Name;

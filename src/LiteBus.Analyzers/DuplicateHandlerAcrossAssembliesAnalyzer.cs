@@ -39,10 +39,6 @@ public sealed class DuplicateHandlerAcrossAssembliesAnalyzer : DiagnosticAnalyze
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers handler registrations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -62,11 +58,6 @@ public sealed class DuplicateHandlerAcrossAssembliesAnalyzer : DiagnosticAnalyze
             endContext => AnalyzeCompilationEnd(endContext, cache, collector));
     }
 
-    /// <summary>
-    ///     Adds the handler registrations declared on one type symbol.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="collector">The handler registration collector.</param>
     private static void AnalyzeSymbol(SymbolAnalysisContext context, HandlerRegistrationCollector collector)
     {
         if (context.Symbol is INamedTypeSymbol symbol)
@@ -140,13 +131,6 @@ public sealed class DuplicateHandlerAcrossAssembliesAnalyzer : DiagnosticAnalyze
         }
     }
 
-    /// <summary>
-    ///     Records one registration under its handler simple name.
-    /// </summary>
-    /// <param name="registration">The handler registration to consider.</param>
-    /// <param name="firstLocationByName">The first registration location seen for each handler name.</param>
-    /// <param name="assembliesByName">The assemblies seen for each handler name.</param>
-    /// <param name="nameOrder">The handler names in first-appearance order.</param>
     private static void ConsiderRegistration(
         HandlerRegistration registration,
         Dictionary<string, Location> firstLocationByName,

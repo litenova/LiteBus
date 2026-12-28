@@ -8,16 +8,8 @@ namespace LiteBus.Runtime.Extensions.Autofac;
 /// </summary>
 internal sealed class AutofacServiceProviderAdapter : IServiceProvider
 {
-    /// <summary>
-    ///     The Autofac lifetime scope used to resolve services after the original resolve operation completes.
-    /// </summary>
     private readonly ILifetimeScope _lifetimeScope;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AutofacServiceProviderAdapter" /> class.
-    /// </summary>
-    /// <param name="lifetimeScope">The Autofac lifetime scope that resolves service instances.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="lifetimeScope" /> is <see langword="null" />.</exception>
     public AutofacServiceProviderAdapter(ILifetimeScope lifetimeScope)
     {
         ArgumentNullException.ThrowIfNull(lifetimeScope);

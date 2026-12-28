@@ -12,9 +12,6 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlInboxSchemaDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     The registered inbox store configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlInboxStoreRegistration _registration;
 
     /// <summary>

@@ -15,35 +15,16 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The clock used to stamp saga row creation and update times.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The singleton saga store used for reads without an ambient transaction and for writes when immediate
-    ///     commit fallback is enabled.
-    /// </summary>
     private readonly PostgreSqlSagaStore? _fallbackStore;
 
-    /// <summary>
-    ///     The serializer used to convert saga state objects to JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     The quoted qualified saga table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     The optional ambient PostgreSQL transaction provider supplied by the current scope.
-    /// </summary>
     private readonly IPostgreSqlTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Controls behavior when no ambient PostgreSQL transaction is active.
-    /// </summary>
     private readonly TransactionalWriteMode _writeMode;
 
     /// <summary>
@@ -266,14 +247,6 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
         return await RequireFallbackStoreForWrite().PurgeAsync(filter, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the fallback singleton store used for a read when no ambient transaction is active.
-    /// </summary>
-    /// <returns>The fallback saga store.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when no data source was supplied, so neither an ambient transaction nor the fallback store can
-    ///     serve the read.
-    /// </exception>
     private PostgreSqlSagaStore RequireFallbackStoreForRead()
     {
         if (_fallbackStore is not null)
@@ -287,14 +260,6 @@ public sealed class PostgreSqlTransactionalSagaStore : ISagaStore
             "in unit-of-work middleware) or supply a data source when composing PostgreSqlTransactionalSagaStore.");
     }
 
-    /// <summary>
-    ///     Resolves the fallback singleton store used for a write when no ambient transaction is active.
-    /// </summary>
-    /// <returns>The fallback saga store.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when <see cref="TransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
-    ///     transaction is active.
-    /// </exception>
     private PostgreSqlSagaStore RequireFallbackStoreForWrite()
     {
         if (_writeMode == TransactionalWriteMode.AllowImmediateCommit && _fallbackStore is not null)

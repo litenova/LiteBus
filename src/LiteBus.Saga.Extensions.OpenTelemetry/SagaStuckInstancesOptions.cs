@@ -7,34 +7,16 @@ namespace LiteBus.Saga.Extensions.OpenTelemetry;
 /// </summary>
 public sealed class SagaStuckInstancesOptions
 {
-    /// <summary>
-    ///     The default age after which a held saga instance is reported.
-    /// </summary>
     private static readonly TimeSpan DefaultHeldAge = TimeSpan.FromHours(1);
 
-    /// <summary>
-    ///     The default age after which a running saga instance is reported.
-    /// </summary>
     private static readonly TimeSpan DefaultRunningAge = TimeSpan.FromHours(24);
 
-    /// <summary>
-    ///     The default maximum number of held and running rows each probe query reads.
-    /// </summary>
     private const int DefaultTake = 100;
 
-    /// <summary>
-    ///     How long a held saga instance may wait for its wakeup before the probe reports it.
-    /// </summary>
     private TimeSpan _heldAge = DefaultHeldAge;
 
-    /// <summary>
-    ///     How long a running saga instance may go without progress before the probe reports it.
-    /// </summary>
     private TimeSpan _runningAge = DefaultRunningAge;
 
-    /// <summary>
-    ///     How many held and running rows each probe query reads.
-    /// </summary>
     private int _take = DefaultTake;
 
     /// <summary>

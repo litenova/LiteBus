@@ -14,14 +14,8 @@ namespace LiteBus.Transport.AwsSqs;
 /// </summary>
 public sealed class SqsPublisher : ITransportPublisher
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by destination.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the SQS client used to send messages.
-    /// </summary>
     private readonly IAmazonSQS _sqsClient;
 
     /// <summary>

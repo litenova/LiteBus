@@ -11,19 +11,10 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteConnectionLease : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Indicates whether this lease owns and must dispose <see cref="Connection" />.
-    /// </summary>
     private readonly bool _ownsConnection;
 
-    /// <summary>
-    ///     An optional lock held while using a shared connection.
-    /// </summary>
     private readonly SemaphoreSlim? _lockToRelease;
 
-    /// <summary>
-    ///     Tracks whether this lease has already been disposed.
-    /// </summary>
     private bool _disposed;
 
     /// <summary>

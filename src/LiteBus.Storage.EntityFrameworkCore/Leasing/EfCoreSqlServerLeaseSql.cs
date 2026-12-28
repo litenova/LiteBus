@@ -5,12 +5,6 @@ namespace LiteBus.Storage.EntityFrameworkCore.Leasing;
 /// </summary>
 internal static class EfCoreSqlServerLeaseSql
 {
-    /// <summary>
-    ///     Builds SQL Server lease SQL for one store table.
-    /// </summary>
-    /// <param name="component">The lease component.</param>
-    /// <param name="qualifiedTableName">The bracket-quoted qualified table name.</param>
-    /// <returns>The lease SQL.</returns>
     internal static string Build(EfCoreLeaseComponent component, string qualifiedTableName)
     {
         var idColumn = EfCoreLeaseTableMetadata.GetIdColumn(component);
@@ -51,10 +45,6 @@ internal static class EfCoreSqlServerLeaseSql
             .Replace("__OUTPUT__", outputProjection, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Builds the inbox output projection for SQL Server lease SQL.
-    /// </summary>
-    /// <returns>The output column list.</returns>
     private static string BuildInboxOutput()
     {
         return """
@@ -83,10 +73,6 @@ internal static class EfCoreSqlServerLeaseSql
                """;
     }
 
-    /// <summary>
-    ///     Builds the outbox output projection for SQL Server lease SQL.
-    /// </summary>
-    /// <returns>The output column list.</returns>
     private static string BuildOutboxOutput()
     {
         return """

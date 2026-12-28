@@ -23,9 +23,6 @@ public sealed class EventOutboxDispatchModule :
     IRequires<OutboxModule>,
     IRequires<EventModule>
 {
-    /// <summary>
-    ///     The dispatch options applied to every published message.
-    /// </summary>
     private readonly InProcessOutboxDispatchOptions _options;
 
     /// <summary>

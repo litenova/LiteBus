@@ -39,15 +39,8 @@ namespace LiteBus.Auditing.Verification;
 public sealed class AuditChainVerifier<TDocument>
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The hash schemes by the name documents store. Copied at construction and never mutated afterwards.
-    /// </summary>
     private readonly Dictionary<string, AuditHashScheme<TDocument>> _schemesByName;
 
-    /// <summary>
-    ///     The signer checkpoint signatures are verified with, or <see langword="null" /> when the chain is unsigned.
-    ///     Held for the life of the verifier.
-    /// </summary>
     private readonly ICheckpointSigner? _signer;
 
     /// <summary>
@@ -585,14 +578,6 @@ public sealed class AuditChainVerifier<TDocument>
         }
     }
 
-    /// <summary>
-    ///     Reports the structural breaks of a trusted suffix: gaps above the trusted sequence, repeats, and records
-    ///     at or below the trusted sequence.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="documents">The records after the trusted checkpoint.</param>
-    /// <param name="trustedSequence">The sequence the trusted checkpoint covers.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
     private static void ReportStructuralBreaksFrom(
         string segment,
         IReadOnlyList<TDocument> documents,
@@ -671,13 +656,6 @@ public sealed class AuditChainVerifier<TDocument>
         }
     }
 
-    /// <summary>
-    ///     Reports the structural break of one streamed document against the running head.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="document">The streamed document.</param>
-    /// <param name="highestSoFar">The highest sequence seen so far, advanced past the document.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
     private static void ReportStreamingStructuralBreak(
         string segment,
         TDocument document,
@@ -712,14 +690,6 @@ public sealed class AuditChainVerifier<TDocument>
         highestSoFar = document.Sequence;
     }
 
-    /// <summary>
-    ///     Reports the structural break of one streamed suffix document against the running head.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="document">The streamed suffix document.</param>
-    /// <param name="trustedSequence">The sequence the trusted checkpoint covers.</param>
-    /// <param name="highestSoFar">The highest sequence seen so far, advanced past the document.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
     private static void ReportStreamingStructuralBreakFrom(
         string segment,
         TDocument document,
@@ -787,15 +757,6 @@ public sealed class AuditChainVerifier<TDocument>
         }
     }
 
-    /// <summary>
-    ///     Walks a trusted suffix in order, checking each predecessor link and recomputing each hash.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="documents">The records after the trusted checkpoint, in ascending sequence order.</param>
-    /// <param name="trustedHash">The hash the trusted checkpoint covers, linked by the first suffix record.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>A task representing the asynchronous verification.</returns>
     private async Task VerifyLinksAndHashesFromAsync(
         string segment,
         IReadOnlyList<TDocument> documents,
@@ -816,15 +777,6 @@ public sealed class AuditChainVerifier<TDocument>
         }
     }
 
-    /// <summary>
-    ///     Checks the predecessor link of one document and recomputes its hash with the scheme it names.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="document">The document to check.</param>
-    /// <param name="previousHash">The hash stored before the document, or the trusted hash for a suffix head.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
-    /// <param name="cancellationToken">The token used to cancel the verification.</param>
-    /// <returns>A task representing the asynchronous check.</returns>
     private async Task CheckDocumentLinkAndHashAsync(
         string segment,
         TDocument document,
@@ -934,19 +886,6 @@ public sealed class AuditChainVerifier<TDocument>
         return matches;
     }
 
-    /// <summary>
-    ///     Compares a streamed segment against its latest checkpoint from the coverage the pass collected.
-    /// </summary>
-    /// <param name="segment">The segment under verification, named in each break.</param>
-    /// <param name="checkpoint">The latest checkpoint cut for the segment.</param>
-    /// <param name="coveredHash">The streamed hash at the checkpoint sequence, when the pass saw one.</param>
-    /// <param name="coveredSeen">Whether the pass saw a document at the checkpoint sequence.</param>
-    /// <param name="coveredCount">How many streamed documents sit at or below the checkpoint sequence.</param>
-    /// <param name="breaks">The breaks collected so far.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the checkpoint hash and count both match; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool ReportStreamingCheckpointBreaks(
         string segment,
         AuditCheckpoint checkpoint,

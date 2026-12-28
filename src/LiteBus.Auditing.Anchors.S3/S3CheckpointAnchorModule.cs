@@ -20,9 +20,6 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </remarks>
 public sealed class S3CheckpointAnchorModule : IModule
 {
-    /// <summary>
-    ///     Gets the anchor settings configured by the application.
-    /// </summary>
     private readonly S3CheckpointAnchorOptions _options;
 
     /// <summary>

@@ -68,34 +68,16 @@ namespace LiteBus.Projections.Storage.Marten;
 /// </remarks>
 public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRunner
 {
-    /// <summary>
-    ///     The deepest nesting a composite projection key may reach during encoding.
-    /// </summary>
     private const int MaxCompositeKeyDepth = 16;
 
-    /// <summary>
-    ///     The readable public members cached per key type for composite key encoding.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, MemberInfo[]> KeyMembers = new();
 
-    /// <summary>
-    ///     The time provider used to stamp processed markers and row timestamps.
-    /// </summary>
     private readonly TimeProvider clock;
 
-    /// <summary>
-    ///     The execution behavior such as optimistic concurrency retry limits.
-    /// </summary>
     private readonly ProjectionOptions execution;
 
-    /// <summary>
-    ///     The serializer used to convert read-model values to JSON payloads.
-    /// </summary>
     private readonly IMessageSerializer serializer;
 
-    /// <summary>
-    ///     The Marten document store each attempt opens its short session from.
-    /// </summary>
     private readonly IDocumentStore store;
 
     /// <summary>
@@ -189,18 +171,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         }
     }
 
-    /// <summary>
-    ///     Applies one stateless projection attempt: claims the event, stages the ordered writes, and commits them
-    ///     with the deduplication marker in one transaction.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The read-model key type.</typeparam>
-    /// <typeparam name="TEvent">The source event type.</typeparam>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="writes">The ordered writes produced by the stateless projection.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task representing the asynchronous transactional write.</returns>
     private async Task ApplyStatelessAsync<TReadModel, TKey, TEvent>(
         string projectionName,
         string eventId,
@@ -391,20 +361,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         }
     }
 
-    /// <summary>
-    ///     Applies one stateful projection attempt: claims the event, reloads current rows, runs the pure
-    ///     <c>Apply</c> function, and commits the results with the deduplication marker in one transaction.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The read-model key type.</typeparam>
-    /// <typeparam name="TEvent">The source event type.</typeparam>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="projection">The pure stateful projection instance.</param>
-    /// <param name="message">The event to apply.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task representing the asynchronous transactional execution.</returns>
-    /// <exception cref="ProjectionConcurrencyException">A concurrent writer changed a row under this attempt.</exception>
     private async Task ApplyStatefulAsync<TReadModel, TKey, TEvent>(
         string projectionName,
         string eventId,
@@ -556,19 +512,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         }
     }
 
-    /// <summary>
-    ///     Stages the deletions for one <c>DeleteWhere</c> write against committed rows and rows staged earlier
-    ///     in the same write list.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The read-model key type.</typeparam>
-    /// <param name="session">The document session carrying this attempt.</param>
-    /// <param name="projectionName">The stable projection identifier used for diagnostics.</param>
-    /// <param name="readModelTypeName">The assembly-qualified name of the read-model CLR type.</param>
-    /// <param name="predicate">The filter expression identifying rows to delete.</param>
-    /// <param name="pending">The staged rows collected so far in this attempt.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task representing the asynchronous delete staging.</returns>
     private async Task StageDeleteWhereAsync<TReadModel, TKey>(
         IDocumentSession session,
         string projectionName,
@@ -666,14 +609,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         return document?.SourceVersion;
     }
 
-    /// <summary>
-    ///     Loads one read-model row document, returning the row loaded earlier in this attempt when present.
-    /// </summary>
-    /// <param name="session">The document session carrying this attempt.</param>
-    /// <param name="rowId">The read-model row document identity.</param>
-    /// <param name="loaded">The rows loaded so far in this attempt, keyed by document identity.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The stored row, or <see langword="null" /> when absent.</returns>
     private static async Task<MartenProjectionDocument?> LoadRowAsync(
         IDocumentSession session,
         string rowId,
@@ -690,14 +625,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         return document;
     }
 
-    /// <summary>
-    ///     Deserializes one stored read-model payload to its CLR type.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <param name="document">The stored row carrying the payload.</param>
-    /// <param name="projectionName">The stable projection name used for diagnostics.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The deserialized read-model value.</returns>
     private async Task<TReadModel?> DeserializeRowAsync<TReadModel>(
         MartenProjectionDocument document,
         string projectionName,
@@ -718,26 +645,12 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         return typed;
     }
 
-    /// <summary>
-    ///     Serializes one read-model value to its stored payload.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <param name="value">The read-model value to store.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The serialized payload.</returns>
     private async Task<string> SerializeRowAsync<TReadModel>(TReadModel value, CancellationToken cancellationToken)
         where TReadModel : class
     {
         return await this.serializer.SerializeAsync(value, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Checks whether one event was already processed by one projection on a fresh query session.
-    /// </summary>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns><see langword="true" /> when the deduplication marker is committed.</returns>
     private async Task<bool> IsAlreadyProcessedAsync(string projectionName, string eventId, CancellationToken cancellationToken)
     {
         var session = this.store.QuerySession();
@@ -904,11 +817,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         }
     }
 
-    /// <summary>
-    ///     Decides whether one key type encodes as a single scalar value instead of decomposed members.
-    /// </summary>
-    /// <param name="type">The key type to classify.</param>
-    /// <returns><see langword="true" /> when the type carries one scalar value; otherwise, <see langword="false" />.</returns>
     private static bool IsScalarKeyType(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -925,11 +833,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
             || typeof(Type).IsAssignableFrom(type);
     }
 
-    /// <summary>
-    ///     Reads the readable public instance properties and fields of one composite key type in name order.
-    /// </summary>
-    /// <param name="type">The composite key type to inspect.</param>
-    /// <returns>The members in deterministic name order.</returns>
     private static MemberInfo[] GetKeyMembers(Type type)
     {
         return KeyMembers.GetOrAdd(type, static keyType =>
@@ -950,11 +853,6 @@ public sealed class MartenProjectionTransactionRunner : IProjectionTransactionRu
         });
     }
 
-    /// <summary>
-    ///     Decides whether a failure a save session raised is a lost projection write race worth mapping.
-    /// </summary>
-    /// <param name="exception">The failure a save session raised, whatever wrapper Marten put around it.</param>
-    /// <returns><see langword="true" /> when the chain reports a Marten concurrency or existence conflict.</returns>
     private static bool IsConcurrencyConflict(Exception exception)
     {
         foreach (var current in EnumerateExceptions(exception))

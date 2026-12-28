@@ -9,24 +9,12 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlTransactionalInboxParticipant
 {
-    /// <summary>
-    ///     Gets the PostgreSQL store registration used to create bound writer stores.
-    /// </summary>
     private readonly PostgreSqlInboxStoreRegistration _registration;
 
-    /// <summary>
-    ///     Gets the singleton inbox store used when immediate commit fallback is enabled.
-    /// </summary>
     private readonly IInboxStore _singletonStore;
 
-    /// <summary>
-    ///     Gets the optional ambient transaction provider supplied by the application.
-    /// </summary>
     private readonly IPostgreSqlTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Gets the transactional write mode configured on the PostgreSQL inbox module builder.
-    /// </summary>
     private readonly TransactionalWriteMode _writeMode;
 
     /// <summary>

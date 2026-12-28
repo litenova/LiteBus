@@ -24,9 +24,6 @@ namespace LiteBus.Messaging.ContextLoading;
 /// </remarks>
 public sealed class MessageContext<TContext> : IMessageContext<TContext>
 {
-    /// <summary>
-    ///     The execution context of the mediation in flight, read for the loaded value its loader published.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
     /// <summary>

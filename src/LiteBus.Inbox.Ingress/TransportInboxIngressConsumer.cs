@@ -14,55 +14,24 @@ namespace LiteBus.Inbox.Ingress;
 /// </summary>
 public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposable
 {
-    /// <summary>
-    ///     The buffered deliveries waiting for a batch accept flush.
-    /// </summary>
     private readonly List<TransportMessage> _batchBuffer = [];
 
-    /// <summary>
-    ///     The lock that serializes access to the optional batch accept buffer.
-    /// </summary>
     private readonly object _batchSync = new();
 
-    /// <summary>
-    ///     Gets the transport consumer used to subscribe to the ingress destination.
-    /// </summary>
     private readonly IMessageConsumer _consumer;
 
-    /// <summary>
-    ///     Gets the handler that maps deliveries to inbox acceptance through <see cref="TransportInboxIngressHandler" />.
-    /// </summary>
     private readonly TransportInboxIngressHandler _handler;
 
-    /// <summary>
-    ///     Gets the hosting options that control whether the ingress loop is enabled.
-    /// </summary>
     private readonly TransportInboxIngressHostOptions _hostOptions;
 
-    /// <summary>
-    ///     Gets the logger used for ingress restart diagnostics.
-    /// </summary>
     private readonly ILogger<TransportInboxIngressConsumer> _logger;
 
-    /// <summary>
-    ///     Gets the ingress destination and consumer settings.
-    /// </summary>
     private readonly TransportInboxIngressOptions _options;
 
-    /// <summary>
-    ///     Limits buffered deliveries to <see cref="TransportInboxIngressSafetyOptions.BatchSize" /> while a flush is
-    ///     in progress.
-    /// </summary>
     private SemaphoreSlim? _batchAdmission;
 
-    /// <summary>
-    ///     The timer that flushes partial batches after <see cref="TransportInboxIngressSafetyOptions.BatchMaxWait" />.
-    /// </summary>
     private Timer? _batchFlushTimer;
 
-    /// <summary>
-    ///     Tracks the timer-triggered flush so shutdown can await work that already started.
-    /// </summary>
     private Task? _activeBatchFlushTask;
 
     /// <summary>
@@ -100,18 +69,12 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         }
     }
 
-    /// <summary>
-    ///     The delegate that writes the delivery discard event after a non-requeue acceptance failure.
-    /// </summary>
     private static readonly Action<ILogger, string?, string?, string?, Exception> DeliveryDiscardedAfterAcceptFailureMessage =
         LoggerMessage.Define<string?, string?, string?>(
             LogLevel.Warning,
             new EventId(3005, "DeliveryDiscardedAfterAcceptFailure"),
             "Transport inbox ingress delivery discarded after non-requeue acceptance failure. MessageId={MessageId}, Destination={Destination}, CorrelationId={CorrelationId}");
 
-    /// <summary>
-    ///     The delegate that writes the batch accept fallback event.
-    /// </summary>
     private static readonly Action<ILogger, int, Exception> BatchAcceptFallbackMessage =
         LoggerMessage.Define<int>(
             LogLevel.Warning,
@@ -208,12 +171,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         _batchAdmission = null;
     }
 
-    /// <summary>
-    ///     Accepts one transport delivery into the inbox and acknowledges the broker delivery.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel acceptance.</param>
-    /// <returns>A task that completes when the delivery has been acknowledged.</returns>
     private async Task HandleDeliveryAsync(TransportMessage message, CancellationToken cancellationToken)
     {
         if (_options.Safety.EnableBatchAccept)
@@ -225,12 +182,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         await AcceptAndAcknowledgeAsync(message, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Buffers a delivery until the prefetch threshold is reached, then accepts and acknowledges as a batch.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel acceptance.</param>
-    /// <returns>A task that completes when the delivery is buffered or flushed.</returns>
     private async Task HandleDeliveryWithBatchBufferAsync(TransportMessage message, CancellationToken cancellationToken)
     {
         await WaitForBatchAdmissionAsync(cancellationToken).ConfigureAwait(false);
@@ -280,9 +231,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         }
     }
 
-    /// <summary>
-    ///     Schedules a timer flush for the current partial batch buffer.
-    /// </summary>
     private void ScheduleBatchFlushTimerUnsafe()
     {
         CancelBatchFlushTimerUnsafe();
@@ -317,10 +265,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         }
     }
 
-    /// <summary>
-    ///     Waits for a timer-triggered flush that was already started.
-    /// </summary>
-    /// <returns>A task that completes when the active timer flush has finished.</returns>
     private async Task AwaitActiveBatchFlushAsync()
     {
         Task? activeTask;
@@ -367,9 +311,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Cancels the active batch flush timer when the consumer stops or the buffer is flushed by size.
-    /// </summary>
     private void CancelBatchFlushTimer()
     {
         lock (_batchSync)
@@ -378,20 +319,12 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         }
     }
 
-    /// <summary>
-    ///     Cancels the active batch flush timer without acquiring the batch lock.
-    /// </summary>
     private void CancelBatchFlushTimerUnsafe()
     {
         _batchFlushTimer?.Dispose();
         _batchFlushTimer = null;
     }
 
-    /// <summary>
-    ///     Flushes any buffered deliveries still waiting for a batch accept call.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel acceptance.</param>
-    /// <returns>A task that completes when the buffer is empty.</returns>
     private async Task FlushBatchBufferAsync(CancellationToken cancellationToken)
     {
         List<TransportMessage>? batchToFlush;
@@ -601,14 +534,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         }
     }
 
-    /// <summary>
-    ///     Determines whether an exception chain contains a cancellation.
-    /// </summary>
-    /// <param name="exception">The exception thrown while accepting the delivery.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the unwrapped exception, its inner chain, or an aggregate branch contains
-    ///     an <see cref="OperationCanceledException" />; otherwise <see langword="false" />.
-    /// </returns>
     private static bool IsShutdownCancellation(Exception exception)
     {
         var current = IngressAckPolicy.UnwrapException(exception);
@@ -639,20 +564,11 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         return false;
     }
 
-    /// <summary>
-    ///     Gets the maximum number of deliveries that may wait in the batch buffer.
-    /// </summary>
-    /// <returns>The configured provider-neutral batch size.</returns>
     private int GetBatchBufferCapacity()
     {
         return _options.Safety.BatchSize;
     }
 
-    /// <summary>
-    ///     Blocks until a batch admission slot is available or cancellation is requested.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel admission.</param>
-    /// <returns>A task that completes when the delivery may be buffered.</returns>
     private async Task WaitForBatchAdmissionAsync(CancellationToken cancellationToken)
     {
         var admission = _batchAdmission;
@@ -675,9 +591,6 @@ public sealed class TransportInboxIngressConsumer : IBackgroundService, IDisposa
         }
     }
 
-    /// <summary>
-    ///     Releases one batch admission slot after a buffered delivery is acknowledged or rejected.
-    /// </summary>
     private void ReleaseBatchAdmission()
     {
         var admission = _batchAdmission;

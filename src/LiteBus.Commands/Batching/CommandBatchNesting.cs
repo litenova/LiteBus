@@ -14,20 +14,10 @@ namespace LiteBus.Commands.Batching;
 /// </remarks>
 internal static class CommandBatchNesting
 {
-    /// <summary>
-    ///     The active batch identifier for the current asynchronous flow; non-null while a batch runs.
-    /// </summary>
     private static readonly AsyncLocal<string?> ActiveBatchId = new();
 
-    /// <summary>
-    ///     Gets a value indicating whether a batch is running in the current asynchronous flow.
-    /// </summary>
     public static bool IsRunning => ActiveBatchId.Value is not null;
 
-    /// <summary>
-    ///     Gets the identifier of the batch running in the current asynchronous flow, or <see langword="null" />
-    ///     when no batch is active.
-    /// </summary>
     public static string? CurrentBatchId => ActiveBatchId.Value;
 
     /// <summary>
@@ -52,14 +42,8 @@ internal static class CommandBatchNesting
         return new Scope();
     }
 
-    /// <summary>
-    ///     Clears the running marker when disposed.
-    /// </summary>
     private sealed class Scope : IDisposable
     {
-        /// <summary>
-        ///     Whether the marker was already cleared.
-        /// </summary>
         private bool _disposed;
 
         /// <inheritdoc />

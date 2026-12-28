@@ -13,25 +13,13 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable, IAsyncDisposable
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by destination.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the shared Service Bus client used to create senders.
-    /// </summary>
     private readonly ServiceBusClient _client;
 
-    /// <summary>
-    ///     Gets the senders cached per destination name.
-    /// </summary>
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders =
         new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Tracks whether disposal has started.
-    /// </summary>
     private int _disposed;
 
     /// <summary>
@@ -100,11 +88,6 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
         _senders.Clear();
     }
 
-    /// <summary>
-    ///     Disposes a cached sender while suppressing expected teardown failures so remaining senders still close.
-    /// </summary>
-    /// <param name="sender">The sender instance to dispose.</param>
-    /// <returns>A value task that completes when the sender disposal attempt finishes.</returns>
     private static async ValueTask DisposeSenderAsync(ServiceBusSender sender)
     {
         try

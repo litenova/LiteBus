@@ -34,14 +34,8 @@ namespace LiteBus.Messaging.Holds;
 public sealed class HoldPreHandler<TMessage> : IMessagePreHandler<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     Reads the hold declaration for the message being mediated.
-    /// </summary>
     private readonly IMessageMetadataAccessor _metadataAccessor;
 
-    /// <summary>
-    ///     The dispatch scope the acquisition resolves the hold provider from.
-    /// </summary>
     private readonly IServiceProvider _services;
 
     /// <summary>

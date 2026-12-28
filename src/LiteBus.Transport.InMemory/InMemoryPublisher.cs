@@ -12,14 +12,8 @@ namespace LiteBus.Transport.InMemory;
 /// </summary>
 public sealed class InMemoryPublisher : ITransportPublisher
 {
-    /// <summary>
-    ///     Gets the shared broker receiving published deliveries.
-    /// </summary>
     private readonly InMemoryTransportBroker _broker;
 
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by destination.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
     /// <summary>
@@ -106,11 +100,6 @@ public sealed class InMemoryPublisher : ITransportPublisher
         }
     }
 
-    /// <summary>
-    ///     Copies request headers into a read-only dictionary for delivery handlers.
-    /// </summary>
-    /// <param name="headers">The optional publish headers.</param>
-    /// <returns>A header dictionary, or an empty dictionary when no headers were supplied.</returns>
     private static Dictionary<string, object?> CopyHeaders(IReadOnlyDictionary<string, object?>? headers)
     {
         if (headers is null || headers.Count == 0)

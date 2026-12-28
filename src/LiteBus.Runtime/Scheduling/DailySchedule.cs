@@ -8,22 +8,10 @@ namespace LiteBus.Runtime.Scheduling;
 /// </summary>
 internal sealed class DailySchedule : ISchedule
 {
-    /// <summary>
-    ///     The local time each occurrence fires at.
-    /// </summary>
     private readonly TimeOnly _time;
 
-    /// <summary>
-    ///     The zone the local time is read in.
-    /// </summary>
     private readonly TimeZoneInfo _zone;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DailySchedule" /> class.
-    /// </summary>
-    /// <param name="time">The local time each occurrence fires at.</param>
-    /// <param name="zone">The zone the local time is read in.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="zone" /> is <see langword="null" />.</exception>
     public DailySchedule(TimeOnly time, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(zone);

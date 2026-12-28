@@ -8,16 +8,8 @@ namespace LiteBus.Runtime.Scheduling;
 /// </summary>
 internal sealed class IntervalSchedule : ISchedule
 {
-    /// <summary>
-    ///     The delay between the current time and the next occurrence.
-    /// </summary>
     private readonly TimeSpan _interval;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="IntervalSchedule" /> class.
-    /// </summary>
-    /// <param name="interval">The delay between the current time and the next occurrence.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval" /> is zero or negative.</exception>
     public IntervalSchedule(TimeSpan interval)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(interval.Ticks);

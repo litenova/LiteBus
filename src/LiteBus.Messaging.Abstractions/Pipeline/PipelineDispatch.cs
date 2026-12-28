@@ -37,36 +37,14 @@ namespace LiteBus.Messaging.Abstractions;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class PipelineDispatch
 {
-    /// <summary>
-    ///     The bound invoker for a completion handler contract, when this dispatch describes one.
-    /// </summary>
     private readonly Func<IMessageCompletionHandler, MessageCompletionContext, CancellationToken, Task>? _completionHandler;
 
-    /// <summary>
-    ///     The bound invoker for a post-handler contract, when this dispatch describes one.
-    /// </summary>
     private readonly Func<IMessagePostHandler, object, object?, CancellationToken, Task>? _postHandler;
 
-    /// <summary>
-    ///     The bound invoker for a pre-stage contract, when this dispatch describes one.
-    /// </summary>
     private readonly Func<IMessagePreStageHandler, object, CancellationToken, Task<PipelineDecision>>? _preHandler;
 
-    /// <summary>
-    ///     The bound invoker for a refusal mapper contract, when this dispatch describes one.
-    /// </summary>
     private readonly Func<IMessageRefusalMapper, object, Refusal, object?>? _refusalMapper;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PipelineDispatch" /> class.
-    /// </summary>
-    /// <param name="contractType">The closed contract this dispatch invokes.</param>
-    /// <param name="preHandler">The bound pre-handler invoker, when the contract is a pre-handler contract.</param>
-    /// <param name="postHandler">The bound post-handler invoker, when the contract is a post-handler contract.</param>
-    /// <param name="completionHandler">
-    ///     The bound completion handler invoker, when the contract is a completion handler contract.
-    /// </param>
-    /// <param name="refusalMapper">The bound mapper invoker, when the contract is a refusal mapper contract.</param>
     private PipelineDispatch(
         Type contractType,
         Func<IMessagePreStageHandler, object, CancellationToken, Task<PipelineDecision>>? preHandler,
@@ -213,12 +191,6 @@ public sealed class PipelineDispatch
         return _completionHandler!(handler, context, cancellationToken);
     }
 
-    /// <summary>
-    ///     Binds one of the static pre-handler invokers over the contract's type arguments.
-    /// </summary>
-    /// <param name="methodName">The name of the static invoker to bind.</param>
-    /// <param name="arguments">The closed type arguments of the contract.</param>
-    /// <returns>The bound delegate.</returns>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     private static Func<IMessagePreStageHandler, object, CancellationToken, Task<PipelineDecision>> BindPreHandler(
         string methodName,
@@ -227,12 +199,6 @@ public sealed class PipelineDispatch
         return Bind<Func<IMessagePreStageHandler, object, CancellationToken, Task<PipelineDecision>>>(methodName, arguments);
     }
 
-    /// <summary>
-    ///     Binds the static post-handler invoker over the contract's type arguments.
-    /// </summary>
-    /// <param name="methodName">The name of the static invoker to bind.</param>
-    /// <param name="arguments">The closed type arguments of the contract.</param>
-    /// <returns>The bound delegate.</returns>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     private static Func<IMessagePostHandler, object, object?, CancellationToken, Task> BindPostHandler(
         string methodName,
@@ -241,12 +207,6 @@ public sealed class PipelineDispatch
         return Bind<Func<IMessagePostHandler, object, object?, CancellationToken, Task>>(methodName, arguments);
     }
 
-    /// <summary>
-    ///     Binds one of the static completion handler invokers over the contract's type arguments.
-    /// </summary>
-    /// <param name="methodName">The name of the static invoker to bind.</param>
-    /// <param name="arguments">The closed type arguments of the contract.</param>
-    /// <returns>The bound delegate.</returns>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     private static Func<IMessageCompletionHandler, MessageCompletionContext, CancellationToken, Task> BindCompletionHandler(
         string methodName,
@@ -255,13 +215,6 @@ public sealed class PipelineDispatch
         return Bind<Func<IMessageCompletionHandler, MessageCompletionContext, CancellationToken, Task>>(methodName, arguments);
     }
 
-    /// <summary>
-    ///     Closes one of the static invokers over the supplied type arguments and creates its delegate.
-    /// </summary>
-    /// <typeparam name="TDelegate">The delegate type the invoker matches.</typeparam>
-    /// <param name="methodName">The name of the static invoker to bind.</param>
-    /// <param name="arguments">The closed type arguments of the contract.</param>
-    /// <returns>The bound delegate.</returns>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     private static TDelegate Bind<TDelegate>(string methodName, Type[] arguments)
         where TDelegate : Delegate
@@ -612,12 +565,6 @@ public sealed class PipelineDispatch
         return _refusalMapper!(mapper, message, refusal);
     }
 
-    /// <summary>
-    ///     Binds the invoker for a closed refusal mapper contract.
-    /// </summary>
-    /// <param name="methodName">The name of the static invoker to bind.</param>
-    /// <param name="arguments">The message and result types the contract is closed over.</param>
-    /// <returns>A delegate that invokes the mapper through its closed contract.</returns>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     private static Func<IMessageRefusalMapper, object, Refusal, object?> BindRefusalMapper(
         string methodName,

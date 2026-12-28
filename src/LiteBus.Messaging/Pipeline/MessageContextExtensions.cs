@@ -315,14 +315,6 @@ public static class MessageContextExtensions
         return (TMessageResult) mapped!;
     }
 
-    /// <summary>
-    ///     Selects the single refusal mapper in one collection that produces the result the caller expects.
-    /// </summary>
-    /// <typeparam name="TMessageResult">The type of result the message produces.</typeparam>
-    /// <param name="mappers">The direct or indirect mappers registered for the message.</param>
-    /// <param name="message">The message that was refused.</param>
-    /// <returns>The mapper to invoke, or <see langword="null" /> when this collection holds none that applies.</returns>
-    /// <exception cref="PipelineContractException">The collection holds more than one applicable mapper.</exception>
     private static LazyHandler<IMessageRefusalMapper, IRefusalMapperDescriptor>? SelectRefusalMapper<TMessageResult>(
         ILazyHandlerCollection<IMessageRefusalMapper, IRefusalMapperDescriptor> mappers,
         object message)
@@ -827,13 +819,6 @@ public static class MessageContextExtensions
         target.Data[MediationExceptionData.SuppressedCompletionFaults] = new List<Exception>(faultsToAttach);
     }
 
-    /// <summary>
-    ///     Invokes one completion handler, collecting its fault so the remaining handlers still run.
-    /// </summary>
-    /// <param name="completionHandler">The resolved completion handler and its descriptor.</param>
-    /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="faults">The faults collected so far, or <see langword="null" /> when there are none.</param>
-    /// <returns>The fault list, created on the first fault.</returns>
     private static async Task<List<Exception>?> InvokeCompletionHandlerAsync(
         LazyHandler<IMessageCompletionHandler, ICompletionHandlerDescriptor> completionHandler,
         MessageCompletionContext context,

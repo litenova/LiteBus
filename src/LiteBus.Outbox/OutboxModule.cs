@@ -17,19 +17,10 @@ namespace LiteBus.Outbox;
 /// </summary>
 public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     The module builder callback invoked during <see cref="DeclareChildren" />.
-    /// </summary>
     private readonly Action<OutboxModuleBuilder> _configure;
 
-    /// <summary>
-    ///     The builder populated when child modules are declared.
-    /// </summary>
     private OutboxModuleBuilder? _builder;
 
-    /// <summary>
-    ///     The child modules already declared through the module registry, compared by reference.
-    /// </summary>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
@@ -280,11 +271,6 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
         RegisterDiagnosticChecks(configuration);
     }
 
-    /// <summary>
-    ///     Determines whether a child module was already declared through the module registry.
-    /// </summary>
-    /// <param name="subModule">The child module collected from the builder.</param>
-    /// <returns><see langword="true" /> when the same instance was already declared; otherwise, <see langword="false" />.</returns>
     private bool IsAlreadyDeclared(IModule subModule)
     {
         foreach (var declared in _declaredChildren)
@@ -339,14 +325,6 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
         configuration.RegisterCompositionValidation(() => ValidateImmediateDispatch(configuration.DependencyRegistry));
     }
 
-    /// <summary>
-    ///     Throws when a service immediate dispatch needs is not registered.
-    /// </summary>
-    /// <param name="registry">The completed dependency registry.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     No unit of work, no outbox dispatcher, or no store implementing <see cref="IOutboxTargetedLeaseStore" /> is
-    ///     registered.
-    /// </exception>
     private static void ValidateImmediateDispatch(IDependencyRegistry registry)
     {
         var missing = new List<string>();
@@ -695,10 +673,6 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
             InstanceLifetime.Scoped));
     }
 
-    /// <summary>
-    ///     Registers outbox observable OpenTelemetry gauges when they have not already been configured.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving the metrics registration.</param>
     private static void RegisterObservableMetrics(IModuleConfiguration configuration)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
@@ -725,11 +699,6 @@ public sealed class OutboxModule : ICompositeModule, IRequires<MessageModule>
         }
     }
 
-    /// <summary>
-    ///     Creates an <see cref="IOutboxProcessor" /> from the dependency injection container.
-    /// </summary>
-    /// <param name="services">The service provider used to resolve processor dependencies.</param>
-    /// <returns>The configured outbox processor instance.</returns>
     private static object CreateOutboxProcessor(IServiceProvider services)
     {
         return OutboxProcessorFactory.Create(services);

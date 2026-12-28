@@ -50,19 +50,10 @@ namespace LiteBus.Auditing;
 /// </remarks>
 public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     The module builder callback invoked during <see cref="DeclareChildren" />.
-    /// </summary>
     private readonly Action<AuditingModuleBuilder> _configure;
 
-    /// <summary>
-    ///     The builder populated when child modules are declared, and read again when the module builds.
-    /// </summary>
     private AuditingModuleBuilder? _builder;
 
-    /// <summary>
-    ///     The child modules already declared through the module registry, compared by reference.
-    /// </summary>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
@@ -172,16 +163,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             DependencyDescriptor.ForCollection(typeof(ICompositionSectionSource), section));
     }
 
-    /// <summary>
-    ///     Registers the application's own trail as the receiver of audit records, in place of an audit store.
-    /// </summary>
-    /// <param name="configuration">The module configuration.</param>
-    /// <param name="options">The auditing options, checked for a store or chain configured alongside the trail.</param>
-    /// <param name="recording">The record-production settings holding the application trail.</param>
-    /// <exception cref="AuditConfigurationException">
-    ///     An audit store or the hash chain is configured as well, so two receivers would compete for the records,
-    ///     or a capture mode was configured explicitly, which needs an audit store to take effect.
-    /// </exception>
     private void BuildApplicationTrail(
         IModuleConfiguration configuration,
         AuditingOptions options,
@@ -241,11 +222,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         return options.Capture is not AuditCapture.WithChangeCapture { Link: AuditLink.AfterCommit };
     }
 
-    /// <summary>
-    ///     Describes a capture mode with the stable names configuration errors use.
-    /// </summary>
-    /// <param name="capture">The capture mode to describe.</param>
-    /// <returns>The stable description, such as <c>WithChange(AfterCommit)</c>.</returns>
     private static string DescribeCapture(AuditCapture capture)
     {
         if (capture is AuditCapture.WithChangeCapture withChange)
@@ -288,11 +264,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         return _builder;
     }
 
-    /// <summary>
-    ///     Declares the builder child modules that were not declared before.
-    /// </summary>
-    /// <param name="moduleBuilder">The populated module builder holding the queued child modules.</param>
-    /// <param name="registerChild">Registers each newly declared child module with the module registry.</param>
     private void DeclareNewChildren(AuditingModuleBuilder moduleBuilder, Action<IModule> registerChild)
     {
         foreach (var childModule in moduleBuilder.CollectSubModules())
@@ -334,11 +305,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         }
     }
 
-    /// <summary>
-    ///     Determines whether a child module was already declared through the module registry.
-    /// </summary>
-    /// <param name="childModule">The child module collected from the builder.</param>
-    /// <returns><see langword="true" /> when the same instance was already declared; otherwise, <see langword="false" />.</returns>
     private bool IsAlreadyDeclared(IModule childModule)
     {
         foreach (var declared in _declaredChildren)
@@ -352,13 +318,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         return false;
     }
 
-    /// <summary>
-    ///     Registers the chain engine: the store, mapper, segmenter, components, facade, and background work.
-    /// </summary>
-    /// <param name="configuration">The module configuration being built.</param>
-    /// <param name="options">The auditing configuration the builder recorded.</param>
-    /// <param name="chain">The hash chain configuration.</param>
-    /// <param name="documentType">The explicit or storage-default document type, or <see langword="null" /> when neither was configured.</param>
     private static void BuildChain(
         IModuleConfiguration configuration,
         AuditingOptions options,
@@ -593,15 +552,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             InstanceLifetime.Scoped));
     }
 
-    /// <summary>
-    ///     Registers the chain engine components and the <see cref="IAuditChain" /> facade over them.
-    /// </summary>
-    /// <param name="registry">The dependency registry receiving the registrations.</param>
-    /// <param name="chain">The hash chain configuration the components read.</param>
-    /// <param name="document">The effective stored document type.</param>
-    /// <param name="closedStoreInterface">The closed chain store contract the components run against.</param>
-    /// <param name="closedSegmenterInterface">The closed segmenter contract the linker opens segments with.</param>
-    /// <param name="closedTrailType">The closed backend trail type the coordinator writes through.</param>
     private static void RegisterEngine(
         IDependencyRegistry registry,
         AuditHashChainOptions chain,
@@ -686,11 +636,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             InstanceLifetime.Singleton));
     }
 
-    /// <summary>
-    ///     Registers the linker sweep and checkpoint publish background work through manifest entries.
-    /// </summary>
-    /// <param name="configuration">The module configuration being built.</param>
-    /// <param name="options">The auditing options holding the two loops' settings.</param>
     private static void RegisterBackgroundWork(IModuleConfiguration configuration, AuditingOptions options)
     {
         var registry = configuration.DependencyRegistry;
@@ -842,12 +787,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "Name one of them through UseScheme, or define the scheme first with AddScheme.");
     }
 
-    /// <summary>
-    ///     Requires an audit store and returns what it can do.
-    /// </summary>
-    /// <param name="options">The auditing configuration the builder recorded.</param>
-    /// <returns>What the registered audit store can do.</returns>
-    /// <exception cref="AuditConfigurationException">No audit store is registered, or the registered store reports no capabilities.</exception>
     private static AuditStoreCapabilities RequireStoreCapabilities(AuditingOptions options)
     {
         if (options.TrailType is null && options.ChainStoreType is null)
@@ -864,12 +803,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "AuditStoreCapabilities through its AuditingModuleBuilder extension.");
     }
 
-    /// <summary>
-    ///     Requires the stored document type the chain writes.
-    /// </summary>
-    /// <param name="documentType">The explicit or storage-default document type, or <see langword="null" /> when neither was configured.</param>
-    /// <returns>The stored document type.</returns>
-    /// <exception cref="AuditConfigurationException">Neither an explicit document type nor a storage default exists.</exception>
     private static Type RequireDocument(Type? documentType)
     {
         return documentType ?? throw new AuditConfigurationException(
@@ -877,13 +810,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "or reference a storage package that supplies a default document type.");
     }
 
-    /// <summary>
-    ///     Requires the record mapper type the chain maps records with.
-    /// </summary>
-    /// <param name="options">The auditing configuration the builder recorded.</param>
-    /// <param name="chain">The hash chain configuration.</param>
-    /// <returns>The record mapper type.</returns>
-    /// <exception cref="AuditConfigurationException">Neither an explicit mapper type nor a storage default exists.</exception>
     private static Type RequireMapper(AuditingOptions options, AuditHashChainOptions chain)
     {
         return chain.MapperType ?? options.StoreDefaultMapperType ?? throw new AuditConfigurationException(
@@ -891,13 +817,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "reference a storage package that supplies a default mapper.");
     }
 
-    /// <summary>
-    ///     Requires the segmenter type the chain assigns segments with.
-    /// </summary>
-    /// <param name="options">The auditing configuration the builder recorded.</param>
-    /// <param name="chain">The hash chain configuration.</param>
-    /// <returns>The segmenter type.</returns>
-    /// <exception cref="AuditConfigurationException">Neither an explicit segmenter type nor a storage default exists.</exception>
     private static Type RequireSegmenter(AuditingOptions options, AuditHashChainOptions chain)
     {
         return chain.SegmenterType ?? options.StoreDefaultSegmenterType ?? throw new AuditConfigurationException(
@@ -905,12 +824,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "reference a storage package that supplies a default segmenter.");
     }
 
-    /// <summary>
-    ///     Requires the chain store type the chain runs against.
-    /// </summary>
-    /// <param name="options">The auditing configuration the builder recorded.</param>
-    /// <returns>The chain store type.</returns>
-    /// <exception cref="AuditConfigurationException">No chain store is registered.</exception>
     private static Type RequireChainStoreType(AuditingOptions options)
     {
         return options.ChainStoreType ?? throw new AuditConfigurationException(
@@ -918,12 +831,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "UseEntityFrameworkCoreStore, or UseInMemoryStore on the auditing module builder.");
     }
 
-    /// <summary>
-    ///     Requires the backend trail type the capture coordinator writes through.
-    /// </summary>
-    /// <param name="options">The auditing configuration the builder recorded.</param>
-    /// <returns>The backend trail type.</returns>
-    /// <exception cref="AuditConfigurationException">No audit trail is registered.</exception>
     private static Type RequireTrailType(AuditingOptions options)
     {
         return options.TrailType ?? throw new AuditConfigurationException(
@@ -932,12 +839,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
             "or Entity Framework Core audit store.");
     }
 
-    /// <summary>
-    ///     Requires a stored document type the chain can close its generic pieces over.
-    /// </summary>
-    /// <param name="documentType">The stored document type.</param>
-    /// <param name="storeType">The store type named in the error when the document type is unusable.</param>
-    /// <exception cref="AuditConfigurationException">The document type is not a concrete chain document.</exception>
     private static void ThrowIfInvalidDocument(Type documentType, Type storeType)
     {
         if (!documentType.IsClass || documentType.IsAbstract || !typeof(IAuditChainDocument).IsAssignableFrom(documentType))
@@ -948,15 +849,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         }
     }
 
-    /// <summary>
-    ///     Closes an open-generic store piece over the document type and requires its contract.
-    /// </summary>
-    /// <param name="type">The open-generic or closed piece type the store recorded.</param>
-    /// <param name="documentType">The stored document type open generics close over.</param>
-    /// <param name="contract">The closed contract the piece must implement.</param>
-    /// <param name="role">The piece role named in the error, such as the audit chain store.</param>
-    /// <returns>The closed piece type.</returns>
-    /// <exception cref="AuditConfigurationException">The piece closes over another document type or misses its contract.</exception>
     private static Type CloseOverDocument(Type type, Type documentType, Type contract, string role)
     {
         Type closed;
@@ -983,13 +875,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         return closed;
     }
 
-    /// <summary>
-    ///     Requires a piece type the container can build for its contract.
-    /// </summary>
-    /// <param name="type">The piece type.</param>
-    /// <param name="contract">The contract the piece must implement.</param>
-    /// <param name="role">The piece role named in the error, such as the segmenter.</param>
-    /// <exception cref="AuditConfigurationException">The piece is abstract or misses its contract.</exception>
     private static void ThrowIfNotImplementation(Type type, Type contract, string role)
     {
         if (!contract.IsAssignableFrom(type))
@@ -1005,11 +890,6 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         }
     }
 
-    /// <summary>
-    ///     Describes the checkpoint policy the composition reports.
-    /// </summary>
-    /// <param name="chain">The hash chain configuration, or <see langword="null" /> when the chain is off.</param>
-    /// <returns>The policy description, or <see langword="null" /> when the chain is off.</returns>
     private static string? DescribeCheckpointPolicy(AuditHashChainOptions? chain)
     {
         if (chain is null)
@@ -1067,23 +947,11 @@ public sealed class AuditingModule : ICompositeModule, IRequires<MessageModule>
         }
     }
 
-    /// <summary>
-    ///     Resolves a required service or fails with the missing service type.
-    /// </summary>
-    /// <param name="provider">The provider the service is resolved from.</param>
-    /// <param name="serviceType">The service type.</param>
-    /// <returns>The resolved service.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">The service is not registered.</exception>
     private static object RequiredService(IServiceProvider provider, Type serviceType)
     {
         return provider.GetService(serviceType) ?? throw new LiteBusDependencyResolutionException(serviceType);
     }
 
-    /// <summary>
-    ///     Resolves the host clock or falls back to the system clock.
-    /// </summary>
-    /// <param name="provider">The provider the clock is resolved from.</param>
-    /// <returns>The registered clock, or <see cref="TimeProvider.System" /> when none is registered.</returns>
     private static TimeProvider TimeOrSystem(IServiceProvider provider)
     {
         return (TimeProvider?) provider.GetService(typeof(TimeProvider)) ?? TimeProvider.System;

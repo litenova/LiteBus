@@ -25,9 +25,6 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore.Startup;
 public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
     where TContext : DbContext
 {
-    /// <summary>
-    ///     Gets the root provider used to open the scope the check resolves from.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
@@ -66,10 +63,6 @@ public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    ///     Throws when the factory, the scoped context, or the attached save-changes interceptor is missing.
-    /// </summary>
-    /// <param name="serviceProvider">The provider used for resolution.</param>
     private static void ThrowWhenUnresolvable(IServiceProvider serviceProvider)
     {
         var contextName = typeof(TContext).Name;
@@ -106,12 +99,6 @@ public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
         }
     }
 
-    /// <summary>
-    ///     Throws when transactional setup is registered but the dependency injection singleton save-changes
-    ///     interceptor is not the instance attached to the resolved context options.
-    /// </summary>
-    /// <param name="serviceProvider">The provider used for resolution.</param>
-    /// <param name="dbContext">The resolved database context whose options are inspected.</param>
     private static void ThrowWhenSaveChangesInterceptorNotAttached(
         IServiceProvider serviceProvider,
         TContext dbContext)
@@ -136,12 +123,6 @@ public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
             "interceptor from dependency injection so the registered singleton instance itself is attached, and staged inbox envelopes flush during SaveChanges.");
     }
 
-    /// <summary>
-    ///     Determines whether the options of the resolved context carry the singleton inbox save-changes interceptor.
-    /// </summary>
-    /// <param name="dbContext">The resolved database context.</param>
-    /// <param name="singleton">The dependency injection singleton instance to compare by reference.</param>
-    /// <returns><see langword="true" /> when the singleton instance is attached to the context options.</returns>
     private static bool HasAttachedSingletonInterceptor(DbContext dbContext, LiteBusInboxSaveChangesInterceptor singleton)
     {
         var options = ((IInfrastructure<IServiceProvider>) dbContext).Instance.GetService(typeof(DbContextOptions)) as DbContextOptions;
@@ -149,12 +130,6 @@ public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
         return HasAttachedSingletonInterceptor(options, singleton);
     }
 
-    /// <summary>
-    ///     Determines whether the options resolved from the provider carry the singleton inbox save-changes interceptor.
-    /// </summary>
-    /// <param name="serviceProvider">The provider used for resolution.</param>
-    /// <param name="singleton">The dependency injection singleton instance to compare by reference.</param>
-    /// <returns><see langword="true" /> when the singleton instance is attached to the resolved options.</returns>
     private static bool HasAttachedSingletonInterceptor(IServiceProvider serviceProvider, LiteBusInboxSaveChangesInterceptor singleton)
     {
         var options = serviceProvider.GetService(typeof(DbContextOptions<TContext>)) as DbContextOptions;
@@ -162,12 +137,6 @@ public sealed class EfCoreInboxDbContextStartupCheck<TContext> : IStartupTask
         return HasAttachedSingletonInterceptor(options, singleton);
     }
 
-    /// <summary>
-    ///     Determines whether the given context options carry the singleton inbox save-changes interceptor instance.
-    /// </summary>
-    /// <param name="options">The context options to inspect, or <see langword="null" /> when none resolved.</param>
-    /// <param name="singleton">The dependency injection singleton instance to compare by reference.</param>
-    /// <returns><see langword="true" /> when the singleton instance is attached.</returns>
     private static bool HasAttachedSingletonInterceptor(DbContextOptions? options, LiteBusInboxSaveChangesInterceptor singleton)
     {
         var interceptors = options?.FindExtension<CoreOptionsExtension>()?.Interceptors;

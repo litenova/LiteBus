@@ -11,14 +11,8 @@ namespace LiteBus.Messaging;
 /// </summary>
 public static class MessageModuleBuilderHoldsExtensions
 {
-    /// <summary>
-    ///     The builders that already registered holds, so a repeated call configures nothing twice.
-    /// </summary>
     private static readonly ConditionalWeakTable<MessageModuleBuilder, object> RegisteredBuilders = new();
 
-    /// <summary>
-    ///     The marker stored for each builder in <see cref="RegisteredBuilders" />.
-    /// </summary>
     private static readonly object RegisteredMarker = new();
 
     /// <summary>

@@ -19,19 +19,10 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal static class DeclarationAnalysis
 {
-    /// <summary>
-    ///     The <c>.editorconfig</c> key naming the metadata value types every message must declare.
-    /// </summary>
     internal const string RequiredDeclarationsOption = "litebus_required_declarations";
 
-    /// <summary>
-    ///     The name of the method a describing definition declares its values from.
-    /// </summary>
     private const string DescribeMethodName = "Describe";
 
-    /// <summary>
-    ///     The separators accepted between value type names in the configured list.
-    /// </summary>
     private static readonly char[] NameSeparators = [',', ';'];
 
     /// <summary>
@@ -72,13 +63,6 @@ internal static class DeclarationAnalysis
         CollectHandlerCandidate(context, collector, symbols, type);
     }
 
-    /// <summary>
-    ///     Records the type as a message candidate for every declarable kind it implements.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="symbols">The resolved declaration symbols.</param>
-    /// <param name="type">The candidate type.</param>
     private static void CollectMessageCandidate(
         SymbolAnalysisContext context,
         DeclarationCollector collector,
@@ -205,11 +189,6 @@ internal static class DeclarationAnalysis
         }
     }
 
-    /// <summary>
-    ///     Gets the handler pipeline name for one declarable message kind.
-    /// </summary>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The pipeline stage name used by handler registrations.</returns>
     private static string PipelineFor(MessageKind kind)
     {
         return kind switch
@@ -269,12 +248,6 @@ internal static class DeclarationAnalysis
         }
     }
 
-    /// <summary>
-    ///     Records the value type the type declares when it carries the declaration annotation.
-    /// </summary>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="symbols">The resolved declaration symbols.</param>
-    /// <param name="type">The candidate attribute class.</param>
     private static void CollectDeclaringAttributeFact(
         DeclarationCollector collector,
         DeclarationSymbols symbols,
@@ -300,12 +273,6 @@ internal static class DeclarationAnalysis
         }
     }
 
-    /// <summary>
-    ///     Determines whether the type implements one of the supplied marker interfaces.
-    /// </summary>
-    /// <param name="type">The candidate type.</param>
-    /// <param name="markers">The resolved marker interfaces.</param>
-    /// <returns><see langword="true" /> when a marker interface is implemented.</returns>
     private static bool ImplementsAnyMarker(INamedTypeSymbol type, ImmutableArray<INamedTypeSymbol> markers)
     {
         foreach (var marker in markers)
@@ -493,13 +460,6 @@ internal static class DeclarationAnalysis
         RecordCatalogBody(context, collector, symbols, declaration);
     }
 
-    /// <summary>
-    ///     Reads one catalog source body and records what each <c>Describe</c> call declares.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context, carrying the body's semantic model.</param>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="symbols">The resolved declaration symbols.</param>
-    /// <param name="declaration">The source <c>Describe</c> method declaration.</param>
     private static void RecordCatalogBody(
         SyntaxNodeAnalysisContext context,
         DeclarationCollector collector,
@@ -547,23 +507,11 @@ internal static class DeclarationAnalysis
         }
     }
 
-    /// <summary>
-    ///     Determines whether a type implements the catalog source contract.
-    /// </summary>
-    /// <param name="type">The candidate containing type.</param>
-    /// <param name="contract">The catalog source contract symbol.</param>
-    /// <returns><see langword="true" /> when the type is a declaration source.</returns>
     private static bool ImplementsCatalogSource(INamedTypeSymbol type, INamedTypeSymbol contract)
     {
         return type.AllInterfaces.Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, contract));
     }
 
-    /// <summary>
-    ///     Determines whether an invocation calls a member of the declaration catalog.
-    /// </summary>
-    /// <param name="called">The invoked method symbol.</param>
-    /// <param name="catalog">The declaration catalog symbol.</param>
-    /// <returns><see langword="true" /> when the call targets the declaration catalog.</returns>
     private static bool IsCallOnCatalog(IMethodSymbol called, INamedTypeSymbol catalog)
     {
         return called.ContainingType is not null &&
@@ -619,11 +567,6 @@ internal static class DeclarationAnalysis
         return null;
     }
 
-    /// <summary>
-    ///     Finds the declaration lambda one catalog <c>Describe</c> call carries.
-    /// </summary>
-    /// <param name="invocation">The <c>Describe</c> invocation.</param>
-    /// <returns>The lambda, or <see langword="null" /> when the call passes a method group or delegates elsewhere.</returns>
     private static ExpressionSyntax? CatalogLambda(InvocationExpressionSyntax invocation)
     {
         var arguments = invocation.ArgumentList.Arguments;
@@ -710,14 +653,6 @@ internal static class DeclarationAnalysis
         return (declaredValues.ToImmutable(), statesAuditPosition, PassesCollector: false);
     }
 
-    /// <summary>
-    ///     Finds the lambda parameter holding the declaration collector.
-    /// </summary>
-    /// <param name="lambda">The declaration lambda.</param>
-    /// <param name="model">The semantic model of the body.</param>
-    /// <param name="declarations">The declaration collector symbol.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
-    /// <returns>The collector parameter symbol, or <see langword="null" /> when it cannot be bound.</returns>
     private static IParameterSymbol? LambdaCollectorParameter(
         ExpressionSyntax lambda,
         SemanticModel model,
@@ -740,15 +675,6 @@ internal static class DeclarationAnalysis
         return lambdaSymbol.Parameters.Length == 1 ? lambdaSymbol.Parameters[0] : null;
     }
 
-    /// <summary>
-    ///     Determines whether an invocation inside a catalog <c>Describe</c> lambda hands the collector to something
-    ///     else.
-    /// </summary>
-    /// <param name="invocation">The invocation in the lambda.</param>
-    /// <param name="model">The semantic model of the body.</param>
-    /// <param name="collector">The lambda parameter holding the collector.</param>
-    /// <param name="cancellationToken">Cancels the analysis.</param>
-    /// <returns><see langword="true" /> when the collector is passed as an argument.</returns>
     private static bool PassesLambdaCollector(
         InvocationExpressionSyntax invocation,
         SemanticModel model,
@@ -783,11 +709,6 @@ internal static class DeclarationAnalysis
         }
     }
 
-    /// <summary>
-    ///     Splits one configured value into metadata names.
-    /// </summary>
-    /// <param name="value">The raw configuration value.</param>
-    /// <returns>The trimmed, non-empty names in configuration order.</returns>
     internal static string[] SplitConfiguredNames(string value)
     {
         List<string> names = [];
@@ -865,12 +786,6 @@ internal static class DeclarationAnalysis
         return LiteBusCompilationCache.Get(compilation).GetSyntaxTreeOrder();
     }
 
-    /// <summary>
-    ///     Orders message candidates the way the source walk discovered them: by tree, then by position.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="registrations">The candidates for one message kind.</param>
-    /// <returns>The candidates in discovery order.</returns>
     private static List<MessageTypeRegistration> OrderByDiscovery(
         Compilation compilation,
         ConcurrentBag<MessageTypeRegistration> registrations)
@@ -981,12 +896,6 @@ internal static class DeclarationAnalysis
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Gets the concrete main handlers for one message kind in discovery order.
-    /// </summary>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The concrete handlers for that kind, ordered by source location.</returns>
     private static ImmutableArray<HandlerRegistration> HandlersForKind(DeclarationCollector collector, MessageKind kind)
     {
         var pipeline = PipelineFor(kind);
@@ -997,12 +906,6 @@ internal static class DeclarationAnalysis
             .ThenBy(candidate => LiteBusSymbols.GetMetadataName(candidate.HandlerType), StringComparer.Ordinal)];
     }
 
-    /// <summary>
-    ///     Gets the open generic main handlers for one message kind in source order.
-    /// </summary>
-    /// <param name="collector">The collector holding the compilation's facts.</param>
-    /// <param name="kind">The message kind.</param>
-    /// <returns>The open generic handlers for that kind, ordered by source location.</returns>
     private static ImmutableArray<INamedTypeSymbol> OpenHandlersForKind(DeclarationCollector collector, MessageKind kind)
     {
         return [.. collector.OpenGenericHandlers
@@ -1012,14 +915,6 @@ internal static class DeclarationAnalysis
             .Select(candidate => candidate.HandlerType)];
     }
 
-    /// <summary>
-    ///     Collects the referenced message types of one kind visible to the analyzed compilation from the shared
-    ///     compilation-end index.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="kind">The message kind to collect.</param>
-    /// <param name="cancellationToken">The analysis cancellation token.</param>
-    /// <returns>The referenced message types, ordered by assembly and metadata name.</returns>
     private static ImmutableArray<INamedTypeSymbol> CollectReferencedMessages(
         Compilation compilation,
         MessageKind kind,
@@ -1301,12 +1196,6 @@ internal static class DeclarationAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Resolves the <c>Describe(IMessageDeclarations)</c> method declared on or inherited by <paramref name="definition" />.
-    /// </summary>
-    /// <param name="definition">The definition type symbol.</param>
-    /// <param name="declarations">The <c>IMessageDeclarations</c> interface symbol.</param>
-    /// <returns>The matching <c>Describe</c> method, or <see langword="null" /> when not found.</returns>
     private static IMethodSymbol? FindDescribeMethod(INamedTypeSymbol definition, INamedTypeSymbol declarations)
     {
         for (var current = definition; current is not null; current = current.BaseType)
@@ -1361,12 +1250,6 @@ internal static class DeclarationAnalysis
         return messageType.AllInterfaces.Any(declaredByDefinition.Contains);
     }
 
-    /// <summary>
-    ///     Determines whether the message carries an attribute annotated as declaring the value type.
-    /// </summary>
-    /// <param name="messageType">The message type being checked.</param>
-    /// <param name="declaringAttributes">The attribute classes annotated as declaring the value type.</param>
-    /// <returns><see langword="true" /> when the message carries one of them.</returns>
     private static bool HasDeclaringAttribute(
         INamedTypeSymbol messageType,
         ImmutableHashSet<INamedTypeSymbol> declaringAttributes)
@@ -1376,13 +1259,6 @@ internal static class DeclarationAnalysis
                    attribute.AttributeClass is not null && declaringAttributes.Contains(attribute.AttributeClass));
     }
 
-    /// <summary>
-    ///     Determines whether the message records an exemption from declaring the value type.
-    /// </summary>
-    /// <param name="messageType">The message type being checked.</param>
-    /// <param name="valueType">The metadata value type in question.</param>
-    /// <param name="exemptAttribute">The exemption attribute symbol, when referenced.</param>
-    /// <returns><see langword="true" /> when an exemption covers the value type.</returns>
     private static bool HasExemption(
         INamedTypeSymbol messageType,
         INamedTypeSymbol valueType,

@@ -415,16 +415,6 @@ public static class CommandModuleBuilderRecurringExtensions
         return builder.AddRecurringBatch<TSource>(configure);
     }
 
-    /// <summary>
-    ///     Registers the child module that sweeps one command across every tenant.
-    /// </summary>
-    /// <typeparam name="TCommand">The command type sent once per tenant on each pass.</typeparam>
-    /// <param name="builder">The command module builder.</param>
-    /// <param name="declaration">The declaration carrying the tenant factory, the tenant source, and the options.</param>
-    /// <returns>The command module builder for chaining.</returns>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     <typeparamref name="TCommand" /> implements more than one <see cref="ICommand{TCommandResult}" /> contract.
-    /// </exception>
     private static CommandModuleBuilder AddRecurringForEachTenantCore<TCommand>(
         CommandModuleBuilder builder,
         RecurringTenantSweepDeclaration<TCommand> declaration)

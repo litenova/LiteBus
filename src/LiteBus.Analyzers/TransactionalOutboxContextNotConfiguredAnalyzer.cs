@@ -40,10 +40,6 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers configured contexts and injected transactional outboxes for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -105,14 +101,6 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
         }
     }
 
-    /// <summary>
-    ///     Records one constructor parameter when it is a transactional outbox for a context.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="typeSymbol">The type declaring the constructor.</param>
-    /// <param name="parameter">The constructor parameter symbol.</param>
-    /// <param name="transactionalOutbox">The open generic transactional outbox symbol.</param>
-    /// <param name="injections">The injected contexts, one entry per constructor parameter.</param>
     private static void RecordInjection(
         SymbolAnalysisContext context,
         INamedTypeSymbol typeSymbol,
@@ -166,12 +154,6 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
         configuredContexts.Add(method.TypeArguments[0]);
     }
 
-    /// <summary>
-    ///     Reports injected transactional outbox contexts that no storage call configures.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="configuredContexts">The contexts passed to storage builder <c>UseDbContext</c> calls.</param>
-    /// <param name="injections">The injected contexts, one entry per constructor parameter.</param>
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
         ConcurrentBag<ITypeSymbol> configuredContexts,
@@ -205,11 +187,6 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
         }
     }
 
-    /// <summary>
-    ///     Determines whether the invoked expression names <c>UseDbContext</c> without binding.
-    /// </summary>
-    /// <param name="expression">The invoked expression.</param>
-    /// <returns><see langword="true" /> when the invoked name is <c>UseDbContext</c>; otherwise, <see langword="false" />.</returns>
     private static bool IsUseDbContextName(ExpressionSyntax expression)
     {
         var name = expression switch
@@ -267,12 +244,6 @@ public sealed class TransactionalOutboxContextNotConfiguredAnalyzer : Diagnostic
                 MatchesNamespace(containingType.ContainingNamespace, "LiteBus", "Inbox", "Storage", "EntityFrameworkCore"));
     }
 
-    /// <summary>
-    ///     Determines whether a namespace matches the expected segments without building a display string.
-    /// </summary>
-    /// <param name="namespaceSymbol">The candidate namespace symbol, or <see langword="null" /> when absent.</param>
-    /// <param name="expectedSegments">The expected namespace segments from outermost to innermost.</param>
-    /// <returns><see langword="true" /> when the namespace equals the expected dotted name.</returns>
     private static bool MatchesNamespace(INamespaceSymbol? namespaceSymbol, params string[] expectedSegments)
     {
         var current = namespaceSymbol;

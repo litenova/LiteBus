@@ -13,14 +13,8 @@ namespace LiteBus.Transport.AwsSqs;
 /// </summary>
 public sealed class AwsSqsConnectivityDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     Gets the SQS client used to read queue attributes.
-    /// </summary>
     private readonly IAmazonSQS _client;
 
-    /// <summary>
-    ///     Gets the transport settings containing the diagnostic queue URL.
-    /// </summary>
     private readonly AwsSqsTransportOptions _options;
 
     /// <summary>
@@ -87,10 +81,6 @@ public sealed class AwsSqsConnectivityDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Creates an unhealthy result without exposing SDK exception text.
-    /// </summary>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult()
     {
         return new DiagnosticResult(

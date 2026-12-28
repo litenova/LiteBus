@@ -13,9 +13,6 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteUnitOfWorkModule : IModule, IRequires<CommandModule>
 {
-    /// <summary>
-    ///     The optional module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<SqliteUnitOfWorkModuleBuilder>? _builder;
 
     /// <summary>
@@ -73,15 +70,6 @@ public sealed class SqliteUnitOfWorkModule : IModule, IRequires<CommandModule>
         }
     }
 
-    /// <summary>
-    ///     Registers the unit-of-work factory owner and replaces the default unit-of-work binding.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="connectionFactory">The connection factory the unit of work uses.</param>
-    /// <param name="ownsConnectionFactory">
-    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
     private static void RegisterUnitOfWork(
         IModuleConfiguration configuration,
         SqliteConnectionFactory connectionFactory,

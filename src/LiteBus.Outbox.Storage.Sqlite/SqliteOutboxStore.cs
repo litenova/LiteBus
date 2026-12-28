@@ -45,9 +45,6 @@ public sealed class SqliteOutboxStore :
     IOutboxOperationsStore,
     IOutboxTargetedLeaseStore
 {
-    /// <summary>
-    ///     The shared SELECT and RETURNING column list used by envelope readers.
-    /// </summary>
     private const string BatchSelectColumns = """
                                               message_id,
                                               contract_name,
@@ -76,57 +73,24 @@ public sealed class SqliteOutboxStore :
                                               handler
                                               """;
 
-    /// <summary>
-    ///     Limits each multi-row insert statement to 50 envelopes (950 parameters) so batches stay well below SQLite's
-    ///     bound-parameter cap.
-    /// </summary>
     private const int InsertBatchSize = 50;
 
-    /// <summary>
-    ///     Limits each cleanup statement so retention and purge deletes do not monopolize the SQLite writer lock.
-    /// </summary>
     private const int DeleteBatchSize = 1000;
 
-    /// <summary>
-    ///     The SQLite connection factory used to open connections and serialize writes.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The store table and metadata options.
-    /// </summary>
     private readonly SqliteOutboxStoreOptions _options;
 
-    /// <summary>
-    ///     The quoted outbox table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     The optional in-process work signal triggered when new outbox rows are committed directly by the store.
-    /// </summary>
     private readonly SqliteOutboxWorkSignal? _workSignal;
 
-    /// <summary>
-    ///     The clock used for lease visibility, lease expiry, renewal, and fallback terminal timestamps when an
-    ///     explicit <see cref="TimeProvider" /> was supplied.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Whether an explicit non-system <see cref="TimeProvider" /> was supplied by the caller or resolved from
-    ///     dependency injection instead of reading the system clock.
-    /// </summary>
     private readonly bool _useExplicitClock;
 
-    /// <summary>
-    ///     The existing open SQLite connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly SqliteConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The existing SQLite transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly SqliteTransaction? _transaction;
 
     /// <summary>
@@ -157,16 +121,6 @@ public sealed class SqliteOutboxStore :
         _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxStore" /> class bound to an existing transaction.
-    /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The store options carried from the parent store.</param>
-    /// <param name="tableName">The quoted outbox table name.</param>
-    /// <param name="workSignal">The optional work signal carried from the parent store.</param>
-    /// <param name="transactionConnection">The existing open SQLite connection.</param>
-    /// <param name="transaction">The existing SQLite transaction.</param>
-    /// <param name="timeProvider">The clock carried from the parent store.</param>
     private SqliteOutboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteOutboxStoreOptions options,
@@ -577,13 +531,6 @@ public sealed class SqliteOutboxStore :
         return [.. envelopes.OrderBy(static envelope => envelope.CreatedAt).ThenBy(static envelope => envelope.Id)];
     }
 
-    /// <summary>
-    ///     Leases pending envelopes with at most a configured number of envelopes per tenant.
-    /// </summary>
-    /// <param name="request">The lease request.</param>
-    /// <param name="maxPerTenant">The most envelopes of one tenant this lease call returns.</param>
-    /// <param name="cancellationToken">A token that cancels the lease.</param>
-    /// <returns>The leased envelopes with no tenant above the cap.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingCappedAsync(
         OutboxLeaseRequest request,
         int maxPerTenant,
@@ -987,14 +934,6 @@ public sealed class SqliteOutboxStore :
                    StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Inserts one envelope or resolves an existing idempotent row within the active transaction.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelope">The envelope to insert.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The append result indicating whether the envelope was inserted or already existed.</returns>
     private async Task<OutboxAppendResult> AddCoreAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1076,14 +1015,6 @@ public sealed class SqliteOutboxStore :
         return new OutboxAppendResult(existing, OutboxEnqueueOutcome.AlreadyEnqueued);
     }
 
-    /// <summary>
-    ///     Inserts a batch of envelopes and resolves any conflicts within the active transaction.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The envelopes to insert.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The append results in the same order as <paramref name="envelopes" />.</returns>
     private async Task<IReadOnlyList<OutboxAppendResult>> AddBatchCoreAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1230,14 +1161,6 @@ public sealed class SqliteOutboxStore :
         return results;
     }
 
-    /// <summary>
-    ///     Persists published status for one or more envelopes.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The published envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistPublishedAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1308,14 +1231,6 @@ public sealed class SqliteOutboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists failed status and retry metadata for one or more envelopes.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistFailedAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1394,14 +1309,6 @@ public sealed class SqliteOutboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists dead-letter status for one or more envelopes.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistDeadLetteredAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1480,12 +1387,6 @@ public sealed class SqliteOutboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Executes a guarded terminal update and returns the message identifiers that matched the lease guard.
-    /// </summary>
-    /// <param name="command">The update command with terminal guard parameters already bound.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated by the command.</returns>
     private static async Task<HashSet<Guid>> ExecuteTerminalUpdateWithReturningAsync(
         SqliteCommand command,
         CancellationToken cancellationToken)
@@ -1502,16 +1403,6 @@ public sealed class SqliteOutboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Reads the row that caused an idempotent insert to be skipped.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="messageId">The message id from the attempted insert.</param>
-    /// <param name="tenantId">The tenant identifier from the attempted insert.</param>
-    /// <param name="idempotencyKey">The optional idempotency key from the attempted insert.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The existing stored envelope that should be returned to the writer.</returns>
     private async Task<OutboxEnvelope> FindExistingAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1530,16 +1421,6 @@ public sealed class SqliteOutboxStore :
                throw new InvalidOperationException("The outbox insert was skipped but the existing message could not be found.");
     }
 
-    /// <summary>
-    ///     Reads the stored row that shares a message id, or a tenant-scoped idempotency key, with a pending insert.
-    /// </summary>
-    /// <param name="connection">The active SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="messageId">The message id of the pending insert.</param>
-    /// <param name="tenantId">The tenant identifier of the pending insert.</param>
-    /// <param name="idempotencyKey">The optional idempotency key of the pending insert.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The stored envelope, or <see langword="null" /> when no row matches.</returns>
     private async Task<OutboxEnvelope?> FindExistingOrDefaultAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1578,15 +1459,6 @@ public sealed class SqliteOutboxStore :
         return existing;
     }
 
-    /// <summary>
-    ///     Throws when an idempotency lookup resolved a row that shares the message id but belongs to another tenant.
-    /// </summary>
-    /// <param name="messageId">The message id of the pending insert.</param>
-    /// <param name="tenantId">The tenant identifier of the pending insert.</param>
-    /// <param name="existing">The stored envelope resolved by message id or idempotency key.</param>
-    /// <exception cref="IdempotencyConflictException">
-    ///     The resolved row belongs to a different tenant.
-    /// </exception>
     private static void ThrowIfCrossTenantMessageIdHit(Guid messageId, string? tenantId, OutboxEnvelope existing)
     {
         var requestedTenant = DurableTenantId.Normalize(tenantId);
@@ -1599,24 +1471,11 @@ public sealed class SqliteOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Adds envelope values to a SQLite command for a single-row insert.
-    /// </summary>
-    /// <param name="command">The command that will insert an outbox row.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
     private static void AddEnvelopeParameters(SqliteCommand command, OutboxEnvelope envelope)
     {
         AddEnvelopeParameters(command, envelope, null);
     }
 
-    /// <summary>
-    ///     Adds envelope values to a SQLite command for a single-row or batched insert.
-    /// </summary>
-    /// <param name="command">The command that will insert one or more outbox rows.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
-    /// <param name="parameterSuffix">
-    ///     The optional batch index appended to parameter names; pass <see langword="null" /> for single-row inserts.
-    /// </param>
     private static void AddEnvelopeParameters(SqliteCommand command, OutboxEnvelope envelope, int? parameterSuffix)
     {
         var suffix = parameterSuffix is null ? string.Empty : $"_{parameterSuffix}";
@@ -1646,12 +1505,6 @@ public sealed class SqliteOutboxStore :
         command.Parameters.AddWithValue($"@lease_generation{suffix}", envelope.LeaseGeneration);
     }
 
-    /// <summary>
-    ///     Executes a command that returns zero or one outbox envelope.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelope when a row is returned; otherwise, <see langword="null" />.</returns>
     private static async Task<OutboxEnvelope?> ReadSingleOrDefaultAsync(SqliteCommand command, CancellationToken cancellationToken)
     {
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1661,12 +1514,6 @@ public sealed class SqliteOutboxStore :
             : null;
     }
 
-    /// <summary>
-    ///     Executes a command that returns a batch of outbox envelopes.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelopes returned by the database in query order.</returns>
     private static async Task<IReadOnlyList<OutboxEnvelope>> ReadManyAsync(SqliteCommand command, CancellationToken cancellationToken)
     {
         var envelopes = new List<OutboxEnvelope>();
@@ -1681,11 +1528,6 @@ public sealed class SqliteOutboxStore :
         return envelopes;
     }
 
-    /// <summary>
-    ///     Maps the current data-reader row to an outbox envelope.
-    /// </summary>
-    /// <param name="reader">The reader positioned on an outbox row.</param>
-    /// <returns>The mapped envelope.</returns>
     private static OutboxEnvelope ReadEnvelope(SqliteDataReader reader)
     {
         return new OutboxEnvelope
@@ -1718,11 +1560,6 @@ public sealed class SqliteOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Maps the current failure-summary row to an <see cref="OutboxFailureSummary" />.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a summary row.</param>
-    /// <returns>The mapped summary.</returns>
     private static OutboxFailureSummary ReadFailureSummary(SqliteDataReader reader)
     {
         return new OutboxFailureSummary
@@ -1737,72 +1574,36 @@ public sealed class SqliteOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Reads the current UTC instant from the explicit clock when one was supplied, or from the system clock.
-    /// </summary>
-    /// <returns>The current UTC timestamp.</returns>
     private DateTimeOffset GetUtcNow()
     {
         return _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
     }
 
-    /// <summary>
-    ///     Resolves the published timestamp stored for a terminal persist operation.
-    /// </summary>
-    /// <param name="envelope">The published envelope being persisted.</param>
-    /// <returns>The UTC timestamp written to <c>published_at</c>.</returns>
     private DateTimeOffset ResolvePublishedAt(OutboxEnvelope envelope)
     {
         return envelope.PublishedAt ?? GetUtcNow();
     }
 
-    /// <summary>
-    ///     Resolves the timestamp written to <c>first_failed_at</c> for a failed or dead-lettered envelope.
-    /// </summary>
-    /// <param name="envelope">The envelope being persisted.</param>
-    /// <returns>The UTC timestamp of the first failure.</returns>
     private DateTimeOffset ResolveFirstFailedAt(OutboxEnvelope envelope)
     {
         return envelope.FirstFailedAt ?? GetUtcNow();
     }
 
-    /// <summary>
-    ///     Resolves the timestamp written to <c>dead_lettered_at</c> for a dead-lettered envelope.
-    /// </summary>
-    /// <param name="envelope">The envelope being persisted.</param>
-    /// <returns>The UTC timestamp at which the envelope gave up.</returns>
     private DateTimeOffset ResolveDeadLetteredAt(OutboxEnvelope envelope)
     {
         return envelope.DeadLetteredAt ?? GetUtcNow();
     }
 
-    /// <summary>
-    ///     Reads a nullable UTC timestamp stored as ticks from the current row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The decoded timestamp when not database null; otherwise, <see langword="null" />.</returns>
     private static DateTimeOffset? GetNullableTimestamp(SqliteDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : SqliteValueEncoding.FromUtcTicks(reader.GetInt64(ordinal));
     }
 
-    /// <summary>
-    ///     Reads a nullable string from the current row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, <see langword="null" />.</returns>
     private static string? GetNullableString(SqliteDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Adds shared filter parameters to a SQLite command.
-    /// </summary>
-    /// <param name="command">The command receiving filter parameters.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
     private static void AddFilterParameters(SqliteCommand command, OutboxMessageFilter filter)
     {
         var hasStatusFilter = filter.Statuses is { Count: > 0 };
@@ -1830,11 +1631,6 @@ public sealed class SqliteOutboxStore :
         command.Parameters.AddWithValue("@created_before", (object?) SqliteValueEncoding.ToNullableUtcTicks(filter.CreatedBefore) ?? DBNull.Value);
     }
 
-    /// <summary>
-    ///     Adds keyset cursor parameters to a SQLite command.
-    /// </summary>
-    /// <param name="command">The command receiving cursor parameters.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
     private static void AddCursorParameters(SqliteCommand command, string? cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor))
@@ -1853,12 +1649,6 @@ public sealed class SqliteOutboxStore :
         command.Parameters.AddWithValue("@cursor_id", SqliteValueEncoding.FormatGuid(messageId));
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="envelopes">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static OutboxMessagePage BuildPage(IReadOnlyList<OutboxEnvelope> envelopes, int pageSize)
     {
         var hasMore = envelopes.Count > pageSize;
@@ -1871,10 +1661,6 @@ public sealed class SqliteOutboxStore :
         return new OutboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is positive.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0)
@@ -1883,22 +1669,11 @@ public sealed class SqliteOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Normalizes a tenant filter value so blank tenants match unscoped rows while a null filter stays unrestricted.
-    /// </summary>
-    /// <param name="tenantId">The tenant filter supplied by the caller.</param>
-    /// <returns><see langword="null" /> when unrestricted; otherwise the normalized tenant identifier.</returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : SqliteIdempotencyResolution.NormalizeTenantParameter(tenantId);
     }
 
-    /// <summary>
-    ///     Creates an initialized SQLite command bound to the supplied connection and optional transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional enclosing SQLite transaction.</param>
-    /// <returns>The initialized SQLite command.</returns>
     private static SqliteCommand CreateCommand(SqliteConnection connection, SqliteTransaction? transaction)
     {
         var command = connection.CreateCommand();
@@ -1906,13 +1681,6 @@ public sealed class SqliteOutboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Creates an initialized SQLite command bound to the supplied connection, optional transaction, and SQL text.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional enclosing SQLite transaction.</param>
-    /// <param name="sql">The SQL command text.</param>
-    /// <returns>The initialized SQLite command.</returns>
     private static SqliteCommand CreateCommand(SqliteConnection connection, SqliteTransaction? transaction, string sql)
     {
         var command = CreateCommand(connection, transaction);
@@ -1920,14 +1688,6 @@ public sealed class SqliteOutboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Executes a write operation in the caller's transaction when bound, or inside a new <c>BEGIN IMMEDIATE</c>
-    ///     transaction managed by <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
-    /// </summary>
-    /// <typeparam name="T">The result type returned by the operation.</typeparam>
-    /// <param name="operation">The write operation to execute.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The value returned by <paramref name="operation" />.</returns>
     private Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)
@@ -1940,14 +1700,6 @@ public sealed class SqliteOutboxStore :
         return _connectionFactory.ExecuteWriteAsync(operation, cancellationToken);
     }
 
-    /// <summary>
-    ///     Executes a read operation in the caller's transaction when bound, or on a pooled connection lease with
-    ///     transient busy retries.
-    /// </summary>
-    /// <typeparam name="T">The result type returned by the operation.</typeparam>
-    /// <param name="operation">The read operation to execute.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The value returned by <paramref name="operation" />.</returns>
     private Task<T> ExecuteReadAsync<T>(
         Func<SqliteConnection, SqliteTransaction?, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken)

@@ -38,9 +38,6 @@ public sealed class SqliteInboxStore :
     IInboxProcessingStore,
     IInboxOperationsStore
 {
-    /// <summary>
-    ///     The shared SELECT column list used by inbox queries, batch idempotency lookups, and returning clauses.
-    /// </summary>
     private const string BatchSelectColumns = """
                                               message_id,
                                               contract_name,
@@ -67,50 +64,22 @@ public sealed class SqliteInboxStore :
                                               error_type
                                               """;
 
-    /// <summary>
-    ///     Limits each multi-row insert statement to 50 rows (850 parameters) so callers can enqueue batches of any
-    ///     size without approaching SQLite's parameter limit.
-    /// </summary>
     private const int InsertBatchSize = 50;
 
-    /// <summary>
-    ///     Limits each cleanup statement so retention and purge work runs in bounded transactions.
-    /// </summary>
     private const int DeleteBatchSize = 1000;
 
-    /// <summary>
-    ///     The SQLite connection factory used to open connections and <c>BEGIN IMMEDIATE</c> write transactions.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The store table and metadata options.
-    /// </summary>
     private readonly SqliteInboxStoreOptions _options;
 
-    /// <summary>
-    ///     The quoted inbox table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     The existing SQLite connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly SqliteConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The existing SQLite transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly SqliteTransaction? _transaction;
 
-    /// <summary>
-    ///     The optional in-process work signal woken when new or requeued work commits outside a caller transaction.
-    /// </summary>
     private readonly SqliteInboxWorkSignal? _workSignal;
 
-    /// <summary>
-    ///     The clock used when an explicit <see cref="TimeProvider" /> was supplied by the caller.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -166,16 +135,6 @@ public sealed class SqliteInboxStore :
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteInboxStore" /> class bound to an existing transaction.
-    /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The store options.</param>
-    /// <param name="tableName">The quoted inbox table name.</param>
-    /// <param name="transactionConnection">The existing open SQLite connection.</param>
-    /// <param name="transaction">The existing SQLite transaction.</param>
-    /// <param name="workSignal">The optional work signal.</param>
-    /// <param name="timeProvider">The clock carried from the store this bound store was created from.</param>
     private SqliteInboxStore(
         SqliteConnectionFactory connectionFactory,
         SqliteInboxStoreOptions options,
@@ -201,11 +160,6 @@ public sealed class SqliteInboxStore :
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    /// <summary>
-    ///     Reads the current UTC instant from the explicit clock, or from <see cref="DateTimeOffset.UtcNow" /> when no
-    ///     explicit clock was supplied.
-    /// </summary>
-    /// <returns>The current UTC timestamp.</returns>
     private DateTimeOffset GetUtcNow()
     {
         return _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
@@ -817,14 +771,6 @@ public sealed class SqliteInboxStore :
         return new SqliteInboxStore(_connectionFactory, _options, _tableName, connection, transaction, _workSignal, _timeProvider);
     }
 
-    /// <summary>
-    ///     Inserts one envelope or resolves an existing duplicate row on the supplied connection and transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelope">The envelope to accept.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The append result indicating acceptance or duplicate resolution.</returns>
     private async Task<InboxAppendResult> AddCoreAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -904,14 +850,6 @@ public sealed class SqliteInboxStore :
         return new InboxAppendResult(existing, InboxAcceptOutcome.AlreadyAccepted);
     }
 
-    /// <summary>
-    ///     Inserts a batch of non-strict envelopes in bounded chunks and resolves any duplicate rows.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The envelopes to accept.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The ordered append results and whether any row was newly inserted.</returns>
     private async Task<(IReadOnlyList<InboxAppendResult> Results, bool AnyAccepted)> AddBatchCoreAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1044,11 +982,6 @@ public sealed class SqliteInboxStore :
         return (results, inserted.Count > 0);
     }
 
-    /// <summary>
-    ///     Throws when a message identifier already exists for another tenant.
-    /// </summary>
-    /// <param name="envelope">The incoming envelope.</param>
-    /// <param name="existing">The existing envelope.</param>
     private static void ThrowIfCrossTenantMessageIdMatch(InboxEnvelope envelope, InboxEnvelope existing)
     {
         if (existing.Id == envelope.Id &&
@@ -1062,12 +995,6 @@ public sealed class SqliteInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Determines whether a strict replay describes the same inbox submission.
-    /// </summary>
-    /// <param name="requested">The incoming envelope.</param>
-    /// <param name="stored">The existing envelope.</param>
-    /// <returns><see langword="true" /> when identity and message content match.</returns>
     private static bool HasSameSubmission(InboxEnvelope requested, InboxEnvelope stored)
     {
         return requested.Id == stored.Id &&
@@ -1083,14 +1010,6 @@ public sealed class SqliteInboxStore :
                    StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Persists completed status for one or more envelopes.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The completed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistCompletedAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1168,14 +1087,6 @@ public sealed class SqliteInboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists failed status and retry metadata for one or more envelopes.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistFailedAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1266,14 +1177,6 @@ public sealed class SqliteInboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists dead-letter status for one or more envelopes.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistDeadLetteredAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1362,32 +1265,16 @@ public sealed class SqliteInboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the timestamp written to <c>first_failed_at</c> for a failed or dead-lettered envelope.
-    /// </summary>
-    /// <param name="envelope">The envelope being persisted.</param>
-    /// <returns>The UTC timestamp of the first failure.</returns>
     private DateTimeOffset ResolveFirstFailedAt(InboxEnvelope envelope)
     {
         return envelope.FirstFailedAt ?? GetUtcNow();
     }
 
-    /// <summary>
-    ///     Resolves the timestamp written to <c>dead_lettered_at</c> for a dead-lettered envelope.
-    /// </summary>
-    /// <param name="envelope">The envelope being persisted.</param>
-    /// <returns>The UTC timestamp at which the envelope gave up.</returns>
     private DateTimeOffset ResolveDeadLetteredAt(InboxEnvelope envelope)
     {
         return envelope.DeadLetteredAt ?? GetUtcNow();
     }
 
-    /// <summary>
-    ///     Executes a guarded terminal update and returns the message identifiers that matched the lease guard.
-    /// </summary>
-    /// <param name="command">The update command with terminal guard parameters already bound.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated by the command.</returns>
     private static async Task<HashSet<Guid>> ExecuteTerminalUpdateWithReturningAsync(
         SqliteCommand command,
         CancellationToken cancellationToken)
@@ -1404,16 +1291,6 @@ public sealed class SqliteInboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Reads the row that caused an idempotent insert to be skipped.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The active SQLite transaction.</param>
-    /// <param name="messageId">The message id from the attempted insert.</param>
-    /// <param name="tenantId">The tenant identifier from the attempted insert.</param>
-    /// <param name="idempotencyKey">The idempotency key from the attempted insert, when one was supplied.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The existing stored envelope that should be returned to the caller.</returns>
     private async Task<InboxEnvelope> FindExistingAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -1446,14 +1323,6 @@ public sealed class SqliteInboxStore :
                throw new InvalidOperationException("The inbox insert was skipped but the existing message could not be found.");
     }
 
-    /// <summary>
-    ///     Executes a write delegate inside the caller transaction when bound, or inside a new <c>BEGIN IMMEDIATE</c>
-    ///     transaction managed by <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
-    /// </summary>
-    /// <typeparam name="T">The result type returned by the write delegate.</typeparam>
-    /// <param name="action">The write delegate receiving connection, transaction, and cancellation token.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The value returned by <paramref name="action" />.</returns>
     private Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
@@ -1466,14 +1335,6 @@ public sealed class SqliteInboxStore :
         return _connectionFactory.ExecuteWriteAsync(action, cancellationToken);
     }
 
-    /// <summary>
-    ///     Executes a read delegate against the caller transaction when bound, or against an opened connection lease
-    ///     with transient busy retry protection.
-    /// </summary>
-    /// <typeparam name="T">The result type returned by the read delegate.</typeparam>
-    /// <param name="action">The read delegate receiving connection, optional transaction, and cancellation token.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>The value returned by <paramref name="action" />.</returns>
     private async Task<T> ExecuteReadAsync<T>(
         Func<SqliteConnection, SqliteTransaction?, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
@@ -1497,13 +1358,6 @@ public sealed class SqliteInboxStore :
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Creates a SQLite command bound to the supplied connection, optional transaction, and SQL text.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional active SQLite transaction.</param>
-    /// <param name="sql">The SQL command text.</param>
-    /// <returns>The initialized SQLite command.</returns>
     private static SqliteCommand CreateCommand(SqliteConnection connection, SqliteTransaction? transaction, string sql)
     {
         var command = CreateCommand(connection, transaction);
@@ -1511,12 +1365,6 @@ public sealed class SqliteInboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Creates a SQLite command bound to the supplied connection and optional transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional active SQLite transaction.</param>
-    /// <returns>The initialized SQLite command.</returns>
     private static SqliteCommand CreateCommand(SqliteConnection connection, SqliteTransaction? transaction)
     {
         var command = connection.CreateCommand();
@@ -1524,24 +1372,11 @@ public sealed class SqliteInboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Adds envelope values to a SQLite command for a single-row insert.
-    /// </summary>
-    /// <param name="command">The command that will insert an inbox row.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
     private static void AddEnvelopeParameters(SqliteCommand command, InboxEnvelope envelope)
     {
         AddEnvelopeParameters(command, envelope, null);
     }
 
-    /// <summary>
-    ///     Adds envelope values to a SQLite command for a single-row or batched insert.
-    /// </summary>
-    /// <param name="command">The command that will insert one or more inbox rows.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
-    /// <param name="parameterSuffix">
-    ///     The optional batch index appended to parameter names; pass <see langword="null" /> for single-row inserts.
-    /// </param>
     private static void AddEnvelopeParameters(SqliteCommand command, InboxEnvelope envelope, int? parameterSuffix)
     {
         var suffix = parameterSuffix is null ? string.Empty : $"_{parameterSuffix}";
@@ -1573,12 +1408,6 @@ public sealed class SqliteInboxStore :
         command.Parameters.AddWithValue($"@lease_generation{suffix}", envelope.LeaseGeneration);
     }
 
-    /// <summary>
-    ///     Executes a command that returns zero or one inbox envelope.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelope when a row is returned; otherwise, <see langword="null" />.</returns>
     private static async Task<InboxEnvelope?> ReadSingleOrDefaultAsync(SqliteCommand command, CancellationToken cancellationToken)
     {
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1588,12 +1417,6 @@ public sealed class SqliteInboxStore :
             : null;
     }
 
-    /// <summary>
-    ///     Executes a command that returns a batch of inbox envelopes.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelopes returned by the database in reader order.</returns>
     private static async Task<IReadOnlyList<InboxEnvelope>> ReadManyAsync(SqliteCommand command, CancellationToken cancellationToken)
     {
         List<InboxEnvelope> envelopes = [];
@@ -1608,11 +1431,6 @@ public sealed class SqliteInboxStore :
         return envelopes;
     }
 
-    /// <summary>
-    ///     Maps the current data-reader row to an inbox envelope.
-    /// </summary>
-    /// <param name="reader">The reader positioned on an inbox row.</param>
-    /// <returns>The mapped envelope.</returns>
     private static InboxEnvelope ReadEnvelope(SqliteDataReader reader)
     {
         return new InboxEnvelope
@@ -1643,11 +1461,6 @@ public sealed class SqliteInboxStore :
         };
     }
 
-    /// <summary>
-    ///     Normalizes JSON text read from <c>trace_context</c> columns to a compact round-trip form.
-    /// </summary>
-    /// <param name="json">The JSON text returned by SQLite.</param>
-    /// <returns>The normalized JSON text, or <see langword="null" /> when the input is empty.</returns>
     private static string? NormalizeJsonText(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -1659,22 +1472,11 @@ public sealed class SqliteInboxStore :
         return JsonSerializer.Serialize(document.RootElement);
     }
 
-    /// <summary>
-    ///     Resolves the completed timestamp stored for a terminal persist operation.
-    /// </summary>
-    /// <param name="envelope">The completed envelope being persisted.</param>
-    /// <returns>The UTC timestamp written to <c>completed_at</c>.</returns>
     private DateTimeOffset ResolveCompletedAt(InboxEnvelope envelope)
     {
         return envelope.CompletedAt ?? GetUtcNow();
     }
 
-    /// <summary>
-    ///     Reads a nullable UTC timestamp stored as integer ticks from the current row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The decoded timestamp when the column is not database null; otherwise, <see langword="null" />.</returns>
     private static DateTimeOffset? GetNullableUtcDateTimeOffset(SqliteDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal)
@@ -1682,22 +1484,11 @@ public sealed class SqliteInboxStore :
             : SqliteValueEncoding.FromUtcTicks(reader.GetInt64(ordinal));
     }
 
-    /// <summary>
-    ///     Reads a nullable string from the current row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, <see langword="null" />.</returns>
     private static string? GetNullableString(SqliteDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Adds shared filter parameters to a SQLite command.
-    /// </summary>
-    /// <param name="command">The command receiving filter parameters.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
     private static void AddFilterParameters(SqliteCommand command, InboxMessageFilter filter)
     {
         var hasStatusFilter = filter.Statuses is { Count: > 0 };
@@ -1729,11 +1520,6 @@ public sealed class SqliteInboxStore :
         AddNullableTicksParameter(command, "@created_before", filter.CreatedBefore);
     }
 
-    /// <summary>
-    ///     Adds keyset cursor parameters to a SQLite command.
-    /// </summary>
-    /// <param name="command">The command receiving cursor parameters.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
     private static void AddCursorParameters(SqliteCommand command, string? cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor))
@@ -1752,12 +1538,6 @@ public sealed class SqliteInboxStore :
         AddNullableTextParameter(command, "@cursor_id", SqliteValueEncoding.FormatGuid(messageId));
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="envelopes">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static InboxMessagePage BuildPage(IReadOnlyList<InboxEnvelope> envelopes, int pageSize)
     {
         var hasMore = envelopes.Count > pageSize;
@@ -1770,10 +1550,6 @@ public sealed class SqliteInboxStore :
         return new InboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is within the supported range.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0 || pageSize > InboxMessagePageRequest.MaxPageSize)
@@ -1785,33 +1561,16 @@ public sealed class SqliteInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Normalizes a tenant filter value so blank tenants match unscoped rows while a null filter stays unrestricted.
-    /// </summary>
-    /// <param name="tenantId">The tenant filter supplied by the caller.</param>
-    /// <returns><see langword="null" /> when unrestricted; otherwise the normalized tenant identifier.</returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : SqliteIdempotencyResolution.NormalizeTenantParameter(tenantId);
     }
 
-    /// <summary>
-    ///     Adds a nullable text parameter to a SQLite command.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional text value.</param>
     private static void AddNullableTextParameter(SqliteCommand command, string name, string? value)
     {
         command.Parameters.AddWithValue(name, (object?) value ?? DBNull.Value);
     }
 
-    /// <summary>
-    ///     Adds a nullable UTC ticks parameter to a SQLite command.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional timestamp value.</param>
     private static void AddNullableTicksParameter(SqliteCommand command, string name, DateTimeOffset? value)
     {
         command.Parameters.AddWithValue(

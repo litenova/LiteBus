@@ -17,9 +17,6 @@ public sealed class SqliteRecurringLeaseSchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "commands.recurring.sqlite.schema";
 
-    /// <summary>
-    ///     The registered recurring lease configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteRecurringLeaseRegistration _registration;
 
     /// <summary>

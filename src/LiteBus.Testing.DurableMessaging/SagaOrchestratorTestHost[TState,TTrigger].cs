@@ -32,60 +32,26 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     where TState : class
     where TTrigger : notnull
 {
-    /// <summary>
-    ///     The maximum number of wakeup passes one <see cref="AdvanceAsync(TimeSpan, string?, CancellationToken)" />
-    ///     call runs before it stops and reports that wakeups never settle.
-    /// </summary>
     private const int MaxAdvancePasses = 100;
 
-    /// <summary>
-    ///     Gets the initial UTC timestamp used when the caller does not supply a clock.
-    /// </summary>
     private static readonly DateTimeOffset DefaultInitialTime = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <summary>
-    ///     Gets the controllable clock that stamps saga rows, step completions, and wakeup due times.
-    /// </summary>
     private readonly ManualTimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the in-memory saga store that holds the orchestration checkpoints.
-    /// </summary>
     private readonly InMemorySagaStore _store;
 
-    /// <summary>
-    ///     Gets the in-memory scheduler that holds wakeups until their due time.
-    /// </summary>
     private readonly TestScheduler _scheduler;
 
-    /// <summary>
-    ///     Gets the recording mediator that captures participant commands sent by steps and completion.
-    /// </summary>
     private readonly RecordingMediator _mediator;
 
-    /// <summary>
-    ///     Gets the crash-tracking orchestrator wrapper that injects the one-shot crash.
-    /// </summary>
     private readonly CrashOrchestrator _orchestrator;
 
-    /// <summary>
-    ///     Gets the real step runner under test.
-    /// </summary>
     private readonly SagaOrchestratorRunner<TState, TTrigger> _runner;
 
-    /// <summary>
-    ///     Gets the lock that serializes crash-arm mutations.
-    /// </summary>
     private readonly object _crashSync = new();
 
-    /// <summary>
-    ///     Gets the step keys armed to crash after, each consumed once.
-    /// </summary>
     private readonly HashSet<string> _crashAfterSteps = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the step key whose completion arms a crash before the next step, or <see langword="null" /> when no crash is pending.
-    /// </summary>
     private string? _pendingCrashAfter;
 
     /// <summary>
@@ -284,10 +250,6 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Records that one step finished so a crash armed after its key stops the pass before the next step.
-    /// </summary>
-    /// <param name="key">The stable step key that just finished.</param>
     private void NoteStepCompleted(string key)
     {
         lock (_crashSync)
@@ -299,10 +261,6 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
         }
     }
 
-    /// <summary>
-    ///     Stops the pass when the previous step armed a crash.
-    /// </summary>
-    /// <exception cref="SimulatedSagaCrashException">The previous step armed a one-shot crash.</exception>
     private void ThrowIfPendingCrash()
     {
         string? crashedKey;
@@ -329,14 +287,8 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </summary>
     private sealed class CrashOrchestrator : ISagaOrchestrator<TState, TTrigger>
     {
-        /// <summary>
-        ///     Gets the orchestrator under test that defines the workflow.
-        /// </summary>
         private readonly ISagaOrchestrator<TState, TTrigger> _inner;
 
-        /// <summary>
-        ///     Gets the test host that owns the crash arms.
-        /// </summary>
         private readonly SagaOrchestratorTestHost<TState, TTrigger> _host;
 
         /// <summary>
@@ -400,10 +352,6 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
             return false;
         }
 
-        /// <summary>
-        ///     Wraps every step so a crash armed after one key stops the pass before the following step.
-        /// </summary>
-        /// <returns>The wrapped steps in the wrapped orchestrator registration order.</returns>
         private List<SagaStep<TState>> WrapSteps()
         {
             List<SagaStep<TState>> wrapped = [];
@@ -420,14 +368,6 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
             return wrapped;
         }
 
-        /// <summary>
-        ///     Runs one wrapped step and arms the crash when its key requested one.
-        /// </summary>
-        /// <param name="inner">The wrapped step definition.</param>
-        /// <param name="state">The orchestrator state mutated in place by the step.</param>
-        /// <param name="commands">The command mediator used to send the participant command.</param>
-        /// <param name="cancellationToken">A token that cancels the operation.</param>
-        /// <returns>The outcome reported by the wrapped step.</returns>
         private async Task<StepOutcome> RunStepAsync(
             SagaStep<TState> inner,
             TState state,
@@ -457,24 +397,12 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </remarks>
     private sealed class TestScheduler : ISagaScheduler
     {
-        /// <summary>
-        ///     Gets the controllable clock used to compute due times.
-        /// </summary>
         private readonly TimeProvider _clock;
 
-        /// <summary>
-        ///     Gets the lock that serializes pending wakeup mutations.
-        /// </summary>
         private readonly object _sync = new();
 
-        /// <summary>
-        ///     Gets the pending wakeups in schedule order.
-        /// </summary>
         private readonly List<ScheduledEntry> _pending = [];
 
-        /// <summary>
-        ///     Gets the sequence number assigned to the next scheduled wakeup.
-        /// </summary>
         private long _sequence;
 
         /// <summary>
@@ -627,14 +555,8 @@ public sealed class SagaOrchestratorTestHost<TState, TTrigger>
     /// </summary>
     private sealed class RecordingMediator : ICommandMediator
     {
-        /// <summary>
-        ///     Gets the commands recorded since construction, in send order.
-        /// </summary>
         private readonly List<object> _commands = [];
 
-        /// <summary>
-        ///     Gets the lock that serializes recording mutations and snapshot reads.
-        /// </summary>
         private readonly object _sync = new();
 
         /// <summary>

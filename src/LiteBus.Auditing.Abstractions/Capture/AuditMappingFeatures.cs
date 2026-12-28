@@ -25,9 +25,6 @@ namespace LiteBus.Auditing.Abstractions;
 /// </remarks>
 public sealed class AuditMappingFeatures
 {
-    /// <summary>
-    ///     The features, keyed by the type they were set under.
-    /// </summary>
     private readonly Dictionary<Type, object> _features = [];
 
     /// <summary>

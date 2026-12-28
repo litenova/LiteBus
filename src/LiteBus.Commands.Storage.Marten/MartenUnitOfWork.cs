@@ -26,9 +26,6 @@ namespace LiteBus.Commands.Storage.Marten;
 /// </remarks>
 public sealed class MartenUnitOfWork : IUnitOfWork
 {
-    /// <summary>
-    ///     Gets the scoped document session committed by <see cref="CommitAsync" />.
-    /// </summary>
     private readonly IDocumentSession _session;
 
     /// <summary>

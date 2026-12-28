@@ -38,9 +38,6 @@ public sealed class PostgreSqlInboxStore :
     IInboxProcessingStore,
     IInboxOperationsStore
 {
-    /// <summary>
-    ///     The shared SELECT column list used by batch idempotency lookups.
-    /// </summary>
     private const string BatchSelectColumns = """
                                               message_id,
                                               contract_name,
@@ -80,46 +77,20 @@ public sealed class PostgreSqlInboxStore :
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(static column => "inbox." + column.Trim().TrimEnd(',')));
 
-    /// <summary>
-    ///     Limits each batch insert statement to a bounded row count so callers can enqueue batches of any size
-    ///     without approaching the database parameter cap.
-    /// </summary>
     private const int InsertBatchSize = 1000;
 
-    /// <summary>
-    ///     Limits each cleanup statement so retention work cannot monopolize a PostgreSQL table or transaction.
-    /// </summary>
     private const int DeleteBatchSize = 1000;
 
-    /// <summary>
-    ///     The PostgreSQL data source used to open commands against the inbox table.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The store table and metadata options.
-    /// </summary>
     private readonly PostgreSqlInboxStoreOptions _options;
 
-    /// <summary>
-    ///     The quoted qualified inbox table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     The existing PostgreSQL transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly NpgsqlTransaction? _transaction;
 
-    /// <summary>
-    ///     The existing open PostgreSQL connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly NpgsqlConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The clock used for lease visibility, lease expiration, and terminal timestamp fallbacks when an explicit
-    ///     <see cref="TimeProvider" /> was supplied.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -158,18 +129,6 @@ public sealed class PostgreSqlInboxStore :
         _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlInboxStore" /> class bound to an existing transaction.
-    /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The store options of the originating store.</param>
-    /// <param name="tableName">The fully qualified inbox table name.</param>
-    /// <param name="transactionConnection">The existing open PostgreSQL connection.</param>
-    /// <param name="transaction">The existing PostgreSQL transaction.</param>
-    /// <param name="timeProvider">The clock of the originating store.</param>
-    /// <param name="useExplicitClock">
-    ///     Whether the originating store reads an explicit <see cref="TimeProvider" /> instead of the database clock.
-    /// </param>
     private PostgreSqlInboxStore(
         NpgsqlDataSource dataSource,
         PostgreSqlInboxStoreOptions options,
@@ -679,12 +638,6 @@ public sealed class PostgreSqlInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Determines whether a strict replay describes the same inbox submission.
-    /// </summary>
-    /// <param name="requested">The incoming envelope.</param>
-    /// <param name="stored">The existing envelope.</param>
-    /// <returns><see langword="true" /> when identity and message content match.</returns>
     private static bool HasSameSubmission(InboxEnvelope requested, InboxEnvelope stored)
     {
         return requested.Id == stored.Id &&
@@ -905,15 +858,6 @@ public sealed class PostgreSqlInboxStore :
             _useExplicitClock);
     }
 
-    /// <summary>
-    ///     Persists grouped terminal envelopes inside one PostgreSQL transaction when the store is not caller-bound.
-    /// </summary>
-    /// <param name="completed">The completed envelopes to persist, if any.</param>
-    /// <param name="failed">The failed envelopes to persist, if any.</param>
-    /// <param name="deadLettered">The dead-lettered envelopes to persist, if any.</param>
-    /// <param name="requestedEnvelopes">The original persist request used to preserve outcome order.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns one outcome per requested envelope.</returns>
     private async Task<PersistResult> PersistTerminalGroupsAsync(
         IReadOnlyList<InboxEnvelope>? completed,
         IReadOnlyList<InboxEnvelope>? failed,
@@ -969,12 +913,6 @@ public sealed class PostgreSqlInboxStore :
         return PersistResult.FromMessageIds(messageIds, persistedMessageIds);
     }
 
-    /// <summary>
-    ///     Persists completed status for one or more envelopes.
-    /// </summary>
-    /// <param name="envelopes">The completed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistCompletedAsync(
         IReadOnlyList<InboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1052,12 +990,6 @@ public sealed class PostgreSqlInboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists failed status and retry metadata for one or more envelopes.
-    /// </summary>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistFailedAsync(
         IReadOnlyList<InboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1149,12 +1081,6 @@ public sealed class PostgreSqlInboxStore :
         return await ExecuteTerminalUpdateWithReturningAsync(batchCommand, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists dead-letter status for one or more envelopes.
-    /// </summary>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>A task that returns the message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> PersistDeadLetteredAsync(
         IReadOnlyList<InboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -1260,11 +1186,6 @@ public sealed class PostgreSqlInboxStore :
         return envelope.FirstFailedAt ?? GetFallbackUtcNow();
     }
 
-    /// <summary>
-    ///     Resolves the timestamp written to <c>dead_lettered_at</c> for a dead-lettered envelope.
-    /// </summary>
-    /// <param name="envelope">The envelope being persisted.</param>
-    /// <returns>The UTC timestamp at which the envelope gave up.</returns>
     private DateTimeOffset ResolveDeadLetteredAt(InboxEnvelope envelope)
     {
         return envelope.DeadLetteredAt ?? GetFallbackUtcNow();
@@ -1286,12 +1207,6 @@ public sealed class PostgreSqlInboxStore :
         parameter.Value = values;
     }
 
-    /// <summary>
-    ///     Executes a guarded terminal update and returns the message identifiers that matched the lease guard.
-    /// </summary>
-    /// <param name="command">The update command with terminal guard parameters already bound.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated by the command.</returns>
     private static async Task<HashSet<Guid>> ExecuteTerminalUpdateWithReturningAsync(
         NpgsqlCommand command,
         CancellationToken cancellationToken)
@@ -1308,14 +1223,6 @@ public sealed class PostgreSqlInboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Reads the row that caused an idempotent insert to be skipped.
-    /// </summary>
-    /// <param name="messageId">The message id from the attempted insert.</param>
-    /// <param name="tenantId">The tenant identifier from the attempted insert.</param>
-    /// <param name="idempotencyKey">The idempotency key from the attempted insert, when one was supplied.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The existing stored envelope that should be returned to the scheduler.</returns>
     private async Task<InboxEnvelope> FindExistingAsync(
         Guid messageId,
         string? tenantId,
@@ -1348,11 +1255,6 @@ public sealed class PostgreSqlInboxStore :
                throw new InvalidOperationException("The inbox insert was skipped but the existing message could not be found.");
     }
 
-    /// <summary>
-    ///     Creates a command against the configured data source or caller-supplied transaction.
-    /// </summary>
-    /// <param name="sql">The SQL command text.</param>
-    /// <returns>The initialized PostgreSQL command.</returns>
     private NpgsqlCommand CreateCommand(string sql)
     {
         var command = CreateCommand();
@@ -1360,10 +1262,6 @@ public sealed class PostgreSqlInboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Creates a command object for the current execution mode.
-    /// </summary>
-    /// <returns>The initialized PostgreSQL command.</returns>
     private NpgsqlCommand CreateCommand()
     {
         if (_transactionConnection is null || _transaction is null)
@@ -1376,47 +1274,23 @@ public sealed class PostgreSqlInboxStore :
         return command;
     }
 
-    /// <summary>
-    ///     Adds a nullable timestamptz array parameter for batch failure updates.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="visibleAfter">The per-message next visibility timestamps.</param>
     private static void AddVisibleAfterArrayParameter(NpgsqlCommand command, DateTimeOffset?[] visibleAfter)
     {
         var parameter = command.Parameters.Add("visible_after", NpgsqlDbType.Array | NpgsqlDbType.TimestampTz);
         parameter.Value = visibleAfter;
     }
 
-    /// <summary>
-    ///     Adds a timestamptz array parameter for batch terminal timestamp updates.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="timestamps">The per-message terminal timestamps.</param>
     private static void AddTimestampArrayParameter(NpgsqlCommand command, string name, DateTimeOffset[] timestamps)
     {
         var parameter = command.Parameters.Add(name, NpgsqlDbType.Array | NpgsqlDbType.TimestampTz);
         parameter.Value = timestamps;
     }
 
-    /// <summary>
-    ///     Adds envelope values to an Npgsql command with the database types expected by the inbox table.
-    /// </summary>
-    /// <param name="command">The command that will insert an inbox row.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
     private static void AddEnvelopeParameters(NpgsqlCommand command, InboxEnvelope envelope)
     {
         AddEnvelopeParameters(command, envelope, null);
     }
 
-    /// <summary>
-    ///     Adds envelope values to an Npgsql command for a single-row or batched insert.
-    /// </summary>
-    /// <param name="command">The command that will insert one or more inbox rows.</param>
-    /// <param name="envelope">The envelope being inserted.</param>
-    /// <param name="parameterSuffix">
-    ///     The optional batch index appended to parameter names; pass <see langword="null" /> for single-row inserts.
-    /// </param>
     private static void AddEnvelopeParameters(NpgsqlCommand command, InboxEnvelope envelope, int? parameterSuffix)
     {
         var suffix = parameterSuffix is null ? string.Empty : $"_{parameterSuffix}";
@@ -1447,12 +1321,6 @@ public sealed class PostgreSqlInboxStore :
         command.Parameters.AddWithValue($"lease_generation{suffix}", envelope.LeaseGeneration);
     }
 
-    /// <summary>
-    ///     Executes a command that returns zero or one inbox envelope.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelope when a row is returned; otherwise, null.</returns>
     private static async Task<InboxEnvelope?> ReadSingleOrDefaultAsync(NpgsqlCommand command, CancellationToken cancellationToken)
     {
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1462,12 +1330,6 @@ public sealed class PostgreSqlInboxStore :
             : null;
     }
 
-    /// <summary>
-    ///     Executes a command that returns a batch of inbox envelopes.
-    /// </summary>
-    /// <param name="command">The query command.</param>
-    /// <param name="cancellationToken">A token used to cancel reader execution.</param>
-    /// <returns>The envelopes returned by the database in query order.</returns>
     private static async Task<IReadOnlyList<InboxEnvelope>> ReadManyAsync(NpgsqlCommand command, CancellationToken cancellationToken)
     {
         var envelopes = new List<InboxEnvelope>([]);
@@ -1482,11 +1344,6 @@ public sealed class PostgreSqlInboxStore :
         return envelopes;
     }
 
-    /// <summary>
-    ///     Maps the current data-reader row to an inbox envelope.
-    /// </summary>
-    /// <param name="reader">The reader positioned on an inbox row.</param>
-    /// <returns>The mapped envelope.</returns>
     private static InboxEnvelope ReadEnvelope(NpgsqlDataReader reader)
     {
         return new InboxEnvelope
@@ -1517,11 +1374,6 @@ public sealed class PostgreSqlInboxStore :
         };
     }
 
-    /// <summary>
-    ///     Normalizes JSON text read from <c>jsonb</c> columns to a compact round-trip form.
-    /// </summary>
-    /// <param name="json">The JSON text returned by PostgreSQL.</param>
-    /// <returns>The normalized JSON text, or <see langword="null" /> when the input is empty.</returns>
     private static string? NormalizeJsonText(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -1547,47 +1399,22 @@ public sealed class PostgreSqlInboxStore :
         return envelope.CompletedAt ?? GetFallbackUtcNow();
     }
 
-    /// <summary>
-    ///     Resolves the current UTC instant for terminal timestamp fallbacks.
-    /// </summary>
-    /// <returns>
-    ///     The instant from the explicit <see cref="TimeProvider" /> when one was supplied; otherwise, the system
-    ///     UTC instant.
-    /// </returns>
     private DateTimeOffset GetFallbackUtcNow()
     {
         return _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
     }
 
-    /// <summary>
-    ///     Reads a nullable value type from the current row.
-    /// </summary>
-    /// <typeparam name="T">The value type to read.</typeparam>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, null.</returns>
     private static T? GetNullable<T>(NpgsqlDataReader reader, int ordinal)
         where T : struct
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetFieldValue<T>(ordinal);
     }
 
-    /// <summary>
-    ///     Reads a nullable string from the current row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on a row.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, null.</returns>
     private static string? GetNullableString(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Adds shared filter parameters to a PostgreSQL command.
-    /// </summary>
-    /// <param name="command">The command receiving filter parameters.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
     private static void AddFilterParameters(NpgsqlCommand command, InboxMessageFilter filter)
     {
         var hasStatusFilter = filter.Statuses is { Count: > 0 };
@@ -1617,11 +1444,6 @@ public sealed class PostgreSqlInboxStore :
         AddNullableTimestampParameter(command, "created_before", filter.CreatedBefore);
     }
 
-    /// <summary>
-    ///     Adds keyset cursor parameters to a PostgreSQL command.
-    /// </summary>
-    /// <param name="command">The command receiving cursor parameters.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
     private static void AddCursorParameters(NpgsqlCommand command, string? cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor))
@@ -1640,12 +1462,6 @@ public sealed class PostgreSqlInboxStore :
         command.Parameters.AddWithValue("cursor_id", messageId);
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="envelopes">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static InboxMessagePage BuildPage(IReadOnlyList<InboxEnvelope> envelopes, int pageSize)
     {
         var hasMore = envelopes.Count > pageSize;
@@ -1658,10 +1474,6 @@ public sealed class PostgreSqlInboxStore :
         return new InboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is within the supported range.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0 || pageSize > InboxMessagePageRequest.MaxPageSize)
@@ -1673,22 +1485,11 @@ public sealed class PostgreSqlInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Normalizes a tenant filter value so blank tenants match unscoped rows while a null filter stays unrestricted.
-    /// </summary>
-    /// <param name="tenantId">The tenant filter supplied by the caller.</param>
-    /// <returns><see langword="null" /> when unrestricted; otherwise the normalized tenant identifier.</returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : PostgreSqlIdempotencyResolution.NormalizeTenantParameter(tenantId);
     }
 
-    /// <summary>
-    ///     Adds a nullable text parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional text value.</param>
     private static void AddNullableTextParameter(NpgsqlCommand command, string name, string? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Text)
@@ -1697,12 +1498,6 @@ public sealed class PostgreSqlInboxStore :
         });
     }
 
-    /// <summary>
-    ///     Adds a nullable timestamp parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional timestamp value.</param>
     private static void AddNullableTimestampParameter(NpgsqlCommand command, string name, DateTimeOffset? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.TimestampTz)

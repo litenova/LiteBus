@@ -58,12 +58,6 @@ public sealed class AmbiguousMessageResolveException : Exception
     /// </summary>
     public IReadOnlyList<Type> Candidates { get; }
 
-    /// <summary>
-    ///     Builds the exception message from the message type and resolve strategy type.
-    /// </summary>
-    /// <param name="messageType">The runtime message type.</param>
-    /// <param name="resolveStrategyType">The resolve strategy type.</param>
-    /// <returns>The formatted exception message.</returns>
     private static string BuildMessage(Type messageType, Type resolveStrategyType)
     {
         ArgumentNullException.ThrowIfNull(messageType);
@@ -75,13 +69,6 @@ public sealed class AmbiguousMessageResolveException : Exception
             "Register handlers for a single most-derived message type or use a more specific resolve strategy.";
     }
 
-    /// <summary>
-    ///     Builds the exception message from the message type, resolve strategy type and candidates.
-    /// </summary>
-    /// <param name="messageType">The runtime message type.</param>
-    /// <param name="resolveStrategyType">The resolve strategy type.</param>
-    /// <param name="candidates">The equally specific registered message types.</param>
-    /// <returns>The formatted exception message.</returns>
     private static string BuildMessage(
         Type messageType,
         Type resolveStrategyType,

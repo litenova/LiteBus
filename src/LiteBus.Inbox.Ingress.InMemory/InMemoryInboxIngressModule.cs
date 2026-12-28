@@ -16,9 +16,6 @@ public sealed class InMemoryInboxIngressModule :
     IRequires<InboxModule>,
     IRequires<InMemoryTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly InMemoryInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>

@@ -37,12 +37,6 @@ public sealed class HandleContextDataNotFoundException : Exception
     /// <value>The caller-supplied key, or <see langword="null" /> when the read addressed the unkeyed slot.</value>
     public object? Key { get; }
 
-    /// <summary>
-    ///     Builds the exception message, naming the requested slot and the contract that supplies it.
-    /// </summary>
-    /// <param name="dataType">The type that was requested and not found.</param>
-    /// <param name="key">The key the read used, or <see langword="null" /> when the read was unkeyed.</param>
-    /// <returns>The exception message.</returns>
     private static string BuildMessage(Type dataType, object? key)
     {
         ArgumentNullException.ThrowIfNull(dataType);

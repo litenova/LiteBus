@@ -20,9 +20,6 @@ namespace LiteBus.Events.MediationStrategies;
 public sealed class AsyncBroadcastMediationStrategy<TMessage> : IMessageMediationStrategy<TMessage, Task>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     Gets the event mediation settings that control broadcast behavior for this strategy instance.
-    /// </summary>
     private readonly EventMediationSettings _settings;
 
     /// <summary>
@@ -240,14 +237,6 @@ public sealed class AsyncBroadcastMediationStrategy<TMessage> : IMessageMediatio
         }
     }
 
-    /// <summary>
-    ///     Executes handlers by grouping them by priority and then processing each group
-    ///     according to the <see cref="EventExecutionSettings.PriorityGroupsConcurrencyMode" /> setting.
-    /// </summary>
-    /// <param name="message">The message being broadcast to handlers.</param>
-    /// <param name="handlers">The main handlers to execute, grouped by priority before invocation.</param>
-    /// <param name="executionContext">The execution context propagated to each handler invocation.</param>
-    /// <returns>A task that completes when all priority groups have finished executing.</returns>
     private async Task ExecuteHandlersByPriority(TMessage message,
                                                  IReadOnlyList<LazyHandler<IMessageHandler, IMainHandlerDescriptor>> handlers,
                                                  IExecutionContext executionContext)
@@ -271,14 +260,6 @@ public sealed class AsyncBroadcastMediationStrategy<TMessage> : IMessageMediatio
         }
     }
 
-    /// <summary>
-    ///     Executes a group of handlers that share the same priority level, respecting the
-    ///     <see cref="EventExecutionSettings.HandlersWithinSamePriorityConcurrencyMode" /> setting.
-    /// </summary>
-    /// <param name="message">The message being broadcast to handlers.</param>
-    /// <param name="handlersInGroup">The handlers that share the same priority value.</param>
-    /// <param name="executionContext">The execution context propagated to each handler invocation.</param>
-    /// <returns>A task that completes when every handler in the group has finished executing.</returns>
     private async Task ExecuteHandlersInGroup(TMessage message,
                                               IReadOnlyList<LazyHandler<IMessageHandler, IMainHandlerDescriptor>> handlersInGroup,
                                               IExecutionContext executionContext)

@@ -34,14 +34,8 @@ namespace LiteBus.Messaging.ContextLoading;
 /// </remarks>
 internal static class MessageContextCompositionValidator
 {
-    /// <summary>
-    ///     The open generic contract a loader registers under, read from each pre-stage descriptor.
-    /// </summary>
     private static readonly Type LoaderContractDefinition = typeof(IMessageContextLoader<,>);
 
-    /// <summary>
-    ///     The open generic contract a handler requests, read from each handler constructor.
-    /// </summary>
     private static readonly Type MessageContextContractDefinition = typeof(IMessageContext<>);
 
     /// <summary>
@@ -120,11 +114,6 @@ internal static class MessageContextCompositionValidator
         return requested;
     }
 
-    /// <summary>
-    ///     Enumerates every handler descriptor linked to a message, across all roles and both specificity levels.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor whose handlers are enumerated.</param>
-    /// <returns>Every handler that may run for the message.</returns>
     private static IEnumerable<IHandlerDescriptor> AllHandlers(IMessageDescriptor descriptor)
     {
         return ((IEnumerable<IHandlerDescriptor>) descriptor.Handlers)
@@ -141,12 +130,6 @@ internal static class MessageContextCompositionValidator
             .Concat(descriptor.IndirectRefusalMappers);
     }
 
-    /// <summary>
-    ///     Determines whether a constructor parameter requests a loaded context.
-    /// </summary>
-    /// <param name="parameterType">The constructor parameter type to test.</param>
-    /// <param name="context">When this method returns <see langword="true" />, the requested context type.</param>
-    /// <returns><see langword="true" /> when the parameter is an <see cref="IMessageContext{TContext}" />.</returns>
     private static bool IsMessageContextRequest(Type parameterType, out Type context)
     {
         if (parameterType.IsGenericType
@@ -198,13 +181,6 @@ internal static class MessageContextCompositionValidator
                             && NormalizeContextType(entry.ContractType.GetGenericArguments()[1]) == requested);
     }
 
-    /// <summary>
-    ///     Builds the composition error line for one requested context with zero or several matching loaders.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor whose handler requests the context.</param>
-    /// <param name="requested">The normalized requested context type.</param>
-    /// <param name="matches">The loader descriptors producing that context for this message.</param>
-    /// <returns>The offender line naming the message, the context, and the loaders that matched.</returns>
     private static string BuildOffender(
         IMessageDescriptor descriptor,
         Type requested,
@@ -230,12 +206,6 @@ internal static class MessageContextCompositionValidator
                + $"'IMessageContext<{requested.Name}>' {detail}";
     }
 
-    /// <summary>
-    ///     Determines whether a handler type requests a loaded context through any public constructor.
-    /// </summary>
-    /// <param name="handlerType">The handler type to inspect.</param>
-    /// <param name="requested">The normalized requested context type.</param>
-    /// <returns><see langword="true" /> when a constructor takes the message context contract.</returns>
     private static bool RequestsContext(Type handlerType, Type requested)
     {
         return handlerType.GetConstructors()

@@ -44,46 +44,21 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundService, IRecurringCommandRun
     where TCommand : notnull
 {
-    /// <summary>
-    ///     Produces the command instance sent on each pass.
-    /// </summary>
     private readonly Func<TCommand> _commandFactory;
 
-    /// <summary>
-    ///     Computes the identity one pass sends for from the command it built, or null to send without an identity.
-    /// </summary>
     private readonly Func<TCommand, ExecutionIdentity>? _identityOf;
 
-    /// <summary>
-    ///     The lifecycle and timing settings for this loop.
-    /// </summary>
     private readonly RecurringCommandHostOptions _options;
 
-    /// <summary>
-    ///     Opens the scope used to resolve the mediator once when the loop starts.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _scopeFactory;
 
-    /// <summary>
-    ///     Records pass failures and lifecycle transitions.
-    /// </summary>
     private readonly ILogger<RecurringCommandBackgroundService<TCommand>> _logger;
 
-    /// <summary>
-    ///     Supplies the delay between passes.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Builds the stable key identifying one scheduled occurrence.
-    /// </summary>
     private readonly IRecurringOccurrenceKey _occurrenceKey;
 
-    /// <summary>
-    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
-    /// </summary>
     private readonly RecurringCommandDueRun _dueRun;
-
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="RecurringCommandBackgroundService{TCommand}" /> class.
@@ -143,12 +118,6 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
         await _dueRun.RunAsync(runScope.ServiceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the command mediator from the loop's scope and returns the pass that sends one command.
-    /// </summary>
-    /// <param name="serviceProvider">The service provider of the loop's scope.</param>
-    /// <returns>The pass, which reports whether the result asked for more work.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">No <see cref="ICommandMediator" /> is registered.</exception>
     private Func<CancellationToken, Task<bool>> CreatePass(IServiceProvider serviceProvider)
     {
         var mediator = (ICommandMediator?) serviceProvider.GetService(typeof(ICommandMediator));

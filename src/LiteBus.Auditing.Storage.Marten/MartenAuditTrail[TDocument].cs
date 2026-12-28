@@ -36,36 +36,16 @@ namespace LiteBus.Auditing.Storage.Marten;
 public sealed class MartenAuditTrail<TDocument> : IAuditTrail
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Gets the singleton chain store that stages documents on the session it is given.
-    /// </summary>
     private readonly MartenAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     Gets the scoped business session a record for a successful mediation is staged on.
-    /// </summary>
     private readonly IDocumentSession _session;
 
-    /// <summary>
-    ///     Gets the mapper from an audit record to a new stored document.
-    /// </summary>
     private readonly IAuditRecordMapper<TDocument> _mapper;
 
-    /// <summary>
-    ///     Gets the segmenter that assigns a stored document to its segment.
-    /// </summary>
     private readonly IAuditSegmenter<TDocument> _segmenter;
 
-    /// <summary>
-    ///     Gets the holder collecting staged segments for linking after commit, or <see langword="null" />
-    ///     when the composition registered none.
-    /// </summary>
     private readonly AuditStagedSegments? _stagedSegments;
 
-    /// <summary>
-    ///     Gets the dispatch-scope provider the record mapper resolves services from when no mediation context is
-    ///     current, or <see langword="null" />.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
@@ -140,13 +120,6 @@ public sealed class MartenAuditTrail<TDocument> : IAuditTrail
         }
     }
 
-    /// <summary>
-    ///     Gets the segment of a mapped document.
-    /// </summary>
-    /// <param name="record">The record the document was mapped from, named in the error.</param>
-    /// <param name="document">The mapped document.</param>
-    /// <returns>The segment.</returns>
-    /// <exception cref="InvalidOperationException">The segmenter returned no segment.</exception>
     private string SegmentOf(AuditRecord record, TDocument document)
     {
         var segment = _segmenter.SegmentOf(document);

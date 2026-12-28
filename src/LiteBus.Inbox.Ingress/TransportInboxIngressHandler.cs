@@ -15,29 +15,14 @@ namespace LiteBus.Inbox.Ingress;
 /// </summary>
 public sealed class TransportInboxIngressHandler
 {
-    /// <summary>
-    ///     Gets the registry used to resolve persisted contracts back to CLR types.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the inbox writer used to accept deserialized messages.
-    /// </summary>
     private readonly IInbox _inbox;
 
-    /// <summary>
-    ///     Gets the mapping policy applied when transport deliveries become acceptance metadata.
-    /// </summary>
     private readonly TransportInboxIngressMappingOptions _mappingOptions;
 
-    /// <summary>
-    ///     Gets the ingress options that control body limits and delivery authorization.
-    /// </summary>
     private readonly TransportInboxIngressOptions _options;
 
-    /// <summary>
-    ///     Gets the serializer used to hydrate transport message bodies.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
     /// <summary>
@@ -126,12 +111,6 @@ public sealed class TransportInboxIngressHandler
         }
     }
 
-    /// <summary>
-    ///     Deserializes one transport delivery and maps its headers to an inbox acceptance item.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel deserialization.</param>
-    /// <returns>An acceptance item ready for <see cref="IInbox.AcceptAsync(InboxAcceptItem, System.Threading.CancellationToken)" />.</returns>
     private async Task<InboxAcceptItem> BuildAcceptItemAsync(
         TransportMessage message,
         CancellationToken cancellationToken)

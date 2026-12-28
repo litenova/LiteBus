@@ -13,19 +13,10 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </remarks>
 internal sealed class StagedInProcessDomainEvents
 {
-    /// <summary>
-    ///     Guards <see cref="_staged" />.
-    /// </summary>
     private readonly object _gate = new();
 
-    /// <summary>
-    ///     The recorded events, in recording order.
-    /// </summary>
     private readonly List<StagedInProcessDomainEvent> _staged = [];
 
-    /// <summary>
-    ///     Gets a value indicating whether nothing is recorded.
-    /// </summary>
     public bool IsEmpty
     {
         get

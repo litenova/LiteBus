@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Marten unit-of-work, command idempotency store, and concurrency refusal classifier for LiteBus commands.</Description>
         <!-- Marten and JasperFx ship without strong names. LiteBus targets only .NET, whose runtime does not validate
              strong names, so referencing them from this signed assembly is safe and CS8002 is suppressed here only. -->
         <NoWarn>$(NoWarn);CS8002</NoWarn>

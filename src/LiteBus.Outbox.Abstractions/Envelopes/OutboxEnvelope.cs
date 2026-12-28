@@ -313,10 +313,6 @@ public sealed record OutboxEnvelope
         };
     }
 
-    /// <summary>
-    ///     Throws when the current status does not match the required transition source state.
-    /// </summary>
-    /// <param name="required">The status required before applying the transition.</param>
     private void EnsureStatus(OutboxStatus required)
     {
         if (Status != required)

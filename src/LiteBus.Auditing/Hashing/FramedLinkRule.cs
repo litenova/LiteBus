@@ -28,15 +28,8 @@ namespace LiteBus.Auditing.Hashing;
 /// </remarks>
 public sealed class FramedLinkRule : IAuditLinkRule
 {
-    /// <summary>
-    ///     The length marker written for a missing previous hash. Held as a constant because it is part of the
-    ///     persisted framing: a first record must never frame like a record carrying an empty previous hash.
-    /// </summary>
     private const uint NullPreviousHashLength = 0xFFFFFFFF;
 
-    /// <summary>
-    ///     The scheme name this rule frames. Fixed for the life of the rule.
-    /// </summary>
     private readonly string _schemeName;
 
     /// <summary>
@@ -104,12 +97,6 @@ public sealed class FramedLinkRule : IAuditLinkRule
         return linked;
     }
 
-    /// <summary>
-    ///     Writes one length-prefixed value into the framed bytes.
-    /// </summary>
-    /// <param name="destination">The framed bytes under construction.</param>
-    /// <param name="offset">The write position, advanced past the written value.</param>
-    /// <param name="value">The value bytes to write.</param>
     private static void WriteLengthPrefixed(byte[] destination, ref int offset, byte[] value)
     {
         BinaryPrimitives.WriteUInt32BigEndian(destination.AsSpan(offset, 4), unchecked((uint) value.Length));

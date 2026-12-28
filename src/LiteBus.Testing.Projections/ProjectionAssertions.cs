@@ -287,18 +287,6 @@ public static class ProjectionAssertions
         AssertSnapshotsEqual(live, rebuilt, comparer, $"The live '{projectionName}' read model differs from its rebuild over the same event stream. Projections must be pure functions of their events with no hidden ambient state.");
     }
 
-    /// <summary>
-    ///     Applies one stateless event sequence to a fresh store and captures its rows.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <typeparam name="TEvent">The event type projected by the projection.</typeparam>
-    /// <param name="projection">The pure stateless projection under test.</param>
-    /// <param name="events">The event stream to apply.</param>
-    /// <param name="ordered">The value indicating whether events apply in stream order.</param>
-    /// <param name="projectionName">The stable projection name used for deduplication.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The stored rows after the sequence completes.</returns>
     private static async Task<IReadOnlyList<KeyValuePair<TKey, TReadModel>>> ApplySequenceAsync<TReadModel, TKey, TEvent>(
         IProjection<TReadModel, TKey, TEvent> projection,
         IReadOnlyList<TEvent> events,
@@ -324,17 +312,6 @@ public static class ProjectionAssertions
         return store.Snapshot<TReadModel, TKey>();
     }
 
-    /// <summary>
-    ///     Applies one stateful event sequence to a fresh store and captures its rows.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <typeparam name="TEvent">The event type applied by the projection.</typeparam>
-    /// <param name="projection">The pure stateful projection under test.</param>
-    /// <param name="events">The event stream to apply.</param>
-    /// <param name="projectionName">The stable projection name used for deduplication.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The stored rows after the sequence completes.</returns>
     private static async Task<IReadOnlyList<KeyValuePair<TKey, TReadModel>>> ApplyStatefulSequenceAsync<TReadModel, TKey, TEvent>(
         IStatefulProjection<TReadModel, TKey, TEvent> projection,
         IReadOnlyList<TEvent> events,
@@ -355,16 +332,6 @@ public static class ProjectionAssertions
         return store.Snapshot<TReadModel, TKey>();
     }
 
-    /// <summary>
-    ///     Compares two read-model snapshots ordered by key text.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <param name="expected">The expected stored rows.</param>
-    /// <param name="actual">The actual stored rows.</param>
-    /// <param name="valueComparer">The read-model comparer.</param>
-    /// <param name="failureMessage">The message reported when the snapshots differ.</param>
-    /// <exception cref="ProjectionAssertionException">The snapshots differ.</exception>
     private static void AssertSnapshotsEqual<TReadModel, TKey>(
         IReadOnlyList<KeyValuePair<TKey, TReadModel>> expected,
         IReadOnlyList<KeyValuePair<TKey, TReadModel>> actual,

@@ -6,9 +6,6 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 /// </summary>
 public static class SqliteRecurringOccurrenceSchemaSqlPaths
 {
-    /// <summary>
-    ///     The repository-relative root folder for canonical SQL files in this package.
-    /// </summary>
     private const string Root = "src/LiteBus.Commands.Recurring.Storage.Sqlite/Sql/";
 
     /// <summary>

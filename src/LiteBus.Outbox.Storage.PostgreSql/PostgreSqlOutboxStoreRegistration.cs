@@ -14,9 +14,6 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlOutboxStoreRegistration
 {
-    /// <summary>
-    ///     The clock carried into bound stores created from this registration.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>

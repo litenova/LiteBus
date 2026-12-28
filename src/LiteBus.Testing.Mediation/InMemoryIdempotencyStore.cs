@@ -52,19 +52,10 @@ public sealed class InMemoryIdempotencyStore : IIdempotencyStore
         string? Payload,
         string ClaimToken);
 
-    /// <summary>
-    ///     Guards <see cref="_entries" />, so a claim is checked and recorded atomically.
-    /// </summary>
     private readonly object _entriesLock = new();
 
-    /// <summary>
-    ///     The remembered keys and their state.
-    /// </summary>
     private readonly Dictionary<string, ClaimEntry> _entries = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Supplies the clock claims are aged against.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
@@ -194,10 +185,6 @@ public sealed class InMemoryIdempotencyStore : IIdempotencyStore
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    ///     Generates the opaque token fencing one granted claim.
-    /// </summary>
-    /// <returns>A token unique to the grant.</returns>
     private static string NewClaimToken()
     {
         return Guid.NewGuid().ToString("N");

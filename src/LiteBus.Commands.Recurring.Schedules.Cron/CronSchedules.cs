@@ -111,14 +111,6 @@ public static class CronSchedules
         return new TenantCronSchedule(ParseExpression(expression, format), zoneOf);
     }
 
-    /// <summary>
-    ///     Parses a cron expression in the supplied format.
-    /// </summary>
-    /// <param name="expression">The cron expression to parse.</param>
-    /// <param name="format">The fields the expression contains.</param>
-    /// <returns>The parsed expression.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format" /> is not a defined format.</exception>
-    /// <exception cref="FormatException"><paramref name="expression" /> is not a valid cron expression.</exception>
     private static CronExpression ParseExpression(string expression, CronExpressionFormat format)
     {
         if (!Enum.IsDefined(format))

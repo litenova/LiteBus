@@ -15,49 +15,22 @@ namespace LiteBus.Transport.AwsSqs;
 /// </summary>
 public sealed class SqsConsumer : IMessageConsumer
 {
-    /// <summary>
-    ///     Serializes start and stop operations on the consume loop.
-    /// </summary>
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the transport options controlling poll and visibility behavior.
-    /// </summary>
     private readonly AwsSqsTransportOptions _options;
 
-    /// <summary>
-    ///     Gets the SQS client used to receive and acknowledge messages.
-    /// </summary>
     private readonly IAmazonSQS _sqsClient;
 
-    /// <summary>
-    ///     Gets the time source used for visibility extension delays while handlers run.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Gets the number of consecutive receive batches where every handler failed.
-    /// </summary>
     private int _consecutiveFullBatchFailures;
 
-    /// <summary>
-    ///     Gets the cancellation source used to stop the active consume loop.
-    /// </summary>
     private CancellationTokenSource? _consumeCts;
 
-    /// <summary>
-    ///     Gets the background task running the consume loop.
-    /// </summary>
     private Task? _consumeTask;
 
-    /// <summary>
-    ///     Signals when the active consume loop stops because of shutdown or cancellation.
-    /// </summary>
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
@@ -443,11 +416,6 @@ public sealed class SqsConsumer : IMessageConsumer
         }
     }
 
-    /// <summary>
-    ///     Records one transient receive failure and delays with the poll backoff schedule before the next poll.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel the consume loop.</param>
-    /// <returns>A task that completes when the retry delay has elapsed.</returns>
     private async Task WaitForReceiveRetryAsync(CancellationToken cancellationToken)
     {
         _consecutiveFullBatchFailures++;
@@ -516,19 +484,11 @@ public sealed class SqsConsumer : IMessageConsumer
         }
     }
 
-    /// <summary>
-    ///     Creates a new task source used to observe consumer shutdown.
-    /// </summary>
-    /// <returns>The task source for the current consume session.</returns>
     private static TaskCompletionSource CreateStoppedTaskSource()
     {
         return new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    /// <summary>
-    ///     Marks the current consume session as stopped.
-    /// </summary>
-    /// <param name="exception">The broker failure that stopped the session, when one was supplied.</param>
     private void SignalStopped(Exception? exception = null)
     {
         if (exception is not null)

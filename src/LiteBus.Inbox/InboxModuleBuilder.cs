@@ -17,69 +17,30 @@ namespace LiteBus.Inbox.Abstractions;
 /// </summary>
 public sealed class InboxModuleBuilder
 {
-    /// <summary>
-    ///     Deferred contract registrations applied when the inbox module builds.
-    /// </summary>
     private readonly MessageContractBuilder _contracts = new();
 
-    /// <summary>
-    ///     Consumer-owned diagnostic probes registered for this inbox.
-    /// </summary>
     private readonly List<DiagnosticCheckRegistration> _diagnosticChecks = [];
 
-    /// <summary>
-    ///     The configured ingress sub-module, if any.
-    /// </summary>
     private IInboxIngressModule? _ingressModule;
 
-    /// <summary>
-    ///     Feature bridge sub-modules registered for this inbox.
-    /// </summary>
     private readonly List<IModule> _featureBridgeModules = [];
 
-    /// <summary>
-    ///     The configured dispatcher sub-module, if any.
-    /// </summary>
     private IInboxDispatcherModule? _dispatcherModule;
 
-    /// <summary>
-    ///     The processor options supplied by the application or the framework defaults.
-    /// </summary>
     private InboxProcessorOptions _processorOptions = new();
 
-    /// <summary>
-    ///     Whether <see cref="EnableCleanup" /> was called.
-    /// </summary>
     private bool _enableCleanup;
 
-    /// <summary>
-    ///     Whether <see cref="EnableInboxProcessor" /> was called.
-    /// </summary>
     private bool _enableInboxProcessor;
 
-    /// <summary>
-    ///     The optional payload encryptor registered through <see cref="UsePayloadEncryption" />.
-    /// </summary>
     private IPayloadEncryptor? _payloadEncryptor;
 
-    /// <summary>
-    ///     The contract resolver registered through <see cref="UseContractResolver" />, if any.
-    /// </summary>
     private IMessageContractResolver? _contractResolver;
 
-    /// <summary>
-    ///     Whether <see cref="UseAmbientTrace" /> was called.
-    /// </summary>
     private bool _useAmbientTrace;
 
-    /// <summary>
-    ///     Whether <see cref="UseAmbientTenant" /> was called.
-    /// </summary>
     private bool _useAmbientTenant;
 
-    /// <summary>
-    ///     The configured storage sub-module, if any.
-    /// </summary>
     private IInboxStorageModule? _storageModule;
 
     /// <summary>

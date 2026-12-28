@@ -16,19 +16,10 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class TestMessageTransport : ITransportPublisher
 {
-    /// <summary>
-    ///     Gets the publications recorded by <see cref="PublishAsync" />.
-    /// </summary>
     private readonly ConcurrentQueue<TransportPublishRequest> _published = new();
 
-    /// <summary>
-    ///     The exception thrown on the next <see cref="PublishAsync" /> call, consumed atomically.
-    /// </summary>
     private Exception? _nextPublishException;
 
-    /// <summary>
-    ///     Whether the transport is disconnected, read and written with volatile semantics.
-    /// </summary>
     private volatile bool _isDisconnected;
 
     /// <summary>

@@ -14,9 +14,6 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class EfCoreRecurringLeaseModule<TContext> : IModule, IRequires<CommandModule>
     where TContext : DbContext, IRecurringDbContext
 {
-    /// <summary>
-    ///     The validated recurring lease options captured at registration time.
-    /// </summary>
     private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
     /// <summary>
@@ -61,11 +58,6 @@ public sealed class EfCoreRecurringLeaseModule<TContext> : IModule, IRequires<Co
             InstanceLifetime.Singleton));
     }
 
-    /// <summary>
-    ///     Resolves the required <see cref="IDbContextFactory{TContext}" /> from the container.
-    /// </summary>
-    /// <param name="serviceProvider">The root service provider.</param>
-    /// <returns>The Entity Framework Core context factory.</returns>
     private static IDbContextFactory<TContext> ResolveFactory(IServiceProvider serviceProvider)
     {
         return serviceProvider.GetService(typeof(IDbContextFactory<TContext>)) as IDbContextFactory<TContext>

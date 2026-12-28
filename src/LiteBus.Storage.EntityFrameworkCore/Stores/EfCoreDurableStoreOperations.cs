@@ -8,17 +8,6 @@ namespace LiteBus.Storage.EntityFrameworkCore.Stores;
 /// </summary>
 internal static class EfCoreDurableStoreOperations
 {
-    /// <summary>
-    ///     Deletes rows matched by a filtered query, using bulk delete when the provider supports it.
-    /// </summary>
-    /// <typeparam name="TEntity">The entity type.</typeparam>
-    /// <param name="dbContext">The database context executing the delete.</param>
-    /// <param name="query">The filtered entity query.</param>
-    /// <param name="cancellationToken">A token that cancels the delete operation.</param>
-    /// <returns>The number of deleted rows.</returns>
-    /// <exception cref="LiteBus.Storage.EntityFrameworkCore.Exceptions.EfCoreStorageNotSupportedException">
-    ///     Thrown when the active provider name is not recognized.
-    /// </exception>
     internal static async Task<int> DeleteMatchingAsync<TEntity>(
         DbContext dbContext,
         IQueryable<TEntity> query,

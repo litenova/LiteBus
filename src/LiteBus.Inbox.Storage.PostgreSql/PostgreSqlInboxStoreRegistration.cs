@@ -14,9 +14,6 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlInboxStoreRegistration
 {
-    /// <summary>
-    ///     The clock handed to stores created from this registration.
-    /// </summary>
     private readonly TimeProvider? _timeProvider;
 
     /// <summary>

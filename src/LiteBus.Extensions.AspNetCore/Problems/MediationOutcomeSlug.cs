@@ -7,11 +7,6 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </summary>
 internal static class MediationOutcomeSlug
 {
-    /// <summary>
-    ///     Returns the slug for an outcome, such as <c>invalid</c> for <see cref="MediationOutcome.Invalid" />.
-    /// </summary>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <returns>The lowercase outcome slug.</returns>
     internal static string ToSlug(MediationOutcome outcome)
     {
         return outcome switch

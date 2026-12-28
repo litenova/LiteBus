@@ -68,9 +68,6 @@ public abstract class DeclarationGuard<TMessage, TValue> : IMessageGuard<TMessag
     /// </summary>
     public const string UndeclaredCode = "declaration.missing";
 
-    /// <summary>
-    ///     Reads the declared metadata value for the message being mediated.
-    /// </summary>
     private readonly IMessageMetadataAccessor _metadataAccessor;
 
     /// <summary>

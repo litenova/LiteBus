@@ -9,16 +9,6 @@ namespace LiteBus.Projections;
 /// </summary>
 internal static class ProjectionHandlerHelpers
 {
-    /// <summary>
-    ///     Finds the single registration for one projection runtime type.
-    /// </summary>
-    /// <param name="projection">The projection instance the handler was built around.</param>
-    /// <param name="projections">The projection registry holding every registration.</param>
-    /// <param name="registerMethodName">The builder method name suggested when no registration is found.</param>
-    /// <returns>The registration for <paramref name="projection" />.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     No registration uses the runtime type of <paramref name="projection" />, or several do.
-    /// </exception>
     internal static ProjectionDescriptor FindDescriptor(
         object projection,
         IProjectionRegistry projections,
@@ -42,14 +32,6 @@ internal static class ProjectionHandlerHelpers
         };
     }
 
-    /// <summary>
-    ///     Resolves and validates the durable event identifier for the handled event.
-    /// </summary>
-    /// <typeparam name="TEvent">The event type handled by the projection.</typeparam>
-    /// <param name="descriptor">The projection descriptor that may supply an explicit identifier selector.</param>
-    /// <param name="executionContext">The execution context of the mediation being handled.</param>
-    /// <param name="message">The event instance being handled.</param>
-    /// <returns>The non-empty durable event identifier used for deduplication.</returns>
     internal static string ResolveEventId<TEvent>(
         ProjectionDescriptor descriptor,
         IExecutionContext executionContext,

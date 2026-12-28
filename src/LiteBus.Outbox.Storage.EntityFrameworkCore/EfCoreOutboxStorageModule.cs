@@ -16,9 +16,6 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 /// </summary>
 public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<OutboxModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<EfCoreOutboxStorageModuleBuilder> _builder;
 
     /// <summary>
@@ -175,12 +172,6 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
         }
     }
 
-    /// <summary>
-    ///     Creates the domain event harvester that reads the change tracker of the configured database context.
-    /// </summary>
-    /// <param name="serviceProvider">The scoped service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The harvester instance.</returns>
     private static object CreateDomainEventHarvester(
         IServiceProvider serviceProvider,
         EfCoreOutboxStorageModuleBuilder moduleBuilder)
@@ -194,12 +185,6 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
             serviceProvider.GetRequiredService<DomainEventAccessors>())!;
     }
 
-    /// <summary>
-    ///     Creates a transactional outbox bound to the configured application database context.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The transactional outbox instance.</returns>
     private static object CreateTransactionalOutbox(
         IServiceProvider serviceProvider,
         EfCoreOutboxStorageModuleBuilder moduleBuilder)
@@ -214,12 +199,6 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
             serviceProvider.GetRequiredService<IOutboxEnvelopeFactory>())!;
     }
 
-    /// <summary>
-    ///     Creates a non-generic transactional outbox adapter over the configured generic writer.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The transactional outbox adapter instance.</returns>
     private static object CreateTransactionalOutboxAdapter(
         IServiceProvider serviceProvider,
         EfCoreOutboxStorageModuleBuilder moduleBuilder)
@@ -231,12 +210,6 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
         return Activator.CreateInstance(adapterType, inner)!;
     }
 
-    /// <summary>
-    ///     Creates the outbox store from the configured database context type.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The outbox store instance.</returns>
     private static EfCoreOutboxStore CreateStore(
         IServiceProvider serviceProvider,
         EfCoreOutboxStorageModuleBuilder moduleBuilder)
@@ -247,12 +220,6 @@ public sealed class EfCoreOutboxStorageModule : IOutboxStorageModule, IRequires<
             serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
-    /// <summary>
-    ///     Creates the adapter that owns EF Core contexts for outbox store operations.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="dbContextType">The configured application database context type.</param>
-    /// <returns>The context factory adapter.</returns>
     private static object CreateDbContextFactory(IServiceProvider serviceProvider, Type? dbContextType)
     {
         var contextType = dbContextType ?? throw new DurableStorageConfigurationException(

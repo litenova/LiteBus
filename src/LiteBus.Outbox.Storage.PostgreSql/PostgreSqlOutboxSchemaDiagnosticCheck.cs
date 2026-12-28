@@ -12,9 +12,6 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlOutboxSchemaDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     The registered outbox store configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlOutboxStoreRegistration _registration;
 
     /// <summary>

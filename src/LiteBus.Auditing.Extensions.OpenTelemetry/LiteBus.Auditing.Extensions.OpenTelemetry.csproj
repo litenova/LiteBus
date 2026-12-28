@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>OpenTelemetry metrics registration for LiteBus audit trails, checkpoints, and verification.</Description>
+    </PropertyGroup>
+
 
     <ItemGroup>
 

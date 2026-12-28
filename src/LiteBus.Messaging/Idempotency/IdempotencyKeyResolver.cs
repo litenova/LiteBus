@@ -15,9 +15,6 @@ namespace LiteBus.Messaging.Idempotency;
 /// </remarks>
 public sealed class IdempotencyKeyResolver
 {
-    /// <summary>
-    ///     Reads the declaration from the message type's metadata.
-    /// </summary>
     private readonly IMessageMetadataAccessor _metadata;
 
     /// <summary>

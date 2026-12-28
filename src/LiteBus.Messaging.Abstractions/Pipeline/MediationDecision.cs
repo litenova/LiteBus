@@ -20,23 +20,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public readonly struct MediationDecision : IEquatable<MediationDecision>
 {
-    /// <summary>
-    ///     The empty failure list shared by every decision that carries none.
-    /// </summary>
     private static readonly IReadOnlyList<ValidationFailure> NoFailures = [];
 
-    /// <summary>
-    ///     The failures the validator stage collected, or null when it collected none.
-    /// </summary>
     private readonly IReadOnlyList<ValidationFailure>? _failures;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MediationDecision" /> struct.
-    /// </summary>
-    /// <param name="outcome">What the decision stages concluded.</param>
-    /// <param name="reason">Why the message would be stopped.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The failures the validator stage collected.</param>
     private MediationDecision(
         MediationOutcome outcome,
         string? reason,

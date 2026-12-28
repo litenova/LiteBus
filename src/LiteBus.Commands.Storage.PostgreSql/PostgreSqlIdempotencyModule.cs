@@ -18,9 +18,6 @@ namespace LiteBus.Commands.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlIdempotencyModule : IModule, IRequires<CommandModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlIdempotencyModuleBuilder> _builder;
 
     /// <summary>
@@ -72,12 +69,6 @@ public sealed class PostgreSqlIdempotencyModule : IModule, IRequires<CommandModu
         });
     }
 
-    /// <summary>
-    ///     Builds the idempotency store from the shared PostgreSQL defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL idempotency module builder.</param>
-    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         PostgreSqlIdempotencyModuleBuilder moduleBuilder,
@@ -93,17 +84,6 @@ public sealed class PostgreSqlIdempotencyModule : IModule, IRequires<CommandModu
             sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
     }
 
-    /// <summary>
-    ///     Registers the PostgreSQL idempotency store and its hosting entries from a resolved data source.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL idempotency module builder.</param>
-    /// <param name="dataSource">The data source the store uses.</param>
-    /// <param name="ownsDataSource">
-    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlIdempotencyModuleBuilder moduleBuilder,

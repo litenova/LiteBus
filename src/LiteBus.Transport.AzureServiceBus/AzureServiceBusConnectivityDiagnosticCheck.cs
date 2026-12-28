@@ -11,14 +11,8 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     Gets the shared Service Bus client used to create a diagnostic receiver.
-    /// </summary>
     private readonly ServiceBusClient _client;
 
-    /// <summary>
-    ///     Gets the transport settings containing the diagnostic target.
-    /// </summary>
     private readonly AzureServiceBusTransportOptions _options;
 
     /// <summary>
@@ -85,11 +79,6 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
         }
     }
 
-    /// <summary>
-    ///     Creates a receiver for the configured queue or subscription target.
-    /// </summary>
-    /// <param name="target">The diagnostic target.</param>
-    /// <returns>The receiver used for one non-destructive peek.</returns>
     private ServiceBusReceiver CreateReceiver(AzureServiceBusDiagnosticTarget target)
     {
         return target switch
@@ -101,10 +90,6 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
         };
     }
 
-    /// <summary>
-    ///     Creates an unhealthy result without exposing SDK exception text.
-    /// </summary>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult()
     {
         return new DiagnosticResult(

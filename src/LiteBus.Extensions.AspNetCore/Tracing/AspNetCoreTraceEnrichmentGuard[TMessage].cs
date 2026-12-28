@@ -46,14 +46,8 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class AspNetCoreTraceEnrichmentGuard<TMessage> : IMessageGuard<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The execution context of the mediation in flight, which receives the trace items.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     Provides the current HTTP request, or <see langword="null" /> when the mediation runs outside one.
-    /// </summary>
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     /// <summary>
@@ -99,13 +93,6 @@ public sealed class AspNetCoreTraceEnrichmentGuard<TMessage> : IMessageGuard<TMe
         return Task.FromResult(Verdict.Allow);
     }
 
-    /// <summary>
-    ///     Resolves the correlation identifier for the mediation.
-    /// </summary>
-    /// <returns>
-    ///     The current request's trace identifier, or a version 7 identifier when no request or no trace identifier is
-    ///     available.
-    /// </returns>
     private string ResolveCorrelationId()
     {
         var traceIdentifier = _httpContextAccessor.HttpContext?.TraceIdentifier;

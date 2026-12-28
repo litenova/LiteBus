@@ -17,9 +17,6 @@ public sealed class PostgreSqlRecurringOccurrenceSchemaDiagnosticCheck : IDiagno
     /// </summary>
     public const string CheckName = "recurring.postgresql.occurrences";
 
-    /// <summary>
-    ///     The registered recurring lease configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>

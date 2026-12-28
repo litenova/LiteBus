@@ -19,9 +19,6 @@ namespace LiteBus.Saga.Storage.Marten;
 /// </remarks>
 public sealed class MartenSagaModule : ISagaStorageModule
 {
-    /// <summary>
-    ///     Gets the saga store configuration captured at registration time.
-    /// </summary>
     private readonly MartenSagaStoreOptions _options;
 
     /// <summary>

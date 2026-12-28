@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Broker-neutral transport publisher, consumer, message envelope, routing, and circuit breaker contracts for LiteBus.</Description>
     </PropertyGroup>
 
 </Project>

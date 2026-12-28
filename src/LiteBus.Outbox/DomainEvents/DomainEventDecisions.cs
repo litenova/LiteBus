@@ -21,34 +21,14 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </remarks>
 internal sealed class DomainEventDecisions
 {
-    /// <summary>
-    ///     The translator registrations by closed domain event type.
-    /// </summary>
     private readonly Dictionary<Type, DomainEventTranslatorRegistration> _translators;
 
-    /// <summary>
-    ///     The domain event types dropped without staging.
-    /// </summary>
     private readonly HashSet<Type> _ignored;
 
-    /// <summary>
-    ///     The domain event types published in process after the commit.
-    /// </summary>
     private readonly HashSet<Type> _publishedInProcess;
 
-    /// <summary>
-    ///     The domain event types staged unchanged.
-    /// </summary>
     private readonly HashSet<Type> _staged;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DomainEventDecisions" /> class with no staged event types.
-    /// </summary>
-    /// <param name="translators">The translator registrations by closed domain event type.</param>
-    /// <param name="ignored">The domain event types dropped without staging.</param>
-    /// <param name="publishedInProcess">The domain event types published in process after the commit.</param>
-    /// <param name="undecidedPolicy">What the staging handler does with a domain event type that has no registered decision.</param>
-    /// <param name="stageSubscribedEvents">Whether a collected event with a subscribed main handler and no translator stages automatically.</param>
     internal DomainEventDecisions(
         IReadOnlyDictionary<Type, DomainEventTranslatorRegistration> translators,
         IReadOnlyCollection<Type> ignored,
@@ -59,15 +39,6 @@ internal sealed class DomainEventDecisions
     {
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DomainEventDecisions" /> class.
-    /// </summary>
-    /// <param name="translators">The translator registrations by closed domain event type.</param>
-    /// <param name="ignored">The domain event types dropped without staging.</param>
-    /// <param name="publishedInProcess">The domain event types published in process after the commit.</param>
-    /// <param name="staged">The domain event types staged unchanged.</param>
-    /// <param name="undecidedPolicy">What the staging handler does with a domain event type that has no registered decision.</param>
-    /// <param name="stageSubscribedEvents">Whether a collected event with a subscribed main handler and no translator stages automatically.</param>
     internal DomainEventDecisions(
         IReadOnlyDictionary<Type, DomainEventTranslatorRegistration> translators,
         IReadOnlyCollection<Type> ignored,
@@ -102,9 +73,6 @@ internal sealed class DomainEventDecisions
     /// </summary>
     public UndecidedDomainEventPolicy UndecidedPolicy { get; }
 
-    /// <summary>
-    ///     Gets a value indicating whether a collected event with a subscribed main handler and no translator stages automatically.
-    /// </summary>
     public bool StageSubscribedEvents { get; }
 
     /// <summary>
@@ -156,10 +124,6 @@ internal sealed class DomainEventDecisions
         return _staged.Contains(eventType);
     }
 
-    /// <summary>
-    ///     Describes the registered per-type decisions, in ordinal event type name order.
-    /// </summary>
-    /// <returns>One record per decided event type.</returns>
     internal IReadOnlyList<DomainEventDecisionRecord> DescribeDecisions()
     {
         List<DomainEventDecisionRecord> records = [];

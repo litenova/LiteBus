@@ -10,9 +10,6 @@ namespace LiteBus.Outbox.Abstractions;
 /// </summary>
 public sealed class OutboxWriterCore
 {
-    /// <summary>
-    ///     Gets the factory used to create envelopes before persistence.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
     /// <summary>

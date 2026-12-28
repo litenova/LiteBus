@@ -17,9 +17,6 @@ namespace LiteBus.Auditing.Anchors.Timestamping;
 /// </remarks>
 public sealed class Rfc3161TimestampingModule : IModule
 {
-    /// <summary>
-    ///     Gets the timestamp settings configured by the application.
-    /// </summary>
     private readonly Rfc3161TimestampOptions _options;
 
     /// <summary>

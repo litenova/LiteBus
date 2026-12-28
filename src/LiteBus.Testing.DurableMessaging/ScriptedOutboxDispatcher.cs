@@ -22,34 +22,16 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
 {
-    /// <summary>
-    ///     Gets the inner dispatcher that receives dispatches the scripts do not fail, or <see langword="null" /> when dispatches succeed without delegation.
-    /// </summary>
     private readonly IOutboxDispatcher? _inner;
 
-    /// <summary>
-    ///     Gets the envelopes observed by <see cref="DispatchAsync" /> in call order.
-    /// </summary>
     private readonly List<OutboxEnvelope> _attempted = [];
 
-    /// <summary>
-    ///     Gets the envelopes that passed the scripts and completed dispatch in call order.
-    /// </summary>
     private readonly List<OutboxEnvelope> _dispatched = [];
 
-    /// <summary>
-    ///     Gets the dispatch counts keyed by contract name using ordinal comparison.
-    /// </summary>
     private readonly Dictionary<string, int> _attemptCounts = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the failure scripts keyed by contract name using ordinal comparison.
-    /// </summary>
     private readonly Dictionary<string, DispatchScript> _scripts = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the lock that serializes script and recording mutations.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>
@@ -237,12 +219,6 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
     /// </summary>
     private sealed class DispatchScript
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="DispatchScript" /> class.
-        /// </summary>
-        /// <param name="error">The exception instance thrown on each scripted failure.</param>
-        /// <param name="remainingFailures">The number of failures left before the script expires.</param>
-        /// <param name="alwaysFail">Whether the script fails every dispatch without expiring.</param>
         private DispatchScript(Exception error, int remainingFailures, bool alwaysFail)
         {
             Error = error;

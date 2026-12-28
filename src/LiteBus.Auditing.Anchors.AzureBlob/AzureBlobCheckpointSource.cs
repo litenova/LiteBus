@@ -12,14 +12,8 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 /// </summary>
 public sealed class AzureBlobCheckpointSource : ICheckpointSource
 {
-    /// <summary>
-    ///     Gets the shared blob service client checkpoints are read with.
-    /// </summary>
     private readonly BlobServiceClient _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the container and the blob name prefix.
-    /// </summary>
     private readonly AzureBlobCheckpointAnchorOptions _options;
 
     /// <summary>

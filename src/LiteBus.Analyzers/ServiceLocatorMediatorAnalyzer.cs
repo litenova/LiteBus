@@ -27,9 +27,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     Assembly names identifying unit or integration test frameworks.
-    /// </summary>
     private static readonly string[] TestFrameworkAssemblyNames =
     [
         "xunit.core",
@@ -41,9 +38,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         "TUnit.Core"
     ];
 
-    /// <summary>
-    ///     Additional messaging-level main handler metadata names not present in <see cref="HandlerAnalysis.HandlerInterfaceMap" />.
-    /// </summary>
     private static readonly string[] MessagingMainHandlerMetadataNames =
     [
         "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1",
@@ -52,10 +46,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         "LiteBus.Messaging.Abstractions.IStreamMessageHandler`2"
     ];
 
-    /// <summary>
-    ///     Assembly name suffixes identifying platform, infrastructure, hosting, web host, or test assemblies
-    ///     excluded from reporting for non-pipeline types.
-    /// </summary>
     private static readonly string[] InfrastructureAssemblyNames =
     [
         "Platform",
@@ -65,9 +55,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         "Testing"
     ];
 
-    /// <summary>
-    ///     Hosting and runtime infrastructure contract metadata names excluded from reporting.
-    /// </summary>
     private static readonly string[] HostingInterfaceMetadataNames =
     [
         "Microsoft.Extensions.Hosting.IHostedService",
@@ -80,9 +67,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         "LiteBus.Runtime.Abstractions.IDiagnosticCheck"
     ];
 
-    /// <summary>
-    ///     DI and composition builder metadata names whose presence on a method marks composition wiring.
-    /// </summary>
     private static readonly string[] CompositionTypeMetadataNames =
     [
         "Microsoft.Extensions.DependencyInjection.IServiceCollection",
@@ -110,11 +94,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterServiceLocatorAnalysis);
     }
 
-    /// <summary>
-    ///     Registers invocation analysis when the compilation references <c>IServiceProvider</c> and at least one
-    ///     LiteBus mediator contract outside test assemblies.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterServiceLocatorAnalysis(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -152,12 +131,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
             OperationKind.Invocation);
     }
 
-    /// <summary>
-    ///     Resolves metadata names once per compilation.
-    /// </summary>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="metadataNames">The metadata names to resolve.</param>
-    /// <returns>The resolved type symbols.</returns>
     private static ImmutableArray<INamedTypeSymbol> ResolveTypes(
         LiteBusCompilationCache cache,
         string[] metadataNames)
@@ -177,11 +150,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Determines whether the analyzed compilation references a known unit-testing framework.
-    /// </summary>
-    /// <param name="compilation">The compilation under analysis.</param>
-    /// <returns><see langword="true" /> when a test framework assembly is referenced; otherwise, <see langword="false" />.</returns>
     private static bool IsTestFrameworkCompilation(Compilation compilation)
     {
         foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
@@ -198,14 +166,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Inspects one invocation operation for service-locator resolution of a LiteBus mediator.
-    /// </summary>
-    /// <param name="context">The operation analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="messagingMainHandlers">The resolved messaging-level main handler interfaces.</param>
-    /// <param name="hostingInterfaces">The resolved hosting and runtime infrastructure interfaces.</param>
-    /// <param name="compositionTypes">The resolved DI and composition builder types.</param>
     private static void AnalyzeInvocation(
         OperationAnalysisContext context,
         LiteBusKnownSymbols symbols,
@@ -266,11 +226,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
             method.Name));
     }
 
-    /// <summary>
-    ///     Performs a syntactic pre-check for <c>GetService</c> or <c>GetRequiredService</c> without binding.
-    /// </summary>
-    /// <param name="invocation">The invocation syntax node.</param>
-    /// <returns><see langword="true" /> when the invoked name matches; otherwise, <see langword="false" />.</returns>
     private static bool IsServiceResolutionSyntaxName(InvocationExpressionSyntax invocation)
     {
         var name = invocation.Expression switch
@@ -284,12 +239,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return name is "GetService" or "GetRequiredService";
     }
 
-    /// <summary>
-    ///     Determines whether the invoked method operates on <c>System.IServiceProvider</c>.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="serviceProviderInterface">The <c>System.IServiceProvider</c> symbol.</param>
-    /// <returns><see langword="true" /> when the receiver or first parameter is an <c>IServiceProvider</c>; otherwise, <see langword="false" />.</returns>
     private static bool IsServiceProviderReceiver(IMethodSymbol method, INamedTypeSymbol serviceProviderInterface)
     {
         ITypeSymbol? receiverType;
@@ -328,13 +277,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Extracts the target service type from a generic or <c>typeof(...)</c> service-provider resolution call.
-    /// </summary>
-    /// <param name="invocation">The invocation operation.</param>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="systemTypeSymbol">The <c>System.Type</c> symbol, when resolved.</param>
-    /// <returns>The resolved service type symbol, or <see langword="null" /> when it cannot be determined statically.</returns>
     private static ITypeSymbol? TryGetResolvedServiceType(
         IInvocationOperation invocation,
         IMethodSymbol method,
@@ -369,11 +311,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    /// <summary>
-    ///     Strips implicit or explicit compiler conversions from an operation.
-    /// </summary>
-    /// <param name="operation">The operation to unwrap.</param>
-    /// <returns>The underlying operation.</returns>
     private static IOperation UnwrapConversion(IOperation operation)
     {
         var current = operation;
@@ -386,12 +323,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return current;
     }
 
-    /// <summary>
-    ///     Determines whether the resolved service type is one of the four LiteBus mediator interfaces.
-    /// </summary>
-    /// <param name="serviceType">The service type being resolved.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the service type is a LiteBus mediator interface; otherwise, <see langword="false" />.</returns>
     private static bool IsMediatorInterface(ITypeSymbol serviceType, LiteBusKnownSymbols symbols)
     {
         return (symbols.ICommandMediator is not null && SymbolEqualityComparer.Default.Equals(serviceType, symbols.ICommandMediator)) ||
@@ -400,11 +331,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
                (symbols.IMessageMediator is not null && SymbolEqualityComparer.Default.Equals(serviceType, symbols.IMessageMediator));
     }
 
-    /// <summary>
-    ///     Walks out of lambdas and local functions to the enclosing member symbol.
-    /// </summary>
-    /// <param name="symbol">The immediate containing symbol.</param>
-    /// <returns>The enclosing method, field, or property symbol.</returns>
     private static ISymbol UnwrapEnclosingSymbol(ISymbol symbol)
     {
         var current = symbol;
@@ -417,13 +343,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return current;
     }
 
-    /// <summary>
-    ///     Determines whether the enclosing type implements any LiteBus handler or pipeline stage contract.
-    /// </summary>
-    /// <param name="type">The enclosing type symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="messagingMainHandlers">The resolved messaging-level main handler interfaces.</param>
-    /// <returns><see langword="true" /> when the type is a LiteBus handler or pipeline component; otherwise, <see langword="false" />.</returns>
     private static bool IsLiteBusPipelineType(
         INamedTypeSymbol type,
         LiteBusKnownSymbols symbols,
@@ -473,12 +392,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the enclosing member or type is a test or test helper.
-    /// </summary>
-    /// <param name="enclosingSymbol">The enclosing member symbol.</param>
-    /// <param name="containingType">The containing type symbol.</param>
-    /// <returns><see langword="true" /> when the code belongs to a test or test helper; otherwise, <see langword="false" />.</returns>
     private static bool IsTestHelperOrTestMethod(ISymbol enclosingSymbol, INamedTypeSymbol containingType)
     {
         if (HasTestAttribute(enclosingSymbol) || HasTestAttribute(containingType))
@@ -508,11 +421,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether a symbol carries a unit-test attribute.
-    /// </summary>
-    /// <param name="symbol">The symbol to inspect.</param>
-    /// <returns><see langword="true" /> when a test attribute is present; otherwise, <see langword="false" />.</returns>
     private static bool HasTestAttribute(ISymbol symbol)
     {
         foreach (var attribute in symbol.GetAttributes())
@@ -534,15 +442,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the invocation runs inside composition, hosting, or DI registration code.
-    /// </summary>
-    /// <param name="invocation">The invocation operation.</param>
-    /// <param name="enclosingSymbol">The enclosing member symbol.</param>
-    /// <param name="containingType">The containing type symbol.</param>
-    /// <param name="hostingInterfaces">The resolved hosting and runtime infrastructure interfaces.</param>
-    /// <param name="compositionTypes">The resolved DI and composition builder types.</param>
-    /// <returns><see langword="true" /> when the context is composition, hosting, or DI registration; otherwise, <see langword="false" />.</returns>
     private static bool IsCompositionOrHostingContext(
         IInvocationOperation invocation,
         ISymbol enclosingSymbol,
@@ -596,12 +495,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return IsInsideCompositionInvocation(invocation, compositionTypes);
     }
 
-    /// <summary>
-    ///     Determines whether the containing type belongs to a platform, infrastructure, hosting, web host, or test
-    ///     assembly or a platform, infrastructure, or hosting namespace.
-    /// </summary>
-    /// <param name="containingType">The containing type symbol.</param>
-    /// <returns><see langword="true" /> when the type resides in a platform, hosting, or infrastructure context; otherwise, <see langword="false" />.</returns>
     private static bool IsPlatformOrInfrastructureContext(INamedTypeSymbol containingType)
     {
         var assemblyName = containingType.ContainingAssembly?.Name;
@@ -631,12 +524,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the invocation sits inside an argument to a DI or module registration call.
-    /// </summary>
-    /// <param name="invocation">The service-resolution invocation operation.</param>
-    /// <param name="compositionTypes">The resolved DI and composition builder types.</param>
-    /// <returns><see langword="true" /> when an enclosing invocation operates on a composition type; otherwise, <see langword="false" />.</returns>
     private static bool IsInsideCompositionInvocation(
         IInvocationOperation invocation,
         ImmutableArray<INamedTypeSymbol> compositionTypes)
@@ -673,12 +560,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="type" /> implements any interface in <paramref name="interfaces" />.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="interfaces">The target interface symbols.</param>
-    /// <returns><see langword="true" /> when any interface is implemented; otherwise, <see langword="false" />.</returns>
     private static bool ImplementsAny(INamedTypeSymbol type, ImmutableArray<INamedTypeSymbol> interfaces)
     {
         if (interfaces.IsEmpty)
@@ -697,12 +578,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="type" /> matches any symbol in <paramref name="targets" />.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="targets">The target type symbols.</param>
-    /// <returns><see langword="true" /> when matched; otherwise, <see langword="false" />.</returns>
     private static bool MatchesAny(ITypeSymbol? type, ImmutableArray<INamedTypeSymbol> targets)
     {
         if (type is null || targets.IsEmpty)
@@ -723,12 +598,6 @@ public sealed class ServiceLocatorMediatorAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="candidate" /> equals <paramref name="expected" /> when non-null.
-    /// </summary>
-    /// <param name="candidate">The candidate type symbol.</param>
-    /// <param name="expected">The expected type symbol, or <see langword="null" />.</param>
-    /// <returns><see langword="true" /> when both are non-null and equal; otherwise, <see langword="false" />.</returns>
     private static bool MatchesSymbol(ITypeSymbol candidate, INamedTypeSymbol? expected)
     {
         return expected is not null && SymbolEqualityComparer.Default.Equals(candidate, expected);

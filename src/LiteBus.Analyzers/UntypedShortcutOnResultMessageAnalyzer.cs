@@ -28,24 +28,12 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UntypedShortcutOnResultMessageAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The metadata name of the shortcut contract that carries no result type.
-    /// </summary>
     private const string UntypedShortcutMetadataName = "LiteBus.Messaging.Abstractions.IMessageShortcut`1";
 
-    /// <summary>
-    ///     The metadata name of the command contract that declares a result type.
-    /// </summary>
     private const string CommandWithResultMetadataName = "LiteBus.Commands.Abstractions.ICommand`1";
 
-    /// <summary>
-    ///     The metadata name of the query contract that declares a result type.
-    /// </summary>
     private const string QueryWithResultMetadataName = "LiteBus.Queries.Abstractions.IQuery`1";
 
-    /// <summary>
-    ///     The metadata name of the stream query contract that declares an item type.
-    /// </summary>
     private const string StreamQueryMetadataName = "LiteBus.Queries.Abstractions.IStreamQuery`1";
 
     /// <inheritdoc />
@@ -60,10 +48,6 @@ public sealed class UntypedShortcutOnResultMessageAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterShortcutAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-type analysis when the compilation references the shortcut and message contracts.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterShortcutAnalysis(CompilationStartAnalysisContext context)
     {
         var untypedShortcut = context.Compilation.GetTypeByMetadataName(UntypedShortcutMetadataName);
@@ -92,14 +76,6 @@ public sealed class UntypedShortcutOnResultMessageAnalyzer : DiagnosticAnalyzer
             SymbolKind.NamedType);
     }
 
-    /// <summary>
-    ///     Reports a shortcut type that implements the untyped contract for a message that produces a result.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="untypedShortcut">The untyped shortcut contract symbol.</param>
-    /// <param name="commandWithResult">The command-with-result contract symbol, when referenced.</param>
-    /// <param name="queryWithResult">The query-with-result contract symbol, when referenced.</param>
-    /// <param name="streamQuery">The stream query contract symbol, when referenced.</param>
     private static void AnalyzeNamedType(
         SymbolAnalysisContext context,
         INamedTypeSymbol untypedShortcut,

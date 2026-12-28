@@ -53,21 +53,6 @@ internal static class OutboxProcessorEnvelopeHandler
         return updated;
     }
 
-    /// <summary>
-    ///     Executes publication and maps failures to terminal retry or dead-letter transitions.
-    /// </summary>
-    /// <param name="envelope">The leased outbox message returned by the store.</param>
-    /// <param name="dispatcher">The dispatcher used to publish the message.</param>
-    /// <param name="options">The retry settings applied after publication failures.</param>
-    /// <param name="clock">The time provider used for retry visibility timestamps.</param>
-    /// <param name="logger">The logger used for publication failure diagnostics.</param>
-    /// <param name="hooks">The orchestration processor envelope hooks invoked before dispatch.</param>
-    /// <param name="cancellationToken">A token used to cancel dispatch.</param>
-    /// <param name="kind">The delivery path that started this dispatch.</param>
-    /// <returns>
-    ///     The post-transition envelope when dispatch finished with a terminal outcome for this attempt; otherwise
-    ///     <see langword="null" /> when dispatch was canceled.
-    /// </returns>
     internal static async Task<OutboxEnvelope?> DispatchAsync(
         OutboxEnvelope envelope,
         IOutboxDispatcher dispatcher,
@@ -152,17 +137,6 @@ internal static class OutboxProcessorEnvelopeHandler
         }
     }
 
-    /// <summary>
-    ///     Determines whether an application-supplied classifier marks a dispatch failure as permanent.
-    /// </summary>
-    /// <param name="retry">The retry settings carrying the application classifier.</param>
-    /// <param name="exception">The exception that ended the dispatch.</param>
-    /// <param name="messageId">The identifier of the message whose failure is classified.</param>
-    /// <param name="logger">Records a classifier that throws.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the classifier recognizes the failure as permanent; otherwise
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool IsPermanent(RetryOptions retry, Exception exception, Guid messageId, ILogger logger)
     {
         var classifier = retry.IsPermanentFailure;
@@ -185,11 +159,6 @@ internal static class OutboxProcessorEnvelopeHandler
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Records a terminal envelope in the pass accumulator.
-    /// </summary>
-    /// <param name="updated">The post-transition envelope.</param>
-    /// <param name="accumulator">The pass accumulator that collects post-transition envelopes.</param>
     private static void RecordTerminalOutcome(
         OutboxEnvelope updated,
         IProcessorPassRecorder<OutboxEnvelope> accumulator)
@@ -210,11 +179,6 @@ internal static class OutboxProcessorEnvelopeHandler
         }
     }
 
-    /// <summary>
-    ///     Records a terminal envelope in the concurrent pass accumulator after persist succeeds.
-    /// </summary>
-    /// <param name="updated">The post-transition envelope.</param>
-    /// <param name="accumulator">The concurrent pass accumulator that collects post-transition envelopes.</param>
     internal static void RecordTerminalOutcome(
         OutboxEnvelope updated,
         ConcurrentProcessorPassAccumulator<OutboxEnvelope> accumulator)

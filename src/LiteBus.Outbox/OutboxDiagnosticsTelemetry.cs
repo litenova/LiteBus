@@ -7,14 +7,8 @@ namespace LiteBus.Outbox;
 /// </summary>
 internal static class OutboxDiagnosticsTelemetry
 {
-    /// <summary>
-    ///     Gets the meter used for outbox diagnostics counters.
-    /// </summary>
     private static readonly Meter Meter = new(LiteBusOutboxTelemetry.MeterName);
 
-    /// <summary>
-    ///     Gets the counter incremented when queue depth probes fail against the backing store.
-    /// </summary>
     private static readonly Counter<long> UnavailableCounter =
         Meter.CreateCounter<long>(LiteBusOutboxTelemetry.DiagnosticsUnavailableInstrumentName);
 

@@ -13,9 +13,6 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 /// </summary>
 public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<InboxModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<EfCoreInboxStorageModuleBuilder> _builder;
 
     /// <summary>
@@ -146,12 +143,6 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
         }
     }
 
-    /// <summary>
-    ///     Creates a transactional inbox bound to the configured application database context.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The transactional inbox instance.</returns>
     private static object CreateTransactionalInbox(
         IServiceProvider serviceProvider,
         EfCoreInboxStorageModuleBuilder moduleBuilder)
@@ -166,12 +157,6 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
             serviceProvider.GetRequiredService<IInboxEnvelopeFactory>())!;
     }
 
-    /// <summary>
-    ///     Creates the inbox store from the configured database context type.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The inbox store instance.</returns>
     private static EfCoreInboxStore CreateStore(
         IServiceProvider serviceProvider,
         EfCoreInboxStorageModuleBuilder moduleBuilder)
@@ -182,12 +167,6 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
             serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
-    /// <summary>
-    ///     Creates the adapter that owns EF Core contexts for inbox store operations.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="dbContextType">The configured application database context type.</param>
-    /// <returns>The context factory adapter.</returns>
     private static object CreateDbContextFactory(IServiceProvider serviceProvider, Type? dbContextType)
     {
         var contextType = dbContextType ?? throw new DurableStorageConfigurationException(

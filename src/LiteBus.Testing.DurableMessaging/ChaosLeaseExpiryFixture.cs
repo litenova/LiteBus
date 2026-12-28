@@ -13,14 +13,8 @@ namespace LiteBus.Testing;
 /// </summary>
 public sealed class ChaosLeaseExpiryFixture
 {
-    /// <summary>
-    ///     Gets the backing in-memory store that owns envelope state.
-    /// </summary>
     private readonly InMemoryInboxStore _inner;
 
-    /// <summary>
-    ///     Gets the message identifier whose lease should expire mid-dispatch.
-    /// </summary>
     private readonly Guid _targetMessageId;
 
     /// <summary>
@@ -49,14 +43,8 @@ public sealed class ChaosLeaseExpiryFixture
     /// </summary>
     private sealed class ChaosLeaseStore : IInboxLeaseStore
     {
-        /// <summary>
-        ///     The backing store used for leasing operations.
-        /// </summary>
         private readonly InMemoryInboxStore _inner;
 
-        /// <summary>
-        ///     The message whose lease renewal should fail.
-        /// </summary>
         private readonly Guid _targetMessageId;
 
         /// <summary>

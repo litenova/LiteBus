@@ -13,18 +13,11 @@ namespace LiteBus.Messaging.Registry;
 /// </remarks>
 internal sealed class DeclarationReport
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="DeclarationReport" /> class.
-    /// </summary>
-    /// <param name="requirements">The report-mode requirements, in the order they were added.</param>
     public DeclarationReport(IReadOnlyList<DeclarationRequirement> requirements)
     {
         ArgumentNullException.ThrowIfNull(requirements);
         Requirements = requirements;
     }
 
-    /// <summary>
-    ///     Gets the report-mode requirements the probe evaluates.
-    /// </summary>
     public IReadOnlyList<DeclarationRequirement> Requirements { get; }
 }

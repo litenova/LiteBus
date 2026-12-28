@@ -17,14 +17,8 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteRecurringOccurrenceStore : IRecurringOccurrenceStore
 {
-    /// <summary>
-    ///     The SQLite connection factory used to execute occurrence store statements.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The quoted occurrences table name built from lease options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
     /// <summary>

@@ -24,10 +24,6 @@ public sealed class DuplicateCommandHandlerAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers handler registrations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -47,11 +43,6 @@ public sealed class DuplicateCommandHandlerAnalyzer : DiagnosticAnalyzer
             endContext => AnalyzeCompilationEnd(endContext, cache, collector));
     }
 
-    /// <summary>
-    ///     Adds the handler registrations declared on one type symbol.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="collector">The handler registration collector.</param>
     private static void AnalyzeSymbol(SymbolAnalysisContext context, HandlerRegistrationCollector collector)
     {
         if (context.Symbol is INamedTypeSymbol symbol)
@@ -83,13 +74,6 @@ public sealed class DuplicateCommandHandlerAnalyzer : DiagnosticAnalyzer
         ReportDuplicateHandlers(context, sourceRegistrations, referencedHandlers, "command");
     }
 
-    /// <summary>
-    ///     Reports the first two command handlers registered for each command type that has more than one.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="sourceRegistrations">The handler registrations declared in the analyzed assembly.</param>
-    /// <param name="referencedHandlers">The handler registrations declared in eligible referenced assemblies.</param>
-    /// <param name="pipeline">The handler pipeline stage name.</param>
     private static void ReportDuplicateHandlers(
         CompilationAnalysisContext context,
         ImmutableArray<HandlerRegistration> sourceRegistrations,
@@ -137,14 +121,6 @@ public sealed class DuplicateCommandHandlerAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Records one registration as the first or second handler for its message type.
-    /// </summary>
-    /// <param name="registration">The handler registration to consider.</param>
-    /// <param name="pipeline">The handler pipeline stage name.</param>
-    /// <param name="firstByMessageType">The first registration seen for each message type.</param>
-    /// <param name="secondByMessageType">The second registration seen for each message type.</param>
-    /// <param name="messageTypeOrder">The message types in first-appearance order.</param>
     private static void ConsiderRegistration(
         HandlerRegistration registration,
         string pipeline,

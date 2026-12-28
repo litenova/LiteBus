@@ -7,14 +7,8 @@ namespace LiteBus.Inbox.Ingress;
 /// </summary>
 internal static class TransportInboxIngressTelemetry
 {
-    /// <summary>
-    ///     Gets the meter used for ingress counters.
-    /// </summary>
     private static readonly Meter Meter = new(LiteBusInboxIngressTelemetry.MeterName);
 
-    /// <summary>
-    ///     Gets the counter incremented when broker acknowledgement fails after a successful inbox accept.
-    /// </summary>
     private static readonly Counter<long> AckFailedAfterAcceptCounter =
         Meter.CreateCounter<long>(LiteBusInboxIngressTelemetry.AckFailedAfterAcceptInstrumentName);
 

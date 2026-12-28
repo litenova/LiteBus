@@ -22,56 +22,28 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 internal static class RefusalProblemDetailsFactory
 {
-    /// <summary>
-    ///     The title answered when the mediation failed or an unmapped refusal is reported as a server error.
-    /// </summary>
     private const string ServerErrorTitle = "Internal server error";
 
-    /// <summary>
-    ///     The problem type answered when an unmapped refusal is reported as a server error.
-    /// </summary>
     private const string UnmappedServerErrorType = "about:blank";
 
-    /// <summary>
-    ///     Logs a refusal code that has no problem mapping and is reported as a server error.
-    /// </summary>
     private static readonly Action<ILogger, string?, Exception?> UnmappedRefusalCodeMessage =
         LoggerMessage.Define<string?>(
             LogLevel.Error,
             new EventId(4101, "UnmappedRefusalCode"),
             "The refusal code {Code} has no problem mapping, so the refusal is reported as a server error.");
 
-    /// <summary>
-    ///     Logs a denied code that has no problem mapping and is answered from the denied default.
-    /// </summary>
     private static readonly Action<ILogger, string?, int, Exception?> UnmappedDeniedFallbackMessage =
         LoggerMessage.Define<string?, int>(
             LogLevel.Warning,
             new EventId(4103, "UnmappedDeniedCode"),
             "The refusal code {Code} has no problem mapping, so the denial is answered from the denied default ({StatusCode}).");
 
-    /// <summary>
-    ///     Logs a validation code that has no problem mapping and is answered from the invalid default.
-    /// </summary>
     private static readonly Action<ILogger, string?, int, Exception?> UnmappedInvalidFallbackMessage =
         LoggerMessage.Define<string?, int>(
             LogLevel.Debug,
             new EventId(4104, "UnmappedValidationCode"),
             "The validation code {Code} has no problem mapping, so the invalid refusal is answered from the invalid default ({StatusCode}).");
 
-    /// <summary>
-    ///     Creates the problem details for a refusal.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
-    /// <param name="catalog">The catalog the code is resolved through.</param>
-    /// <param name="options">How the refusal is rendered as a problem response.</param>
-    /// <param name="logger">The logger for unmapped refusal codes, or <see langword="null" /> when none is available.</param>
-    /// <param name="exception">The exception the refusal was read from, when it was read from one.</param>
-    /// <returns>The problem details.</returns>
     internal static ProblemDetails CreateProblemDetails(
         HttpContext httpContext,
         MediationOutcome outcome,
@@ -118,19 +90,6 @@ internal static class RefusalProblemDetailsFactory
         return problem;
     }
 
-    /// <summary>
-    ///     Creates the result response for a refusal.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
-    /// <param name="catalog">The catalog the code is resolved through.</param>
-    /// <param name="options">How the refusal is rendered as a problem response.</param>
-    /// <param name="logger">The logger for unmapped refusal codes, or <see langword="null" /> when none is available.</param>
-    /// <param name="exception">The exception the refusal was read from, when it was read from one.</param>
-    /// <returns>The problem response.</returns>
     internal static IResult CreateResult(
         HttpContext httpContext,
         MediationOutcome outcome,
@@ -159,17 +118,6 @@ internal static class RefusalProblemDetailsFactory
             extensions: new Dictionary<string, object?>(problem.Extensions, StringComparer.Ordinal));
     }
 
-    /// <summary>
-    ///     Resolves the mapping for a refusal, applying the per-outcome unmapped-code policy.
-    /// </summary>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="catalog">The catalog the code is resolved through.</param>
-    /// <param name="options">How the refusal is rendered as a problem response.</param>
-    /// <param name="logger">The logger for unmapped refusal codes, or <see langword="null" /> when none is available.</param>
-    /// <param name="exception">The exception the refusal was read from, when it was read from one.</param>
-    /// <param name="unmappedServerError">Whether an unmapped code is reported as a server error.</param>
-    /// <returns>The mapping the problem response is built from.</returns>
     private static RefusalProblemMap ResolveMapping(
         string? code,
         MediationOutcome outcome,

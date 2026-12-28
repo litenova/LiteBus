@@ -15,9 +15,6 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 public sealed class EfCoreProjectionModule<TContext> : IProjectionStorageModule
     where TContext : DbContext, IProjectionDbContext
 {
-    /// <summary>
-    ///     The validated projection store options captured at registration time.
-    /// </summary>
     private readonly EntityFrameworkCoreProjectionStoreOptions _options;
 
     /// <summary>

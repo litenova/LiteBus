@@ -171,12 +171,6 @@ public static class SubscriberNames
         }
     }
 
-    /// <summary>
-    ///     Creates the configuration exception for a subscriber name that breaks the length or character rules.
-    /// </summary>
-    /// <param name="handlerType">The handler type the name belongs to.</param>
-    /// <param name="name">The invalid subscriber name.</param>
-    /// <returns>The exception describing the broken rule.</returns>
     private static LiteBusConfigurationException ForInvalidName(Type handlerType, string name)
     {
         return new LiteBusConfigurationException(
@@ -184,14 +178,6 @@ public static class SubscriberNames
             $"the name must be non-empty, at most {MaxLength} characters, and use only letters, digits, '.', '-' and '_'.");
     }
 
-    /// <summary>
-    ///     Determines whether a subscriber name uses only the permitted length and characters.
-    /// </summary>
-    /// <param name="name">The subscriber name to check.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the name is non-empty, at most <see cref="MaxLength" /> characters, and uses
-    ///     only letters, digits, <c>.</c>, <c>-</c> and <c>_</c>; otherwise <see langword="false" />.
-    /// </returns>
     private static bool IsValidName(string name)
     {
         if (name.Length == 0 || name.Length > MaxLength)
@@ -214,11 +200,6 @@ public static class SubscriberNames
         return true;
     }
 
-    /// <summary>
-    ///     Returns the full type name of a handler, falling back to the simple name when the runtime reports none.
-    /// </summary>
-    /// <param name="handlerType">The handler type.</param>
-    /// <returns>The full type name, or the simple name when the full name is unavailable.</returns>
     private static string FullNameOrName(Type handlerType)
     {
         return handlerType.FullName ?? handlerType.Name;

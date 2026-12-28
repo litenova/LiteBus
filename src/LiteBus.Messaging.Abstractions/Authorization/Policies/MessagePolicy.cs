@@ -607,11 +607,6 @@ public abstract record MessagePolicy
         return [.. policies];
     }
 
-    /// <summary>
-    ///     Reads the identifier of a principal for an ownership check.
-    /// </summary>
-    /// <param name="principal">The signed-in principal.</param>
-    /// <returns>The framework identifier claim, else the subject claim, else <see langword="null" />.</returns>
     private static string? PrincipalId(ClaimsPrincipal principal)
     {
         return principal.FindFirst(ClaimTypes.NameIdentifier)?.Value

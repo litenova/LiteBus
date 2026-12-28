@@ -101,15 +101,6 @@ public static class AuditHashChainBuilderTimestampingExtensions
         return builder.SignCheckpointsWith<Rfc3161CheckpointSigner>();
     }
 
-    /// <summary>
-    ///     Determines whether two timestamp option instances carry identical settings.
-    /// </summary>
-    /// <param name="left">The first timestamp options to compare.</param>
-    /// <param name="right">The second timestamp options to compare.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the authority, timeout, hash algorithm, certificate request flag, and
-    ///     pinned certificates all match; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool OptionsEqual(Rfc3161TimestampOptions left, Rfc3161TimestampOptions right)
     {
         if (ReferenceEquals(left, right))

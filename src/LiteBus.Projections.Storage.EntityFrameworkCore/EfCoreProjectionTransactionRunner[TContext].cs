@@ -23,24 +23,12 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTransactionRunner
     where TContext : DbContext, IProjectionDbContext
 {
-    /// <summary>
-    ///     Creates one database context per projection attempt so a conflicted attempt never poisons its retry.
-    /// </summary>
     private readonly Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> _leaseFactory;
 
-    /// <summary>
-    ///     The validated store options carrying the provider override.
-    /// </summary>
     private readonly EntityFrameworkCoreProjectionStoreOptions _storeOptions;
 
-    /// <summary>
-    ///     The validated execution behavior such as optimistic concurrency retry limits.
-    /// </summary>
     private readonly ProjectionOptions _options;
 
-    /// <summary>
-    ///     The clock used to stamp processed-event markers.
-    /// </summary>
     private readonly TimeProvider _clock;
 
     /// <summary>
@@ -82,13 +70,6 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
     {
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionTransactionRunner{TContext}" /> class.
-    /// </summary>
-    /// <param name="leaseFactory">The delegate that leases one context per projection attempt.</param>
-    /// <param name="storeOptions">Optional projection store options.</param>
-    /// <param name="options">Optional projection execution options.</param>
-    /// <param name="clock">Optional clock used to stamp processed-event markers.</param>
     private EfCoreProjectionTransactionRunner(
         Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> leaseFactory,
         EntityFrameworkCoreProjectionStoreOptions? storeOptions,
@@ -144,14 +125,6 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Runs one projection to completion, retrying optimistic concurrency conflicts with a fresh context per retry.
-    /// </summary>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="applyAsync">The callback that stages the read-model writes for one attempt.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the projection commits or proves to be a redelivery.</returns>
     private async Task ExecuteWithRetryAsync(string projectionName, string eventId,
         Func<TContext, CancellationToken, Task> applyAsync, CancellationToken cancellationToken)
     {

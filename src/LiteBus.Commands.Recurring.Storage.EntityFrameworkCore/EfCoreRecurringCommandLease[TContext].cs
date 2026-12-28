@@ -20,39 +20,18 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLease
     where TContext : DbContext, IRecurringDbContext
 {
-    /// <summary>
-    ///     Serializes in-memory recurring lease operations across all instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryLeaseLock = new(1, 1);
 
-    /// <summary>
-    ///     Creates a database context for each lease operation.
-    /// </summary>
     private readonly Func<CancellationToken, Task<TContext>> _contextFactory;
 
-    /// <summary>
-    ///     The validated lease timing and table options.
-    /// </summary>
     private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
-    /// <summary>
-    ///     The holder identity recorded on rows this instance acquires.
-    /// </summary>
     private readonly string _holder;
 
-    /// <summary>
-    ///     Records renewal failures and stolen leases.
-    /// </summary>
     private readonly ILogger<EfCoreRecurringCommandLease<TContext>> _logger;
 
-    /// <summary>
-    ///     The clock used for lease delays and optional deterministic timestamps.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Whether an explicit <see cref="TimeProvider" /> was supplied by the caller instead of reading the database clock.
-    /// </summary>
     private readonly bool _useExplicitClock;
 
     /// <summary>
@@ -149,13 +128,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         }
     }
 
-    /// <summary>
-    ///     Reads the current UTC instant from the explicit clock or the relational database clock.
-    /// </summary>
-    /// <param name="dbContext">The database context.</param>
-    /// <param name="provider">The resolved storage provider.</param>
-    /// <param name="cancellationToken">A token that cancels the read.</param>
-    /// <returns>The current UTC timestamp.</returns>
     private async Task<DateTimeOffset> GetUtcNowAsync(
         DbContext dbContext,
         EfCoreStorageProvider provider,
@@ -169,14 +141,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         return await EfCoreDatabaseClock.GetUtcNowAsync(dbContext, provider, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Attempts to acquire a lease row on SQLite using <c>BEGIN IMMEDIATE</c> and
-    ///     <c>INSERT ... ON CONFLICT DO UPDATE ... WHERE expires_at &lt;= @now RETURNING lease_name</c>.
-    /// </summary>
-    /// <param name="dbContext">The SQLite database context.</param>
-    /// <param name="leaseName">The lease name.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns><see langword="true" /> when this holder acquired the lease; otherwise, <see langword="false" />.</returns>
     private async Task<bool> TryAcquireSqliteAsync(
         DbContext dbContext,
         string leaseName,
@@ -256,14 +220,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         }
     }
 
-    /// <summary>
-    ///     Attempts to acquire a lease row on non-SQLite relational providers.
-    /// </summary>
-    /// <param name="dbContext">The relational database context.</param>
-    /// <param name="provider">The resolved relational provider.</param>
-    /// <param name="leaseName">The lease name.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns><see langword="true" /> when this holder acquired the lease; otherwise, <see langword="false" />.</returns>
     private async Task<bool> TryAcquireRelationalAsync(
         DbContext dbContext,
         EfCoreStorageProvider provider,
@@ -353,13 +309,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         return takenOver == 1;
     }
 
-    /// <summary>
-    ///     Attempts to acquire a lease row on the EF Core in-memory provider under a process-wide lock.
-    /// </summary>
-    /// <param name="dbContext">The in-memory database context.</param>
-    /// <param name="leaseName">The lease name.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns><see langword="true" /> when this holder acquired the lease; otherwise, <see langword="false" />.</returns>
     private async Task<bool> TryAcquireInMemoryAsync(
         DbContext dbContext,
         string leaseName,
@@ -410,13 +359,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         }
     }
 
-    /// <summary>
-    ///     Resolves quoted table and column names and timestamp encoding from the EF Core model.
-    /// </summary>
-    /// <param name="dbContext">The database context whose model describes <see cref="RecurringLeaseEntity" />.</param>
-    /// <param name="provider">The resolved storage provider.</param>
-    /// <param name="options">The lease options providing fallback names.</param>
-    /// <returns>The resolved lease table metadata.</returns>
     private static LeaseTableMetadata ResolveLeaseMetadata(
         DbContext dbContext,
         EfCoreStorageProvider provider,
@@ -446,12 +388,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
             usesTicks);
     }
 
-    /// <summary>
-    ///     Quotes a column identifier using the target provider's syntax.
-    /// </summary>
-    /// <param name="provider">The storage provider.</param>
-    /// <param name="identifier">The unquoted column identifier.</param>
-    /// <returns>The quoted identifier.</returns>
     private static string QuoteIdentifier(EfCoreStorageProvider provider, string identifier)
     {
         return provider switch
@@ -462,12 +398,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         };
     }
 
-    /// <summary>
-    ///     Adds a named parameter to an ADO.NET command.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The parameter value.</param>
     private static void AddParameter(DbCommand command, string name, object value)
     {
         var parameter = command.CreateParameter();
@@ -476,10 +406,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
         command.Parameters.Add(parameter);
     }
 
-    /// <summary>
-    ///     Creates the holder identity recorded on rows this instance acquires.
-    /// </summary>
-    /// <returns>The machine name plus the process id plus a per-instance GUID.</returns>
     private static string CreateHolderIdentity()
     {
         return $"{Environment.MachineName}:{Environment.ProcessId}:{Guid.NewGuid():N}";
@@ -490,64 +416,28 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
     /// </summary>
     private sealed class LeaseHandle : IRecurringCommandLeaseHandle
     {
-        /// <summary>
-        ///     The context factory used to open one context per renewal and release statement.
-        /// </summary>
         private readonly Func<CancellationToken, Task<TContext>> _contextFactory;
 
-        /// <summary>
-        ///     The validated lease options.
-        /// </summary>
         private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
-        /// <summary>
-        ///     The lease name this handle holds.
-        /// </summary>
         private readonly string _leaseName;
 
-        /// <summary>
-        ///     The holder identity recorded on the row.
-        /// </summary>
         private readonly string _holder;
 
-        /// <summary>
-        ///     Records renewal failures and stolen leases.
-        /// </summary>
         private readonly ILogger<EfCoreRecurringCommandLease<TContext>> _logger;
 
-        /// <summary>
-        ///     The clock used for renewal delays and optional explicit timestamps.
-        /// </summary>
         private readonly TimeProvider _timeProvider;
 
-        /// <summary>
-        ///     Whether an explicit clock should be read instead of the relational database clock.
-        /// </summary>
         private readonly bool _useExplicitClock;
 
-        /// <summary>
-        ///     Stops the background renewal loop when the handle is disposed.
-        /// </summary>
         private readonly CancellationTokenSource _renewalLifetime = new();
 
-        /// <summary>
-        ///     Signals the handle's loss token when a renewal finds the lease taken or fails.
-        /// </summary>
         private readonly CancellationTokenSource _leaseLostLifetime = new();
 
-        /// <summary>
-        ///     The cached loss token handed out by <see cref="LeaseLost" />, still pollable after dispose.
-        /// </summary>
         private readonly CancellationToken _leaseLost;
 
-        /// <summary>
-        ///     The background renewal loop, awaited on dispose so no renewal races the release delete.
-        /// </summary>
         private readonly Task _renewal;
 
-        /// <summary>
-        ///     Tracks whether the handle has already been disposed.
-        /// </summary>
         private int _disposed;
 
         /// <summary>
@@ -641,11 +531,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
             }
         }
 
-        /// <summary>
-        ///     Periodically renews the lease until disposed, lost, or failed.
-        /// </summary>
-        /// <param name="cancellationToken">A token cancelled on dispose.</param>
-        /// <returns>A task representing the background loop.</returns>
         private async Task RenewLoopAsync(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -683,10 +568,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
             }
         }
 
-        /// <summary>
-        ///     Extends the lease expiration when this holder still owns it.
-        /// </summary>
-        /// <returns><see langword="true" /> when renewed; <see langword="false" /> when stolen or removed.</returns>
         private async Task<bool> RenewOnceAsync()
         {
             var dbContext = await _contextFactory(CancellationToken.None).ConfigureAwait(false);
@@ -744,13 +625,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
             }
         }
 
-        /// <summary>
-        ///     Renews a SQLite lease row atomically inside a <c>BEGIN IMMEDIATE</c> transaction.
-        /// </summary>
-        /// <param name="dbContext">The SQLite database context.</param>
-        /// <param name="now">The current UTC timestamp.</param>
-        /// <param name="expiresAt">The new lease expiration timestamp.</param>
-        /// <returns><see langword="true" /> when this holder still owned the row and renewed it; otherwise, <see langword="false" />.</returns>
         private async Task<bool> RenewSqliteAsync(DbContext dbContext, DateTimeOffset now, DateTimeOffset expiresAt)
         {
             var metadata = ResolveLeaseMetadata(dbContext, EfCoreStorageProvider.Sqlite, _options);
@@ -817,9 +691,6 @@ public sealed class EfCoreRecurringCommandLease<TContext> : IRecurringCommandLea
             }
         }
 
-        /// <summary>
-        ///     Cancels the handle's loss token so the active pass observes lease loss.
-        /// </summary>
         private void SignalLeaseLost()
         {
             try

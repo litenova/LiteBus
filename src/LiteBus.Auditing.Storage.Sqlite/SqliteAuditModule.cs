@@ -23,9 +23,6 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteAuditModule : IModule
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<SqliteAuditModuleBuilder> _builder;
 
     /// <summary>
@@ -79,12 +76,6 @@ public sealed class SqliteAuditModule : IModule
         });
     }
 
-    /// <summary>
-    ///     Builds the audit store from the shared SQLite defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite audit module builder.</param>
-    /// <param name="sharedDefaults">The shared SQLite defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         SqliteAuditModuleBuilder moduleBuilder,
@@ -100,17 +91,6 @@ public sealed class SqliteAuditModule : IModule
             sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
     }
 
-    /// <summary>
-    ///     Registers the SQLite audit store and its hosting entries from a resolved connection factory.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured SQLite audit module builder.</param>
-    /// <param name="connectionFactory">The connection factory the store uses.</param>
-    /// <param name="ownsConnectionFactory">
-    ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         SqliteAuditModuleBuilder moduleBuilder,

@@ -10,14 +10,8 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class ManualTimeProvider : TimeProvider
 {
-    /// <summary>
-    ///     The current UTC timestamp returned by <see cref="GetUtcNow" />.
-    /// </summary>
     private DateTimeOffset _utcNow;
 
-    /// <summary>
-    ///     Gets the lock that serializes clock reads and writes.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>

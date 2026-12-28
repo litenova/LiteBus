@@ -31,27 +31,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public readonly struct PipelineDecision : IEquatable<PipelineDecision>
 {
-    /// <summary>
-    ///     The empty list returned for any decision other than a validation failure, shared to avoid allocating.
-    /// </summary>
     private static readonly IReadOnlyList<ValidationFailure> NoFailures = [];
 
-    /// <summary>
-    ///     The failures the validator stage collected, or null for any other decision.
-    /// </summary>
     private readonly IReadOnlyList<ValidationFailure>? _failures;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PipelineDecision" /> struct.
-    /// </summary>
-    /// <param name="stopsPipeline">Whether the decision stops the pipeline.</param>
-    /// <param name="outcome">The outcome the mediation reports.</param>
-    /// <param name="hasResult">Whether a shortcut supplied a result.</param>
-    /// <param name="result">The result a shortcut supplied.</param>
-    /// <param name="reason">The reason the decision supplied.</param>
-    /// <param name="code">The code the decision supplied.</param>
-    /// <param name="failures">The failures a validator collected.</param>
-    /// <param name="decidedBy">The handler that stopped the pipeline, when one did.</param>
     private PipelineDecision(
         bool stopsPipeline,
         MediationOutcome outcome,

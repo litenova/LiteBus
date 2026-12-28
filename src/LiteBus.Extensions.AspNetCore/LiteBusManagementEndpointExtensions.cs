@@ -21,27 +21,18 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </summary>
 public static partial class LiteBusManagementEndpointExtensions
 {
-    /// <summary>
-    ///     Logs a request rejected because its input is invalid.
-    /// </summary>
     private static readonly Action<ILogger, string, string, string, Exception?> InvalidManagementRequestMessage =
         LoggerMessage.Define<string, string, string>(
             LogLevel.Warning,
             new EventId(4001, "InvalidManagementRequest"),
             "LiteBus management request {TraceIdentifier} was invalid for {RequestMethod} {RequestPath}.");
 
-    /// <summary>
-    ///     Logs a request rejected by an operator safety rule.
-    /// </summary>
     private static readonly Action<ILogger, string, string, string, Exception?> ManagementSafetyRejectionMessage =
         LoggerMessage.Define<string, string, string>(
             LogLevel.Warning,
             new EventId(4002, "ManagementSafetyRejection"),
             "LiteBus management request {TraceIdentifier} was rejected for {RequestMethod} {RequestPath}.");
 
-    /// <summary>
-    ///     Logs a management operation that failed unexpectedly.
-    /// </summary>
     private static readonly Action<ILogger, string, string, string, Exception?> ManagementOperationFailedMessage =
         LoggerMessage.Define<string, string, string>(
             LogLevel.Error,
@@ -118,11 +109,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return endpoints;
     }
 
-    /// <summary>
-    ///     Maps inbox management routes when <see cref="IInboxManager" /> is registered.
-    /// </summary>
-    /// <param name="inboxGroup">The inbox route group.</param>
-    /// <param name="options">The management endpoint options.</param>
     private static void MapInboxManagementEndpoints(RouteGroupBuilder inboxGroup, LiteBusManagementOptions options)
     {
         inboxGroup.MapGet("/messages", (HttpContext context, IInboxManager manager, [AsParameters] InboxMessageQueryBinding parameters, CancellationToken cancellationToken) =>
@@ -144,11 +130,6 @@ public static partial class LiteBusManagementEndpointExtensions
             DrainInboxProcessorAsync(context, services, timeoutSeconds, options.DefaultDrainTimeout, options.MaxDrainTimeout, cancellationToken));
     }
 
-    /// <summary>
-    ///     Maps outbox management routes when <see cref="IOutboxManager" /> is registered.
-    /// </summary>
-    /// <param name="outboxGroup">The outbox route group.</param>
-    /// <param name="options">The management endpoint options.</param>
     private static void MapOutboxManagementEndpoints(RouteGroupBuilder outboxGroup, LiteBusManagementOptions options)
     {
         outboxGroup.MapGet("/messages", (HttpContext context, IOutboxManager manager, [AsParameters] OutboxMessageQueryBinding parameters, CancellationToken cancellationToken) =>
@@ -170,34 +151,16 @@ public static partial class LiteBusManagementEndpointExtensions
             DrainOutboxProcessorAsync(context, services, timeoutSeconds, options.DefaultDrainTimeout, options.MaxDrainTimeout, cancellationToken));
     }
 
-    /// <summary>
-    ///     Maps a fallback route that reports an axis is not configured on the host.
-    /// </summary>
-    /// <param name="group">The route group for the unconfigured axis.</param>
-    /// <param name="axisName">The axis name included in the not-found response.</param>
     private static void MapAxisNotConfigured(RouteGroupBuilder group, string axisName)
     {
         group.MapFallback(() => Results.NotFound($"{axisName} is not configured."));
     }
 
-    /// <summary>
-    ///     Builds a management route template from an optional prefix and segment without consecutive slashes.
-    /// </summary>
-    /// <param name="prefix">The trimmed route prefix, or an empty string when routes are rooted at the application base.</param>
-    /// <param name="segment">The route segment following the prefix.</param>
-    /// <returns>A route template beginning with a single leading slash.</returns>
     private static string BuildManagementRoute(string prefix, string segment)
     {
         return string.IsNullOrEmpty(prefix) ? $"/{segment}" : $"/{prefix}/{segment}";
     }
 
-    /// <summary>
-    ///     Applies authorization metadata to a management route or group when anonymous access is not allowed.
-    /// </summary>
-    /// <typeparam name="TBuilder">The route convention builder type.</typeparam>
-    /// <param name="builder">The route or group builder.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <returns>The builder with authorization metadata when required.</returns>
     private static TBuilder ApplyManagementAuthorization<TBuilder>(TBuilder builder, LiteBusManagementOptions options)
         where TBuilder : IEndpointConventionBuilder
     {
@@ -216,15 +179,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return builder;
     }
 
-    /// <summary>
-    ///     Queries inbox messages using the supplied filter and page request from the query string.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="parameters">The bound query string parameters.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>The matching inbox message page.</returns>
     private static Task<IResult> QueryInboxMessagesAsync(
         HttpContext context,
         IInboxManager manager,
@@ -240,14 +194,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Returns one inbox message by identifier.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="messageId">The message identifier.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>The matching envelope or a not-found response.</returns>
     private static Task<IResult> GetInboxMessageAsync(
         HttpContext context,
         IInboxManager manager,
@@ -261,15 +207,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Requeues selected inbox messages by identifier.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="request">The message identifiers to requeue.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels the replay operation.</param>
-    /// <returns>The number of messages requeued.</returns>
     private static Task<IResult> RequeueInboxMessagesAsync(
         HttpContext context,
         IInboxManager manager,
@@ -284,13 +221,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Requeues all dead-lettered inbox messages.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the replay operation.</param>
-    /// <returns>The number of messages requeued.</returns>
     private static Task<IResult> RequeueInboxDeadLettersAsync(
         HttpContext context,
         IInboxManager manager,
@@ -299,16 +229,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.RequeueDeadLettersAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Purges inbox messages that match the supplied filter.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="parameters">The bound query string parameters.</param>
-    /// <param name="confirmRequest">The JSON body that confirms unrestricted purge.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels the purge operation.</param>
-    /// <returns>The number of deleted rows.</returns>
     private static Task<IResult> PurgeInboxMessagesAsync(
         HttpContext context,
         IInboxManager manager,
@@ -328,13 +248,6 @@ public static partial class LiteBusManagementEndpointExtensions
                 .ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns inbox status counts.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>Status counts grouped by <see cref="InboxStatus" />.</returns>
     private static Task<IResult> GetInboxStatusCountsAsync(
         HttpContext context,
         IInboxManager manager,
@@ -343,13 +256,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.GetStatusCountsAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns inbox schema version metadata.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the lookup.</param>
-    /// <returns>Expected and recorded schema versions.</returns>
     private static Task<IResult> GetInboxSchemaAsync(
         HttpContext context,
         IInboxManager manager,
@@ -358,13 +264,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.GetSchemaInfoAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns inbox retention cleanup status.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="cancellationToken">A token reserved for future cancellation support.</param>
-    /// <returns>The configured retention policy and most recent cleanup outcome.</returns>
     private static Task<IResult> GetInboxRetentionStatusAsync(
         HttpContext context,
         IInboxManager manager,
@@ -373,13 +272,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.GetRetentionStatusAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Triggers an immediate inbox retention purge.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the purge operation.</param>
-    /// <returns>The number of rows deleted.</returns>
     private static Task<IResult> RunInboxRetentionPurgeAsync(
         HttpContext context,
         IInboxManager manager,
@@ -388,12 +280,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteManagementAsync(context, async () => Results.Ok(await manager.RunRetentionPurgeAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns the inbox processor loop state.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <returns>The current processor state or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> GetInboxProcessorStateAsync(HttpContext context, IServiceProvider services)
     {
         return ExecuteAsync(context, () =>
@@ -406,13 +292,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Pauses the inbox processor loop.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="cancellationToken">A token used to cancel waiting for the gate.</param>
-    /// <returns>A confirmation payload or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> PauseInboxProcessorAsync(
         HttpContext context,
         IServiceProvider services,
@@ -430,13 +309,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Resumes the inbox processor loop.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="cancellationToken">A token reserved for future cancellation support.</param>
-    /// <returns>A confirmation payload or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> ResumeInboxProcessorAsync(
         HttpContext context,
         IServiceProvider services,
@@ -454,16 +326,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Drains the inbox processor loop once and stops leasing.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="timeoutSeconds">The optional drain timeout override in seconds.</param>
-    /// <param name="defaultDrainTimeout">The drain timeout applied when no override is supplied.</param>
-    /// <param name="maxDrainTimeout">The maximum drain timeout accepted for an override.</param>
-    /// <param name="cancellationToken">A token used to cancel waiting for drain completion.</param>
-    /// <returns>A confirmation payload or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> DrainInboxProcessorAsync(
         HttpContext context,
         IServiceProvider services,
@@ -490,15 +352,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Queries outbox messages using the supplied filter and page request from the query string.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="parameters">The bound query string parameters.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>The matching outbox message page.</returns>
     private static Task<IResult> QueryOutboxMessagesAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -514,14 +367,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Returns one outbox message by identifier.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="messageId">The message identifier.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>The matching envelope or a not-found response.</returns>
     private static Task<IResult> GetOutboxMessageAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -535,15 +380,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Requeues selected outbox messages by identifier.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="request">The message identifiers to requeue.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels the replay operation.</param>
-    /// <returns>The number of messages requeued.</returns>
     private static Task<IResult> RequeueOutboxMessagesAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -558,13 +394,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Requeues all dead-lettered outbox messages.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the replay operation.</param>
-    /// <returns>The number of messages requeued.</returns>
     private static Task<IResult> RequeueOutboxDeadLettersAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -573,16 +402,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.RequeueDeadLettersAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Purges outbox messages that match the supplied filter.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="parameters">The bound query string parameters.</param>
-    /// <param name="confirmRequest">The JSON body that confirms unrestricted purge.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels the purge operation.</param>
-    /// <returns>The number of deleted rows.</returns>
     private static Task<IResult> PurgeOutboxMessagesAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -602,13 +421,6 @@ public static partial class LiteBusManagementEndpointExtensions
                 .ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns outbox status counts.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>Status counts grouped by <see cref="OutboxStatus" />.</returns>
     private static Task<IResult> GetOutboxStatusCountsAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -617,13 +429,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.GetStatusCountsAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns outbox schema version metadata.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the lookup.</param>
-    /// <returns>Expected and recorded schema versions.</returns>
     private static Task<IResult> GetOutboxSchemaAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -632,13 +437,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.GetSchemaInfoAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns outbox retention cleanup status.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="cancellationToken">A token reserved for future cancellation support.</param>
-    /// <returns>The configured retention policy and most recent cleanup outcome.</returns>
     private static Task<IResult> GetOutboxRetentionStatusAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -647,13 +445,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteAsync(context, async () => Results.Ok(await manager.GetRetentionStatusAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Triggers an immediate outbox retention purge.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="cancellationToken">A token that cancels the purge operation.</param>
-    /// <returns>The number of rows deleted.</returns>
     private static Task<IResult> RunOutboxRetentionPurgeAsync(
         HttpContext context,
         IOutboxManager manager,
@@ -662,12 +453,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return ExecuteManagementAsync(context, async () => Results.Ok(await manager.RunRetentionPurgeAsync(cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>
-    ///     Returns the outbox processor loop state.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <returns>The current processor state or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> GetOutboxProcessorStateAsync(HttpContext context, IServiceProvider services)
     {
         return ExecuteAsync(context, () =>
@@ -680,13 +465,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Pauses the outbox processor loop.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="cancellationToken">A token used to cancel waiting for the gate.</param>
-    /// <returns>A confirmation payload or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> PauseOutboxProcessorAsync(
         HttpContext context,
         IServiceProvider services,
@@ -704,13 +482,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Resumes the outbox processor loop.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="cancellationToken">A token reserved for future cancellation support.</param>
-    /// <returns>A confirmation payload or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> ResumeOutboxProcessorAsync(
         HttpContext context,
         IServiceProvider services,
@@ -728,16 +499,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Drains the outbox processor loop once and stops leasing.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="timeoutSeconds">The optional drain timeout override in seconds.</param>
-    /// <param name="defaultDrainTimeout">The drain timeout applied when no override is supplied.</param>
-    /// <param name="maxDrainTimeout">The maximum drain timeout accepted for an override.</param>
-    /// <param name="cancellationToken">A token used to cancel waiting for drain completion.</param>
-    /// <returns>A confirmation payload or a not-found response when the processor is disabled.</returns>
     private static Task<IResult> DrainOutboxProcessorAsync(
         HttpContext context,
         IServiceProvider services,
@@ -764,14 +525,6 @@ public static partial class LiteBusManagementEndpointExtensions
         });
     }
 
-    /// <summary>
-    ///     Runs registered <see cref="IDiagnosticCheck" /> probes from <see cref="LiteBusHostManifest" />.
-    /// </summary>
-    /// <param name="manifest">The host manifest.</param>
-    /// <param name="services">The request services.</param>
-    /// <param name="options">The management endpoint options.</param>
-    /// <param name="cancellationToken">A token that cancels probe execution.</param>
-    /// <returns>A JSON payload describing probe outcomes.</returns>
     private static async Task<IResult> RunDiagnosticChecksAsync(
         LiteBusHostManifest manifest,
         IServiceProvider services,
@@ -899,11 +652,6 @@ public static partial class LiteBusManagementEndpointExtensions
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Creates the stable problem response used when an operator safety rule rejects a request.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <returns>The operator safety problem response.</returns>
     private static IResult CreateSafetyRejectionProblem(HttpContext context)
     {
         return CreateManagementProblem(
@@ -914,15 +662,6 @@ public static partial class LiteBusManagementEndpointExtensions
             "urn:litebus:management:safety-rejection");
     }
 
-    /// <summary>
-    ///     Creates a problem response with a stable type and the request trace identifier.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="statusCode">The HTTP status code.</param>
-    /// <param name="title">The stable problem title.</param>
-    /// <param name="detail">The safe problem detail.</param>
-    /// <param name="type">The stable problem type.</param>
-    /// <returns>The problem response.</returns>
     private static IResult CreateManagementProblem(
         HttpContext context,
         int statusCode,
@@ -942,12 +681,6 @@ public static partial class LiteBusManagementEndpointExtensions
             });
     }
 
-    /// <summary>
-    ///     Logs a management boundary failure with request context and a stable event identifier.
-    /// </summary>
-    /// <param name="context">The current HTTP request context.</param>
-    /// <param name="exception">The failure raised by the endpoint handler.</param>
-    /// <param name="logMessage">The precompiled structured log message.</param>
     private static void LogManagementFailure(
         HttpContext context,
         Exception exception,
@@ -965,22 +698,12 @@ public static partial class LiteBusManagementEndpointExtensions
             exception);
     }
 
-    /// <summary>
-    ///     Validates a selective requeue request before it reaches a store.
-    /// </summary>
-    /// <param name="request">The request containing message identifiers.</param>
-    /// <param name="options">The management safety limits.</param>
     private static void ValidateBulkRequest(RequeueMessagesRequest? request, LiteBusManagementOptions options)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateBulkRequest(request.MessageIds, options);
     }
 
-    /// <summary>
-    ///     Validates a message identifier collection against the configured bulk limit.
-    /// </summary>
-    /// <param name="messageIds">The optional message identifiers.</param>
-    /// <param name="options">The management safety limits.</param>
     private static void ValidateBulkRequest(IReadOnlyCollection<Guid>? messageIds, LiteBusManagementOptions options)
     {
         if (messageIds is not null && messageIds.Count > options.MaxBulkMessageIds)
@@ -989,16 +712,6 @@ public static partial class LiteBusManagementEndpointExtensions
         }
     }
 
-    /// <summary>
-    ///     Validates and executes a selective inbox purge.
-    /// </summary>
-    /// <param name="manager">The inbox manager.</param>
-    /// <param name="filter">The purge filter.</param>
-    /// <param name="confirm">Whether an unrestricted purge was confirmed.</param>
-    /// <param name="messageIds">The optional message identifiers in the filter.</param>
-    /// <param name="options">The management safety limits.</param>
-    /// <param name="cancellationToken">A token that cancels the purge.</param>
-    /// <returns>The number of deleted rows.</returns>
     private static async Task<int> PurgeInboxWithValidationAsync(
         IInboxManager manager,
         InboxMessageFilter filter,
@@ -1011,16 +724,6 @@ public static partial class LiteBusManagementEndpointExtensions
         return await manager.PurgeAsync(filter, confirm, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Validates and executes a selective outbox purge.
-    /// </summary>
-    /// <param name="manager">The outbox manager.</param>
-    /// <param name="filter">The purge filter.</param>
-    /// <param name="confirm">Whether an unrestricted purge was confirmed.</param>
-    /// <param name="messageIds">The optional message identifiers in the filter.</param>
-    /// <param name="options">The management safety limits.</param>
-    /// <param name="cancellationToken">A token that cancels the purge.</param>
-    /// <returns>The number of deleted rows.</returns>
     private static async Task<int> PurgeOutboxWithValidationAsync(
         IOutboxManager manager,
         OutboxMessageFilter filter,

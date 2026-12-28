@@ -20,9 +20,6 @@ namespace LiteBus.Messaging;
 /// </summary>
 public sealed class MessageModule : IModule
 {
-    /// <summary>
-    ///     The configuration callbacks invoked while the messaging module is built, in registration order.
-    /// </summary>
     private readonly List<Action<MessageModuleBuilder>> _builders = [];
 
     /// <summary>
@@ -321,12 +318,6 @@ public sealed class MessageModule : IModule
         return collisions;
     }
 
-    /// <summary>
-    ///     Reports main handlers across distinct assemblies that share a simple type name for one message without
-    ///     explicit subscriber names into the composition summary.
-    /// </summary>
-    /// <param name="summary">The summary receiving the collision descriptions.</param>
-    /// <param name="reader">The registry holding every registered message descriptor.</param>
     private static void ReportCrossAssemblyHandlerNameCollisions(LiteBusCompositionSummary summary, IMessageReader reader)
     {
         foreach (var descriptor in reader.OrderBy(
@@ -379,11 +370,6 @@ public sealed class MessageModule : IModule
         }
     }
 
-    /// <summary>
-    ///     Normalizes a handler type for duplicate comparison.
-    /// </summary>
-    /// <param name="handlerType">The handler type recorded on a descriptor.</param>
-    /// <returns>The open generic definition for a closed generic, and the type itself otherwise.</returns>
     private static Type CoverageKey(Type handlerType)
     {
         return handlerType.IsGenericType ? handlerType.GetGenericTypeDefinition() : handlerType;
@@ -421,21 +407,6 @@ public sealed class MessageModule : IModule
         }
     }
 
-    /// <summary>
-    ///     Registers core messaging services with the dependency registry.
-    /// </summary>
-    /// <param name="configuration">The module configuration.</param>
-    /// <param name="messageRegistry">The message registry instance.</param>
-    /// <param name="messageContractRegistry">The message contract registry instance.</param>
-    /// <param name="timeProvider">The optional time provider registered for messaging services.</param>
-    /// <param name="messageSerializer">The serializer instance or implementation type, or null for the built-in one.</param>
-    /// <param name="messageSerializerLifetime">The lifetime a serializer implementation type is registered with.</param>
-    /// <param name="serializerOptionsProvider">The options, provider instance, or provider type, or null for the built-in one.</param>
-    /// <param name="messageSampleFactory">The sample factory instance or implementation type, or null for the built-in one.</param>
-    /// <param name="messageSamples">The per-type samples registered for the built-in factory.</param>
-    /// <param name="sampleProviders">The ordered sample value providers registered for the built-in factory.</param>
-    /// <param name="faultRefusalClassifiers">The classifier implementation types and instances, in registration order.</param>
-    /// <param name="requiredDeclarations">The declaration requirements the composition enforces.</param>
     private static void RegisterMessagingServices(
         IModuleConfiguration configuration,
         IMessageRegistry messageRegistry,
@@ -721,12 +692,6 @@ public sealed class MessageModule : IModule
         }
     }
 
-    /// <summary>
-    ///     Resolves the JSON serializer options the default serializer serializes message payloads with.
-    /// </summary>
-    /// <param name="provider">The service provider holding the composed options provider.</param>
-    /// <returns>The shared options.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">No options provider is registered.</exception>
     private static System.Text.Json.JsonSerializerOptions ResolveSerializerOptions(IServiceProvider provider)
     {
         return ((IMessageJsonSerializerOptionsProvider?) provider.GetService(

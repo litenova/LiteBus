@@ -12,9 +12,6 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </remarks>
 public sealed class InProcessOutboxDispatchOptionsBuilder
 {
-    /// <summary>
-    ///     The acknowledgement recorded when envelopes without a handler are allowed, or null while a handler is required.
-    /// </summary>
     private string? _missingHandlerReason;
 
     /// <summary>

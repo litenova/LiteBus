@@ -25,14 +25,8 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore.DomainEvents;
 public sealed class EfCoreDomainEventHarvester<TContext> : IDomainEventHarvester
     where TContext : DbContext
 {
-    /// <summary>
-    ///     The shared accessor pairs that read one tracked entity.
-    /// </summary>
     private readonly DomainEventAccessors _accessors;
 
-    /// <summary>
-    ///     The database context whose change tracker entries are harvested.
-    /// </summary>
     private readonly TContext _dbContext;
 
     /// <summary>

@@ -11,34 +11,16 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpConnectionManager : IAmqpConnectionManager
 {
-    /// <summary>
-    ///     Gets the circuit breaker that guards broker connectivity.
-    /// </summary>
     private readonly TransportCircuitBreaker _circuitBreaker;
 
-    /// <summary>
-    ///     Serializes connection creation so only one shared connection is opened.
-    /// </summary>
     private readonly SemaphoreSlim _connectionGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the connection settings used to connect to the broker.
-    /// </summary>
     private readonly AmqpConnectionOptions _options;
 
-    /// <summary>
-    ///     Opens a new broker connection; the RabbitMQ connection factory outside tests.
-    /// </summary>
     private readonly Func<CancellationToken, Task<IConnection>> _connect;
 
-    /// <summary>
-    ///     Gets the lazily created shared connection, if one has been opened.
-    /// </summary>
     private IConnection? _connection;
 
     /// <summary>
@@ -191,10 +173,6 @@ public sealed class AmqpConnectionManager : IAmqpConnectionManager
         }
     }
 
-    /// <summary>
-    ///     Creates a RabbitMQ client connection factory from the configured options.
-    /// </summary>
-    /// <returns>The configured connection factory.</returns>
     private ConnectionFactory CreateConnectionFactory()
     {
         var factory = new ConnectionFactory

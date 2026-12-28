@@ -25,22 +25,10 @@ namespace LiteBus.Auditing.Capture;
 /// </remarks>
 internal sealed class AuditCaptureTrail : IAuditTrail
 {
-    /// <summary>
-    ///     Writes one record through its capture mode.
-    /// </summary>
     private readonly IAuditCaptureCoordinator _coordinator;
 
-    /// <summary>
-    ///     Captures records the pre-handler stage resolved nothing for.
-    /// </summary>
     private readonly AuditCapture _defaultCapture;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditCaptureTrail" /> class.
-    /// </summary>
-    /// <param name="coordinator">The coordinator that writes one record through its capture mode.</param>
-    /// <param name="defaultCapture">The capture mode the auditing builder set.</param>
-    /// <exception cref="AuditConfigurationException">The builder default pairs an invalid capture and link.</exception>
     public AuditCaptureTrail(IAuditCaptureCoordinator coordinator, AuditCapture defaultCapture)
     {
         ArgumentNullException.ThrowIfNull(coordinator);

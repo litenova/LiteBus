@@ -12,9 +12,6 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlInboxWorkSignal : IInboxWorkSignal, IDisposable
 {
-    /// <summary>
-    ///     The shared PostgreSQL listener used by this adapter.
-    /// </summary>
     private readonly PostgreSqlWorkSignal _inner;
 
     /// <summary>

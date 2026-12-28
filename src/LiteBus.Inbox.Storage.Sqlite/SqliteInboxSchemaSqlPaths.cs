@@ -10,9 +10,6 @@ namespace LiteBus.Inbox.Storage.Sqlite;
 /// </remarks>
 public static class SqliteInboxSchemaSqlPaths
 {
-    /// <summary>
-    ///     The repository-relative root folder for canonical SQL files in this package.
-    /// </summary>
     private const string Root = "src/LiteBus.Inbox.Storage.Sqlite/Sql/";
 
     /// <summary>

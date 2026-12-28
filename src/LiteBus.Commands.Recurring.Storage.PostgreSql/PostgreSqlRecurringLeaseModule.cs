@@ -19,9 +19,6 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlRecurringLeaseModule : IModule
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlRecurringLeaseModuleBuilder> _builder;
 
     /// <summary>
@@ -74,12 +71,6 @@ public sealed class PostgreSqlRecurringLeaseModule : IModule
         });
     }
 
-    /// <summary>
-    ///     Builds the recurring lease stores from the shared PostgreSQL defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL recurring lease module builder.</param>
-    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         PostgreSqlRecurringLeaseModuleBuilder moduleBuilder,
@@ -95,17 +86,6 @@ public sealed class PostgreSqlRecurringLeaseModule : IModule
             sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
     }
 
-    /// <summary>
-    ///     Registers the PostgreSQL recurring lease stores and their hosting entries from a resolved data source.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL recurring lease module builder.</param>
-    /// <param name="dataSource">The data source the stores use.</param>
-    /// <param name="ownsDataSource">
-    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlRecurringLeaseModuleBuilder moduleBuilder,

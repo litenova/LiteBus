@@ -15,9 +15,6 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageCompletionContext<TMessage, TMessageResult>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     Holds the untyped pipeline context this view exposes.
-    /// </summary>
     private readonly MessageCompletionContext _context;
 
     /// <summary>

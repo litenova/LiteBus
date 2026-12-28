@@ -28,9 +28,6 @@ namespace LiteBus.Storage.PostgreSql;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class PostgreSqlDataSourceOwner<TModule> : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Indicates whether this owner disposes <see cref="DataSource" /> when it is disposed.
-    /// </summary>
     private readonly bool _ownsDataSource;
 
     /// <summary>

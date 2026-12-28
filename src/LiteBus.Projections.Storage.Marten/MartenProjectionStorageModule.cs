@@ -19,9 +19,6 @@ namespace LiteBus.Projections.Storage.Marten;
 /// </remarks>
 public sealed class MartenProjectionStorageModule : IProjectionStorageModule
 {
-    /// <summary>
-    ///     The projection store configuration captured at registration time.
-    /// </summary>
     private readonly MartenProjectionStoreOptions options;
 
     /// <summary>

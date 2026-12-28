@@ -26,9 +26,5 @@ internal sealed record MessageDeclaration(
     MetadataSourceKind Kind = MetadataSourceKind.Definition,
     bool Replace = false)
 {
-    /// <summary>
-    ///     Gets the declaration source as it reads in a configuration error.
-    /// </summary>
-    /// <value>The definition or source type name, or a phrase naming composition code when there is none.</value>
     public string SourceName => DefinitionType?.Name ?? "a composition default";
 }

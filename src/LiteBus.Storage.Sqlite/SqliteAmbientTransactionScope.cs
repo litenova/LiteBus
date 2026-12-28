@@ -13,34 +13,16 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteAmbientTransactionScope : IDisposable
 {
-    /// <summary>
-    ///     Serializes statement execution on the shared <see cref="Connection" /> across concurrent nested operations.
-    /// </summary>
     private readonly SemaphoreSlim _operationGate = new(1, 1);
 
-    /// <summary>
-    ///     Guards registration and draining of deferred post-completion callbacks.
-    /// </summary>
     private readonly object _deferredGate = new();
 
-    /// <summary>
-    ///     Callbacks queued to run after the outer transaction completes and releases its write gate.
-    /// </summary>
     private readonly List<Func<CancellationToken, Task>> _deferred = [];
 
-    /// <summary>
-    ///     Restores the previous ambient scope when this scope deactivates.
-    /// </summary>
     private readonly Action _restoreAmbient;
 
-    /// <summary>
-    ///     Non-zero while this scope is active and accepts enlisted work.
-    /// </summary>
     private int _active = 1;
 
-    /// <summary>
-    ///     Non-zero once <see cref="Dispose" /> has disposed the operation gate.
-    /// </summary>
     private int _disposed;
 
     /// <summary>

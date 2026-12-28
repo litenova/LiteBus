@@ -24,40 +24,16 @@ public sealed record HoldDeclaration
     /// </summary>
     public const string DefaultConflictRefusalCode = "litebus.hold.conflict";
 
-    /// <summary>
-    ///     The empty key selector returned by <see cref="None" />.
-    /// </summary>
     private static readonly Func<object, IReadOnlyList<HoldKey>> EmptySelector = static _ => [];
 
-    /// <summary>
-    ///     The backing field for <see cref="Patience" />.
-    /// </summary>
     private readonly TimeSpan _patience;
 
-    /// <summary>
-    ///     The backing field for <see cref="ConflictRefusalCode" />.
-    /// </summary>
     private readonly string _conflictRefusalCode = DefaultConflictRefusalCode;
 
-    /// <summary>
-    ///     The single-key hold mode the creating factory requested, or <see langword="null" /> for <see cref="None" /> and <see cref="Multiple{TMessage}" />.
-    /// </summary>
     private readonly HoldMode? _holdMode;
 
-    /// <summary>
-    ///     Indicates whether the creating factory was <see cref="Multiple{TMessage}" />.
-    /// </summary>
     private readonly bool _isMultiple;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="HoldDeclaration" /> class.
-    /// </summary>
-    /// <param name="keysSelector">Projects the hold keys from a mediated message instance.</param>
-    /// <param name="isNone">Indicates whether this declaration acquires no holds.</param>
-    /// <param name="holdMode">The single-key hold mode, or <see langword="null" /> when the declaration is not a single-key declaration.</param>
-    /// <param name="isMultiple">Indicates whether this declaration acquires multiple holds from one selector.</param>
-    /// <param name="patience">The maximum time to wait for hold acquisition.</param>
-    /// <param name="conflictRefusalCode">The refusal code emitted when acquisition times out.</param>
     private HoldDeclaration(
         Func<object, IReadOnlyList<HoldKey>> keysSelector,
         bool isNone,

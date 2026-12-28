@@ -39,13 +39,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </example>
 public readonly struct Shortcut : IEquatable<Shortcut>
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="Shortcut" /> struct.
-    /// </summary>
-    /// <param name="isAnswered">Whether the shortcut skipped the main handler.</param>
-    /// <param name="isDenied">Whether the shortcut denied the message.</param>
-    /// <param name="reason">The reason the main handler was skipped or the message was denied.</param>
-    /// <param name="code">The machine-readable code for the answer or the denial.</param>
     private Shortcut(bool isAnswered, bool isDenied, string? reason, string? code)
     {
         IsAnswered = isAnswered;

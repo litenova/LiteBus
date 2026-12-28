@@ -12,16 +12,8 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlSagaSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds saga schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(PostgreSqlSagaSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by saga schema version 1 that persist into version 2. The version 1
-    ///     <c>is_completed</c> flag is not listed: the version 2 upgrade backfills <c>status</c> from it and
-    ///     drops the column, so the completed lifecycle state is the only stored completion fact.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
         "correlation_id",
@@ -34,27 +26,18 @@ internal static class PostgreSqlSagaSchemaScripts
         "updated_at"
     ];
 
-    /// <summary>
-    ///     The column names introduced by saga schema version 2.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version2Columns =
     [
         "status",
         "status_reason"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each saga schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns,
         Version2Columns
     ];
 
-    /// <summary>
-    ///     The database column types required by the current saga schema.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -64,9 +47,6 @@ internal static class PostgreSqlSagaSchemaScripts
             ["last_applied_message_id"] = "uuid"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the saga PostgreSQL package.
-    /// </summary>
     internal static IReadOnlyList<PostgreSqlSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -80,9 +60,6 @@ internal static class PostgreSqlSagaSchemaScripts
             "Upgrades a version 1 saga instances table to version 2 by backfilling lifecycle state from the version 1 completion flag and dropping it.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition consumed by shared PostgreSQL schema bootstrap helpers.
-    /// </summary>
     internal static PostgreSqlComponentSchemaDefinition Definition { get; } = new()
     {
         Component = PostgreSqlSchemaComponents.Saga,
@@ -104,11 +81,6 @@ internal static class PostgreSqlSagaSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current saga schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(IPostgreSqlStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -120,22 +92,12 @@ internal static class PostgreSqlSagaSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Returns the rendered create script for the current saga schema.
-    /// </summary>
-    /// <param name="options">The saga store options.</param>
-    /// <returns>The create script.</returns>
     internal static string GetCreateScript(PostgreSqlSagaStoreOptions? options = null)
     {
         options ??= new PostgreSqlSagaStoreOptions();
         return BuildCreateScript(options);
     }
 
-    /// <summary>
-    ///     Builds the baseline saga create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -144,11 +106,6 @@ internal static class PostgreSqlSagaSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that upgrades a version 1 saga table to version 2.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered upgrade SQL batch.</returns>
     internal static string BuildUpgradeToVersion2Script(IPostgreSqlStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -159,11 +116,6 @@ internal static class PostgreSqlSagaSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current saga indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -172,11 +124,6 @@ internal static class PostgreSqlSagaSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current saga schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(IPostgreSqlStoreTableOptions options)
     {
         return
@@ -185,21 +132,11 @@ internal static class PostgreSqlSagaSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Creates the advisory lock key used during saga schema bootstrap.
-    /// </summary>
-    /// <param name="options">The store table options that identify the saga table.</param>
-    /// <returns>The stable advisory lock key.</returns>
     internal static string CreateLockKey(IPostgreSqlStoreTableOptions options)
     {
         return $"litebus:{PostgreSqlSchemaComponents.Saga}:{options.SchemaName}:{options.TableName}";
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by saga SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(IPostgreSqlStoreTableOptions options)
     {
         var tokens = PostgreSqlSchemaSqlTokens.ForStoreTable(options);

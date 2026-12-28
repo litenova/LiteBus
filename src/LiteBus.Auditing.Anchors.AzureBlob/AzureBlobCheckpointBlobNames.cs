@@ -7,9 +7,6 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 /// </summary>
 internal static class AzureBlobCheckpointBlobNames
 {
-    /// <summary>
-    ///     The file suffix marking a blob as a stored checkpoint.
-    /// </summary>
     private const string CheckpointSuffix = ".json";
 
     /// <summary>
@@ -54,11 +51,6 @@ internal static class AzureBlobCheckpointBlobNames
         return blobName.EndsWith(CheckpointSuffix, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Normalizes a configured blob name prefix to a form blob names can be appended to.
-    /// </summary>
-    /// <param name="prefix">The configured prefix.</param>
-    /// <returns>The prefix with a trailing slash, or an empty string when no prefix is configured.</returns>
     private static string NormalizePrefix(string prefix)
     {
         if (prefix.Length == 0)

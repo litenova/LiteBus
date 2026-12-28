@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Azure Service Bus transport publisher and consumer built on Azure.Messaging.ServiceBus for LiteBus.</Description>
     </PropertyGroup>
 
     <ItemGroup>

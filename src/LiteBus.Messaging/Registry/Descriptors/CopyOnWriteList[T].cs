@@ -23,14 +23,8 @@ namespace LiteBus.Messaging.Registry.Descriptors;
 /// </remarks>
 internal sealed class CopyOnWriteList<T> : IReadOnlyCollection<T>
 {
-    /// <summary>
-    ///     Holds the current snapshot. It is replaced on every write and never changed in place.
-    /// </summary>
     private T[] _items = [];
 
-    /// <summary>
-    ///     Gets the current snapshot, which later writes never change.
-    /// </summary>
     public IReadOnlyCollection<T> Snapshot => Volatile.Read(ref _items);
 
     /// <inheritdoc />

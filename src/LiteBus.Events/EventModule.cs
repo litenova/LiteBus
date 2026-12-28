@@ -16,9 +16,6 @@ namespace LiteBus.Events;
 /// </summary>
 public sealed class EventModule : IModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     The configuration callbacks invoked when the module is built, in registration order.
-    /// </summary>
     private readonly List<Action<EventModuleBuilder>> _builders = [];
 
     /// <summary>
@@ -157,14 +154,6 @@ public sealed class EventModule : IModule, IRequires<MessageModule>
             "Delete the duplicate handler or disambiguate with [SubscriberName(...)].");
     }
 
-    /// <summary>
-    ///     Determines whether a message descriptor represents an event message.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor to inspect.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the message type implements <see cref="IEvent" /> or has a main handler
-    ///     implementing <see cref="IEventHandler{TEvent}" />; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsEventDescriptor(IMessageDescriptor descriptor)
     {
         if (typeof(IEvent).IsAssignableFrom(descriptor.MessageType))
@@ -180,10 +169,6 @@ public sealed class EventModule : IModule, IRequires<MessageModule>
                 iface.GetGenericTypeDefinition() == typeof(IEventHandler<>)));
     }
 
-    /// <summary>
-    ///     Registers event-specific services with the dependency registry.
-    /// </summary>
-    /// <param name="configuration">The module configuration.</param>
     private static void RegisterEventServices(IModuleConfiguration configuration)
     {
         configuration.DependencyRegistry.Register(new DependencyDescriptor(

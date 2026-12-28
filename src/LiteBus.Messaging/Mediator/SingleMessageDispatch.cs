@@ -20,28 +20,14 @@ namespace LiteBus.Messaging.Mediator;
 /// </remarks>
 internal static class SingleMessageDispatch
 {
-    /// <summary>
-    ///     Caches the untyped mediate path per message runtime type.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<MessageMediator, object, MessageMediationSettings, CancellationToken, Task>> MediateDispatchers = new();
 
-    /// <summary>
-    ///     Caches the untyped try-mediate path per message runtime type.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<MessageMediator, object, MessageMediationSettings, CancellationToken, Task<MediationResult>>> TryMediateDispatchers = new();
 
-    /// <summary>
-    ///     The open generic helper closed over each result-bearing message's declared result type for the untyped
-    ///     mediate path.
-    /// </summary>
     private static readonly MethodInfo MediateResultBearingMethod =
         typeof(SingleMessageDispatch).GetMethod(nameof(MediateResultBearingAsync), BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException($"Could not resolve {nameof(MediateResultBearingAsync)}.");
 
-    /// <summary>
-    ///     The open generic helper closed over each result-bearing message's declared result type for the untyped
-    ///     try-mediate path.
-    /// </summary>
     private static readonly MethodInfo TryMediateResultBearingMethod =
         typeof(SingleMessageDispatch).GetMethod(nameof(TryMediateResultBearingAsync), BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException($"Could not resolve {nameof(TryMediateResultBearingAsync)}.");
@@ -241,14 +227,6 @@ internal static class SingleMessageDispatch
         return mediator.Mediate(message, request, cancellationToken);
     }
 
-    /// <summary>
-    ///     Mediates a message that declares no single result type through the void strategy.
-    /// </summary>
-    /// <param name="mediator">The core message mediator.</param>
-    /// <param name="message">The message to mediate.</param>
-    /// <param name="settings">The settings controlling the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
-    /// <returns>A task representing the asynchronous mediation operation.</returns>
     private static Task MediateWithoutResultAsync(
         MessageMediator mediator,
         object message,
@@ -269,15 +247,6 @@ internal static class SingleMessageDispatch
         return mediator.Mediate(message, request, cancellationToken);
     }
 
-    /// <summary>
-    ///     Mediates a result-bearing message through the generic overload and discards the typed result for the caller.
-    /// </summary>
-    /// <typeparam name="TMessageResult">The result type declared by the message.</typeparam>
-    /// <param name="mediator">The core message mediator.</param>
-    /// <param name="message">The message to mediate.</param>
-    /// <param name="settings">The settings controlling the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
-    /// <returns>The result task awaited as a plain task by the untyped caller.</returns>
     private static Task<TMessageResult> MediateResultBearingAsync<TMessageResult>(
         MessageMediator mediator,
         object message,
@@ -287,14 +256,6 @@ internal static class SingleMessageDispatch
         return MediateAsync(mediator, (IProducesResult<TMessageResult>) message, settings, cancellationToken);
     }
 
-    /// <summary>
-    ///     Mediates a message that declares no single result type through the void try-mediate path.
-    /// </summary>
-    /// <param name="mediator">The core message mediator.</param>
-    /// <param name="message">The message to mediate.</param>
-    /// <param name="settings">The settings controlling the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
-    /// <returns>The outcome, and the reason and code when a decision stopped the pipeline.</returns>
     private static async Task<MediationResult> TryMediateWithoutResultAsync(
         MessageMediator mediator,
         object message,
@@ -327,16 +288,6 @@ internal static class SingleMessageDispatch
         return MediationResultFactory.FromCapture(capture);
     }
 
-    /// <summary>
-    ///     Mediates a result-bearing message through the generic try-mediate overload and drops the value, preserving
-    ///     the outcome the caller branches on.
-    /// </summary>
-    /// <typeparam name="TMessageResult">The result type declared by the message.</typeparam>
-    /// <param name="mediator">The core message mediator.</param>
-    /// <param name="message">The message to mediate.</param>
-    /// <param name="settings">The settings controlling the mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the mediation.</param>
-    /// <returns>The outcome, and the reason and code when a decision stopped the pipeline.</returns>
     private static async Task<MediationResult> TryMediateResultBearingAsync<TMessageResult>(
         MessageMediator mediator,
         object message,
@@ -354,11 +305,6 @@ internal static class SingleMessageDispatch
         };
     }
 
-    /// <summary>
-    ///     Builds the untyped mediate delegate for one message runtime type.
-    /// </summary>
-    /// <param name="messageType">The message runtime type the delegate is built for.</param>
-    /// <returns>The delegate that mediates messages of that type.</returns>
     private static Func<MessageMediator, object, MessageMediationSettings, CancellationToken, Task> CreateMediateDispatcher(Type messageType)
     {
         var resultType = FindSingleResultType(messageType);
@@ -373,11 +319,6 @@ internal static class SingleMessageDispatch
             .CreateDelegate<Func<MessageMediator, object, MessageMediationSettings, CancellationToken, Task>>();
     }
 
-    /// <summary>
-    ///     Builds the untyped try-mediate delegate for one message runtime type.
-    /// </summary>
-    /// <param name="messageType">The message runtime type the delegate is built for.</param>
-    /// <returns>The delegate that mediates messages of that type and reports how the mediation ended.</returns>
     private static Func<MessageMediator, object, MessageMediationSettings, CancellationToken, Task<MediationResult>> CreateTryMediateDispatcher(Type messageType)
     {
         var resultType = FindSingleResultType(messageType);
@@ -392,12 +333,6 @@ internal static class SingleMessageDispatch
             .CreateDelegate<Func<MessageMediator, object, MessageMediationSettings, CancellationToken, Task<MediationResult>>>();
     }
 
-    /// <summary>
-    ///     Finds the single result type a message runtime type declares through
-    ///     <see cref="IProducesResult{TMessageResult}" />.
-    /// </summary>
-    /// <param name="messageType">The message runtime type to inspect.</param>
-    /// <returns>The declared result type, or <see langword="null" /> when the message declares none or several.</returns>
     private static Type? FindSingleResultType(Type messageType)
     {
         Type? resultType = null;
@@ -420,12 +355,6 @@ internal static class SingleMessageDispatch
         return resultType;
     }
 
-    /// <summary>
-    ///     Copies the caller's items and adds the ending capture the strategy fills in.
-    /// </summary>
-    /// <param name="items">The items the caller supplied.</param>
-    /// <param name="capture">The capture to install.</param>
-    /// <returns>The items dictionary to pass to the mediator.</returns>
     private static Dictionary<string, object> WithEndingCapture(
         IDictionary<string, object> items,
         MediationEndingCapture capture)

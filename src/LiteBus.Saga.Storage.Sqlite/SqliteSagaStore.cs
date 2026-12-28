@@ -15,24 +15,12 @@ namespace LiteBus.Saga.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteSagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The time provider used to stamp create and update timestamps.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The SQLite connection factory used to open leases and execute serialized writes.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The serializer used to convert saga state objects to JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     The quoted saga table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
     /// <summary>
@@ -719,13 +707,6 @@ public sealed class SqliteSagaStore : ISagaStore
         }
     }
 
-    /// <summary>
-    ///     Creates a command bound to a caller-owned connection and optional transaction.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection that owns the command lifetime.</param>
-    /// <param name="transaction">The optional enclosing SQLite transaction.</param>
-    /// <param name="sql">The SQL text.</param>
-    /// <returns>The initialized command.</returns>
     private static SqliteCommand CreateCommand(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -737,11 +718,6 @@ public sealed class SqliteSagaStore : ISagaStore
         return command;
     }
 
-    /// <summary>
-    ///     Adds correlation key parameters to one command.
-    /// </summary>
-    /// <param name="command">The command receiving parameters.</param>
-    /// <param name="correlation">The saga correlation.</param>
     private static void AddCorrelationKeyParameters(SqliteCommand command, SagaCorrelation correlation)
     {
         command.Parameters.Add("@correlation_id", SqliteType.Text).Value = correlation.CorrelationId;
@@ -749,16 +725,6 @@ public sealed class SqliteSagaStore : ISagaStore
         command.Parameters.Add("@tenant_id", SqliteType.Text).Value = DurableTenantId.Normalize(correlation.TenantId);
     }
 
-    /// <summary>
-    ///     Adds correlation, state, lifecycle state, and timestamp parameters to one command.
-    /// </summary>
-    /// <param name="command">The command receiving parameters.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="stateJson">The serialized state JSON.</param>
-    /// <param name="now">The current timestamp.</param>
-    /// <param name="appliedMessageId">The durable inbox message identifier applied by this save.</param>
-    /// <param name="status">The lifecycle state value persisted with the saga row.</param>
-    /// <param name="statusReason">The status reason persisted with the saga row.</param>
     private static void AddCorrelationParameters(
         SqliteCommand command,
         SagaCorrelation correlation,
@@ -781,13 +747,6 @@ public sealed class SqliteSagaStore : ISagaStore
         command.Parameters.Add("@now", SqliteType.Integer).Value = SqliteValueEncoding.ToUtcTicks(now);
     }
 
-    /// <summary>
-    ///     Adds a nullable parameter with an explicit SQLite type.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name including the SQL prefix.</param>
-    /// <param name="type">The SQLite parameter type.</param>
-    /// <param name="value">The parameter value, or <see langword="null" /> to bind a database null.</param>
     private static void AddOptionalParameter(
         SqliteCommand command,
         string name,
@@ -798,13 +757,6 @@ public sealed class SqliteSagaStore : ISagaStore
         parameter.Value = value ?? DBNull.Value;
     }
 
-    /// <summary>
-    ///     Preserves an omitted tenant filter while normalizing an explicit unscoped tenant.
-    /// </summary>
-    /// <param name="tenantId">The optional tenant filter.</param>
-    /// <returns>
-    ///     <see langword="null" /> when the query should include all tenants; otherwise, the normalized tenant identifier.
-    /// </returns>
     private static string? NormalizeTenantFilter(string? tenantId)
     {
         return tenantId is null ? null : DurableTenantId.Normalize(tenantId);

@@ -24,36 +24,24 @@ namespace LiteBus.Testing;
 /// </remarks>
 internal static class TargetedOutboxDelivery
 {
-    /// <summary>
-    ///     The delegate that writes a test-delivery dispatch failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, int, Exception> DispatchFailedMessage =
         LoggerMessage.Define<Guid, int>(
             LogLevel.Warning,
             new EventId(3101, "DispatchFailed"),
             "Outbox test delivery dispatch failed for envelope {EnvelopeId} at attempt {AttemptCount}.");
 
-    /// <summary>
-    ///     The delegate that writes a tolerated after-dispatch hook failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> AfterDispatchCompletedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(3102, "AfterDispatchCompleted"),
             "An after-dispatch hook failed for envelope {EnvelopeId}; completing the dispatch despite the hook failure.");
 
-    /// <summary>
-    ///     The delegate that writes a dead-lettering after-dispatch hook failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> AfterDispatchDeadLetteredMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(3103, "AfterDispatchDeadLettered"),
             "An after-dispatch hook failed for envelope {EnvelopeId}; moving the envelope to dead letter.");
 
-    /// <summary>
-    ///     The delegate that writes the event for a permanent-failure classifier that threw.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> PermanentFailureClassifierFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
@@ -306,15 +294,6 @@ internal static class TargetedOutboxDelivery
         };
     }
 
-    /// <summary>
-    ///     Releases every leased envelope from the supplied index onward back to the store without counting the
-    ///     attempt the lease consumed.
-    /// </summary>
-    /// <param name="ordered">The leased envelopes in delivery order.</param>
-    /// <param name="startIndex">The index of the first envelope that was not dispatched.</param>
-    /// <param name="leaseStore">The targeted lease store that releases each envelope under its lease fence.</param>
-    /// <param name="clock">The clock used for the release visibility timestamp.</param>
-    /// <returns>A task representing the asynchronous release.</returns>
     private static async Task ReleaseRemainingAsync(
         List<OutboxEnvelope> ordered,
         int startIndex,
@@ -336,14 +315,6 @@ internal static class TargetedOutboxDelivery
         }
     }
 
-    /// <summary>
-    ///     Determines whether the application-supplied permanent-failure classifier recognizes one dispatch failure.
-    /// </summary>
-    /// <param name="retry">The retry settings carrying the classifier, or <see langword="null" /> for none.</param>
-    /// <param name="exception">The exception that ended the dispatch.</param>
-    /// <param name="messageId">The identifier of the envelope whose failure is classified.</param>
-    /// <param name="logger">Records a classifier that throws.</param>
-    /// <returns><see langword="true" /> when the classifier recognizes the failure as permanent.</returns>
     private static bool IsPermanentFailure(RetryOptions retry, Exception exception, Guid messageId, ILogger logger)
     {
         var classifier = retry.IsPermanentFailure;
@@ -366,11 +337,6 @@ internal static class TargetedOutboxDelivery
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Resolves registered processor envelope hooks from the service provider in registration order.
-    /// </summary>
-    /// <param name="provider">The service provider built for the test host.</param>
-    /// <returns>The registered hooks, or an empty array when none are registered.</returns>
     private static IProcessorEnvelopeHook[] ResolveHooks(IServiceProvider provider)
     {
         if (provider.GetService(typeof(IEnumerable<IProcessorEnvelopeHook>)) is IEnumerable<IProcessorEnvelopeHook> hooks)
@@ -386,13 +352,6 @@ internal static class TargetedOutboxDelivery
         return [];
     }
 
-    /// <summary>
-    ///     Runs every hook before dispatch begins.
-    /// </summary>
-    /// <param name="hooks">The registered processor envelope hooks.</param>
-    /// <param name="envelope">The leased envelope being dispatched, projected for hooks.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes before dispatch begins.</returns>
     private static async Task RunBeforeDispatchAsync(
         IProcessorEnvelopeHook[] hooks,
         HookEnvelopeAdapter envelope,
@@ -404,11 +363,6 @@ internal static class TargetedOutboxDelivery
         }
     }
 
-    /// <summary>
-    ///     Re-establishes hook-owned dispatch scope before the dispatcher runs.
-    /// </summary>
-    /// <param name="hooks">The registered processor envelope hooks.</param>
-    /// <param name="envelope">The leased envelope being dispatched, projected for hooks.</param>
     private static void RunPrepareDispatchScope(IProcessorEnvelopeHook[] hooks, HookEnvelopeAdapter envelope)
     {
         foreach (var hook in hooks)
@@ -439,13 +393,6 @@ internal static class TargetedOutboxDelivery
         return shouldDispatch;
     }
 
-    /// <summary>
-    ///     Runs every hook after dispatch completes successfully and before terminal state is persisted.
-    /// </summary>
-    /// <param name="hooks">The registered processor envelope hooks.</param>
-    /// <param name="envelope">The leased envelope being dispatched, projected for hooks.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes after hook post-processing finishes.</returns>
     private static async Task RunAfterDispatchAsync(
         IProcessorEnvelopeHook[] hooks,
         HookEnvelopeAdapter envelope,
@@ -500,20 +447,10 @@ internal static class TargetedOutboxDelivery
         ExceptionDispatchInfo.Capture(failures[0]).Throw();
     }
 
-    /// <summary>
-    ///     Projects one leased outbox envelope to the axis-neutral hook envelope contract.
-    /// </summary>
     private sealed class HookEnvelopeAdapter : IProcessorEnvelope
     {
-        /// <summary>
-        ///     The outbox envelope being projected.
-        /// </summary>
         private readonly OutboxEnvelope _envelope;
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="HookEnvelopeAdapter" /> class.
-        /// </summary>
-        /// <param name="envelope">The outbox envelope to project.</param>
         public HookEnvelopeAdapter(OutboxEnvelope envelope)
         {
             ArgumentNullException.ThrowIfNull(envelope);

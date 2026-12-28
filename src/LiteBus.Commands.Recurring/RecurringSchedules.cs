@@ -111,9 +111,6 @@ public static class RecurringSchedules
     /// </summary>
     private sealed class ScheduleAdapter : IRecurringSchedule
     {
-        /// <summary>
-        ///     The shared schedule occurrence computation delegates to.
-        /// </summary>
         private readonly ISchedule _schedule;
 
         /// <summary>

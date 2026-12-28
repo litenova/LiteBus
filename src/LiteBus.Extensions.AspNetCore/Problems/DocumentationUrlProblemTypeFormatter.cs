@@ -15,14 +15,8 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class DocumentationUrlProblemTypeFormatter : IProblemTypeFormatter
 {
-    /// <summary>
-    ///     The placeholder the template must contain.
-    /// </summary>
     private const string CodePlaceholder = "{code}";
 
-    /// <summary>
-    ///     The documentation URL template with a <c>{code}</c> placeholder.
-    /// </summary>
     private readonly string _template;
 
     /// <summary>

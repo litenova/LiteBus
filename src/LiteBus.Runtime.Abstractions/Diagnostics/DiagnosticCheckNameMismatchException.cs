@@ -40,17 +40,6 @@ public sealed class DiagnosticCheckNameMismatchException : Exception
     /// </summary>
     public string CheckName { get; }
 
-    /// <summary>
-    ///     Builds the exception message for the mismatched probe names.
-    /// </summary>
-    /// <param name="implementationType">The diagnostic check implementation type.</param>
-    /// <param name="descriptorName">The probe name recorded in the host manifest.</param>
-    /// <param name="checkName">The probe name reported by the check instance.</param>
-    /// <returns>The exception message naming the expected and reported probe names.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="implementationType" />, <paramref name="descriptorName" />, or
-    ///     <paramref name="checkName" /> is <see langword="null" />.
-    /// </exception>
     private static string BuildMessage(Type implementationType, string descriptorName, string checkName)
     {
         ArgumentNullException.ThrowIfNull(implementationType);

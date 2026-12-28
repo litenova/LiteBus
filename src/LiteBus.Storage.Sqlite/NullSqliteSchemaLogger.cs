@@ -7,9 +7,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 public sealed class NullSqliteSchemaLogger : ISqliteSchemaLogger
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="NullSqliteSchemaLogger" /> class.
-    /// </summary>
     private NullSqliteSchemaLogger()
     {
     }

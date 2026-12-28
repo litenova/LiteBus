@@ -13,34 +13,18 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public static class MediationExceptionFilters
 {
-    /// <summary>
-    ///     The type-name suffix Entity Framework Core and Marten concurrency faults share.
-    /// </summary>
     private const string ConcurrencyExceptionSuffix = "ConcurrencyException";
 
-    /// <summary>
-    ///     The Marten existence races reported without the concurrency suffix.
-    /// </summary>
     private static readonly string[] MartenConflictTypeNames =
     [
         "ConcurrentUpdateException",
         "DocumentAlreadyExistsException",
     ];
 
-    /// <summary>
-    ///     The name of the error-number property on SQL Server and MySQL driver exceptions.
-    /// </summary>
     private const string ErrorNumberProperty = "Number";
 
-    /// <summary>
-    ///     The name of the result-code property on SQLite driver exceptions.
-    /// </summary>
     private const string SqliteErrorCodeProperty = "SqliteErrorCode";
 
-    /// <summary>
-    ///     Caches the integer property, or its absence, for each exception type and property name, so the reflection
-    ///     lookup runs once per driver exception type for the life of the process.
-    /// </summary>
     private static readonly ConcurrentDictionary<(Type Type, string Name), PropertyInfo?> IntegerProperties = new();
     /// <summary>
     ///     Determines whether an exception should be handled by registered error handlers.
@@ -208,11 +192,6 @@ public static class MediationExceptionFilters
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether one exception is a driver error reporting a lost race.
-    /// </summary>
-    /// <param name="exception">The exception to inspect.</param>
-    /// <returns><see langword="true" /> for a deadlock, serialization failure, or lock contention code.</returns>
     private static bool IsDatabaseConflict(Exception exception)
     {
         if (exception is not DbException databaseError)
@@ -233,13 +212,6 @@ public static class MediationExceptionFilters
         return TryReadInteger(databaseError, SqliteErrorCodeProperty, out var sqliteCode) && sqliteCode is 5 or 6;
     }
 
-    /// <summary>
-    ///     Reads a public integer property from a driver exception.
-    /// </summary>
-    /// <param name="databaseError">The driver error.</param>
-    /// <param name="propertyName">The property name.</param>
-    /// <param name="value">The property value when the property exists.</param>
-    /// <returns><see langword="true" /> when the exception type has the property; otherwise, <see langword="false" />.</returns>
     private static bool TryReadInteger(DbException databaseError, string propertyName, out int value)
     {
         var property = IntegerProperties.GetOrAdd(
@@ -259,12 +231,6 @@ public static class MediationExceptionFilters
         return false;
     }
 
-    /// <summary>
-    ///     Enumerates an exception, its inner exceptions, and every exception an <see cref="AggregateException" />
-    ///     carries, depth first.
-    /// </summary>
-    /// <param name="exception">The exception to start from.</param>
-    /// <returns>Every exception reachable from <paramref name="exception" />.</returns>
     private static IEnumerable<Exception> EnumerateExceptions(Exception exception)
     {
         var pending = new Stack<Exception>();

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Broker-neutral ingress consumer that accepts transport deliveries into the LiteBus durable inbox.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="LiteBus.Inbox.UnitTests, PublicKey=$(LiteBusPublicKey)"/>
         <InternalsVisibleTo Include="LiteBus.Inbox.Ingress.AzureServiceBus, PublicKey=$(LiteBusPublicKey)"/>

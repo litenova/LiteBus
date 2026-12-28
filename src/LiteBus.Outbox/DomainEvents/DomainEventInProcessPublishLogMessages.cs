@@ -8,9 +8,6 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </summary>
 internal static class DomainEventInProcessPublishLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes an in-process publication failure event.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception?> InProcessPublicationFailedMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,

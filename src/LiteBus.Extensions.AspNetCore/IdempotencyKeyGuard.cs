@@ -38,9 +38,6 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class IdempotencyKeyGuard : ICommandGuard<ICommand>
 {
-    /// <summary>
-    ///     The execution context of the mediation in flight.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
     /// <summary>

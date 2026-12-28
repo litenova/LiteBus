@@ -9,20 +9,11 @@ namespace LiteBus.Transport;
 /// </summary>
 public sealed class TransportCircuitBreakerRegistry : ITransportCircuitBreakerRegistry
 {
-    /// <summary>
-    ///     Gets the circuit breaker settings copied into each publisher scope.
-    /// </summary>
     private readonly TransportCircuitBreakerOptions _options;
 
-    /// <summary>
-    ///     Gets the publisher circuits keyed by destination.
-    /// </summary>
     private readonly ConcurrentDictionary<string, ITransportCircuitBreaker> _publisherCircuits =
         new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the time source shared by publisher circuits.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>

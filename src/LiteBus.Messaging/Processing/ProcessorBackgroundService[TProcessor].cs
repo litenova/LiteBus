@@ -15,63 +15,24 @@ namespace LiteBus.Messaging.Processing;
 internal sealed class ProcessorBackgroundService<TProcessor> : IBackgroundService
     where TProcessor : class, IMessageProcessor
 {
-    /// <summary>
-    ///     Gets the control surface used to pause, resume, and drain the processor loop.
-    /// </summary>
     private readonly IProcessorBackgroundControl _control;
 
-    /// <summary>
-    ///     Gets the loop timing and adaptive polling options for the processor.
-    /// </summary>
     private readonly ProcessorHostOptions _hostOptions;
 
-    /// <summary>
-    ///     Gets the logger used for processor loop diagnostics.
-    /// </summary>
     private readonly ILogger _logger;
 
-    /// <summary>
-    ///     Gets the callback invoked to log loop failures.
-    /// </summary>
     private readonly Action<ILogger, Exception> _logLoopFailed;
 
-    /// <summary>
-    ///     Gets the processor that performs each pass.
-    /// </summary>
     private readonly TProcessor _processor;
 
-    /// <summary>
-    ///     Gets the batch options used to interpret adaptive polling.
-    /// </summary>
     private readonly ProcessorOptions _processorOptions;
 
-    /// <summary>
-    ///     Gets the callback invoked when the loop catches an unexpected exception.
-    /// </summary>
     private readonly Action _recordLoopError;
 
-    /// <summary>
-    ///     Gets the signal used to wait for work notifications or polling delays.
-    /// </summary>
     private readonly IProcessorWorkSignal _workSignal;
 
-    /// <summary>
-    ///     Gets the time provider used for startup delays.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ProcessorBackgroundService{TProcessor}" /> class.
-    /// </summary>
-    /// <param name="processor">The processor that performs each pass.</param>
-    /// <param name="processorOptions">The batch options used to interpret adaptive polling.</param>
-    /// <param name="hostOptions">The loop timing and adaptive polling options.</param>
-    /// <param name="workSignal">The signal used to wait for work notifications or polling delays.</param>
-    /// <param name="control">The control surface used to pause, resume, and drain the processor loop.</param>
-    /// <param name="recordLoopError">The callback invoked when the loop catches an unexpected exception.</param>
-    /// <param name="logLoopFailed">The callback invoked to log loop failures.</param>
-    /// <param name="logger">The logger used for processor loop diagnostics.</param>
-    /// <param name="timeProvider">The time provider used for startup delays.</param>
     public ProcessorBackgroundService(
         TProcessor processor,
         ProcessorOptions processorOptions,
@@ -193,11 +154,6 @@ internal sealed class ProcessorBackgroundService<TProcessor> : IBackgroundServic
         }
     }
 
-    /// <summary>
-    ///     Waits for work while allowing a drain request to interrupt the polling delay immediately.
-    /// </summary>
-    /// <param name="stoppingToken">A token that stops the background loop.</param>
-    /// <returns>A task that completes when work, drain, or host cancellation ends the wait.</returns>
     private async Task WaitForWorkOrDrainAsync(CancellationToken stoppingToken)
     {
         using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(
@@ -216,13 +172,6 @@ internal sealed class ProcessorBackgroundService<TProcessor> : IBackgroundServic
         }
     }
 
-    /// <summary>
-    ///     Determines whether the loop should wait for the poll interval before the next processing pass.
-    /// </summary>
-    /// <param name="passResult">The result from the pass that just completed.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the loop should delay before leasing again; otherwise <see langword="false" />.
-    /// </returns>
     private bool ShouldDelayAfterPass(ProcessorPassResult passResult)
     {
         if (_hostOptions.PollInterval <= TimeSpan.Zero)

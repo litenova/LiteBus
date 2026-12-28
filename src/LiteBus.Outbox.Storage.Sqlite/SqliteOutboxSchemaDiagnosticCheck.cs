@@ -12,9 +12,6 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteOutboxSchemaDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     The registered outbox store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteOutboxStoreRegistration _registration;
 
     /// <summary>

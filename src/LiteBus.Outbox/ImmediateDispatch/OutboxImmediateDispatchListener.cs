@@ -37,83 +37,30 @@ namespace LiteBus.Outbox.ImmediateDispatch;
 /// </remarks>
 internal sealed class OutboxImmediateDispatchListener : IUnitOfWorkCommitListener
 {
-    /// <summary>
-    ///     The handler label recorded in logs when an envelope targets every subscribed handler.
-    /// </summary>
     private const string BroadcastHandlerLabel = "(all)";
 
-    /// <summary>
-    ///     Gets the time provider used for lease and visibility timestamps.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the dispatcher used to publish each leased envelope.
-    /// </summary>
     private readonly IOutboxDispatcher _dispatcher;
 
-    /// <summary>
-    ///     Gets the scope factory used to create the background dispatch scope.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _dispatchScopeFactory;
 
-    /// <summary>
-    ///     Gets the processor envelope hooks invoked around dispatch.
-    /// </summary>
     private readonly IReadOnlyList<IProcessorEnvelopeHook> _hooks;
 
-    /// <summary>
-    ///     Gets the lease store used to claim the staged envelopes by identifier.
-    /// </summary>
     private readonly IOutboxTargetedLeaseStore _leaseStore;
 
-    /// <summary>
-    ///     Gets the logger used for immediate dispatch diagnostics.
-    /// </summary>
     private readonly ILogger<OutboxImmediateDispatchListener> _logger;
 
-    /// <summary>
-    ///     Gets the immediate dispatch options controlling timeout, fallback delay, and wait mode.
-    /// </summary>
     private readonly OutboxImmediateDispatchOptions _options;
 
-    /// <summary>
-    ///     Gets the processor options carrying retry, lease, and hook failure settings.
-    /// </summary>
     private readonly OutboxProcessorOptions _processorOptions;
 
-    /// <summary>
-    ///     Gets the state writer used to persist terminal envelope transitions.
-    /// </summary>
     private readonly IOutboxStateWriter _stateWriter;
 
-    /// <summary>
-    ///     Gets the monitor tracking every background dispatch this listener starts.
-    /// </summary>
     private readonly OutboxImmediateDispatchMonitor _monitor;
 
-    /// <summary>
-    ///     Gets the tracker holding the identifiers staged in this mediation scope.
-    /// </summary>
     private readonly StagedImmediateEnvelopes _tracker;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxImmediateDispatchListener" /> class.
-    /// </summary>
-    /// <param name="tracker">The tracker holding the identifiers staged in this mediation scope.</param>
-    /// <param name="options">The immediate dispatch options controlling timeout, fallback delay, and wait mode.</param>
-    /// <param name="processorOptions">The processor options carrying retry, lease, and hook failure settings.</param>
-    /// <param name="leaseStore">The lease store used to claim the staged envelopes by identifier.</param>
-    /// <param name="stateWriter">The state writer used to persist terminal envelope transitions.</param>
-    /// <param name="dispatcher">The dispatcher used to publish each leased envelope.</param>
-    /// <param name="clock">The time provider used for lease and visibility timestamps.</param>
-    /// <param name="dispatchScopeFactory">The scope factory used to create the background dispatch scope.</param>
-    /// <param name="hooks">The processor envelope hooks invoked around dispatch, or <see langword="null" /> for none.</param>
-    /// <param name="logger">The logger used for immediate dispatch diagnostics, or <see langword="null" /> to discard it.</param>
-    /// <param name="monitor">
-    ///     The monitor tracking every background dispatch, or <see langword="null" /> for a private monitor that no
-    ///     other service can observe.
-    /// </param>
     public OutboxImmediateDispatchListener(
         StagedImmediateEnvelopes tracker,
         OutboxImmediateDispatchOptions options,

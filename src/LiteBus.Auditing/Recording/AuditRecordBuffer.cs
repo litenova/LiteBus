@@ -39,35 +39,18 @@ internal sealed class AuditRecordBuffer
     /// </summary>
     public const string RolledBackFailureCode = "litebus.batch.rolled_back";
 
-    /// <summary>
-    ///     The records added so far, in the order the commands completed.
-    /// </summary>
     private readonly List<AuditRecord> _records = [];
 
-    /// <summary>
-    ///     The mapping context of each buffered record, keyed by record identifier, so the store maps the record in the
-    ///     context of the command that produced it when the batch writes it.
-    /// </summary>
     private readonly Dictionary<Guid, AuditMappingContext> _contexts = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditRecordBuffer" /> class.
-    /// </summary>
-    /// <param name="batchId">The identifier of the batch, added to every record.</param>
     public AuditRecordBuffer(string batchId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchId);
         BatchId = batchId;
     }
 
-    /// <summary>
-    ///     Gets the identifier of the batch.
-    /// </summary>
     public string BatchId { get; }
 
-    /// <summary>
-    ///     Gets the buffered records in the order they were added.
-    /// </summary>
     public IReadOnlyList<AuditRecord> Records => _records;
 
     /// <summary>
@@ -92,11 +75,6 @@ internal sealed class AuditRecordBuffer
         _records.Add(record with { Properties = properties });
     }
 
-    /// <summary>
-    ///     Gets the mapping context of the command that produced a buffered record.
-    /// </summary>
-    /// <param name="record">A buffered record, or its rollback rewrite.</param>
-    /// <returns>The mapping context, or <see langword="null" /> when none was recorded.</returns>
     public AuditMappingContext? ContextOf(AuditRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
