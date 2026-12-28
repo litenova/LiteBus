@@ -172,4 +172,10 @@ internal static class DiagnosticIds
     ///     constructor injection.
     /// </summary>
     internal const string ServiceLocatorMediatorResolution = "LB1035";
+
+    /// <summary>
+    ///     A non-command message handler dispatches more than one independent command commit boundary in one
+    ///     execution path.
+    /// </summary>
+    internal const string MultipleCommandsInMessageHandler = "LB1036";
 }

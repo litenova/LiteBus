@@ -178,6 +178,39 @@ public readonly struct MediationResult<TMessageResult> : IEquatable<MediationRes
     }
 
     /// <summary>
+    ///     Projects the produced value of a succeeded or answered mediation into a new result type while preserving
+    ///     refusal endings unchanged.
+    /// </summary>
+    /// <typeparam name="TProjected">The projected result type.</typeparam>
+    /// <param name="map">The projection applied to <see cref="Value" /> when the mediation succeeded or was answered.</param>
+    /// <returns>
+    ///     A result carrying the projected value for <see cref="MediationOutcome.Succeeded" /> and
+    ///     <see cref="MediationOutcome.Answered" />, or the original denial or validation failure without a value.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="map" /> is <see langword="null" />.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The result is in an uninitialized state with no produced value for a success outcome.
+    /// </exception>
+    /// <remarks>
+    ///     A refusal that carried a refusal-mapped value of type <typeparamref name="TMessageResult" /> is forwarded
+    ///     as a refusal without a projected value, because <paramref name="map" /> only transforms successful results.
+    /// </remarks>
+    public MediationResult<TProjected> Map<TProjected>(Func<TMessageResult, TProjected> map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        return Outcome switch
+        {
+            MediationOutcome.Succeeded when HasValue => MediationResult<TProjected>.Succeeded(map(Value!)),
+            MediationOutcome.Answered when HasValue => MediationResult<TProjected>.Answered(map(Value!), Reason, Code),
+            MediationOutcome.Denied => MediationResult<TProjected>.Denied(Reason, Code),
+            MediationOutcome.Invalid => MediationResult<TProjected>.Invalid(Reason, Code, Failures),
+            _ => throw new InvalidOperationException(
+                $"Cannot project a mediation result with outcome '{Outcome}' and no value.")
+        };
+    }
+
+    /// <summary>
     ///     Determines whether two results are equal.
     /// </summary>
     /// <param name="left">The first result.</param>

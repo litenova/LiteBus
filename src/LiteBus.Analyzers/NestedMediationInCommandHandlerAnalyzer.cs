@@ -87,7 +87,18 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     /// <summary>
     ///     Mediator method names that nest a unit of work, checked syntactically before binding.
     /// </summary>
-    private static readonly string[] NestedMediationMethodNames = ["SendAsync", "TrySendAsync", "SendManyAsync", "TrySendManyAsync", "PublishAsync", "Mediate"];
+    private static readonly string[] NestedMediationMethodNames =
+    [
+        "SendAsync",
+        "TrySendAsync",
+        "SendManyAsync",
+        "TrySendManyAsync",
+        "PublishAsync",
+        "Mediate",
+        "MediateAsync",
+        "TryMediateAsync",
+        "StreamAsync"
+    ];
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -224,7 +235,7 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var target = GetNestedMediationTarget(invocation.TargetMethod, symbols, commandBatchMediator);
+        var target = GetNestedMediationTarget(invocation, symbols, commandBatchMediator);
 
         if (target is null)
         {
@@ -436,15 +447,16 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     /// <summary>
     ///     Gets the nested mediation target display when the call nests a unit of work.
     /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
+    /// <param name="invocation">The analyzed invocation operation.</param>
     /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <param name="commandBatchMediator">The command batch mediator contract, when referenced.</param>
     /// <returns>The mediator interface and method name, if the call nests a unit of work.</returns>
     private static string? GetNestedMediationTarget(
-        IMethodSymbol method,
+        IInvocationOperation invocation,
         LiteBusKnownSymbols symbols,
         INamedTypeSymbol? commandBatchMediator)
     {
+        var method = invocation.TargetMethod;
         var receiverType = GetReceiverType(method);
 
         if (receiverType is null)
@@ -475,8 +487,8 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
 
         if (symbols.IMessageMediator is not null &&
             IsMediatorReceiver(receiverType, symbols.IMessageMediator) &&
-            string.Equals(method.Name, "Mediate", StringComparison.Ordinal) &&
-            !MediatesOnlyAQuery(method, symbols))
+            method.Name is "Mediate" or "MediateAsync" or "TryMediateAsync" or "StreamAsync" &&
+            !MediatesOnlyAReadOnlyMessage(invocation, method, symbols))
         {
             return "LiteBus.Messaging.Abstractions.IMessageMediator." + method.Name;
         }
@@ -534,14 +546,57 @@ public sealed class NestedMediationInCommandHandlerAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    ///     Determines whether an <c>IMessageMediator.Mediate</c> call only reads.
+    ///     Determines whether an <c>IMessageMediator</c> call only reads.
     /// </summary>
-    /// <param name="method">The invoked <c>Mediate</c> method symbol.</param>
+    /// <param name="invocation">The analyzed invocation operation.</param>
+    /// <param name="method">The invoked mediator method symbol.</param>
     /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the mediated message is known to be a query; otherwise, <see langword="false" />.</returns>
-    private static bool MediatesOnlyAQuery(IMethodSymbol method, LiteBusKnownSymbols symbols)
+    /// <returns>
+    ///     <see langword="true" /> when the mediated message is known to implement <c>IReadOnlyMessage</c> or a query
+    ///     contract; otherwise, <see langword="false" />.
+    /// </returns>
+    private static bool MediatesOnlyAReadOnlyMessage(
+        IInvocationOperation invocation,
+        IMethodSymbol method,
+        LiteBusKnownSymbols symbols)
     {
-        return method.TypeArguments.Length > 0 &&
-            CommandHandlerAnalysis.IsQueryMessage(method.TypeArguments[0], symbols);
+        var messageType = GetMessageArgumentType(invocation);
+
+        if (messageType is not null && CommandHandlerAnalysis.IsReadOnlyMessage(messageType, symbols))
+        {
+            return true;
+        }
+
+        return string.Equals(method.Name, "Mediate", StringComparison.Ordinal) &&
+            method.TypeArguments.Length > 0 &&
+            CommandHandlerAnalysis.IsReadOnlyMessage(method.TypeArguments[0], symbols);
+    }
+
+    /// <summary>
+    ///     Extracts the concrete compile-time type of the <c>message</c> argument passed to an <c>IMessageMediator</c>
+    ///     call, unwrapping implicit conversions to <c>object</c> or <c>IProducesResult&lt;T&gt;</c>.
+    /// </summary>
+    /// <param name="invocation">The analyzed invocation operation.</param>
+    /// <returns>The message argument type, or <see langword="null" /> when no message argument is found.</returns>
+    private static ITypeSymbol? GetMessageArgumentType(IInvocationOperation invocation)
+    {
+        foreach (var argument in invocation.Arguments)
+        {
+            if (argument.Parameter is not { Name: "message" })
+            {
+                continue;
+            }
+
+            var value = argument.Value;
+
+            while (value is IConversionOperation conversion)
+            {
+                value = conversion.Operand;
+            }
+
+            return value.Type;
+        }
+
+        return null;
     }
 }

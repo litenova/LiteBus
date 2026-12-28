@@ -84,10 +84,6 @@ internal static class CommandHandlerAnalysis
     /// <param name="messageType">The candidate message type symbol.</param>
     /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     /// <returns><see langword="true" /> when the message type is a query; otherwise, <see langword="false" />.</returns>
-    /// <remarks>
-    ///     LB1023 uses this to recognize <c>IMessageMediator.Mediate</c> calls that only read: mediating a query
-    ///     nests no unit of work, so it is not reported.
-    /// </remarks>
     internal static bool IsQueryMessage(ITypeSymbol messageType, LiteBusKnownSymbols symbols)
     {
         if (symbols.IQuery is null && symbols.IQueryWithResult is null && symbols.IStreamQuery is null)
@@ -96,6 +92,44 @@ internal static class CommandHandlerAnalysis
         }
 
         return MatchesAnyMarker(messageType, symbols.IQuery, symbols.IQueryWithResult, symbols.IStreamQuery, null);
+    }
+
+    /// <summary>
+    ///     Determines whether the message type is declared read-only through <c>IReadOnlyMessage</c> or a query
+    ///     contract.
+    /// </summary>
+    /// <param name="messageType">The candidate message type symbol.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the message type is read-only; otherwise, <see langword="false" />.</returns>
+    /// <remarks>
+    ///     LB1003 and LB1023 share this check so custom read-only messages mediated through <c>IMessageMediator</c>
+    ///     receive the same purity enforcement and nested-read allowance as <c>IQuery</c>.
+    /// </remarks>
+    internal static bool IsReadOnlyMessage(ITypeSymbol messageType, LiteBusKnownSymbols symbols)
+    {
+        if (symbols.IReadOnlyMessage is not null &&
+            MatchesAnyMarker(messageType, symbols.IReadOnlyMessage, null, null, null))
+        {
+            return true;
+        }
+
+        return IsQueryMessage(messageType, symbols);
+    }
+
+    /// <summary>
+    ///     Determines whether the message type is an event.
+    /// </summary>
+    /// <param name="messageType">The candidate message type symbol.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the message type is an event; otherwise, <see langword="false" />.</returns>
+    internal static bool IsEventMessage(ITypeSymbol messageType, LiteBusKnownSymbols symbols)
+    {
+        if (symbols.IEvent is null)
+        {
+            return false;
+        }
+
+        return MatchesAnyMarker(messageType, symbols.IEvent, null, null, null);
     }
 
     /// <summary>

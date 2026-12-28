@@ -201,7 +201,8 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
             }
         }
 
-        using var nesting = CommandBatchNesting.Enter();
+        var batchId = Guid.NewGuid().ToString();
+        using var nesting = CommandBatchNesting.Enter(batchId);
 
         if (commands.Count == 0)
         {
@@ -215,7 +216,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
 
         commandBatchSettings ??= new CommandBatchSettings();
         var mediation = commandBatchSettings.Mediation ?? new CommandMediationSettings();
-        var batchId = Guid.NewGuid().ToString();
 
         var scope = _scopeFactory.CreateScope();
         Activity? batchActivity = null;

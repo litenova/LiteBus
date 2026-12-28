@@ -12,13 +12,13 @@
 
 Analyzers have no runtime dependency on LiteBus libraries.
 
-## Rule Inventory (LB1001-LB1035)
+## Rule Inventory (LB1001-LB1036)
 
 | ID | Severity | Category | Summary |
 | --- | --- | --- | --- |
 | LB1001 | Error | Handlers | Duplicate `ICommandHandler<TCommand>` for the same command type |
 | LB1002 | Reserved | Handlers | Reserved, never shipped. Event multicast is supported, so duplicate event handlers are not reported. |
-| LB1003 | Warning | Handlers | Query or stream query handler depends on command, event, inbox, outbox, or transport publisher APIs |
+| LB1003 | Warning | Handlers | Query, stream query, or `IReadOnlyMessage` handler depends on command, command batch, event, inbox, outbox, or transport publisher APIs |
 | LB1004 | Error | Inbox | `ICommand<TResult>` passed to `IInbox.AcceptAsync`, `AcceptBatchAsync`, or `ITransactionalInbox.AcceptAsync` |
 | LB1005 | Error | Handlers | Open generic handler has a type parameter count other than one, or other than two when the handler contract takes both in order |
 | LB1006 | Reserved | N/A | Reserved, never shipped. |
@@ -51,6 +51,7 @@ Analyzers have no runtime dependency on LiteBus libraries.
 | LB1033 | Warning | Handlers | Handler injecting `IMessageContext<TContext>` or enriched projection has no matching context loader in the compilation |
 | LB1034 | Warning | Handlers | Multiple context loaders match the same `(TMessage, TContext)` pair requested by a handler or enriched projection |
 | LB1035 | Warning | Handlers | Handler or application service resolves `ICommandMediator`, `IQueryMediator`, `IEventMediator`, or `IMessageMediator` from `IServiceProvider` instead of constructor injection |
+| LB1036 | Warning | Handlers | Non-command message handler dispatches more than one independent command commit boundary along one execution path; reports only when `litebus_forbid_multiple_commands_per_scope` is `true` |
 
 ## Build-Only Rules
 
@@ -144,7 +145,7 @@ litebus_forbid_nested_commands = true
 
 An analyzer cannot see a `ForbidNestedCommands()` call made in another compilation, so the option pairs the build check with the runtime guarantee instead of detecting the call. The runtime counterpart is `CommandModuleBuilder.ForbidNestedCommands()`, which throws `NestedMediationException` before the inner pipeline starts. The runtime stays the guarantee.
 
-Reads through `IQueryMediator` are not reported. Queries are side-effect free by contract (see LB1003), so a nested read creates no nested unit of work. `EvaluateAsync` guard checks are not reported either, because they decide without acting. A `Mediate` call whose message is a query is treated as a read for the same reason.
+Reads through `IQueryMediator` are not reported. Queries and custom messages implementing `IReadOnlyMessage` are side-effect free by contract (see LB1003), so a nested read creates no nested unit of work. `EvaluateAsync` guard checks are not reported either, because they decide without acting. `IMessageMediator.Mediate`, `MediateAsync`, `TryMediateAsync`, and `StreamAsync` calls whose message implements `IReadOnlyMessage` (including `IQuery`) are treated as reads for the same reason.
 
 When the handler must cause follow-up work, stage it instead of mediating it inline. Collect domain events and drain them into the transactional outbox after the handler succeeds. See [Nested Mediation in Command Handler](../catalog/analyzers/nested-mediation-in-command-handler.md).
 
@@ -200,6 +201,18 @@ LB1033 reports a handler injecting `IMessageContext<TContext>` or an enriched pr
 ## Service Locator Mediator Resolution (LB1035)
 
 LB1035 reports calls to `IServiceProvider.GetService` or `GetRequiredService` resolving `ICommandMediator`, `IQueryMediator`, `IEventMediator`, or `IMessageMediator` inside handlers, pipeline stages, and application services, so mediator dependencies stay visible to constructor inspection and static rules such as `LB1003` and `LB1023`. Composition roots, hosting and DI registration helpers, infrastructure and platform contexts, and test assemblies are excluded. See [Service Locator Mediator Resolution](../catalog/analyzers/service-locator-mediator.md).
+
+## Multiple Commands in One Message Handler (LB1036)
+
+LB1036 reports non-command, non-event, non-read-only `IAsyncMessageHandler` or `IMessageHandler` classes whose handle method dispatches more than one independent command commit boundary sequentially or inside a loop through `ICommandMediator` or `ICommandBatchMediator`. Mutually exclusive `if`/`else` branches, guard-clause early returns, and `switch` cases are not reported. The rule reports only when `litebus_forbid_multiple_commands_per_scope` is `true`, pairing at build time with `CommandModuleBuilder.ForbidMultipleCommandsPerScope()`.
+
+```ini
+# .editorconfig
+[*.cs]
+litebus_forbid_multiple_commands_per_scope = true
+```
+
+Use `ICommandBatchMediator` when multiple commands must commit in one atomic transaction, or coordinate separate commits asynchronously through the outbox or a saga.
 
 ## Contract Registration Split (LB1007 vs LB1017)
 

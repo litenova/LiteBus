@@ -498,4 +498,69 @@ public sealed class QueryHandlerImpurityAnalyzerTests
             "GetUserQueryHandler",
             "LiteBus.Commands.Abstractions.ICommandMediator");
     }
+
+    /// <summary>
+    ///     Verifies that a messaging handler for an <c>IReadOnlyMessage</c> injecting <c>ICommandMediator</c> or
+    ///     <c>ICommandBatchMediator</c> produces LB1003.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReadOnlyMessageHandlerWithCommandMediator_ProducesDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              public sealed record ReadEntitlementsMessage(string Id) : IReadOnlyMessage, IProducesResult<string>;
+
+                              public sealed class ReadEntitlementsHandler : IAsyncMessageHandler<ReadEntitlementsMessage, string>
+                              {
+                                  public ReadEntitlementsHandler(ICommandMediator {|#0:commands|})
+                                  {
+                                  }
+
+                                  public Task<string> HandleAsync(ReadEntitlementsMessage message, CancellationToken cancellationToken = default)
+                                      => Task.FromResult("ok");
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyDiagnosticAsync<QueryHandlerImpurityAnalyzer>(
+            source,
+            DiagnosticDescriptors.QueryHandlerImpurity,
+            0,
+            "ReadEntitlementsHandler",
+            "LiteBus.Commands.Abstractions.ICommandMediator");
+    }
+
+    /// <summary>
+    ///     Verifies that a messaging handler for an <c>IReadOnlyMessage</c> injecting <c>IMessageMediator</c> or
+    ///     <c>IQueryMediator</c> produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task ReadOnlyMessageHandlerWithQueryAndMessageMediators_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Messaging.Abstractions;
+                              using LiteBus.Queries.Abstractions;
+
+                              public sealed record ReadEntitlementsMessage(string Id) : IReadOnlyMessage, IProducesResult<string>;
+
+                              public sealed class ReadEntitlementsHandler : IAsyncMessageHandler<ReadEntitlementsMessage, string>
+                              {
+                                  public ReadEntitlementsHandler(IQueryMediator queries, IMessageMediator messages)
+                                  {
+                                  }
+
+                                  public Task<string> HandleAsync(ReadEntitlementsMessage message, CancellationToken cancellationToken = default)
+                                      => Task.FromResult("ok");
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyNoDiagnosticsAsync<QueryHandlerImpurityAnalyzer>(source);
+    }
 }

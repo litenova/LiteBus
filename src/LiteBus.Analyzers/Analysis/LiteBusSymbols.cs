@@ -18,6 +18,7 @@ internal static class LiteBusSymbols
     internal static readonly ImmutableArray<string> ImpureDependencyMetadataNames =
     [
         "LiteBus.Commands.Abstractions.ICommandMediator",
+        "LiteBus.Commands.Abstractions.ICommandBatchMediator",
         "LiteBus.Events.Abstractions.IEventMediator",
         "LiteBus.Queries.Abstractions.IQueryMediator",
         "LiteBus.Inbox.Abstractions.IInbox",

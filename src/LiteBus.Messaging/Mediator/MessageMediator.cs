@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Runtime.Abstractions;
 using ExecutionContext = LiteBus.Messaging.Contexts.Execution.ExecutionContext;
@@ -223,6 +224,60 @@ internal sealed class MessageMediator : IMessageMediator
             ownedScope?.Dispose();
             throw;
         }
+    }
+
+    /// <inheritdoc />
+    public Task MediateAsync(
+        object message,
+        MessageMediationSettings? messageMediationSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SingleMessageDispatch.MediateAsync(this, message, messageMediationSettings, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<TMessageResult> MediateAsync<TMessageResult>(
+        IProducesResult<TMessageResult> message,
+        MessageMediationSettings? messageMediationSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SingleMessageDispatch.MediateAsync(this, message, messageMediationSettings, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<MediationResult> TryMediateAsync(
+        object message,
+        MessageMediationSettings? messageMediationSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SingleMessageDispatch.TryMediateAsync(this, message, messageMediationSettings, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<MediationResult<TMessageResult>> TryMediateAsync<TMessageResult>(
+        IProducesResult<TMessageResult> message,
+        MessageMediationSettings? messageMediationSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SingleMessageDispatch.TryMediateAsync(this, message, messageMediationSettings, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public IAsyncEnumerable<TMessageResult> StreamAsync<TMessageResult>(
+        IStreamMessage<TMessageResult> message,
+        MessageMediationSettings? messageMediationSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SingleMessageDispatch.StreamAsync(this, message, messageMediationSettings, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<MediationDecision> EvaluateAsync(
+        object message,
+        MessageMediationSettings? messageMediationSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        return SingleMessageDispatch.EvaluateAsync(this, message, messageMediationSettings, cancellationToken);
     }
 
     /// <summary>

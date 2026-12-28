@@ -424,4 +424,17 @@ public static class DiagnosticDescriptors
         DiagnosticSeverity.Warning,
         true,
         description: "Resolving ICommandMediator, IQueryMediator, IEventMediator, or IMessageMediator from IServiceProvider hides dependencies and bypasses static composition checks. Inject the mediator through the constructor instead.");
+
+    /// <summary>
+    ///     Reports a non-command message handler that dispatches more than one independent command commit boundary
+    ///     along one execution path.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor MultipleCommandsInMessageHandler = new(
+        DiagnosticIds.MultipleCommandsInMessageHandler,
+        "Avoid dispatching multiple commands in one message handler",
+        "Message handler '{0}' dispatches more than one command through '{1}'. Each command commits independently; use ICommandBatchMediator for one atomic commit or coordinate separate commits through the outbox or a saga.",
+        "LiteBus.Handlers",
+        DiagnosticSeverity.Warning,
+        true,
+        description: "A boundary or adapter message handler has no unit of work of its own. Dispatching more than one independent command or dispatching a command inside a loop commits each command separately, leaving partial writes if a later command fails. Set litebus_forbid_multiple_commands_per_scope = true in .editorconfig alongside CommandModuleBuilder.ForbidMultipleCommandsPerScope().");
 }

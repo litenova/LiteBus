@@ -89,12 +89,18 @@ internal sealed class LiteBusKnownSymbols
         IStreamQuery = ResolveAndTrack(compilation, "LiteBus.Queries.Abstractions.IStreamQuery`1");
         IEvent = ResolveAndTrack(compilation, "LiteBus.Events.Abstractions.IEvent");
         IProducesResult = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IProducesResult`1");
+        IStreamMessage = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IStreamMessage`1");
+        IReadOnlyMessage = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IReadOnlyMessage");
 
         ICommandHandler = ResolveAndTrack(compilation, "LiteBus.Commands.Abstractions.ICommandHandler`1");
         ICommandHandlerWithResult = ResolveAndTrack(compilation, "LiteBus.Commands.Abstractions.ICommandHandler`2");
         IQueryHandler = ResolveAndTrack(compilation, "LiteBus.Queries.Abstractions.IQueryHandler`2");
         IStreamQueryHandler = ResolveAndTrack(compilation, "LiteBus.Queries.Abstractions.IStreamQueryHandler`2");
         IEventHandler = ResolveAndTrack(compilation, "LiteBus.Events.Abstractions.IEventHandler`1");
+        IAsyncMessageHandler = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1");
+        IAsyncMessageHandlerWithResult = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`2");
+        IMessageHandlerWithResult = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageHandler`2");
+        IStreamMessageHandler = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IStreamMessageHandler`2");
         IMessagePreHandler = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessagePreHandler`1");
         IMessagePostHandler = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessagePostHandler`1");
         IMessagePostHandlerWithResult = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessagePostHandler`2");
@@ -155,6 +161,7 @@ internal sealed class LiteBusKnownSymbols
         IDomainEventTranslator = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IDomainEventTranslator`1");
 
         ICommandMediator = ResolveAndTrack(compilation, "LiteBus.Commands.Abstractions.ICommandMediator");
+        ICommandBatchMediator = ResolveAndTrack(compilation, "LiteBus.Commands.Abstractions.ICommandBatchMediator");
         IEventMediator = ResolveAndTrack(compilation, "LiteBus.Events.Abstractions.IEventMediator");
         IQueryMediator = ResolveAndTrack(compilation, "LiteBus.Queries.Abstractions.IQueryMediator");
         IMessageMediator = ResolveAndTrack(compilation, "LiteBus.Messaging.Abstractions.IMessageMediator");
@@ -258,6 +265,16 @@ internal sealed class LiteBusKnownSymbols
     internal INamedTypeSymbol? IProducesResult { get; }
 
     /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IStreamMessage&lt;TMessageResult&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IStreamMessage { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IReadOnlyMessage</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IReadOnlyMessage { get; }
+
+    /// <summary>
     ///     Gets <c>LiteBus.Commands.Abstractions.ICommandHandler&lt;TCommand&gt;</c>, when referenced.
     /// </summary>
     internal INamedTypeSymbol? ICommandHandler { get; }
@@ -281,6 +298,26 @@ internal sealed class LiteBusKnownSymbols
     ///     Gets <c>LiteBus.Events.Abstractions.IEventHandler&lt;TEvent&gt;</c>, when referenced.
     /// </summary>
     internal INamedTypeSymbol? IEventHandler { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IAsyncMessageHandler&lt;TMessage&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IAsyncMessageHandler { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IAsyncMessageHandler&lt;TMessage, TMessageResult&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IAsyncMessageHandlerWithResult { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IMessageHandler&lt;TMessage, TMessageResult&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IMessageHandlerWithResult { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Messaging.Abstractions.IStreamMessageHandler&lt;TMessage, TMessageResult&gt;</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? IStreamMessageHandler { get; }
 
     /// <summary>
     ///     Gets <c>LiteBus.Messaging.Abstractions.IMessagePreHandler&lt;TMessage&gt;</c>, when referenced.
@@ -546,6 +583,11 @@ internal sealed class LiteBusKnownSymbols
     ///     Gets <c>LiteBus.Commands.Abstractions.ICommandMediator</c>, when referenced.
     /// </summary>
     internal INamedTypeSymbol? ICommandMediator { get; }
+
+    /// <summary>
+    ///     Gets <c>LiteBus.Commands.Abstractions.ICommandBatchMediator</c>, when referenced.
+    /// </summary>
+    internal INamedTypeSymbol? ICommandBatchMediator { get; }
 
     /// <summary>
     ///     Gets <c>LiteBus.Events.Abstractions.IEventMediator</c>, when referenced.

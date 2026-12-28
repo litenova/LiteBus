@@ -70,6 +70,8 @@ public sealed class AsyncBroadcastMediationStrategy<TMessage> : IMessageMediatio
         ArgumentNullException.ThrowIfNull(messageDependencies);
         ArgumentNullException.ThrowIfNull(executionContext);
 
+        executionContext.Data.Set(new BroadcastExecutionMarker());
+
         var executionTaskOfAllHandlers = Task.CompletedTask;
         var startedAt = Stopwatch.GetTimestamp();
         using var activity = MediationTelemetry.StartMediation(message.GetType());

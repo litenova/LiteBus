@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Pipeline;
@@ -181,14 +182,33 @@ public sealed class SingleAsyncHandlerMediationStrategy<TMessage> : IMessageMedi
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            // Resolution failures, idempotency misconfiguration, and application-thrown refusals bypass the error
-            // stage, but completion must not observe Succeeded for a mediation that threw. An ending already
-            // recorded, such as a refusal the pre stages decided, keeps what it recorded: only a mediation with no
-            // recorded failure is marked Failed here.
+            // Resolution failures, idempotency misconfiguration, and escaped refusals bypass the error stage, but
+            // completion must not observe Succeeded for a mediation that threw. An ending already recorded, such as
+            // a refusal the pre stages decided, keeps what it recorded. An escaped refusal from a delegated mediation
+            // or from the handler itself records Denied or Invalid so telemetry and completion classify it accurately.
             if (failure is null)
             {
-                outcome = MediationOutcome.Failed;
-                failure = e;
+                if (e is LiteBusMessageDeniedException denied)
+                {
+                    outcome = MediationOutcome.Denied;
+                    reason = denied.Reason ?? denied.Message;
+                    code = denied.Code;
+                    failure = denied;
+                }
+                else if (e is LiteBusMessageInvalidException invalid)
+                {
+                    outcome = MediationOutcome.Invalid;
+                    reason = invalid.Failures.Count > 0
+                        ? string.Join("; ", invalid.Failures.Select(static f => f.ToString()))
+                        : invalid.Message;
+                    code = invalid.Failures.Count == 1 ? invalid.Failures[0].Code : null;
+                    failure = invalid;
+                }
+                else
+                {
+                    outcome = MediationOutcome.Failed;
+                    failure = e;
+                }
             }
 
             throw;

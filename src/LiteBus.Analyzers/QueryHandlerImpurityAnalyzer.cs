@@ -47,7 +47,16 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
 
-        if (symbols.IQueryHandler is null && symbols.IStreamQueryHandler is null)
+        var hasReadOnlyHandlerContract =
+            symbols.IQueryHandler is not null ||
+            symbols.IStreamQueryHandler is not null ||
+            (symbols.IReadOnlyMessage is not null &&
+             (symbols.IAsyncMessageHandler is not null ||
+              symbols.IAsyncMessageHandlerWithResult is not null ||
+              symbols.IMessageHandlerWithResult is not null ||
+              symbols.IStreamMessageHandler is not null));
+
+        if (!hasReadOnlyHandlerContract)
         {
             return;
         }
@@ -122,11 +131,12 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     }
 
     /// <summary>
-    ///     Determines whether the handler type implements a supported query handler interface.
+    ///     Determines whether the handler type implements a query handler or a messaging handler for a read-only
+    ///     message.
     /// </summary>
     /// <param name="handlerType">The handler type symbol.</param>
     /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the type implements a supported query handler interface.</returns>
+    /// <returns><see langword="true" /> when the type handles a query or <c>IReadOnlyMessage</c>.</returns>
     private static bool ImplementsAnyQueryHandler(INamedTypeSymbol handlerType, LiteBusKnownSymbols symbols)
     {
         foreach (var candidate in handlerType.AllInterfaces)
@@ -144,9 +154,34 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
             {
                 return true;
             }
+
+            if (candidate.TypeArguments.Length > 0 &&
+                IsMessagingMainHandlerContract(original, symbols) &&
+                CommandHandlerAnalysis.IsReadOnlyMessage(candidate.TypeArguments[0], symbols))
+            {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     Determines whether the open generic interface definition is a messaging-level main handler contract.
+    /// </summary>
+    /// <param name="interfaceDefinition">The open generic interface definition to test.</param>
+    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
+    /// <returns><see langword="true" /> when the interface is a messaging-level main handler contract.</returns>
+    private static bool IsMessagingMainHandlerContract(INamedTypeSymbol interfaceDefinition, LiteBusKnownSymbols symbols)
+    {
+        return (symbols.IAsyncMessageHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IAsyncMessageHandler)) ||
+               (symbols.IAsyncMessageHandlerWithResult is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IAsyncMessageHandlerWithResult)) ||
+               (symbols.IMessageHandlerWithResult is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IMessageHandlerWithResult)) ||
+               (symbols.IStreamMessageHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IStreamMessageHandler));
     }
 
     /// <summary>
