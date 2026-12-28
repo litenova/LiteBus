@@ -14,29 +14,29 @@ Find package inventories, registration recipes, and feature-specific detail in `
 
 ## XML documentation (required)
 
-Document every C# construct under `src/` with XML documentation comments (`///`), including `private` and `internal` members. This rule covers both the shipping libraries that consumers reference and the internal implementation details that agents maintain.
+Document every public and protected C# API construct under `src/` with XML documentation comments (`///`). Write XML comments for someone calling or implementing the API through IntelliSense without reading the source. Do not add ceremonial `///` comments on `private` fields, `private` members, or `internal` implementation types merely to satisfy a linter; use concise `//` comments inside implementations only for non-obvious invariants, lock ordering, or edge cases.
 
 ### What must be documented
 
 | Construct | Required tags |
 |-----------|----------------|
 | Namespace | Not required (no XML on namespace declarations) |
-| Type (`class`, `struct`, `record`, `interface`, `enum`, `delegate`) | `<summary>`; add `<remarks>` when the behavior is not obvious |
-| Public / internal / protected members | `<summary>`; `<param>` per parameter; `<returns>` when not void; `<typeparam>` per type parameter |
-| Private members | `<summary>` at minimum; add `<param>` / `<returns>` / `<typeparam>` when the member has parameters, a return value, or type parameters |
-| Private and internal fields | `<summary>` that describes the role and lifetime |
-| Explicit interface implementations | `<inheritdoc />` or an explicit `<summary>` |
-| Constructors | `<summary>`; `<param>` for each parameter |
-| Properties | `<summary>`; `<value>` when the meaning of the value is not obvious from the name |
+| Public / protected type (`class`, `struct`, `record`, `interface`, `enum`, `delegate`) | `<summary>` stating the role and key invariant; add `<remarks>` for caller-facing guarantees; add `<example>` on headline entry interfaces and builders |
+| Public / protected members | `<summary>`; `<param>` per parameter with constraints; `<returns>` when not void; `<typeparam>` per type parameter; `<exception>` for every caller-facing exception |
+| Public / protected properties | `<summary>`; `<value>` with the default value and unit on options and settings types |
+| Public / protected constructors | `<summary>`; `<param>` per parameter |
+| Explicit interface implementations | `<inheritdoc />` or an explicit `<summary>` when behavior narrows or differs |
+| Private / internal members and fields | Optional; keep `//` or `///` only where a non-obvious invariant or contract matters |
 
-### Style (match existing LiteBus packages)
+### Voice and style
 
-- Indent summary text by four spaces after the opening tag, as the current public API docs do.
-- Use `<see cref="TypeName" />` for references to types and members in this solution.
-- Use `<see langword="null" />`, `<see langword="true" />`, and `<see langword="false" />` when the text refers to those values.
-- Write summaries as complete sentences.
-- Do not document auto-generated designer or assembly attribute boilerplate.
-- Replace a member-level `//` comment with `///` when the comment documents that member. Keep `//` only for notes about the algorithm inside method bodies.
+- Match the repository prose voice: plain, literal, present-tense, active sentences. No promotional adjectives (`seamless`, `powerful`, `modern`) and no hedging (`simply`, `just`, `easily`).
+- State what the API does and enforces directly. Avoid vacuous openers such as `"Represents a..."`, `"Provides a..."`, `"Initializes a new instance of..."`, or `"Gets or sets..."` unless the phrase adds meaning.
+- Keep `<remarks>` focused on caller-facing guarantees (ordering, thread safety, lifetime, cancellation, refusal vs exception, and defaults). Put architecture essays and design history in Markdown documentation, not inside IntelliSense `<remarks>`.
+- Put usage snippets inside `<example><code>...</code></example>`, never bare `<code>` blocks inside `<remarks>`.
+- Indent summary text by four spaces after `/// ` (`///     `), matching existing LiteBus packages.
+- Use `<see cref="TypeName" />` for type and member references, `<c>...</c>` for literals or external symbols, and `<see langword="null" />`, `<see langword="true" />`, and `<see langword="false" />`.
+- Do not add file header blocks such as `// <copyright>` or license banners.
 
 ### Examples
 
@@ -48,33 +48,21 @@ Document every C# construct under `src/` with XML documentation comments (`///`)
 /// <param name="name">The stable contract name stored in persisted envelopes.</param>
 /// <param name="version">The positive contract version stored with the payload.</param>
 /// <returns>The registry so module builders can chain registrations.</returns>
+/// <exception cref="ArgumentException"><paramref name="name" /> is blank.</exception>
+/// <exception cref="ArgumentOutOfRangeException"><paramref name="version" /> is less than 1.</exception>
 IMessageContractRegistry Register<TMessage>(string name, int version = 1)
     where TMessage : notnull;
-
-/// <summary>
-///     Gets the message registry used to register handlers and message types.
-/// </summary>
-private readonly IMessageRegistry _messageRegistry;
-```
-
-```csharp
-/// <summary>
-///     Links newly discovered handler descriptors to committed message descriptors.
-/// </summary>
-/// <param name="newDescriptors">The handler descriptors to link.</param>
-private void LinkHandlersToCommittedMessages(IList<IHandlerDescriptor> newDescriptors)
 ```
 
 ### Out of scope
 
-- Unless a task explicitly says otherwise, `benchmarks/` code does not need to follow documentation rules.
-- Do not add an XML comment that restates the identifier without adding meaning. For example, `/// <summary>Gets the count.</summary>` on `Count` is acceptable, but `/// <summary>Count.</summary>` is not.
-- Do not add file header blocks such as `// <copyright>` or license banners. LiteBus uses per-member `///` documentation only.
+- Unless a task explicitly says otherwise, `benchmarks/` code does not need XML documentation.
+- Do not add an XML comment that restates the identifier without adding meaning (such as `/// <param name="cancellationToken">The cancellation token.</param>`).
 
 ### Tests and samples
 
-- Document `tests/` and `samples/` code with XML comments on public types and members in test helpers, shared fixtures, and sample host entry points. Private test methods and nested types do not need `///` unless a task says otherwise.
-- The `tests/.editorconfig` and `samples/.editorconfig` files enable StyleCop documentation warnings.
+- Document public types and members in shared test helpers (`LiteBus.Testing.*`, `LiteBus.Storage.Testing`, `LiteBus.Transport.Testing`) with XML comments. Private test methods, fixtures, and internal sample types do not need `///`.
+- The `tests/.editorconfig` and `samples/.editorconfig` files control StyleCop rules outside `src/`.
 
 ### Verification
 
@@ -84,7 +72,7 @@ After editing `src/`, run this build:
 dotnet build LiteBus.slnx
 ```
 
-`src/Directory.Build.props` references `StyleCop.Analyzers`. Fix documentation analyzer warnings (SA1600 through SA1629) before finishing a documentation task. File header rules (SA1633 and related) stay disabled. See Code style and analyzers for the full analyzer inventory on `src/`, `tests/`, and `samples/`.
+`src/Directory.Build.props` references `StyleCop.Analyzers`, and `stylecop.json` enforces documentation rules (SA1600 through SA1629) on public and protected surfaces (`documentExposedElements: true`, `documentInterfaces: true`) with private and internal documentation enforcement disabled. File header rules (SA1633 and related) stay disabled. See Code style and analyzers for the full analyzer inventory on `src/`, `tests/`, and `samples/`.
 
 ## Code style and analyzers
 

@@ -137,9 +137,9 @@ public sealed record RetryOptions
     /// <returns>The ladder entry for the attempt, jittered when <see cref="UseJitter" /> is set.</returns>
     /// <exception cref="InvalidOperationException"><see cref="Delays" /> is empty.</exception>
     /// <remarks>
-    ///     Attempts past the end of the ladder repeat the last entry. Jitter still applies, because a ladder shared by
-    ///     many messages retried at once has the same retry-storm problem a curve does, but it is bounded by the entry
-    ///     rather than by <see cref="MaxDelay" />.
+    ///     Attempts past the end of the ladder repeat the last entry. When <see cref="UseJitter" /> is
+    ///     <see langword="true" />, the returned delay varies within plus or minus 20% of the selected ladder entry
+    ///     (factor <c>0.8</c> to <c>1.2</c>) and is not clamped by <see cref="MaxDelay" />.
     /// </remarks>
     private TimeSpan CalculateScheduledDelay(int attemptCount)
     {
