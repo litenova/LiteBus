@@ -1,6 +1,6 @@
-# Processor, Retry, Dispatch, and Cleanup Defaults
+# Options and Defaults Reference
 
-Inbox and outbox processors, retry policies, immediate dispatch, and retention cleanup each read their behavior from an options type. This page lists every property of those types, its default, and what changes when you set it, so sizing and upgrade decisions have one record to check. It assumes you register the processors from [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md).
+Inbox and outbox processors, retry policies, immediate dispatch, and retention cleanup each read their behavior from an options type. This page lists every property of those types, its default, and what changes when you set it, so sizing and upgrade decisions have one record to check. It assumes you register the processors from [Durable Inbox](../durable-messaging/inbox.md) and [Transactional Outbox](../durable-messaging/outbox.md).
 
 A unit test in `tests/LiteBus.Extensions.UnitTests/Documentation` reads every table on this page and compares each default with a new instance of the matching options type, so the tables cannot drift from source.
 
@@ -14,7 +14,7 @@ Namespace `LiteBus.Inbox.Abstractions`. Set through `inbox.UseProcessorOptions(.
 | `LeaseDuration` | `00:01:00` (1 minute) | A longer lease tolerates slow handlers but delays reclaim of rows whose worker crashed without releasing them. `LeaseHeartbeatInterval` must stay at or below half of this value. |
 | `Retry` | `new RetryOptions()` | Replaces the retry policy applied after dispatch failures. See [`RetryOptions`](#retryoptions). |
 | `LeaseOwner` | `null` (generated owner) | An explicit owner names the instance on leased rows for operations tooling. When omitted, the processor builds one from machine name, process id, and a random suffix, and still appends a session suffix that fences stale sessions. |
-| `DispatcherConcurrency` | `1` | More workers dispatch one pass in parallel, which raises throughput but makes arrival order non-deterministic. Keep `1` when downstream consumers are sensitive to order; see [Ordering and Concurrency Guarantees](../reliable-messaging/ordering.md). Must be greater than zero. |
+| `DispatcherConcurrency` | `1` | More workers dispatch one pass in parallel, which raises throughput but makes arrival order non-deterministic. Keep `1` when downstream consumers are sensitive to order; see [Ordering and Paged Fan-Out](../durable-messaging/ordering-and-fan-out.md). Must be greater than zero. |
 | `LeaseHeartbeatInterval` | `00:00:15` (15 seconds) | A shorter interval renews leases more often at the cost of more store writes. `00:00:00` disables renewal, so a dispatch slower than the lease loses it. Must stay at or below half of `LeaseDuration`. |
 | `TenantId` | `null` (all tenants) | Set to lease only that tenant partition, so one processor instance serves one tenant. |
 | `HonorShutdownTokenOnPersist` | `false` | `true` lets shutdown cancel terminal persist calls, which stops faster but risks a duplicate execution when the persist never lands. `false` delays shutdown instead. |
@@ -30,7 +30,7 @@ Namespace `LiteBus.Outbox.Abstractions`. Set through `outbox.UseProcessorOptions
 | `LeaseDuration` | `00:01:00` (1 minute) | A longer lease tolerates slow brokers but delays reclaim of rows whose publisher crashed without releasing them. `LeaseHeartbeatInterval` must stay at or below half of this value. |
 | `Retry` | `new RetryOptions()` | Replaces the retry policy applied after dispatch failures. See [`RetryOptions`](#retryoptions). |
 | `LeaseOwner` | `null` (generated owner) | An explicit owner names the instance on leased rows for operations tooling. When omitted, the processor builds one from machine name, process id, and a random suffix, and still appends a session suffix that fences stale sessions. |
-| `DispatcherConcurrency` | `1` | More workers dispatch one pass in parallel, which raises throughput but makes arrival order non-deterministic. Keep `1` when downstream consumers are sensitive to order; see [Ordering and Concurrency Guarantees](../reliable-messaging/ordering.md). Must be greater than zero. |
+| `DispatcherConcurrency` | `1` | More workers dispatch one pass in parallel, which raises throughput but makes arrival order non-deterministic. Keep `1` when downstream consumers are sensitive to order; see [Ordering and Paged Fan-Out](../durable-messaging/ordering-and-fan-out.md). Must be greater than zero. |
 | `LeaseHeartbeatInterval` | `00:00:15` (15 seconds) | A shorter interval renews leases more often at the cost of more store writes. `00:00:00` disables renewal, so a dispatch slower than the lease loses it. Must stay at or below half of `LeaseDuration`. |
 | `TenantId` | `null` (all tenants) | Set to lease only that tenant partition, so one processor instance serves one tenant. |
 | `HonorShutdownTokenOnPersist` | `false` | `true` lets shutdown cancel terminal persist calls, which stops faster but risks a duplicate publication when the persist never lands. `false` delays shutdown instead. |
@@ -77,7 +77,7 @@ With the defaults, the four retry delays before jitter are 5, 10, 20, and 40 sec
 
 ## `OutboxImmediateDispatchOptions`
 
-Namespace `LiteBus.Outbox.Abstractions`. Set through `outbox.EnableImmediateDispatch(options => ...)`. The values are read once at composition time. See [Immediate Dispatch](../reliable-messaging/immediate-dispatch.md).
+Namespace `LiteBus.Outbox.Abstractions`. Set through `outbox.EnableImmediateDispatch(options => ...)`. The values are read once at composition time. See [Transactional Outbox](../durable-messaging/outbox.md).
 
 | Property | Default | Effect of changing it |
 | --- | --- | --- |
@@ -107,6 +107,6 @@ Namespace `LiteBus.Outbox.Abstractions`. Set through `outbox.EnableCleanup(clean
 
 ## Next
 
-- [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md) processor options
-- [Immediate Dispatch](../reliable-messaging/immediate-dispatch.md)
-- [Production Runbook](runbook.md)
+- [Durable Inbox](../durable-messaging/inbox.md) and [Transactional Outbox](../durable-messaging/outbox.md) processor configuration
+- [Runbook, Troubleshooting, and Performance](runbook-and-troubleshooting.md)
+- [Management Endpoints and Message States](management-endpoints.md)

@@ -1,90 +1,129 @@
-# Security and Tenancy
+# Security, Encryption, and Tenancy
 
-**Production tier: GA**
+Security settings protect durable payloads at rest and scope processor leases and routing by tenant. The core libraries define the contracts, and your application supplies key material, tenant values, and routing destinations.
 
-LiteBus protects payloads at rest through application-supplied encryptors and scopes processor leases by tenant. The core libraries define the contracts. The application supplies key material and tenant values.
+Prerequisites: a composed inbox or outbox module. See [Tenancy](../policies/tenancy.md) for mediation tenant guards and [Authorization](../policies/authorization.md) for policy checks.
 
-## Packages to Install
+## Why and When to Use
 
-| Package | Role |
-| --- | --- |
-| `LiteBus.Inbox` / `LiteBus.Outbox` | `UsePayloadEncryption`, `UseProcessorOptions` |
-| `LiteBus.DurableMessaging.Abstractions` | `IPayloadEncryptor`, `IContextualPayloadEncryptor`, `TenantScope` |
-| `LiteBus.Transport.Abstractions` | `ITenantRoutingStrategy` for publish routing |
-| Your implementation | Encryptor plus key storage, rotation, and backup |
+Order and payment payloads often carry personal data, pricing, and fulfillment addresses that must not sit in a store table in plaintext. Encryption keeps the payload body opaque at rest while contract name and version stay readable for leasing and routing. Tenant scoping keeps one customer's orders from filling another customer's batches and from publishing to the wrong destination. Enable encryption and tenant isolation when payloads or tenants cross a trust boundary, and keep both off in single-tenant local samples where the store stays on your own machine.
 
-## Payload Encryption
+## Payload Encryption Per Axis
 
-Register an encryptor per axis. Inbox writers, transactional accept paths, and inbox dispatchers resolve `IInboxPayloadProtector`. The outbox resolves `IOutboxPayloadProtector`. The two keys are independent, so each axis can use different key material.
+Register an encryptor per axis, because inbox writers and dispatchers resolve `IInboxPayloadProtector` while the outbox resolves `IOutboxPayloadProtector`, and the two keys stay independent. `IPayloadEncryptor.EncryptAsync` runs before a store write and `DecryptAsync` runs after a store read, before deserialization. Contract name and version remain plaintext in inbox and outbox tables so leasing, routing, and diagnostics keep working while payload bodies stay protected.
 
+The compiled example encrypts with AES-GCM and binds each ciphertext to its durable metadata as associated data:
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Operations/AesGcmPayloadEncryptor.cs#aes-gcm-payload-encryptor -->
 ```csharp
-public sealed class ApplicationPayloadEncryptor : IPayloadEncryptor
+public sealed class AesGcmPayloadEncryptor : IContextualPayloadEncryptor
 {
+    private const int NonceSize = 12;
+    private const int TagSize = 16;
     private readonly byte[] _key;
 
-    public ApplicationPayloadEncryptor(byte[] key)
+    public AesGcmPayloadEncryptor(byte[] key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        _key = key;
+        if (key.Length is not (16 or 24 or 32))
+            throw new ArgumentException("AES-GCM requires a 128-, 192-, or 256-bit key.", nameof(key));
+
+        _key = (byte[]) key.Clone();
     }
 
     public Task<string> EncryptAsync(string plaintext, CancellationToken cancellationToken = default)
-    {
-        throw new NotImplementedException("Encrypt with your key material.");
-    }
+        => Task.FromResult(Protect(plaintext, associatedData: ReadOnlySpan<byte>.Empty));
 
     public Task<string> DecryptAsync(string ciphertext, CancellationToken cancellationToken = default)
+        => Task.FromResult(Unprotect(ciphertext, associatedData: ReadOnlySpan<byte>.Empty));
+
+    public Task<string> EncryptAsync(
+        string plaintext,
+        PayloadProtectionContext context,
+        CancellationToken cancellationToken = default)
     {
-        throw new NotImplementedException("Decrypt with your key material.");
+        ArgumentNullException.ThrowIfNull(plaintext);
+        ArgumentNullException.ThrowIfNull(context);
+        return Task.FromResult(Protect(plaintext, BuildAssociatedData(context)));
     }
+
+    public Task<string> DecryptAsync(
+        string ciphertext,
+        PayloadProtectionContext context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ciphertext);
+        ArgumentNullException.ThrowIfNull(context);
+        return Task.FromResult(Unprotect(ciphertext, BuildAssociatedData(context)));
+    }
+
+    private string Protect(string plaintext, ReadOnlySpan<byte> associatedData)
+    {
+        var plaintextBytes = Encoding.UTF8.GetBytes(plaintext);
+        var nonce = RandomNumberGenerator.GetBytes(NonceSize);
+        var ciphertext = new byte[plaintextBytes.Length];
+        var tag = new byte[TagSize];
+
+        using var aes = new AesGcm(_key, TagSize);
+        aes.Encrypt(nonce, plaintextBytes, ciphertext, tag, associatedData);
+
+        var combined = new byte[NonceSize + TagSize + ciphertext.Length];
+        Buffer.BlockCopy(nonce, 0, combined, 0, NonceSize);
+        Buffer.BlockCopy(tag, 0, combined, NonceSize, TagSize);
+        Buffer.BlockCopy(ciphertext, 0, combined, NonceSize + TagSize, ciphertext.Length);
+
+        return Convert.ToBase64String(combined);
+    }
+
+    private string Unprotect(string ciphertext, ReadOnlySpan<byte> associatedData)
+    {
+        var combined = Convert.FromBase64String(ciphertext);
+        if (combined.Length < NonceSize + TagSize)
+            throw new CryptographicException("Protected payload is truncated.");
+
+        var nonce = combined.AsSpan(0, NonceSize);
+        var tag = combined.AsSpan(NonceSize, TagSize);
+        var cipherBytes = combined.AsSpan(NonceSize + TagSize);
+        var plaintextBytes = new byte[cipherBytes.Length];
+
+        using var aes = new AesGcm(_key, TagSize);
+        aes.Decrypt(nonce, cipherBytes, tag, plaintextBytes, associatedData);
+
+        return Encoding.UTF8.GetString(plaintextBytes);
+    }
+
+    private static byte[] BuildAssociatedData(PayloadProtectionContext context)
+        => Encoding.UTF8.GetBytes($"{context.Axis}|{context.MessageId:N}|{context.ContractName}|{context.ContractVersion}|{context.TenantId ?? string.Empty}");
 }
 ```
 
-`ApplicationPayloadEncryptor` is a placeholder. Implement `EncryptAsync` and `DecryptAsync` with your key vault and algorithm, then register it per axis.
+Register one encryptor instance per axis with separate key material for orders becoming payments and payments becoming fulfillments:
 
 ```csharp
-builder.AddInbox(inbox =>
-{
-    inbox.UsePayloadEncryption(new ApplicationPayloadEncryptor(key));
-    // storage + dispatch...
-});
-
-builder.AddOutbox(outbox =>
-{
-    outbox.UsePayloadEncryption(new ApplicationPayloadEncryptor(key));
-});
+inbox.UsePayloadEncryption(new AesGcmPayloadEncryptor(inboxKey));
+outbox.UsePayloadEncryption(new AesGcmPayloadEncryptor(outboxKey));
 ```
 
-`IPayloadEncryptor` has two methods. `EncryptAsync(string plaintext, CancellationToken)` runs before a store write. `DecryptAsync(string ciphertext, CancellationToken)` runs after a store read, before deserialization. Contract name and version stay plaintext in inbox and outbox tables so leasing, routing, and diagnostics keep working while payload bodies are protected at rest.
+## Contextual Encryption
 
-When ciphertext must not move between rows, implement `IContextualPayloadEncryptor` instead. The envelope factories build a `PayloadProtectionContext` for every write and pass it to the contextual overloads:
+Implement `IContextualPayloadEncryptor` when ciphertext must not move between rows. The envelope factories build a `PayloadProtectionContext` for every write, and the protectors forward the contextual overloads when the registered encryptor implements the contextual interface. Existing `IPayloadEncryptor` implementations keep working because `PayloadProtection` calls the plain methods when no contextual overload exists.
 
 | Field | Value |
 | --- | --- |
-| `MessageId` | The durable message identifier |
-| `ContractName`, `ContractVersion` | The stable contract stored beside the payload |
-| `TenantId` | The tenant identifier stored beside the payload, or null for unscoped messages |
+| `MessageId` | Durable message identifier |
+| `ContractName`, `ContractVersion` | Stable contract stored beside the payload |
+| `TenantId` | Tenant beside the payload, or `null` when unscoped |
 | `Axis` | `inbox` or `outbox` |
 
-Use the context as AEAD associated data so decryption fails when a ciphertext is copied to another message, contract, tenant, or axis. Existing `IPayloadEncryptor` implementations keep working. `PayloadProtection` calls the contextual overloads only when the registered encryptor implements `IContextualPayloadEncryptor`. Otherwise it calls the plain methods.
+Use the context as authenticated associated data so decryption fails when a ciphertext moves to another message, contract, tenant, or axis. The tenant identifier normalizes `null`, empty, and whitespace values to `null`, so use the normalized value when you build associated data.
 
-When the configured encryptor implements `IContextualPayloadEncryptor`, the inbox and outbox protectors forward the contextual overloads. `TenantId` normalizes null, empty, and whitespace values to null so unscoped messages round-trip. Use the normalized value as associated data.
+## Key Rotation and Recovery
 
-## Key Rotation
+Key rotation stays an application responsibility because LiteBus stores ciphertext as opaque text under your encryptor. A common rotation keeps the previous key for reads while new writes use the next key, then re-encrypts stored rows during a maintenance window with your encryptor swapped to the new key. Back up keys before rotation, test the restore procedure on a copy of a store, and treat key loss as data loss for every payload under that key. Keep inbox and outbox keys in separate secret entries so you can rotate or restore one axis without touching the other.
 
-Key rotation is an application responsibility. LiteBus stores ciphertext as opaque bytes, so plan re-encryption or multi-key decrypt outside the framework. A common rotation keeps the previous key for reads while new writes use the next key. It then re-encrypts stored rows during a maintenance window. Key loss is data loss. Back up keys before rotation and document the restore procedure.
+## Tenant Isolation on Envelopes and Leases
 
-## Tenant Lease Isolation
-
-Set `TenantId` on processor options to limit leasing to one tenant partition. The processor carries the value on every lease request. The lease query filters by `tenant_id`.
-
-```csharp
-inbox.UseProcessorOptions(new InboxProcessorOptions { TenantId = "tenant-a" });
-```
-
-A `null` `TenantId` (the default) leases messages for all tenants. Multi-tenant hosts typically run one processor per tenant, each configured with its own `TenantId`. Tenants then drain at their own pace, and a poison message in one tenant never blocks another.
-
-Envelopes carry the tenant on `TenantScope`, with `Unscoped` for single-tenant applications and `Isolated` with an identifier for multi-tenant ones. Set it when the message is written:
+Envelopes carry the tenant on `TenantScope`, with `Unscoped` for single-tenant applications and `Isolated` with an identifier for multi-tenant ones. Set the scope when the message is written:
 
 ```csharp
 await inbox.AcceptAsync(
@@ -93,29 +132,17 @@ await inbox.AcceptAsync(
 
 var metadata = OutboxEnqueueMetadata.Immediate with { Tenant = new TenantScope.Isolated("tenant-a") };
 await outbox.EnqueueAsync(
-    OutboxEnqueueItem<OrderPlacedEvent>.From(@event, metadata),
+    OutboxEnqueueItem<OrderPlacedEvent>.From(orderPlaced, metadata),
     cancellationToken).ConfigureAwait(false);
 ```
 
-Validate the tenant at the API edge and audit the `tenant_id` column. Isolation holds only when every envelope carries the right tenant and every processor filters on it. Stores normalize a missing tenant to the empty string for idempotency scopes and persisted rows (`DurableTenantId.Normalize`), so operator queries must treat null, whitespace, and empty tenant as the same unscoped value.
-
-Tenant lease isolation is separate from publish routing. `ITenantRoutingStrategy.ResolveRoute(tenantId, contractName, topic)` computes the transport route for one envelope at dispatch time. When tenants publish to different destinations, configure it through `TransportOutboxDispatcherOptions.TenantRoutingStrategy`.
-
-## Tenant Identifier Validation
-
-Lease isolation assumes every envelope carries the right tenant. When tenant identifiers follow a stricter shape, such as workspace GUIDs, register the shape once with `ValidateTenant` on the tenancy options:
+Set `TenantId` on processor options to limit leasing to one tenant partition, because the processor carries the value on every lease request and the lease query filters by `tenant_id`:
 
 ```csharp
-registry.AddMessaging(messaging => messaging
-    .UseTenancy(tenancy => tenancy
-        .ValidateTenant(tenantId => Guid.TryParse(tenantId, out _))));
+inbox.UseProcessorOptions(new InboxProcessorOptions { TenantId = "tenant-a" });
 ```
 
-The tenancy guard, the `Tenant()` authorization policy, and tenant sources all consult the one registered validator. A mediation running in a malformed tenant is denied with `tenancy.invalid`, distinct from `tenancy.required`, and an HTTP boundary answers it as an invalid request. With no validator configured, a tenant is accepted when it is not blank. Validation complements edge checks: validate the tenant at the API edge, audit the `tenant_id` column, and register the validator so a malformed value that reaches mediation is denied there too. See [Tenancy](../concepts/tenancy.md#validating-tenant-identifiers).
-
-## Tenant Metadata Probe
-
-`UseTenancy` registers a default tenant metadata provider that answers every tenant with unknown metadata until the application registers its own `ITenantMetadataProvider` over its tenant records. The `litebus.tenancy.metadata` diagnostic probe reports which provider answers: unhealthy when none is registered, degraded while the default answers, and healthy for an application provider. A degraded probe means schedules read occurrences in UTC and per-tenant zones, cultures, and attributes stay unknown. See [Tenancy](../concepts/tenancy.md#reading-tenant-metadata).
+A `null` `TenantId` (the default) leases messages for all tenants. Multi-tenant hosts typically run one processor per tenant, each with its own `TenantId`, so tenants drain at their own pace and a poison payment in one tenant never blocks fulfillment orders in another. Stores normalize a missing tenant to the empty string for idempotency scopes and persisted rows, so operator queries treat `null`, whitespace, and empty tenant as the same unscoped value. Isolation holds only when every envelope carries the right tenant and every processor filters on it.
 
 ## Outbox Per-Tenant Lease Fairness
 
@@ -125,71 +152,60 @@ One processor that leases for all tenants can be filled by one busy tenant. `Out
 outbox.UseProcessorOptions(new OutboxProcessorOptions { MaxLeasedPerTenant = 25 });
 ```
 
-The default is `null`, which leases without a cap. Unscoped envelopes count as one tenant. The processor carries the value to the store as `OutboxLeaseRequest.MaxPerTenant`, and every outbox store honors it. Envelopes past the cap stay pending and are leased by a later call, in the store's usual order, so a cap delays a busy tenant rather than dropping its work.
+The default is `null`, which leases without a cap, and unscoped envelopes count as one tenant. The processor carries the value to the store as `OutboxLeaseRequest.MaxPerTenant`, and envelopes past the cap stay pending for a later lease call in the store order, so a cap delays a busy tenant rather than dropping its work. Use the cap with one shared processor, or run separate per-tenant processors when tenants need fully separate pacing.
 
-Use the cap together with per-tenant processors or instead of them. One processor per tenant isolates pace completely but multiplies connections and pollers. One processor with a cap keeps a single poller while no tenant starves. Either way, the tenant on the envelope decides whose budget the envelope spends, so the same edge validation and `tenant_id` auditing apply.
+## Tenant Identifier Validation and Header Trust
 
-## Mediation Guard Order
+Lease isolation assumes every envelope carries the right tenant, so derive the tenant from the authenticated principal or a server-side mapping at the API edge. Do not accept a tenant identifier from an unsigned request header, query value, or message field and store it as the envelope tenant, because any caller who can set that value can write orders into another tenant. When your edge does read a header, authenticate the request first, map the caller to its tenant on the server, and reject requests whose claimed tenant differs from the mapped tenant.
 
-The authorization guard runs before the tenancy guard. `PolicyAuthorizationGuard<TMessage>` carries the `HandlerPriorities.Authorization` priority (`ReservedFloor + 10`) and `TenancyGuard<TMessage>` carries `HandlerPriorities.Tenancy` (`ReservedFloor + 20`), both stable across releases, so the order does not depend on which call was registered first. A signed-out caller on a tenant route sees the authorization refusal before the tenancy one.
-
-That order is what lets a boundary answer the two denials differently. A signed-out caller is asked to authenticate (401); a signed-in caller without a tenant is refused (403):
+Register the tenant shape once when identifiers follow a stricter form such as workspace GUIDs:
 
 ```csharp
 registry.AddMessaging(messaging => messaging
-    .UseTenancy()
-    .AddAuthorizationPolicies(policies => policies
-        .Add("vaults.post", MessagePolicy.All(
-            MessagePolicy.SignedIn(),
-            MessagePolicy.Tenant(),
-            MessagePolicy.Permission("vaults.post")))));
+    .UseTenancy(tenancy => tenancy
+        .ValidateTenant(tenantId => Guid.TryParse(tenantId, out _))));
 ```
 
-`MessagePolicy.Tenant()` denies with the `tenancy.required` code when the mediation identity carries no tenant, and with `tenancy.invalid` when the tenant is malformed under the registered validator. Putting it inside the policy keeps the full check order in one place: sign-in first, then tenant, then permission. The sign-in check decides 401 versus 403, so it always comes first; the tenant check inside the policy decides before the permission check, so a tenant-less caller sees the tenant refusal rather than a permission one.
+The tenancy guard, the `Tenant()` authorization policy, and tenant sources all consult the one registered validator. A mediation running in a malformed tenant is denied with `tenancy.invalid`, distinct from `tenancy.required` when no tenant is present, and an HTTP boundary answers it as an invalid request. With no validator configured, a tenant is accepted when it is not blank. The `litebus.tenancy.metadata` probe reports degraded while the default metadata provider answers, so register an application `ITenantMetadataProvider` over your tenant records when schedules need per-tenant zones and cultures.
 
-A policy evaluation that cannot be made is a fault, not a refusal: a missing permission lookup, an unknown sign-in instant, a missing decision point, an unregistered condition or window, or an unknown policy name raises `MessageFaultException`, ends the mediation as failed, and maps to a server error (500). Application refusal codes never mask one. See [Authorization Policies](../concepts/authorization-policies.md#allow-deny-and-fault).
+## Tenant Routing at Dispatch
 
-System work inside a tenant passes both guards together. `ExecutionIdentity.For(null, tenantId)` carries no principal and one tenant: it passes `MessagePolicy.System()` and the tenancy position at once. Pair it with `TenancyDeclaration.Required()` on the message and a `System()` policy, and the mediation runs scoped to that tenant with no caller to authorize. A blank tenant maps to the anonymous identity, so only a real tenant scopes the run.
+Tenant lease isolation is separate from publish routing. `ITenantRoutingStrategy.ResolveRoute(tenantId, contractName, topic)` computes the transport route for one envelope at dispatch time, and you set the strategy through `TransportOutboxDispatcherOptions.TenantRoutingStrategy` when tenants publish to different destinations:
 
 ```csharp
-var settings = new CommandMediationSettings
+public sealed class TenantQueueRoutingStrategy : ITenantRoutingStrategy
 {
-    Identity = ExecutionIdentity.For(principal: null, tenantId: "tenant-a")
-};
+    public string ResolveRoute(string? tenantId, string contractName, string? topic)
+        => string.IsNullOrWhiteSpace(tenantId)
+            ? contractName
+            : $"{contractName}.{tenantId}";
+}
 ```
 
-## Guarantees and Non-Guarantees
+An empty route result fails the dispatch, so return a non-empty destination for every tenant. Keep tenant routing at dispatch separate from lease scoping, because a per-tenant processor still needs the routing strategy to publish each tenant to its own queue or topic.
+
+## Secret and Personal Data Hygiene
+
+| Practice | Reason |
+| --- | --- |
+| Load keys from your secret store at startup | Keys in source or config files leak with the repository |
+| Never log decrypted payloads or key material | Logs outlive the message and reach wider audiences |
+| Log message and correlation identifiers instead | Correlates a failure without exposing order or payment data |
+| Redact payload fields in handler logs | Handler exceptions often carry request data in messages |
+| Back up keys apart from the store backup | A restored store without its keys cannot decrypt payloads |
+
+## Guarantees and Limits
 
 | Guaranteed | Not guaranteed |
 | --- | --- |
-| Encrypted payloads stored as opaque bytes at rest | Key rotation or recovery without application key management |
-| Tenant filter applied in lease SQL when `TenantId` is set on processor options | Cross-tenant isolation when an envelope or a lease request carries the wrong tenant |
-| At most `MaxLeasedPerTenant` envelopes of one tenant per outbox lease when set | Per-tenant pace when the cap is unset and one tenant fills every batch |
+| Encrypted payloads stored as opaque text at rest | Key rotation or recovery without application key management |
+| Tenant filter applied in the lease query when `TenantId` is set | Isolation when an envelope or lease request carries the wrong tenant |
+| At most `MaxLeasedPerTenant` envelopes per tenant per lease when set | Per-tenant pacing when the cap is unset and one tenant fills every batch |
 | Contract names stay plaintext for routing and diagnostics | Payload confidentiality before `UsePayloadEncryption` is registered |
-| Authorization refusal reported before the tenancy refusal for a signed-out caller | Tenant-before-permission order without `Tenant()` inside the policy |
 | Malformed tenant denied with `tenancy.invalid` when a validator is registered | Tenant format checking without a registered validator |
-| `litebus.tenancy.metadata` probe reporting which metadata provider answers | Per-tenant zones while the default provider answers |
 
-## Operations
+## Next
 
-| Risk | Mitigation |
-| --- | --- |
-| Key loss | Backup keys. Document rotation and restore procedures |
-| Wrong tenant on accept | Validate tenant at API edge. Audit `tenant_id` column |
-| Malformed tenant reaching mediation | Register the shape with `ValidateTenant` so the guard denies it with `tenancy.invalid` |
-| Cleartext in logs | Do not log decrypted payloads. Use correlation IDs |
-
-## Tests
-
-| Scenario | Location |
-| --- | --- |
-| Encrypted payload round-trip, dispatcher decryption, and rotated key rings | `LiteBus.Enterprise.UnitTests.PayloadEncryptionTests` |
-| Inbox and outbox lease requests filtered by tenant id | `LiteBus.Enterprise.UnitTests.TenantLeaseFilterTests` |
-
-## Related Pages
-
-* [Inbox](../reliable-messaging/inbox.md), [Outbox](../reliable-messaging/outbox.md)
-* [Tenancy](../concepts/tenancy.md), [Execution Context](../concepts/execution-context.md)
-* [Authorization Policies](../concepts/authorization-policies.md), [Authorization Declarations](../concepts/authorization-declarations.md)
-* [Production Runbook](runbook.md)
-* [Management Endpoints](management-endpoints.md)
+- [Tenancy](../policies/tenancy.md) -- apply mediation tenant guards and metadata providers.
+- [Management Endpoints and Message States](management-endpoints.md) -- query rows by tenant through the filter fields.
+- [Diagnostics, Health Checks, and Telemetry](diagnostics-and-health.md) -- read the tenancy metadata probe result.

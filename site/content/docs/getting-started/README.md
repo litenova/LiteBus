@@ -1,20 +1,18 @@
 # Getting Started
 
-LiteBus routes commands, queries, and events to handlers in a .NET application. This guide starts from an empty project and ends with a working command, query, and event. You install the adapter packages, register the modules once, and send each message type through its mediator.
+This guide registers LiteBus and sends a command, a query, and an event. You install the provider packages, register the modules once, and send each message through its mediator. The examples use orders and payments so you can map each step to a workflow your service already owns.
 
-> **This page is for** developers who know C# and want a working command, query, and event.
->
-> **After reading it** you can register LiteBus and send a command, a query, and an event. The [Cheat Sheet](cheat-sheet.md) keeps the same APIs on one page.
+Prerequisites: the .NET 10 or .NET 11 SDK and a console or web project. The runnable [Sample Application](sample-application.md) shows the same registration in a complete program.
 
-If you come from MediatR, read [LiteBus vs. MediatR](../migration/mediatr-differences.md) first. The concepts are similar, but the registration and handler interfaces differ.
+## Why and When to Use
 
-## 1. Install Packages
+You use mediation when validation, authorization, or another pipeline step must run for every command, query, or event from one central place. Direct calls remain the right tool for private helpers inside one component.
 
-The core runtime works with any DI container. An adapter package connects it to Microsoft.Extensions.DependencyInjection or Autofac. Install the adapter package for each module you use. Each adapter package pulls in its module and the messaging core transitively, so you do not list those separately.
+You add durable messaging at the point where a command or event must survive a process restart or publish after a database commit. In-process mediation persists nothing, so treat durability as a separate registration step later in this guide.
 
-The `LiteBus` meta-package includes inbox and outbox core orchestration, but not storage, dispatch, or AMQP transport. When you need durability, add a storage package (for example `LiteBus.Inbox.Storage.PostgreSql`) and a dispatch package (for example `LiteBus.Inbox.Dispatch.InProcess`). Optionally, add processor hosting through `EnableInboxProcessor()` or `EnableOutboxProcessor()`. See [Reliable Messaging](../reliable-messaging/README.md).
+## Install Packages
 
-### Microsoft.Extensions.DependencyInjection
+The core runtime works with any dependency injection container. An adapter package connects the runtime to Microsoft.Extensions.DependencyInjection or Autofac. Install the adapter package for each semantic module you use, and each adapter pulls in its module and the messaging core.
 
 ```bash
 dotnet add package LiteBus.Commands.Extensions.Microsoft.DependencyInjection
@@ -22,15 +20,13 @@ dotnet add package LiteBus.Queries.Extensions.Microsoft.DependencyInjection
 dotnet add package LiteBus.Events.Extensions.Microsoft.DependencyInjection
 ```
 
-If you use every semantic module, install the convenience meta-package instead:
+If you use every semantic module with Microsoft dependency injection, install the meta-package instead:
 
 ```bash
 dotnet add package LiteBus.Extensions.Microsoft.DependencyInjection
 ```
 
-Each semantic `*.Extensions.Microsoft.DependencyInjection` package pulls in `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection`. That package defines `AddLiteBus` in the `LiteBus.Extensions.Microsoft.DependencyInjection` namespace. `LiteBus.Extensions.Microsoft.DependencyInjection` contains no source files. It bundles the four semantic Microsoft DI extension packages.
-
-### Autofac
+For Autofac, install the matching adapter packages:
 
 ```bash
 dotnet add package LiteBus.Commands.Extensions.Autofac
@@ -38,19 +34,22 @@ dotnet add package LiteBus.Queries.Extensions.Autofac
 dotnet add package LiteBus.Events.Extensions.Autofac
 ```
 
-You do not need all three modules. Install only the modules for the message types your application uses. A read-only service might install only the query module.
+Install only the modules for the message types your application sends. A read-only service needs the query module and can leave the command and event modules uninstalled.
 
-## 2. Register the Modules
+| Required or optional | Failure mode if omitted |
+| --- | --- |
+| Microsoft DI or Autofac adapter | `AddLiteBus` is unavailable at startup. |
+| Semantic module for each message type | Send and publish calls report no handler found. |
+| Contract registration for durable types | Durable dispatch cannot resolve the contract. |
+| Storage adapter for each durable axis | Envelopes have no store to persist in. |
+| Dispatch adapter for each durable axis | Leased envelopes never execute or publish. |
+| Processor enablement | Envelopes accumulate until a processor runs. |
 
-Call `AddLiteBus` once and add messaging. Then add the command, query, and event features you installed. During composition, the module registry validates each `IRequires<TModule>` dependency against the completed graph and builds dependencies before their dependents. The order of the builder callbacks does not change dependency resolution. Semantic modules do not register the messaging core automatically.
+## Register the Modules
 
-Use `RegisterFromAssembly` on the command, query, and event module builders to discover handlers in each assembly. Call it once per assembly on the semantic module that owns those handlers.
+Call `AddLiteBus` once at startup and add messaging first. Then add each semantic module you installed and scan your application assembly on the module that owns each handler type. Registration order across builder callbacks does not change dependency resolution, because the registry validates the completed module graph and builds dependencies before dependents.
 
-`RegisterFromAssembly` on `AddMessaging` registers every applicable construct it finds, including main handlers and all durable contracts in the assembly. Prefer the semantic module scans for handlers, and use the messaging scan for contracts and messaging-level pipeline roles. When both the messaging scan and a semantic scan cover the same assembly, the semantic module registers the handlers for dependency injection with scoped lifetime.
-
-`RegisterFromAssembly` scans an assembly once at startup and records every handler it finds: main handlers, guards, validators, shortcuts, pre-handlers, post-handlers, error handlers, and completion handlers. The messaging scan also reads `[MessageContract]` attributes in the same pass. After scanning, mediation reads cached metadata.
-
-### Microsoft DI (`Program.cs`)
+`RegisterFromAssembly` records main handlers and pipeline contributors such as guards, validators, shortcuts, pre-handlers, context loaders, post-handlers, error handlers, and completion handlers, and registers handlers with scoped lifetime so a handler can receive scoped services from the dispatch scope. Prefer one semantic scan per assembly for handlers, and use a messaging scan for contracts and messaging-level roles. See [Commands](../mediation/commands.md), [Queries and Streaming](../mediation/queries.md), and [Events](../mediation/events.md).
 
 <!-- snippet-source: samples/LiteBus.Sample/Documentation/ModuleRegistrationSnippet.cs#module-registration -->
 ```csharp
@@ -68,253 +67,288 @@ services.AddLiteBus(liteBus =>
 });
 ```
 
-### Autofac
-
-```csharp
-var builder = new ContainerBuilder();
-
-builder.AddLiteBus(builder =>
-{
-    builder.AddMessaging(_ =>
-    {
-    });
-
-    builder.AddCommands(module =>
-        module.RegisterFromAssembly(typeof(Program).Assembly));
-});
-
-var container = builder.Build();
-```
-
-`RegisterFromAssembly` registers handler types with `InstanceLifetime.Scoped`. A handler can therefore receive scoped dependencies such as a `DbContext` from the current dispatch scope.
+Replace `ProcessPaymentCommand` with a type from your application assembly. The Autofac adapter packages expose the same `AddLiteBus` builder shape for a container builder.
 
 ### Log the Composition Summary
 
-`LiteBusCompositionSummary` records what the host composed:
-
-- Message counts per axis.
-- For each open generic handler, how many messages it closed over.
-- Every handler type that covers one message's stage twice (one class implementing both a base and a concrete contract).
-- Whether auditing is enabled, and which trail, actor resolver, and record writer it uses.
-- The declaration policies enforced.
-- The number of composition checks.
-
-Resolve it from the container after the host is built and log it once at startup:
+`LiteBusCompositionSummary` records what the host composed, including message counts per axis, open generic handler coverage, duplicate stage coverage, enforced declaration policies, composition check counts, relaxed safeguards, and cross-assembly handler name collisions. Resolve the summary after the host builds and log it once at startup:
 
 ```csharp
 var summary = app.Services.GetRequiredService<LiteBusCompositionSummary>();
 app.Logger.LogInformation("{Summary}", summary.ToString());
 ```
 
-The summary is filled in after every module has built. Resolving it during composition returns an empty summary. The open generic line is the reason to log it. A handler found by assembly scanning inserts a pipeline stage into every message it fits, and the summary reports that reach as a count that changes when the message set changes.
+Resolving the summary during composition returns an empty summary, because modules fill it in while they build. The open generic line matters during development, because adding one handler file to a scanned assembly inserts a pipeline stage into every message that handler fits.
 
 ### Set the Clock and the Serializer
 
-The messaging builder holds two cross-cutting decisions. `UseTimeProvider` overrides the clock for deterministic tests. When you omit it, the builder uses `TimeProvider.System`.
+The messaging builder holds the clock and the payload serializer. `UseTimeProvider` overrides the clock with your `TimeProvider` instance for deterministic tests, and omitting the call uses `TimeProvider.System`. `UseSerializer<T>` and `UseSerializerInstance` select the `IMessageSerializer` for persisted payloads, and `UseSerializerOptions` sets JSON options for the default serializer. The default serializer is `SystemTextJsonMessageSerializer` with `JsonSerializerDefaults.Web`, which uses camel case property names.
 
-`UseSerializer<T>` and `UseSerializerInstance` select the `IMessageSerializer` that produces and reads persisted payloads. This choice happens at composition time because the serializer defines the wire format of every durable message. The default is `SystemTextJsonMessageSerializer` with `JsonSerializerDefaults.Web` (camel case). Applications whose payloads are read by other systems state the format here rather than inherit it. See [Message Serialization](../catalog/runtime/message-serialization.md).
-
-## 3. Send a Command
-
-A command is an intent to change state. It is handled by exactly one handler and may return a result. Define the command as a record implementing `ICommand<TResult>`, then write the handler.
-
-### 1. Define the Command and Result
+State the serializer at composition when other systems read your durable payloads, because the choice defines the wire format of every stored envelope. The explicit form of the clock choice looks like this:
 
 ```csharp
-public sealed record ProductDto(Guid Id, string Name, decimal Price);
-
-public sealed record CreateProductCommand(string Name, decimal Price) : ICommand<ProductDto>;
+liteBus.AddMessaging(messaging =>
+{
+    messaging.UseTimeProvider(TimeProvider.System);
+});
 ```
 
-### 2. Write the Handler
+## Send a Command
 
-The handler holds the business logic. It declares its dependencies in the constructor, and the container injects them.
+A command intends one state change, runs through exactly one main handler, and may return a result. The example places an order and returns the new order identifier. The validator runs before the handler, and a validator failure ends the mediation as invalid without running the handler.
 
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Mediation/OrderMediationSnippets.cs#order-command-and-handler -->
 ```csharp
-public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
+public sealed record PlaceOrder(Guid CustomerId, decimal TotalAmount) : ICommand<Guid>;
+
+public sealed class PlaceOrderValidator : ICommandValidator<PlaceOrder>
 {
-    private readonly IProductRepository _repository;
-
-    public CreateProductCommandHandler(IProductRepository repository)
+    public Task<Validity> ValidateAsync(PlaceOrder command, CancellationToken cancellationToken = default)
     {
-        _repository = repository;
-    }
+        if (command.CustomerId == Guid.Empty)
+            return Task.FromResult(Validity.Invalid("CustomerId is required.", nameof(command.CustomerId)));
 
-    public async Task<ProductDto> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
-    {
-        var product = new Product(command.Name, command.Price);
-        await _repository.SaveAsync(product, cancellationToken);
-        return new ProductDto(product.Id, product.Name, product.Price);
-    }
-}
-```
-
-### 3. Add a Validator
-
-A validator runs before the main handler. Implement `ICommandValidator<TCommand>` and return `Validity.Invalid` when the command is invalid. The pipeline reports it as an invalid outcome without running the handler.
-
-```csharp
-public sealed class CreateProductValidator : ICommandValidator<CreateProductCommand>
-{
-    public Task<Validity> ValidateAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(command.Name))
-            return Task.FromResult(Validity.Invalid("Product name cannot be empty.", nameof(command.Name)));
-
-        if (command.Price <= 0)
-            return Task.FromResult(Validity.Invalid("Price must be positive.", nameof(command.Price)));
+        if (command.TotalAmount <= 0m)
+            return Task.FromResult(Validity.Invalid("TotalAmount must be positive.", nameof(command.TotalAmount)));
 
         return Task.FromResult(Validity.Valid);
     }
 }
-```
 
-### 4. React After Success
-
-A post-handler runs after the main handler returns. It receives both the command and the result, so it can publish a follow-up event.
-
-```csharp
-public sealed class ProductCreationNotifier : ICommandPostHandler<CreateProductCommand, ProductDto>
+public sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder, Guid>
 {
-    private readonly IEventMediator _eventMediator;
+    private readonly IOrderGateway _orders;
 
-    public ProductCreationNotifier(IEventMediator eventMediator)
+    public PlaceOrderHandler(IOrderGateway orders) => _orders = orders;
+
+    public async Task<Guid> HandleAsync(PlaceOrder command, CancellationToken cancellationToken = default)
     {
-        _eventMediator = eventMediator;
-    }
-
-    public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
-    {
-        if (result is not null)
-            return _eventMediator.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken: cancellationToken);
-
-        return Task.CompletedTask;
+        var orderId = Guid.NewGuid();
+        await _orders.CreateAsync(orderId, command.CustomerId, command.TotalAmount, cancellationToken).ConfigureAwait(false);
+        return orderId;
     }
 }
 ```
 
-### 5. Send the Command
-
-Inject `ICommandMediator` and call `SendAsync`. LiteBus runs the validator, then the handler, then the notifier. The stages run sequentially in one call. LiteBus does not open a database transaction, so if you need atomicity, wrap the work in your own unit of work.
+Inject `ICommandMediator` and call `SendAsync` to run the full pipeline and receive the result:
 
 ```csharp
-[ApiController]
-[Route("products")]
-public class ProductsController : ControllerBase
+public sealed class PlaceOrderEndpoint
 {
-    private readonly ICommandMediator _commandMediator;
+    private readonly ICommandMediator _commands;
 
-    public ProductsController(ICommandMediator commandMediator)
+    public PlaceOrderEndpoint(ICommandMediator commands)
     {
-        _commandMediator = commandMediator;
+        _commands = commands;
     }
 
-    [HttpPost]
-    public async Task<ActionResult<ProductDto>> Create(CreateProductCommand command)
+    public async Task<Guid> PostAsync(PlaceOrder command, CancellationToken cancellationToken)
     {
-        var product = await _commandMediator.SendAsync(command);
-        return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
+        return await _commands.SendAsync(command, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 }
 ```
 
-## 4. Read With a Query
+`SendAsync` throws `LiteBusMessageDeniedException` on a guard denial and `LiteBusMessageInvalidException` on validation failure. When your caller branches on the outcome, call `TrySendAsync` and read the mediation result instead of catching refusal exceptions. Faults throw from both forms. LiteBus mediation runs in the caller process and opens no database transaction, so wrap handler writes in your own unit of work when atomicity matters. See [Commands](../mediation/commands.md) and [Validation and Inbound Parsing](../mediation/validation.md).
 
-A query reads data and returns a result without changing state. It implements `IQuery<TResult>` and is handled by exactly one handler. Send it with `IQueryMediator.QueryAsync`.
+## Read With a Query and Stream
 
+A query reads state without changing it, runs through exactly one handler, and returns a result. A stream query yields one result at a time for a large read, such as every order for one customer.
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Mediation/OrderMediationSnippets.cs#order-query-and-stream -->
 ```csharp
-public sealed record GetProductByIdQuery(Guid Id) : IQuery<ProductDto>;
+public sealed record OrderSummary(Guid OrderId, decimal TotalAmount, string Status);
 
-public sealed class GetProductByIdQueryHandler : IQueryHandler<GetProductByIdQuery, ProductDto>
+public sealed record GetOrderSummary(Guid OrderId) : IQuery<OrderSummary?>;
+
+public sealed record StreamCustomerOrders(Guid CustomerId) : IStreamQuery<OrderSummary>;
+
+public sealed class GetOrderSummaryHandler : IQueryHandler<GetOrderSummary, OrderSummary?>
 {
-    private readonly IProductRepository _repository;
+    private readonly IOrderReadStore _readStore;
 
-    public GetProductByIdQueryHandler(IProductRepository repository) => _repository = repository;
+    public GetOrderSummaryHandler(IOrderReadStore readStore) => _readStore = readStore;
 
-    public async Task<ProductDto> HandleAsync(GetProductByIdQuery query, CancellationToken cancellationToken = default)
+    public Task<OrderSummary?> HandleAsync(GetOrderSummary query, CancellationToken cancellationToken = default)
+        => _readStore.FindAsync(query.OrderId, cancellationToken);
+}
+
+public sealed class StreamCustomerOrdersHandler : IStreamQueryHandler<StreamCustomerOrders, OrderSummary>
+{
+    private readonly IOrderReadStore _readStore;
+
+    public StreamCustomerOrdersHandler(IOrderReadStore readStore) => _readStore = readStore;
+
+    public async IAsyncEnumerable<OrderSummary> StreamAsync(
+        StreamCustomerOrders query,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var product = await _repository.GetAsync(query.Id, cancellationToken);
-        return new ProductDto(product.Id, product.Name, product.Price);
+        await foreach (var order in _readStore.StreamByCustomerAsync(query.CustomerId, cancellationToken).ConfigureAwait(false))
+            yield return order;
     }
 }
 ```
 
-```csharp
-var product = await _queryMediator.QueryAsync(new GetProductByIdQuery(id));
-```
-
-## 5. Publish an Event
-
-An event announces that something happened. It can have zero, one, or many handlers, and returns nothing. Events do not need a LiteBus interface. Any class or record works, so domain models can raise events without referencing LiteBus. Publish with `IEventMediator.PublishAsync`.
+Call `QueryAsync` for one result and `StreamAsync` for a streamed read. The handler in the example returns `null` when the read store holds no order with the requested identifier:
 
 ```csharp
-public sealed record ProductCreatedEvent(Guid ProductId);
-
-public sealed class SendWelcomeEmailOnProductCreated : IEventHandler<ProductCreatedEvent>
+public sealed class OrderQueries
 {
-    public Task HandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    private readonly IQueryMediator _queries;
+
+    public OrderQueries(IQueryMediator queries)
     {
-        // notify a downstream system
-        return Task.CompletedTask;
+        _queries = queries;
+    }
+
+    public async Task<OrderSummary?> GetAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        return await _queries.QueryAsync(new GetOrderSummary(orderId), cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<List<OrderSummary>> ListAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        var results = new List<OrderSummary>();
+        await foreach (var order in _queries.StreamAsync(new StreamCustomerOrders(customerId), cancellationToken: cancellationToken))
+        {
+            results.Add(order);
+        }
+
+        return results;
     }
 }
 ```
 
+Enumerate a stream once, because a second enumeration throws. See [Queries and Streaming](../mediation/queries.md).
+
+## Publish an Event
+
+An event reports a fact that already happened and reaches zero or more handlers. Event types need no LiteBus interface, so a domain record can stay free of mediator references. Publish with `IEventMediator.PublishAsync` after the fact occurs:
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Mediation/OrderMediationSnippets.cs#order-event-and-handlers -->
 ```csharp
-await _eventMediator.PublishAsync(new ProductCreatedEvent(product.Id));
-```
+public sealed record OrderShipped(Guid OrderId, string Carrier, string TrackingNumber);
 
-If no handler is registered for an event, `PublishAsync` completes without error. That is intentional, because publishers should not depend on who, if anyone, is listening.
-
-## 6. Add Durable Messaging
-
-Mediation alone persists nothing. A crash in the middle of a handler loses the work. When commands or integration events must survive process failure, register storage and dispatch inside the nested `AddInbox` / `AddOutbox` builders:
-
-```csharp
-builder.Services.AddLiteBus(builder =>
+public sealed class RecordShipmentNotification : IEventHandler<OrderShipped>
 {
-    builder.AddMessaging(_ =>
-    {
-    });
+    private readonly IShipmentNotifier _notifier;
 
-    builder.AddInbox(inbox =>
-    {
-        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
-        inbox.UseInMemoryStorage();
-        inbox.UseInProcessDispatch();
-        inbox.EnableInboxProcessor();
-    });
+    public RecordShipmentNotification(IShipmentNotifier notifier) => _notifier = notifier;
 
-    builder.AddOutbox(outbox =>
-    {
-        outbox.Contracts.Register<OrderPlaced>("orders.events.placed", 1);
-        outbox.UseInMemoryStorage();
-        outbox.UseInProcessDispatch();
-        outbox.EnableOutboxProcessor();
-    });
-});
+    public Task HandleAsync(OrderShipped @event, CancellationToken cancellationToken = default)
+        => _notifier.SendTrackingEmailAsync(@event.OrderId, @event.TrackingNumber, cancellationToken);
+}
+
+public sealed class ReleaseRefundedInventory
+    : IEventHandler<OrderRefundSucceeded>, IEventHandler<OrderRefundSettledManually>
+{
+    private readonly IInventoryReservations _inventory;
+
+    public ReleaseRefundedInventory(IInventoryReservations inventory) => _inventory = inventory;
+
+    public Task HandleAsync(OrderRefundSucceeded @event, CancellationToken cancellationToken = default)
+        => _inventory.ReleaseAsync(@event.OrderId, cancellationToken);
+
+    public Task HandleAsync(OrderRefundSettledManually @event, CancellationToken cancellationToken = default)
+        => _inventory.ReleaseAsync(@event.OrderId, cancellationToken);
+}
 ```
 
-Accept commands with `IInbox.AcceptAsync` and enqueue events with `IOutbox.EnqueueAsync`. See [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md). If you upgrade from LiteBus v7, follow the [Migration Guide v8](../migration/v8.md). Steps for the earlier v6 to v7 transition are in the [Migration Guide v7](../migration/v7.md).
+```csharp
+public sealed class ShipmentPublisher
+{
+    private readonly IEventMediator _events;
 
-When integration events must commit with domain state, use the outbox, not `PublishAsync` alone. Pick the writer API for your persistence stack:
+    public ShipmentPublisher(IEventMediator events)
+    {
+        _events = events;
+    }
 
-| Stack | Writer | Guide |
-| --- | --- | --- |
-| EF Core | `ITransactionalOutbox<TContext>` | [Outbox EF Core storage](../integrations/outbox-ef-core-storage.md) |
-| PostgreSQL (Marten, Dapper, ADO.NET) | `ITransactionalOutbox` | [Transactional Messaging Writes](../reliable-messaging/transactional-writes.md) |
+    public async Task PublishAsync(OrderShipped shipped, CancellationToken cancellationToken)
+    {
+        await _events.PublishAsync(shipped, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+}
+```
 
-The [Outbox](../reliable-messaging/outbox.md) page covers processor and dispatch registration.
+Publishing completes without error when no handler is registered, unless you set `ThrowIfNoHandlerFound` on the event mediation settings. A guard denial or validation failure in an event handler reaches the publisher as an exception, because an event produces no result value for a refusal. See [Events](../mediation/events.md).
 
-You have registered LiteBus and built a command with a validator and a post-handler, a query, and an event with one handler. From here, add more handlers, order them, filter them, and attach cross-cutting steps once you understand the pipeline.
+## Add Durable Messaging
 
-LiteBus registers startup tasks, background processor loops, and diagnostic probes through the host manifest. See [Hosted Services](../architecture/hosted-services.md) for `IStartupTask`, `IBackgroundService`, and `IDiagnosticCheck` registration patterns.
+Register storage, dispatch, contracts, and a processor inside the nested inbox and outbox builders. The example uses in-memory storage and in-process dispatch so the composition runs without external infrastructure:
 
-When you enable inbox or outbox processors, add the matching OpenTelemetry adapter packages (`LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`). Register activity sources with `AddLiteBusInboxInstrumentation()` and `AddLiteBusOutboxInstrumentation()`. Register meters with `AddLiteBusInboxMetrics()` and `AddLiteBusOutboxMetrics()`. See [Diagnostics and Health](../operations/diagnostics-and-health.md) for registration patterns.
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Policies/OrderPolicyAndDurableSnippets.cs#durable-inbox-outbox-quickstart -->
+```csharp
+public sealed record ProcessOrderRefund(Guid OrderId, decimal Amount, string Reason) : ICommand;
+
+public static class DurableQuickstartRegistration
+{
+    public static void ConfigureDurable(ILiteBusBuilder liteBus)
+    {
+        liteBus.AddMessaging(_ => { });
+
+        liteBus.AddInbox(inbox =>
+        {
+            inbox.Contracts.Register<ProcessOrderRefund>("orders.commands.process-refund", 1);
+            inbox.UseInMemoryStorage();
+            inbox.UseInProcessDispatch();
+            inbox.EnableInboxProcessor();
+        });
+
+        liteBus.AddOutbox(outbox =>
+        {
+            outbox.Contracts.Register<OrderShipped>("orders.events.shipped", 1);
+            outbox.UseInMemoryStorage();
+            outbox.UseInProcessDispatch();
+            outbox.EnableOutboxProcessor();
+        });
+    }
+
+    public static Task<InboxReceipt<ProcessOrderRefund>> DeferRefundAsync(
+        IInbox inbox,
+        Guid orderId,
+        decimal amount,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        return inbox.AcceptAsync(
+            InboxAcceptItem<ProcessOrderRefund>.From(
+                new ProcessOrderRefund(orderId, amount, reason),
+                InboxAcceptMetadata.Immediate with
+                {
+                    Idempotency = new Idempotency.Keyed($"refund:{orderId}")
+                }),
+            cancellationToken);
+    }
+}
+```
+
+`IInbox.AcceptAsync` stores the command and returns a receipt, and the inbox processor later runs the command handler under a lease. Record events for later publication with `IOutbox.EnqueueAsync`, and the outbox processor publishes each envelope after the surrounding commit:
+
+```csharp
+public sealed class ShipmentRecorder
+{
+    private readonly IOutbox _outbox;
+
+    public ShipmentRecorder(IOutbox outbox)
+    {
+        _outbox = outbox;
+    }
+
+    public async Task RecordAsync(OrderShipped shipped, CancellationToken cancellationToken)
+    {
+        await _outbox.EnqueueAsync(shipped, cancellationToken).ConfigureAwait(false);
+    }
+}
+```
+
+When an event must commit together with domain rows, use the transactional outbox writer for your stack instead of publishing in-process. See [Durable Messaging](../durable-messaging/README.md), [Durable Inbox](../durable-messaging/inbox.md), [Transactional Outbox](../durable-messaging/outbox.md), and [Transactional Writes](../durable-messaging/transactional-writes.md).
+
+You have installed the adapters, registered the modules, and sent a command, a query, a stream, and an event, then added durable acceptance and publication. Startup tasks, background processors, and diagnostic probes register through the host manifest described in [Hosting, Dependency Injection, and OpenTelemetry](../integrations/hosting-and-di.md).
 
 ## Next
 
-- [Sample Application Tour](sample.md) for a runnable application that composes every module on this page
-- [Cheat Sheet](cheat-sheet.md) for the same APIs on one page
-- [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md) for durable messaging depth
-- [The Handler Pipeline](../concepts/handler-pipeline.md) for stage order and decisions
+- [Sample Application](sample-application.md) to run a complete program with the same registration shape
+- [LiteBus Cheat Sheet](cheat-sheet.md) to keep the mediator calls on one page
+- [The Handler Pipeline](../mediation/pipeline.md) to learn stage order and mediation outcomes
+- [Durable Messaging Walkthrough](../durable-messaging/walkthrough.md) to add inbox and outbox persistence step by step

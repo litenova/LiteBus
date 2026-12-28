@@ -1,11 +1,10 @@
 {
-    "title":  "Reference",
-    "pages":  [
-                  "feature-index",
-                  "limits",
-                  "analyzers",
-                  "glossary",
-                  "capability-catalog"
-              ]
+    "title": "Reference",
+    "pages": [
+        "packages",
+        "analyzers",
+        "limits",
+        "glossary",
+        "architecture"
+    ]
 }
-

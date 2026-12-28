@@ -1,0 +1,16 @@
+{
+    "title": "Core Mediation",
+    "pages": [
+        "README",
+        "commands",
+        "queries",
+        "events",
+        "direct-mediation",
+        "pipeline",
+        "decisions-and-refusals",
+        "validation",
+        "routing-and-dispatch",
+        "execution-context",
+        "unit-of-work-and-domain-events"
+    ]
+}

@@ -1,10 +1,14 @@
-# ASP.NET Core with EF Core Outbox Registration
+# ASP.NET Core, EF Core, and Transactional Outbox
 
-An ASP.NET Core host that runs commands through an Entity Framework Core unit of work and publishes events through an EF Core outbox needs one registration that ties messaging, commands, events, storage, dispatch, the processor, cleanup, health checks, and management endpoints together. This page is that registration as a single file. Every statement is marked required or optional, with the failure mode of omitting it. The shorter guides link here instead of repeating partial registration.
+You register an ASP.NET Core host with EF Core commands and a transactional outbox in one Program.cs pass. This page shows the complete registration and states what fails when you omit each line. Add the database provider call named after the snippet before you run the registration.
 
-> **This page is for** developers who wire LiteBus into an ASP.NET Core host backed by EF Core.
->
-> **After reading it** you can register the full stack in `Program.cs` and explain what breaks when any statement is missing. For the concepts behind each call, follow the links in the reference table.
+Prerequisites: [Getting Started](README.md) and [Transactional Outbox](../durable-messaging/outbox.md).
+
+## Why and When to Use
+
+You need this shape when a command handler changes EF Core state and must publish an event in the same commit, because publishing after `SaveChangesAsync` can lose the event when the process stops between the two calls. The outbox interceptor writes the envelope row inside the domain transaction, so the order row and the event row commit together or not at all.
+
+Use this registration when EF Core owns your business writes and stored events must survive a restart. Do not use it for a read-only host, for a host with no EF Core context, or when an in-process publish with no delivery guarantee is acceptable; mediate directly instead and read [Commands](../mediation/commands.md).
 
 ## Packages to Install
 
@@ -23,8 +27,8 @@ The semantic `*.Extensions.Microsoft.DependencyInjection` packages pull in the m
 | --- | --- |
 | `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
 | `UseInProcessDispatch()` | `LiteBus.Outbox.Dispatch.InProcess` |
-| `AddLiteBus()` on `IHealthChecksBuilder` | `LiteBus.Extensions.Diagnostics.HealthChecks` |
-| `AddLiteBusManagement()` and `AddLiteBusManagementEndpoints()` | `LiteBus.Extensions.AspNetCore` |
+| `AddLiteBus(...)` on `IHealthChecksBuilder` | `LiteBus.Extensions.Diagnostics.HealthChecks` |
+| `AddLiteBusManagement(...)`, `AddLiteBusManagementEndpoints()` | `LiteBus.Extensions.AspNetCore` |
 
 ## The Complete Registration
 
@@ -162,33 +166,32 @@ app.AddLiteBusManagementEndpoints();
 app.Run();
 ```
 
-The two context lambdas show the interceptor call only; the compiled snippet behind this block configures no database provider. Add the provider call for the database in use (such as `options.UseNpgsql(connectionString)`) in the same lambdas, on both the scoped context and the factory.
+The registration has a single context lambda: the one `AddDbContextFactory<OrdersDbContext>` call configures the context options for both the factory-created contexts the store uses and the scoped `OrdersDbContext` the same call registers. The compiled snippet shows the interceptor call only and configures no database provider. Add the provider call for the database in use (such as `options.UseNpgsql(connectionString)`) in that single lambda, alongside `AddLiteBusOutboxInterceptor`.
 
 ## Registration Line Reference
 
-| Statement | Required or optional | Failure mode of omitting it |
+| Statement | Required or optional | Failure mode if omitted |
 | --- | --- | --- |
-| `AddDbContextFactory<OrdersDbContext>` with the interceptor | Required | The singleton store has no `IDbContextFactory<OrdersDbContext>` to create operation contexts, and no scoped `OrdersDbContext` is registered, so background reads, leases and processor writes fail and the startup check stops the host naming the missing registration. The same call registers the scoped context that `ITransactionalOutbox<OrdersDbContext>` resolves. If the application also calls `AddDbContext<OrdersDbContext>`, pass `optionsLifetime: ServiceLifetime.Singleton`; otherwise the singleton factory reads scoped option configuration and scope validation fails in Development. |
-| Interceptor on the factory registration | Required | Envelopes queued on a context whose options lack the interceptor are never flushed into `OutboxMessages` during `SavingChanges`: the domain change commits and the event is silently lost. |
-| Provider call (such as `UseNpgsql`) inside the factory lambda | Required | Without a provider the context has no database to connect to, so every read and write fails when the context is first used. |
-| `AddMessaging` | Required | Composition fails: the outbox module requires the messaging module and no semantic module registers it. See [Getting Started](README.md). |
-| `RegisterFromAssembly` on commands and events | Required | Handlers are unknown: commands have no handler at mediation time, and in-process dispatch finds no subscriber for stored events. |
-| `UseUnitOfWork<OrderUnitOfWork>` | Required | Nothing commits the staged work after a successful mediation, and `EnableImmediateDispatch` fails composition without a registered `IUnitOfWork`. See [Domain Events and Unit of Work](../reliable-messaging/domain-events-and-unit-of-work.md). |
-| `Contracts.Register<OrderSubmitted>` | Required per stored type | Enqueue fails contract resolution for the unregistered event type. |
-| `UseDbContext<OrdersDbContext>` | Required | Module build throws `DurableStorageConfigurationException` naming `UseDbContext<TContext>()`, and `ITransactionalOutbox<OrdersDbContext>` is never registered. |
-| `EnableSaveChangesInterceptor` | Required | The interceptor is not in DI, so the `AddDbContext` options lambdas throw when a context is first built. |
-| `EnforceTransactionalSetup` | Optional, recommended | A missing `EnableSaveChangesInterceptor` call surfaces at the first `SaveChanges` instead of failing module build at startup. |
-| `UseInProcessDispatch` | Required (exactly one dispatcher) | Module build fails when the processor is enabled without a dispatcher. Registering a second dispatcher throws. |
-| `EnablePerHandlerDelivery` | Optional; required for handler-level `[DispatchImmediately]` | One envelope per event: no per-handler retry or replay, and a handler-level attribute has no immediate effect. |
-| `EnableImmediateDispatch` | Optional | Immediate handlers wait for the processor poll instead of running right after the commit. See [Immediate Dispatch](../reliable-messaging/immediate-dispatch.md). |
-| `EnableOutboxProcessor` | Required for background publication | Stored envelopes are never leased or dispatched, except through immediate dispatch when enabled. |
-| `EnableCleanup` with `Retention` | Optional | Terminal rows accumulate. Enabling cleanup without `Retention` runs a loop that deletes nothing. |
-| `AddHealthChecks().AddLiteBus(...)` | Optional | No readiness signal through ASP.NET Core health checks. Probes still run through the management health route when mapped. See [Diagnostics and Health](../operations/diagnostics-and-health.md). |
-| `AddLiteBusManagement` and `AddLiteBusManagementEndpoints` | Optional | No operator routes for message queries, processor control, retention, or diagnostics. See [Management Endpoints](../operations/management-endpoints.md). |
+| `AddDbContextFactory<OrdersDbContext>` with interceptor | Required | Store has no factory and handler context has no scoped context; startup check fails naming the missing registration |
+| Provider call in the factory lambda (such as `UseNpgsql`) | Required | Context has no database to connect to; first use fails |
+| `AddMessaging` | Required | Composition fails; the outbox module requires messaging and no semantic module registers it |
+| `RegisterFromAssembly` on commands and events | Required | Commands have no handler; in-process dispatch finds no subscriber for stored events |
+| `UseUnitOfWork<OrderUnitOfWork>` | Required | Nothing commits staged work after mediation; `EnableImmediateDispatch` fails composition |
+| `Contracts.Register<OrderSubmitted>` | Required per stored type | Enqueue fails contract resolution for the unregistered event type |
+| `UseDbContext<OrdersDbContext>` | Required | Module build throws `DurableStorageConfigurationException`; `ITransactionalOutbox<OrdersDbContext>` never registers |
+| `EnableSaveChangesInterceptor` | Required | Interceptor absent from DI; the factory lambda throws when a context is first built |
+| `EnforceTransactionalSetup` | Optional, recommended | Missing interceptor call surfaces at first `SaveChanges` instead of at module build |
+| `UseInProcessDispatch` | Required, exactly one dispatcher | Module build fails with the processor enabled and no dispatcher; a second dispatcher throws |
+| `EnablePerHandlerDelivery` | Optional; required for handler `[DispatchImmediately]` | One envelope per event; handler-level attribute has no immediate effect |
+| `EnableImmediateDispatch` | Optional | Immediate handlers wait for the processor poll instead of running after the commit |
+| `EnableOutboxProcessor` | Required for background publication | Stored envelopes never lease or dispatch, except through immediate dispatch when enabled |
+| `EnableCleanup` with `Retention` | Optional | Terminal rows accumulate; cleanup without `Retention` deletes nothing |
+| `AddHealthChecks().AddLiteBus(...)` | Optional | No ASP.NET Core readiness signal; probes still run through the management health route |
+| `AddLiteBusManagement` and `AddLiteBusManagementEndpoints` | Optional | No operator routes for queries, processor control, retention, or diagnostics |
 
 ## Supporting Types
 
-The registration above references two application types. The context implements `IOutboxDbContext` and maps the outbox table in `OnModelCreating`:
+The registration references application types in the `Orders` namespace. The context implements `IOutboxDbContext` and maps the outbox table in `OnModelCreating`:
 
 <!-- snippet-source: samples/LiteBus.Samples.Documentation/Orders/OrdersDbContext.cs#efcore-outbox-db-context -->
 ```csharp
@@ -199,19 +202,13 @@ namespace LiteBus.Samples.Documentation.Orders;
 /// </summary>
 public sealed class OrdersDbContext : DbContext, IOutboxDbContext
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OrdersDbContext" /> class.
-    /// </summary>
-    /// <param name="options">The configured context options.</param>
     public OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         : base(options)
     {
     }
 
-    /// <inheritdoc />
     public DbSet<OutboxMessageEntity> OutboxMessages => Set<OutboxMessageEntity>();
 
-    /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.GetModelBuilderConfiguration(
@@ -232,25 +229,43 @@ namespace LiteBus.Samples.Documentation.Orders;
 /// </summary>
 public sealed class OrderUnitOfWork : IUnitOfWork
 {
-    /// <summary>
-    ///     The scoped context that stages order changes.
-    /// </summary>
     private readonly OrdersDbContext _dbContext;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OrderUnitOfWork" /> class.
-    /// </summary>
-    /// <param name="dbContext">The scoped context that stages order changes.</param>
     public OrderUnitOfWork(OrdersDbContext dbContext)
     {
         _dbContext = dbContext;
     }
 
-    /// <inheritdoc />
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         return _dbContext.SaveChangesAsync(cancellationToken);
     }
+}
+```
+
+The command and the stored event are plain records. The command carries `ICommand`; the event needs no marker interface because the outbox contract registration names its stored shape:
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Orders/PlaceOrderCommand.cs#efcore-outbox-command -->
+```csharp
+/// <summary>
+///     Requests placement of a new order through the command mediator.
+/// </summary>
+/// <param name="OrderId">The caller-supplied order identifier.</param>
+/// <param name="Amount">The order total.</param>
+public sealed record PlaceOrderCommand(Guid OrderId, decimal Amount) : ICommand;
+```
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Orders/OrderSubmitted.cs#efcore-outbox-event -->
+```csharp
+/// <summary>
+///     Announces that an order was placed and stored in the outbox.
+/// </summary>
+public sealed record OrderSubmitted
+{
+    /// <summary>
+    ///     Identifier of the order that was placed.
+    /// </summary>
+    public Guid OrderId { get; init; }
 }
 ```
 
@@ -275,21 +290,13 @@ namespace LiteBus.Samples.Documentation.Orders;
 [DispatchImmediately]
 public sealed class OrderProjectionHandler : IEventHandler<OrderSubmitted>
 {
-    /// <summary>
-    ///     The projection store updated by the handler.
-    /// </summary>
     private readonly IOrderProjectionStore _projectionStore;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OrderProjectionHandler" /> class.
-    /// </summary>
-    /// <param name="projectionStore">The projection store updated by the handler.</param>
     public OrderProjectionHandler(IOrderProjectionStore projectionStore)
     {
         _projectionStore = projectionStore;
     }
 
-    /// <inheritdoc />
     public Task HandleAsync(OrderSubmitted message, CancellationToken cancellationToken = default)
     {
         return _projectionStore.UpsertAsync(message.OrderId, cancellationToken);
@@ -310,12 +317,11 @@ public sealed class OrderProjectionHandler : IEventHandler<OrderSubmitted>
 | `DiagnosticCheckRunOptions` | `LiteBus.Runtime.Abstractions.Diagnostics` |
 | `AddLiteBusManagement`, `AddLiteBusManagementEndpoints` | `LiteBus.Extensions.AspNetCore` |
 
-`LiteBusHealthCheckOptions.FailHealthWhenNoProbes` is read by `LiteBusHealthCheck` when the check runs, not by the `AddLiteBus` extension method, which only validates `DiagnosticChecks`. The documented shape above matches the source members exactly.
+`LiteBusHealthCheckOptions.FailHealthWhenNoProbes` is read by `LiteBusHealthCheck` when the check runs, not by the `AddLiteBus` extension method, which validates `DiagnosticChecks`.
 
 ## Next
 
-- [Transactional Messaging Writes](../reliable-messaging/transactional-writes.md) for writer choice and interceptor behavior
-- [Outbox Entity Framework Core Storage](../integrations/outbox-ef-core-storage.md) for schema ownership, columns, and provider mapping
-- [Immediate Dispatch](../reliable-messaging/immediate-dispatch.md) for await versus background mode and fallback monitoring
-- [Diagnostics and Health](../operations/diagnostics-and-health.md) for probes and metric export
-- [Management Endpoints](../operations/management-endpoints.md) for the route inventory and authorization
+- [Transactional Writes](../durable-messaging/transactional-writes.md) for writer choice and interceptor behavior.
+- [Entity Framework Core Storage](../integrations/storage/ef-core.md) for schema ownership, columns, and provider mapping.
+- [Diagnostics, Health Checks, and Telemetry](../operations/diagnostics-and-health.md) for probes and metric export.
+- [Management Endpoints and Message States](../operations/management-endpoints.md) for the route inventory and authorization.

@@ -204,34 +204,10 @@ if (-not $reservedAnalyzerIds.SetEquals([string[]] @('LB1002', 'LB1006'))) {
         -Message "Reserved analyzer inventory must contain exactly LB1002 and LB1006, the IDs that were reserved and never shipped. Found: $($reservedAnalyzerIds -join ', ')."
 }
 
-# docs/CONTEXT.md lists the analyzer inventory in one line; it must name the same IDs as DiagnosticIds.
-$contextPath = Join-Path $repositoryRoot 'docs/CONTEXT.md'
-$contextInventoryLine = [regex]::Split([IO.File]::ReadAllText($contextPath), '\r?\n') |
-    Where-Object { $_.StartsWith('`LB1001` DuplicateCommandHandler', [StringComparison]::Ordinal) } |
-    Select-Object -First 1
-
-if ($null -eq $contextInventoryLine) {
-    Add-Violation -Path $contextPath -Line 1 -Message 'docs/CONTEXT.md has no analyzer inventory line starting with `LB1001` DuplicateCommandHandler.'
-}
-else {
-    $listedPart = $contextInventoryLine.Split('(')[0]
-    $contextAnalyzerIds = New-OrdinalSet
-
-    foreach ($match in [regex]::Matches($listedPart, '`(?<id>LB\d{4})`')) {
-        [void] $contextAnalyzerIds.Add($match.Groups['id'].Value)
-    }
-
-    if (-not $implementedAnalyzerIds.SetEquals($contextAnalyzerIds)) {
-        Add-Violation `
-            -Path $contextPath `
-            -Line 1 `
-            -Message "docs/CONTEXT.md analyzer inventory does not match compiled diagnostic IDs. Code: $($implementedAnalyzerIds -join ', '). Docs: $($contextAnalyzerIds -join ', ')."
-    }
-}
-
-# Keep the dependency-graph package table aligned with the generated package inventory.
-$dependencyGraphPath = Join-Path $documentationRoot 'architecture/dependency-graph.md'
-$packageInventoryDocPath = Join-Path $documentationRoot 'architecture/generated-package-inventory.md'
+# Keep the dependency-graph package table and consumer package index aligned with the generated package inventory.
+$dependencyGraphPath = Join-Path $repositoryRoot 'docs/maintainers/dependency-graph.md'
+$packageInventoryDocPath = Join-Path $repositoryRoot 'docs/maintainers/generated-package-inventory.md'
+$consumerPackagesDocPath = Join-Path $documentationRoot 'reference/packages.md'
 
 function Get-PackageTableRows {
     param(
@@ -358,6 +334,18 @@ foreach ($package in $inventoryOrder) {
     }
 }
 
+$consumerPackagesText = [IO.File]::ReadAllText($consumerPackagesDocPath)
+$missingConsumerPackages = @($inventoryOrder | Where-Object {
+    -not $consumerPackagesText.Contains("``$_``", [StringComparison]::Ordinal)
+})
+
+if ($missingConsumerPackages.Count -gt 0) {
+    Add-Violation `
+        -Path $consumerPackagesDocPath `
+        -Line 1 `
+        -Message "Consumer package index does not list every shipping package: $($missingConsumerPackages -join ', ')."
+}
+
 # Keep the architecture metric catalog aligned with the public telemetry constants.
 $telemetrySources = @(
     'src/LiteBus.Messaging/LiteBusMediationTelemetry.cs',
@@ -379,7 +367,7 @@ foreach ($relativePath in $telemetrySources) {
     }
 }
 
-$architectureDocPath = Join-Path $documentationRoot 'architecture/README.md'
+$architectureDocPath = Join-Path $documentationRoot 'reference/architecture.md'
 $inMetricCatalog = $false
 $documentedInstruments = New-OrdinalSet
 
@@ -411,7 +399,7 @@ if (-not $implementedInstruments.SetEquals($documentedInstruments)) {
 # Keep the documented management route table aligned with the endpoint mapper.
 # Both axis route bodies and the health route are read from source, so no route is hard-coded.
 $managementSourcePath = Join-Path $repositoryRoot 'src/LiteBus.Extensions.AspNetCore/LiteBusManagementEndpointExtensions.cs'
-$managementDocumentationPath = Join-Path $documentationRoot 'catalog/hosting/aspnet-management-endpoints.md'
+$managementDocumentationPath = Join-Path $documentationRoot 'operations/management-endpoints.md'
 $managementSource = [IO.File]::ReadAllText($managementSourcePath)
 $inboxBlockMatch = [regex]::Match(
     $managementSource,

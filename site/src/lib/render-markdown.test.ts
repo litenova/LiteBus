@@ -69,9 +69,9 @@ describe("code blocks", () => {
 
 describe("links", () => {
   it("rewrites relative Markdown links to page URLs and keeps fragments", async () => {
-    const { html } = await renderPage(testPage("# Title\n\n[Sample](sample.md) and [Part](sample.md#setup).\n"));
-    assert.ok(html.includes('<a href="/docs/getting-started/sample">'), html);
-    assert.ok(html.includes('<a href="/docs/getting-started/sample#setup">'), html);
+    const { html } = await renderPage(testPage("# Title\n\n[Sample](sample-application.md) and [Part](sample-application.md#setup).\n"));
+    assert.ok(html.includes('<a href="/docs/getting-started/sample-application">'), html);
+    assert.ok(html.includes('<a href="/docs/getting-started/sample-application#setup">'), html);
   });
 
   it("marks external links as such", async () => {

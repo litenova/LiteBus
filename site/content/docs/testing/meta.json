@@ -1,9 +1,6 @@
 {
-    "title":  "Testing",
-    "pages":  [
-                  "README",
-                  "application-testing",
-                  "integration-tests"
-              ]
+    "title": "Testing",
+    "pages": [
+        "README"
+    ]
 }
-

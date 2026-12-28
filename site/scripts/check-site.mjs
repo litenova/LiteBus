@@ -556,6 +556,8 @@ if (redirectsFile === undefined) {
     '/docs/catalog/saga/processor-envelope-hooks',
   ];
   const actualSources = [];
+  const staticSources = new Set();
+  const staticTargets = [];
 
   for (const line of redirectsFile.split('\n')) {
     const trimmed = line.trim();
@@ -572,6 +574,9 @@ if (redirectsFile === undefined) {
     }
 
     actualSources.push(source.replace(/:[A-Za-z0-9_-]+\*?/g, '*'));
+    if (!source.includes('*') && !source.includes(':')) {
+      staticSources.add(source);
+    }
 
     let pathname;
 
@@ -605,6 +610,14 @@ if (redirectsFile === undefined) {
 
     if (resolveBuiltFile(pathname.replace(/^\//, '').split(/[?#]/)[0], builtFiles) === undefined) {
       fail(`/_redirects sends '${source}' to '${target}', which was not built.`);
+    } else if (!source.includes('*') && !source.includes(':')) {
+      staticTargets.push({ source, target: pathname.split(/[?#]/)[0] });
+    }
+  }
+
+  for (const { source, target } of staticTargets) {
+    if (staticSources.has(target)) {
+      fail(`/_redirects chains '${source}' to '${target}', which is itself a redirect source.`);
     }
   }
 
@@ -695,6 +708,40 @@ if (!existsSync(docsRoot)) {
       fail(
         `folder "${directory.slice(docsRoot.length + 1).replaceAll('\\', '/') || '(root)'}" is labelled "${label}" but its index page "${page}" is named "${title}".`,
       );
+    }
+  }
+
+  // Every folder's meta.json explicitly lists every child page and subfolder so no page is silently orphaned.
+  for (const directory of walkDirectories(docsRoot).sort()) {
+    const metaPath = join(directory, 'meta.json');
+
+    if (!existsSync(metaPath)) {
+      continue;
+    }
+
+    const listed = new Set(
+      (JSON.parse(readFileSync(metaPath, 'utf8')).pages ?? [])
+        .filter((entry) => typeof entry === 'string' && !entry.startsWith('---'))
+        .map((entry) => entry.toLowerCase()),
+    );
+    const relDir = directory.slice(docsRoot.length + 1).replaceAll('\\', '/');
+
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!listed.has(entry.name.toLowerCase())) {
+          fail(`folder "${relDir || '(root)'}" omits subfolder "${entry.name}" from its meta.json.`);
+        }
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        const stem = entry.name.slice(0, -3).toLowerCase();
+
+        if (stem === 'changelog' || (relDir !== '' && (stem === 'readme' || stem === 'index'))) {
+          continue;
+        }
+
+        if (!listed.has(stem)) {
+          fail(`folder "${relDir || '(root)'}" omits page "${entry.name}" from its meta.json.`);
+        }
+      }
     }
   }
 

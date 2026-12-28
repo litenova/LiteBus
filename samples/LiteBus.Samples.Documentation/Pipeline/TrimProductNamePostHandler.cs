@@ -14,15 +14,8 @@ namespace LiteBus.Samples.Documentation.Pipeline;
 /// </remarks>
 public sealed class TrimProductNamePostHandler : IQueryPostHandler<GetProductByIdQuery, ProductDto>
 {
-    /// <summary>
-    ///     The execution context whose result this post-handler replaces.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="TrimProductNamePostHandler" /> class.
-    /// </summary>
-    /// <param name="executionContext">The execution context whose result this post-handler replaces.</param>
     public TrimProductNamePostHandler(IExecutionContext executionContext)
     {
         ArgumentNullException.ThrowIfNull(executionContext);
@@ -30,7 +23,6 @@ public sealed class TrimProductNamePostHandler : IQueryPostHandler<GetProductByI
         _executionContext = executionContext;
     }
 
-    /// <inheritdoc />
     public Task PostHandleAsync(GetProductByIdQuery message, ProductDto? messageResult, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);

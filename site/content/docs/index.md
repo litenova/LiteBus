@@ -1,104 +1,93 @@
 # Documentation
 
-LiteBus provides command, query, and event mediation for .NET applications. Handlers run in the caller process through ordered pipelines. The inbox, outbox, and saga modules add durable execution, publication, and correlated state when a message has to survive a restart.
+LiteBus mediates commands, queries, and events for .NET applications. A mediator routes each message through an ordered pipeline to its handler in the caller process. The inbox, outbox, and saga modules add durable execution, publication, and correlated state when a message has to survive a restart.
 
-> **This page is for** anyone new to LiteBus: a developer registering the mediators, someone deciding whether the durable modules fit, or a contributor.
->
-> **After reading it** you know what LiteBus mediates, what durability costs, the words the rest of the pages use, and which page answers your question. To run code, go on to [Getting Started](getting-started/README.md).
+Prerequisites: the .NET 10 or .NET 11 SDK and one dependency injection adapter from the [Package and Feature Index](reference/packages.md).
 
-These pages describe the current LiteBus release, shown beside the navigation.
+## Why and When to Use
 
-## Purpose
+You reach for LiteBus when cross-cutting steps such as validation, authorization, auditing, and idempotency must run in one ordered place for every message instead of at every call site.
 
-A mediator removes the direct call between the code that wants work done and the code that does it, so cross-cutting steps such as validation, auditing, and idempotency attach in one place instead of at every call site.
+You add the inbox when a command must run after the caller returns or after a restart, and you add the outbox when an event must publish after domain data commits. You skip durable modules when in-process mediation meets the requirement, because each durable axis adds a store, a processor, and lease and retry behavior to operate.
 
-LiteBus types the three reasons to send a message separately. A command intends one state change, a query reads state and returns a result, and an event reports a fact to zero or more listeners.
+## Mental Model
 
-When a message has to survive a restart, the inbox accepts it durably and runs it under a lease, the outbox records it beside domain data and publishes it after commit, and sagas keep correlated state across dispatches. Each axis ships as opt-in packages, so a service references only what it runs.
+Model each interaction by the reason for the message. A command intends one state change and has exactly one handler. A query reads state and returns one result or a stream of results. An event reports a fact and reaches zero or more handlers.
 
-## Capabilities
+```text
+Caller -> Mediator -> Pipeline -> Handler -> Result
+Broker -> Ingress -> Inbox store -> Processor -> Handler
+Handler -> Outbox store -> Processor -> Broker or event handlers
+```
 
-You register the mediators first, then add durability only where you need it.
+Per-mediation state such as identity, tenant, and correlation travels in the execution context. Handlers receive scoped dependencies from the dispatch scope, and background work the library starts runs as its own root mediation with a declared identity and cause. See [Execution Context and Identity](mediation/execution-context.md).
 
-- Commands, queries, and events are mediated through ordered pipelines with guards, validators, shortcuts, post-handlers, error handlers, and completion handlers. Per-mediation state travels in the execution context. Start with [Commands](concepts/commands.md), [Queries](concepts/queries.md), [Events](concepts/events.md), and [The Handler Pipeline](concepts/handler-pipeline.md).
-- For durable execution and publication, the [inbox](reliable-messaging/inbox.md) accepts commands and runs them under a lease, the [outbox](reliable-messaging/outbox.md) records events beside domain data and publishes them after commit, and [sagas](reliable-messaging/saga.md) keep correlated state across dispatches. [Transactional writes](reliable-messaging/transactional-writes.md) commit domain and message rows together.
-- Storage, transport, dispatch, and ingress adapters ship in per-concern packages. There are five transports (RabbitMQ through AMQP, Kafka, AWS SQS, Azure Service Bus, and in-memory) and three store families (PostgreSQL, Entity Framework Core, and in-memory). See [Storage](reference/feature-index.md#storage) and [Ingress](reference/feature-index.md#ingress). [PostgreSQL schema management](integrations/postgresql-schema-management.md) covers migration-owned DDL.
-- Operations support comes from the host [manifest](architecture/hosted-services.md) for startup tasks, background loops, and diagnostic probes, [diagnostics and health](operations/diagnostics-and-health.md) endpoints, the [production runbook](operations/runbook.md), and Roslyn [analyzers](reference/analyzers.md) that catch registration and inbox mistakes at compile time.
+## What You Register
 
-## What It Costs
+You register the mediators first. Durable axes, stores, and transports stay opt-in, so a service references only the packages it runs.
 
-Each promise below holds only with the named registration. [Limits and Opt-in Boundaries](reference/limits.md) has the details.
+- [Commands](mediation/commands.md), [Queries and Streaming](mediation/queries.md), and [Events](mediation/events.md) each take a dedicated mediator and handler contract, so the reason for a message stays visible at the call site.
+- The pipeline runs nine stages in this order: guards, validators, shortcuts, pre-handlers, context loaders, main handler, post-handlers, error handlers, and completion handlers. [The Handler Pipeline](mediation/pipeline.md) defines each stage and the outcome each stage can end with.
+- The [Durable Inbox](durable-messaging/inbox.md) accepts commands for later execution under a lease, the [Transactional Outbox](durable-messaging/outbox.md) records events beside domain data and publishes them after commit, and [Sagas](durable-messaging/sagas.md) keep correlated state across dispatches.
+- There are five store families: PostgreSQL, Entity Framework Core, SQLite, Marten, and In-Memory. [Storage Adapters](integrations/storage/README.md) maps each family to its inbox, outbox, and saga packages.
+- There are five transports: RabbitMQ through AMQP, Apache Kafka, AWS SQS, Azure Service Bus, and In-Memory transport. [Broker Transports](integrations/transports/README.md) covers dispatch and ingress for each broker.
+- Ingress concurrency follows `Safety.MaxInFlightMessages` on AMQP, which enforces the configured value, and on Azure Service Bus, which enforces the lower of the configured value and `MaxConcurrentCalls`. Kafka, AWS SQS, and in-memory ingress enforce 1.
+- Host startup work, background processors, and diagnostic probes register through the host manifest. See [Hosting, Dependency Injection, and OpenTelemetry](integrations/hosting-and-di.md), [Diagnostics, Health Checks, and Telemetry](operations/diagnostics-and-health.md), and [Roslyn Analyzers](reference/analyzers.md).
 
-- Mediation alone persists nothing. A process crash mid-handler loses the work. Durable delivery needs a store adapter and a processor host on each axis that must survive one. See [Mediation Alone Persists Nothing](reference/limits.md#mediation-alone-persists-nothing).
-- One transport module is allowed per composition. Registering a second broker transport fails composition with an error naming both modules. See [One Transport Module per Composition](reference/limits.md#one-transport-module-per-composition).
-- Saga duplicate suppression covers only the latest applied message. An older redelivery can run its handler again after a newer message advances the row. Handlers with external side effects need their own idempotency. See [Saga Duplicate Suppression Covers the Latest Message](reference/limits.md#saga-duplicate-suppression-covers-the-latest-message).
-- Lease visibility follows the database clock on stores that have one. The request timestamps are the fallback for stores without one. Clock skew larger than a retry delay changes the retry schedule. See [Lease Visibility Follows the Database Clock](reference/limits.md#lease-visibility-follows-the-database-clock).
-- `Safety.MaxInFlightMessages` above 1 takes effect only on Azure Service Bus ingress. The AMQP, Kafka, SQS, and in-memory adapters enforce 1. See [Concurrency Bounds Differ per Adapter](reference/limits.md#concurrency-bounds-differ-per-adapter).
+## What Durability Costs
 
-## Words These Pages Use
+Each guarantee holds only with its registration. [Limits and Opt-in Boundaries](reference/limits.md) states each boundary in full.
 
-Each word below names one thing across these pages. The [Glossary](reference/glossary.md) is the full list, and it takes precedence where a page and a type name disagree.
+- Mediation alone persists nothing, so a crash during a handler loses in-process work. Durable delivery needs a store adapter and a running processor on each axis that must survive a restart.
+- One transport module is allowed per composition. Registering a second broker transport fails composition with an error naming both modules.
+- Saga duplicate suppression covers only the latest applied message. Handlers with external side effects need their own idempotency for older redeliveries.
+- Lease visibility follows the database clock on stores that carry one, with request timestamps as the fallback. Clock skew larger than a retry delay changes the retry schedule.
+- Envelopes wait in the store until a processor runs on the host, so each enabled axis needs its processor enabled in your deployment.
+
+## Core Vocabulary
+
+Each word below names one thing across these pages. The [Glossary](reference/glossary.md) is the full list.
 
 | Word | Meaning |
 | --- | --- |
-| [Command](reference/glossary.md#core-concepts) | A message that intends one state change, handled by exactly one handler. |
-| [Query](reference/glossary.md#core-concepts) | A message that reads state and returns a result, handled by exactly one handler. |
-| [Event](reference/glossary.md#core-concepts) | A message that reports a fact, broadcast to zero or more handlers. |
-| [Handler](reference/glossary.md#core-concepts) | The class that processes a message. |
-| [Pipeline](reference/glossary.md#pipeline) | The pre stage, main handler, post-handlers, error handlers, and completion handlers for one message. |
-| [Inbox](reference/glossary.md#reliable-messaging-entry-points) | Storage that accepts command-shaped messages for later execution. |
-| [Outbox](reference/glossary.md#reliable-messaging-entry-points) | Storage that records event-shaped messages for later publication. |
-| [Envelope](reference/glossary.md) | The stored form of an accepted or enqueued message, with its contract name, payload, lease, and delivery state. |
-| [Lease](reference/glossary.md#reliable-messaging-entry-points) | Temporary row ownership so concurrent workers do not process the same envelope twice. |
-| [Store](reference/glossary.md) | A persistence adapter behind the inbox, outbox, or saga roles. |
-| [Dispatcher](reference/glossary.md#reliable-messaging-entry-points) | The component that runs or publishes a leased envelope. |
-| [Ingress](reference/glossary.md) | A broker consumer that accepts deliveries into the inbox. |
+| Command | One intended state change with exactly one handler. |
+| Query | One read with exactly one handler and one result. |
+| Event | One reported fact delivered to zero or more handlers. |
+| Handler | Class that processes a message or one pipeline stage. |
+| Pipeline | Ordered stages around the main handler for one message. |
+| Execution context | Per-mediation identity, tenant, and correlation state. |
+| Inbox | Store that accepts messages for later execution under a lease. |
+| Outbox | Store that records messages for later publication after commit. |
+| Envelope | Stored message with contract name, payload, lease, and state. |
+| Lease | Temporary row ownership that prevents duplicate concurrent work. |
+| Store | Persistence adapter behind an inbox, outbox, or saga role. |
+| Transport | Broker adapter that moves envelopes to or from a process. |
+| Ingress | Broker consumer that accepts deliveries into the inbox. |
+| Dispatcher | Component that executes or publishes a leased envelope. |
 
-## Page Guide
+## Choose a Page by Task
 
 Pick the row that matches your task.
 
-| Goal | Page |
+| Task | Page |
 | --- | --- |
-| Install LiteBus and run a handler | [Getting Started](getting-started/README.md) |
-| Run a compile-checked application | [Sample Application Tour](getting-started/sample.md) |
-| Select packages and integrations | [Dependency Graph](architecture/dependency-graph.md) |
-| Review supported capabilities | [Feature Index](reference/feature-index.md) |
-| Find a contract, builder, or adapter | [Capability Catalog](reference/capability-catalog.md) |
-| Diagnose configuration or runtime behavior | [Troubleshooting](operations/troubleshooting.md) |
-
-| Area | Content |
-| --- | --- |
-| [Concepts](concepts/commands.md) | Commands, queries, events, handler pipelines, filtering, and dispatch |
-| [Architecture](architecture/README.md) | Dependency roles, module registration, API rules, hosting, and design decisions |
-| [Reliable Messaging](reliable-messaging/README.md) | Inbox, outbox, saga, transactions, retries, leases, and delivery semantics |
-| [Integrations](integrations/postgresql-schema-management.md) | Storage, transport, dispatch, ingress, and schema adapters |
-| [Operations](operations/README.md) | Diagnostics, security, management, performance, and troubleshooting |
-| [Testing](testing/README.md) | Application testing, repository suites, and integration categories |
-| [Extending](extending/README.md) | Custom modules, stores, dispatchers, and host adapters |
-| [Reference](reference/feature-index.md) | Feature inventory, analyzers, glossary, and limits |
-| [Catalog](catalog/mediator/README.md) | Contract-level capability pages grouped by subsystem |
-| [Migration](migration/README.md) | Historical version and MediatR migration procedures |
-| [Roadmap](roadmap/README.md) | Planned work that is not part of the current product |
-
-## Requirements
-
-You need the .NET 10 or .NET 11 SDK and working knowledge of C#.
-
-You need one DI container adapter. That means the Microsoft.Extensions.DependencyInjection or Autofac extension packages for the modules you use.
-
-For durable messaging, you need one store adapter and one enabled processor per axis you run. The exact boundary is on [Limits and Opt-in Boundaries](reference/limits.md).
-
-If you upgrade from 7.x to v8, read the [v8 migration guide](migration/v8.md) before changing registration or storage code.
+| Install LiteBus and send first messages | [Getting Started](getting-started/README.md) |
+| Run the runnable sample | [Sample Application](getting-started/sample-application.md) |
+| Move from MediatR | [Migrating from MediatR](getting-started/from-mediatr.md) |
+| Design commands, queries, or events | [Core Mediation](mediation/README.md) |
+| Add authorization, tenancy, or auditing | [Cross-Cutting Policies](policies/README.md) |
+| Persist commands or events across restarts | [Durable Messaging](durable-messaging/README.md) |
+| Pick a store or broker adapter | [Integrations](integrations/README.md) |
+| Operate processors and diagnose faults | [Operations](operations/README.md) |
+| Look up a package or limit | [Package and Feature Index](reference/packages.md) |
+| Upgrade from an older major | [Migration Guides](migration/README.md) |
 
 ## Reading These Pages as Plain Text
 
-These pages are also served as plain text, following the [llms.txt convention](https://llmstxt.org), for language models and agents that would otherwise read rendered HTML.
-
-The site root serves `llms.txt` with a one-line description of every page, and `llms-full.txt` with the complete text of those pages in one document. Appending `.md` to any documentation URL returns that page's Markdown source.
+These pages follow the [llms.txt convention](https://llmstxt.org) for readers that work better with plain text than with rendered pages. The site root serves `llms.txt` with a one-line description of every page and `llms-full.txt` with the complete text in one document. Append `.md` to any documentation URL to read that page as Markdown source.
 
 ## Next
 
 - [Getting Started](getting-started/README.md) to register LiteBus and send your first messages
-- [Feature Index](reference/feature-index.md) to review supported capabilities
-- [Troubleshooting](operations/troubleshooting.md) when a message fails to mediate
+- [Sample Application](getting-started/sample-application.md) to run the composed sample
+- [Architecture Overview](reference/architecture.md) to review module and dependency rules

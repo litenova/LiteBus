@@ -8,7 +8,7 @@
 [![.NET 10 | 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/download/dotnet)
 [![MIT license](https://img.shields.io/github/license/litenova/LiteBus)](https://github.com/litenova/LiteBus/blob/main/LICENSE)
 
-Commands, queries, and events for .NET, with a full handler pipeline and an optional inbox, outbox, and sagas. LiteBus is MIT licensed, free for commercial use, and will stay free.
+LiteBus routes commands, queries, and events to handlers in .NET applications. You get one handler pipeline with guards, validators, and completion handlers, plus opt-in durable inbox, outbox, and saga modules. LiteBus targets .NET 10 and .NET 11 and ships under the MIT license, free for commercial use.
 
 Full documentation: [litebus.io/docs](https://litebus.io/docs)
 
@@ -30,16 +30,16 @@ Full documentation: [litebus.io/docs](https://litebus.io/docs)
 | Area | What you get |
 | --- | --- |
 | Messages | Commands, queries, streaming queries (`IAsyncEnumerable`), and events, each with its own mediator |
-| Pipeline | Pre-handlers, validators, post-handlers, error handlers, and completion handlers |
+| Pipeline | Guards, validators, shortcuts, pre-handlers, context loaders, the main handler, post-handlers, error handlers, and completion handlers, in that order |
 | Decisions | Guards that deny, validators that reject, and shortcuts that answer before the handler runs |
 | Handler selection | Priorities, tags, predicates, polymorphic dispatch, generic messages, and open generic handlers |
-| Cross-cutting | Idempotency, auditing, and authorization declared per message |
-| Context | Execution context with shared items, tags, and execution identity |
+| Cross-cutting | Idempotency, auditing, authorization, tenancy, and holds declared per message |
+| Context | Execution context with shared items, tags, execution identity, and per-mediation data |
 | Durable messaging | Inbox, transactional outbox, sagas, projections, scheduling, retries, and dead-lettering |
-| Storage | PostgreSQL, SQLite, Entity Framework Core, Marten, and in-memory |
+| Storage | Five store families: PostgreSQL, SQLite, Entity Framework Core, Marten, and in-memory |
 | Brokers | RabbitMQ, Kafka, AWS SQS, Azure Service Bus, and in-memory |
 | Hosting | Microsoft DI or Autofac, Generic Host, health checks, management endpoints, and OpenTelemetry |
-| Tooling | Roslyn analyzers and test harnesses |
+| Tooling | Roslyn analyzers `LB1001` through `LB1036` and test harnesses |
 
 ## Installation
 
@@ -72,148 +72,281 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-Define a command and its handler:
+Define a command and its handler. The handler receives its dependencies through the constructor:
 
 ```csharp
-public sealed record CreateProductCommand(string Name, decimal Price) : ICommand<Guid>;
+public sealed record PlaceOrder(Guid CustomerId, decimal TotalAmount) : ICommand<Guid>;
 
-public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, Guid>
+public interface IOrderStore
 {
-    public Task<Guid> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
-        => Task.FromResult(Guid.NewGuid());
+    Task SaveAsync(Guid orderId, Guid customerId, decimal totalAmount, CancellationToken cancellationToken);
+}
+
+public sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder, Guid>
+{
+    private readonly IOrderStore _orders;
+
+    public PlaceOrderHandler(IOrderStore orders) => _orders = orders;
+
+    public async Task<Guid> HandleAsync(PlaceOrder command, CancellationToken cancellationToken = default)
+    {
+        var orderId = Guid.NewGuid();
+        await _orders.SaveAsync(orderId, command.CustomerId, command.TotalAmount, cancellationToken);
+        return orderId;
+    }
 }
 ```
 
-Inject `ICommandMediator` and send it:
+Inject `ICommandMediator` and send the command:
 
 ```csharp
-var id = await commandMediator.SendAsync(new CreateProductCommand("Widget", 9.99m), cancellationToken);
+var orderId = await commandMediator.SendAsync(new PlaceOrder(customerId, 149.99m), cancellationToken);
 ```
 
-[Getting Started](https://litebus.io/docs/getting-started) walks through queries, events, and handler discovery.
+[Getting Started](https://litebus.io/docs/getting-started) walks through queries, events, and handler discovery with a complete order application.
 
 ## Examples
 
 ### Queries and Streaming Queries
 
 ```csharp
-public sealed record GetProductQuery(Guid Id) : IQuery<ProductDto>;
-public sealed record SearchProductsQuery(string Term) : IStreamQuery<ProductDto>;
+public sealed record OrderSummary(Guid OrderId, decimal TotalAmount, string Status);
 
-public sealed class SearchProductsQueryHandler : IStreamQueryHandler<SearchProductsQuery, ProductDto>
+public sealed record GetOrderSummary(Guid OrderId) : IQuery<OrderSummary?>;
+public sealed record StreamCustomerOrders(Guid CustomerId) : IStreamQuery<OrderSummary>;
+
+public interface IOrderReadStore
 {
-    public async IAsyncEnumerable<ProductDto> StreamAsync(
-        SearchProductsQuery query,
+    Task<OrderSummary?> FindAsync(Guid orderId, CancellationToken cancellationToken);
+    IAsyncEnumerable<OrderSummary> StreamByCustomerAsync(Guid customerId, CancellationToken cancellationToken);
+}
+
+public sealed class GetOrderSummaryHandler : IQueryHandler<GetOrderSummary, OrderSummary?>
+{
+    private readonly IOrderReadStore _readStore;
+
+    public GetOrderSummaryHandler(IOrderReadStore readStore) => _readStore = readStore;
+
+    public Task<OrderSummary?> HandleAsync(GetOrderSummary query, CancellationToken cancellationToken = default)
+        => _readStore.FindAsync(query.OrderId, cancellationToken);
+}
+
+public sealed class StreamCustomerOrdersHandler : IStreamQueryHandler<StreamCustomerOrders, OrderSummary>
+{
+    private readonly IOrderReadStore _readStore;
+
+    public StreamCustomerOrdersHandler(IOrderReadStore readStore) => _readStore = readStore;
+
+    public async IAsyncEnumerable<OrderSummary> StreamAsync(
+        StreamCustomerOrders query,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await foreach (var product in _repository.SearchAsync(query.Term, cancellationToken))
-            yield return new ProductDto(product.Id, product.Name);
+        await foreach (var order in _readStore.StreamByCustomerAsync(query.CustomerId, cancellationToken))
+            yield return order;
     }
 }
 
-var product = await queryMediator.QueryAsync(new GetProductQuery(id), cancellationToken);
+var summary = await queryMediator.QueryAsync(new GetOrderSummary(orderId), cancellationToken);
 
-await foreach (var item in queryMediator.StreamAsync(new SearchProductsQuery("chair"), cancellationToken))
-    Console.WriteLine(item.Name);
+await foreach (var item in queryMediator.StreamAsync(new StreamCustomerOrders(customerId), cancellationToken))
+    Console.WriteLine(item.Status);
 ```
 
-See [Queries](https://litebus.io/docs/concepts/queries).
+See [Queries and Streaming](https://litebus.io/docs/mediation/queries).
 
 ### Events With Ordered Handlers
 
-Events can be plain classes with no LiteBus dependency. Every handler runs, and `HandlerPriority` sets the order.
+Events can be plain records with no LiteBus dependency. Every handler runs, and `HandlerPriority` sets the order:
 
 ```csharp
 public sealed record OrderShipped(Guid OrderId, string TrackingNumber);
 
+public interface IOrderProjectionStore
+{
+    Task RecordShipmentAsync(Guid orderId, string trackingNumber, CancellationToken cancellationToken);
+}
+
+public interface IShipmentNotifier
+{
+    Task SendTrackingEmailAsync(Guid orderId, string trackingNumber, CancellationToken cancellationToken);
+}
+
 [HandlerPriority(1)]
-public sealed class UpdateReadModel : IEventHandler<OrderShipped> { /* ... */ }
+public sealed class RecordShipment : IEventHandler<OrderShipped>
+{
+    private readonly IOrderProjectionStore _projection;
+
+    public RecordShipment(IOrderProjectionStore projection) => _projection = projection;
+
+    public Task HandleAsync(OrderShipped message, CancellationToken cancellationToken = default)
+        => _projection.RecordShipmentAsync(message.OrderId, message.TrackingNumber, cancellationToken);
+}
 
 [HandlerPriority(2)]
-public sealed class SendShippingEmail : IEventHandler<OrderShipped> { /* ... */ }
+public sealed class SendShippingEmail : IEventHandler<OrderShipped>
+{
+    private readonly IShipmentNotifier _notifier;
+
+    public SendShippingEmail(IShipmentNotifier notifier) => _notifier = notifier;
+
+    public Task HandleAsync(OrderShipped message, CancellationToken cancellationToken = default)
+        => _notifier.SendTrackingEmailAsync(message.OrderId, message.TrackingNumber, cancellationToken);
+}
 
 await eventMediator.PublishAsync(new OrderShipped(orderId, trackingNumber), cancellationToken: cancellationToken);
 ```
 
-See [Events](https://litebus.io/docs/concepts/events) and [Handler Priority](https://litebus.io/docs/concepts/handler-priority).
+See [Events](https://litebus.io/docs/mediation/events) and [The Handler Pipeline](https://litebus.io/docs/mediation/pipeline).
 
 ### Validators, Pre-Handlers, and Post-Handlers
 
 ```csharp
-public sealed class CreateProductValidator : ICommandValidator<CreateProductCommand>
+public sealed class PlaceOrderValidator : ICommandValidator<PlaceOrder>
 {
-    public Task<Validity> ValidateAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
-        => Task.FromResult(command.Price > 0
-            ? Validity.Valid
-            : Validity.Invalid("the price must be positive", nameof(command.Price)));
-}
-
-public sealed class LogCommand : ICommandPreHandler<CreateProductCommand>
-{
-    public Task PreHandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default) { /* ... */ }
-}
-
-public sealed class PublishProductCreated : ICommandPostHandler<CreateProductCommand, Guid>
-{
-    public Task PostHandleAsync(CreateProductCommand command, Guid productId, CancellationToken cancellationToken = default) { /* ... */ }
-}
-```
-
-A failed validation reaches the caller as `LiteBusMessageInvalidException` carrying every failure. See [The Handler Pipeline](https://litebus.io/docs/concepts/handler-pipeline) and [Validation](https://litebus.io/docs/concepts/validation).
-
-### Guards
-
-A guard decides whether the work happens at all, for example an authorization check that needs the loaded entity.
-
-```csharp
-public sealed class CancelOrderGuard : ICommandGuard<CancelOrderCommand>
-{
-    public async Task<Verdict> DecideAsync(CancelOrderCommand command, CancellationToken cancellationToken = default)
+    public Task<Validity> ValidateAsync(PlaceOrder command, CancellationToken cancellationToken = default)
     {
-        var order = await _orders.LoadAsync(command.OrderId, cancellationToken);
+        if (command.CustomerId == Guid.Empty)
+            return Task.FromResult(Validity.Invalid("CustomerId is required.", nameof(command.CustomerId)));
 
-        return order is null ? Verdict.Deny("the order does not exist") : Verdict.Allow;
+        if (command.TotalAmount <= 0m)
+            return Task.FromResult(Validity.Invalid("TotalAmount must be positive.", nameof(command.TotalAmount)));
+
+        return Task.FromResult(Validity.Valid);
+    }
+}
+
+public interface IOrderRequestLog
+{
+    Task RecordPlacementAsync(Guid customerId, decimal totalAmount, CancellationToken cancellationToken);
+}
+
+public sealed class RecordOrderRequest : ICommandPreHandler<PlaceOrder>
+{
+    private readonly IOrderRequestLog _log;
+
+    public RecordOrderRequest(IOrderRequestLog log) => _log = log;
+
+    public Task PreHandleAsync(PlaceOrder command, CancellationToken cancellationToken = default)
+        => _log.RecordPlacementAsync(command.CustomerId, command.TotalAmount, cancellationToken);
+}
+
+public sealed record OrderSubmitted(Guid OrderId);
+
+public sealed class PublishOrderSubmitted : ICommandPostHandler<PlaceOrder, Guid>
+{
+    private readonly IEventMediator _events;
+
+    public PublishOrderSubmitted(IEventMediator events) => _events = events;
+
+    public async Task PostHandleAsync(PlaceOrder command, Guid orderId, CancellationToken cancellationToken = default)
+    {
+        await _events.PublishAsync(new OrderSubmitted(orderId), cancellationToken: cancellationToken);
     }
 }
 ```
 
-See [Deciding Whether the Work Happens](https://litebus.io/docs/concepts/handler-pipeline#deciding-whether-the-work-happens).
+A failed validation reaches the caller as `LiteBusMessageInvalidException` carrying every failure. See [The Handler Pipeline](https://litebus.io/docs/mediation/pipeline) and [Validation and Inbound Parsing](https://litebus.io/docs/mediation/validation).
+
+### Guards
+
+A guard decides whether the work happens at all, for example when payment depends on the loaded order state:
+
+```csharp
+public sealed record ApplyPayment(Guid PaymentId, Guid OrderId, decimal Amount) : ICommand;
+
+public interface IOrderLookup
+{
+    Task<bool> IsAwaitingPaymentAsync(Guid orderId, CancellationToken cancellationToken);
+}
+
+public sealed class ApplyPaymentGuard : ICommandGuard<ApplyPayment>
+{
+    private readonly IOrderLookup _orders;
+
+    public ApplyPaymentGuard(IOrderLookup orders) => _orders = orders;
+
+    public async Task<Verdict> DecideAsync(ApplyPayment command, CancellationToken cancellationToken = default)
+    {
+        var awaiting = await _orders.IsAwaitingPaymentAsync(command.OrderId, cancellationToken);
+
+        return awaiting
+            ? Verdict.Allow
+            : Verdict.Deny("the order is not awaiting payment", code: "orders.not-awaiting-payment");
+    }
+}
+```
+
+See [Decisions and Refusals](https://litebus.io/docs/mediation/decisions-and-refusals).
 
 ### One Handler for Many Messages
 
-A handler for a base type or interface runs for every message that implements it. An open generic handler runs for every message of its kind.
+A handler for a base type or interface runs for every message that implements it. An open generic handler runs for every message of its kind:
 
 ```csharp
-public sealed class AuditPreHandler : ICommandPreHandler<IAuditableCommand> { /* ... */ }
+public interface IAuditableCommand : ICommand
+{
+    Guid ActorId { get; }
+}
+
+public interface IActivityLog
+{
+    Task RecordAsync(string messageType, CancellationToken cancellationToken);
+}
+
+public sealed class AuditPreHandler : ICommandPreHandler<IAuditableCommand>
+{
+    private readonly IActivityLog _log;
+
+    public AuditPreHandler(IActivityLog log) => _log = log;
+
+    public Task PreHandleAsync(IAuditableCommand command, CancellationToken cancellationToken = default)
+        => _log.RecordAsync(command.GetType().Name, cancellationToken);
+}
 
 public sealed class LoggingPreHandler<TCommand> : ICommandPreHandler<TCommand>
-    where TCommand : ICommand { /* ... */ }
+    where TCommand : ICommand
+{
+    private readonly IActivityLog _log;
+
+    public LoggingPreHandler(IActivityLog log) => _log = log;
+
+    public Task PreHandleAsync(TCommand command, CancellationToken cancellationToken = default)
+        => _log.RecordAsync(typeof(TCommand).Name, cancellationToken);
+}
 ```
 
-See [Polymorphic Dispatch](https://litebus.io/docs/concepts/polymorphic-dispatch) and [Open Generic Handlers](https://litebus.io/docs/concepts/open-generic-handlers).
+See [Routing, Filtering, and Generic Handlers](https://litebus.io/docs/mediation/routing-and-dispatch).
 
 ### Handlers Selected by Tag
 
-Untagged handlers run for every call. Tagged handlers run only when the caller names their tag.
+Untagged handlers run for every call. Tagged handlers run only when the caller names their tag:
 
 ```csharp
 [HandlerTag("PublicAPI")]
-public sealed class StrictValidationPreHandler : ICommandPreHandler<CreateUserCommand> { /* ... */ }
+public sealed class RecordPublicOrderRequest : ICommandPreHandler<PlaceOrder>
+{
+    private readonly IOrderRequestLog _log;
 
-await commandMediator.SendAsync(command, "PublicAPI", cancellationToken);
+    public RecordPublicOrderRequest(IOrderRequestLog log) => _log = log;
+
+    public Task PreHandleAsync(PlaceOrder command, CancellationToken cancellationToken = default)
+        => _log.RecordPlacementAsync(command.CustomerId, command.TotalAmount, cancellationToken);
+}
+
+await commandMediator.SendAsync(new PlaceOrder(customerId, 149.99m), "PublicAPI", cancellationToken);
 ```
 
-See [Handler Filtering](https://litebus.io/docs/concepts/handler-filtering).
+See [Routing, Filtering, and Generic Handlers](https://litebus.io/docs/mediation/routing-and-dispatch).
 
 ### Idempotent Commands
 
-A repeated `PaymentId` is answered from the store instead of running the handler again.
+A repeated `PaymentId` is answered from the store instead of running the handler again:
 
 ```csharp
-public sealed class ApplyPaymentDefinition : IIdempotencyDefinition<ApplyPaymentCommand>
+public sealed class ApplyPaymentIdempotency : IIdempotencyDefinition<ApplyPayment>
 {
     public IdempotencyDeclaration Idempotency =>
-        IdempotencyDeclaration.KeyedBy<ApplyPaymentCommand>(command => command.PaymentId.ToString());
+        IdempotencyDeclaration.KeyedBy<ApplyPayment>(command => command.PaymentId.ToString());
 }
 
 liteBus.AddCommands(commands =>
@@ -224,11 +357,11 @@ liteBus.AddCommands(commands =>
 });
 ```
 
-See [Idempotency](https://litebus.io/docs/concepts/idempotency).
+See [Command Idempotency](https://litebus.io/docs/policies/idempotency).
 
 ### Transactional Outbox
 
-Store an event beside your data and publish it to the broker after the commit.
+Store an event beside your data and publish it to the broker after the commit:
 
 ```bash
 dotnet add package LiteBus.Outbox.Storage.PostgreSql
@@ -240,16 +373,16 @@ liteBus.AddAmqpTransport(new AmqpConnectionOptions { Uri = new Uri(amqpConnectio
 
 liteBus.AddOutbox(outbox =>
 {
-    outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+    outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
     outbox.UsePostgreSqlStorage(postgres => postgres.UseDataSource(dataSource));
-    outbox.UseAmqpDispatch(amqp => amqp.DefaultDestination = "orders.order-submitted");
+    outbox.UseAmqpDispatch(amqp => amqp.DefaultDestination = "orders.events.submitted");
     outbox.EnableOutboxProcessor();
 });
 
-await outbox.EnqueueAsync(new OrderSubmitted { OrderId = orderId }, cancellationToken);
+await outbox.EnqueueAsync(new OrderSubmitted(orderId), cancellationToken);
 ```
 
-See [Outbox](https://litebus.io/docs/reliable-messaging/outbox), [Inbox](https://litebus.io/docs/reliable-messaging/inbox), [Saga](https://litebus.io/docs/reliable-messaging/saga), and [Transactional Writes](https://litebus.io/docs/reliable-messaging/transactional-writes).
+See [Transactional Outbox](https://litebus.io/docs/durable-messaging/outbox), [Durable Inbox](https://litebus.io/docs/durable-messaging/inbox), [Sagas](https://litebus.io/docs/durable-messaging/sagas), and [Transactional Writes](https://litebus.io/docs/durable-messaging/transactional-writes).
 
 ## Packages
 
@@ -268,30 +401,17 @@ LiteBus ships as 121 packages, one per concern, so a service installs only what 
 
 ### Storage
 
-| | Inbox | Outbox | Saga | Command idempotency | Recurring lease |
-| --- | --- | --- | --- | --- | --- |
-| PostgreSQL | yes | yes | yes | yes | yes |
-| SQLite | yes | yes | yes | yes | yes |
-| Entity Framework Core | yes | yes | yes | yes | yes |
-| Marten | | yes | yes | yes | |
-| In-memory | yes | yes | yes | for tests | |
+Five store families cover every durable concern. Packages follow the pattern `LiteBus.Inbox.Storage.PostgreSql`, `LiteBus.Outbox.Storage.EntityFrameworkCore`, `LiteBus.Outbox.Storage.Marten`, `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten`, and `LiteBus.Commands.Recurring.Storage.PostgreSql`. The EF Core plus SQLite bridge is `LiteBus.Storage.EntityFrameworkCore.Sqlite`.
 
-Packages follow the pattern `LiteBus.Inbox.Storage.PostgreSql`, `LiteBus.Outbox.Storage.EntityFrameworkCore`, `LiteBus.Outbox.Storage.Marten`, `LiteBus.Saga.Storage.PostgreSql`, `LiteBus.Commands.Storage.PostgreSql`, `LiteBus.Commands.Storage.Marten`, and `LiteBus.Commands.Recurring.Storage.PostgreSql`. The EF Core plus SQLite bridge is `LiteBus.Storage.EntityFrameworkCore.Sqlite`.
+PostgreSQL, SQLite, and Entity Framework Core cover inbox, outbox, saga, command idempotency, and recurring leases. Marten covers outbox, saga, and command idempotency in its own packages. In-memory covers inbox, outbox, and saga for tests, with command idempotency support for tests.
 
 Auditing storage follows the same pattern per technology: `LiteBus.Auditing.Storage.PostgreSql`, `LiteBus.Auditing.Storage.EntityFrameworkCore`, `LiteBus.Auditing.Storage.Marten`, and `LiteBus.Auditing.Storage.Sqlite`. Projection storage ships for Entity Framework Core (`LiteBus.Projections.Storage.EntityFrameworkCore`) and Marten (`LiteBus.Projections.Storage.Marten`).
 
 ### Brokers
 
-| | Transport | Outbox dispatch | Inbox dispatch | Inbox ingress |
-| --- | --- | --- | --- | --- |
-| RabbitMQ (AMQP) | yes | yes | yes | yes |
-| Apache Kafka | yes | yes | yes | yes |
-| AWS SQS | yes | yes | yes | yes |
-| Azure Service Bus | yes | yes | yes | yes |
-| In-memory | yes | yes | yes | yes |
-| In-process, no broker | | yes | yes | |
+RabbitMQ, Kafka, AWS SQS, Azure Service Bus, and in-memory each ship a transport package plus outbox dispatch, inbox dispatch, and inbox ingress packages. In-process dispatch runs in the application process and needs no broker package.
 
-Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.Kafka`, `LiteBus.Inbox.Dispatch.Kafka`, and `LiteBus.Inbox.Ingress.Kafka`. Outbox dispatch publishes stored events to the broker, inbox dispatch runs stored commands through it, and inbox ingress accepts commands consumed from it.
+Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.Kafka`, `LiteBus.Inbox.Dispatch.Kafka`, and `LiteBus.Inbox.Ingress.Kafka`. Outbox dispatch publishes stored events to the broker, inbox dispatch runs stored commands through it, and inbox ingress accepts commands consumed from it. In-process dispatch needs no broker package.
 
 ### Durable Messaging Core
 
@@ -318,18 +438,16 @@ Packages follow the pattern `LiteBus.Transport.Kafka`, `LiteBus.Outbox.Dispatch.
 | `LiteBus.Analyzers` | Compile-time checks for registration and configuration mistakes |
 | `LiteBus.Testing.Mediation` | Command, query, and event mediator doubles |
 | `LiteBus.Testing.DurableMessaging` | Inbox, outbox, processor, and in-memory host helpers |
-| `LiteBus.Testing.Hosting`, `LiteBus.Testing.Transport`, `LiteBus.Testing.Projections`, `LiteBus.Testing`, `LiteBus.Transport.Testing` | Generic Host lifecycle helpers, transport publisher doubles, projection assertion helpers, test clocks, and transport conformance helpers |
+| `LiteBus.Testing.Hosting`, `LiteBus.Testing.Transport`, `LiteBus.Testing.Projections`, `LiteBus.Testing`, `LiteBus.Transport.Testing` | Host lifecycle helpers, publisher doubles, projection assertions, test clocks, and conformance helpers |
 
-Each module also has an `*.Abstractions` package for libraries that only reference contracts. The [Feature and Package Index](https://litebus.io/docs/reference/feature-index) maps every feature to its package, and the [Dependency Graph](https://litebus.io/docs/architecture/dependency-graph) lists what each one references.
-
+Each module also has an `*.Abstractions` package for libraries that reference contracts only. The [Package and Feature Index](https://litebus.io/docs/reference/packages) maps every feature to its package and lists what each package references.
 
 ## Documentation
 
-- [Getting Started](https://litebus.io/docs/getting-started) and the [Cookbook](https://litebus.io/docs/getting-started/cookbook)
-- [The Handler Pipeline](https://litebus.io/docs/concepts/handler-pipeline)
-- [Reliable Messaging](https://litebus.io/docs/reliable-messaging)
-- [Operations](https://litebus.io/docs/operations) and [Testing](https://litebus.io/docs/testing)
-- [Differences from MediatR](https://litebus.io/docs/migration/mediatr-differences) and the [Migration Guide v8](https://litebus.io/docs/migration/v8)
+- [Getting Started](https://litebus.io/docs/getting-started) and the [Cheat Sheet](https://litebus.io/docs/getting-started/cheat-sheet)
+- [The Handler Pipeline](https://litebus.io/docs/mediation/pipeline) and [Decisions and Refusals](https://litebus.io/docs/mediation/decisions-and-refusals)
+- [Durable Messaging](https://litebus.io/docs/durable-messaging), [Operations](https://litebus.io/docs/operations), and [Testing](https://litebus.io/docs/testing)
+- [Migrating from MediatR](https://litebus.io/docs/getting-started/from-mediatr) and the [Migration Guide v8](https://litebus.io/docs/migration/v8)
 - [Changelog](https://github.com/litenova/LiteBus/blob/main/Changelog.md)
 
 ## Contributing

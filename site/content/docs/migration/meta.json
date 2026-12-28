@@ -1,13 +1,8 @@
 {
-    "title":  "Migration",
-    "pages":  [
-                  "README",
-                  "mediatr-differences",
-                  "v8",
-                  "v7",
-                  "v6",
-                  "v5",
-                  "v4"
-              ]
+    "title": "Migration Guides",
+    "pages": [
+        "README",
+        "v8",
+        "v7"
+    ]
 }
-

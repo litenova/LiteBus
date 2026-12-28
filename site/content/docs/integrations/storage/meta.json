@@ -1,0 +1,11 @@
+{
+    "title": "Storage Adapters",
+    "pages": [
+        "README",
+        "postgresql",
+        "ef-core",
+        "sqlite",
+        "marten",
+        "audit-anchors"
+    ]
+}

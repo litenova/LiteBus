@@ -29,10 +29,9 @@ import {
 
 // Sections placed under the `Optional` heading.
 //
-// The convention reserves that heading for pages a client can skip when its context is tight. The roadmap describes
-// work that has not shipped and the contributing guide describes this repository's process, so neither answers a
-// question about how to use the library.
-const optionalSections = ["roadmap", "contributing"] as const;
+// The convention reserves that heading for pages a client can skip when its context is tight. Historical migration
+// guides answer upgrade questions rather than current API usage.
+const optionalSections = ["migration"] as const;
 
 /** A section of the index: an H2 heading and the page tree nodes listed under it. */
 type IndexSection = {
@@ -62,16 +61,12 @@ function curatedEntries(): CuratedEntry[] {
       note: "Install the packages, register the modules, write a first handler, and send a first message.",
     },
     {
-      slug: ["reference", "feature-index"],
-      note: "Capability to documentation to package, one table per axis. The fastest way to find the package a feature needs.",
+      slug: ["mediation", "pipeline"],
+      note: "The nine-stage mediation pipeline: guards, validators, shortcuts, pre-handlers, context loaders, main, post, error, and completion handlers.",
     },
     {
-      slug: ["reference", "capability-catalog"],
-      note: "Every shipped and planned capability with a stable identifier, maturity tier, package mapping, and deep link.",
-    },
-    {
-      slug: ["architecture", "dependency-graph"],
-      note: "Which packages to install for a given combination of modules, container, storage, and broker.",
+      slug: ["reference", "packages"],
+      note: "Capability to documentation to package, covering every shipped LiteBus package.",
     },
     {
       slug: ["getting-started", "cheat-sheet"],
@@ -82,8 +77,12 @@ function curatedEntries(): CuratedEntry[] {
       note: "The exact meaning of the terms these pages use, including the ones that differ from other messaging libraries.",
     },
     {
-      slug: ["migration", "mediatr-differences"],
+      slug: ["getting-started", "from-mediatr"],
       note: "The MediatR equivalences, for translating an existing application rather than starting a new one.",
+    },
+    {
+      slug: ["reference", "limits"],
+      note: "Opt-in durability, concurrency, and runtime boundaries before going to production.",
     },
   ];
 }
@@ -253,8 +252,8 @@ function preamble(): string[] {
     "",
     "The packages are granular for that reason: one package per module per dependency injection container, and one per",
     "storage or broker adapter. `LiteBus.Commands.Extensions.Microsoft.DependencyInjection` is the command module for",
-    "Microsoft dependency injection, and queries, events, and Autofac follow the same shape. The feature index and the",
-    "dependency graph linked below map a capability to the packages that provide it.",
+    "Microsoft dependency injection, and queries, events, and Autofac follow the same shape. The package index linked",
+    "below maps every capability to the exact packages that provide it.",
     "",
     "Registration composes the modules an application installed:",
     "",
@@ -375,12 +374,9 @@ export function llmsFull(): string {
     `> order, describing ${releaseLine()}. For the index of the same pages with a note on each, read`,
     `> ${siteUrl}${llmsIndexPath}.`,
     "",
-    "Every page is reproduced in full. Nothing is summarized, truncated, or filtered out, including the roadmap, the",
-    "contributing guide, the per-capability catalog pages, and the `snippet-source` comments that record which sample",
-    "file a code block is compiled from. The one edit to page content is to links: a relative path to another Markdown",
-    "source becomes the absolute URL of that page's `.md` endpoint, because a relative path resolves to nothing once",
-    "the pages are concatenated. A link to Markdown the site does not serve becomes the file in the repository at the",
-    "ref the documentation sources live on.",
+    "Every consumer documentation page is reproduced in full, with relative links rewritten to absolute Markdown",
+    "endpoints. Repository maintainer notes, contributor design records, and archived v4 to v6 migration guides live",
+    "outside this site in the repository so agent context stays focused on current usage.",
     "",
     "Each page below is introduced by three HTML comments naming its page URL, its Markdown endpoint, and its source",
     "file in this repository. The page then begins at its own level-one heading, so heading levels within a page are",

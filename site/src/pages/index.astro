@@ -16,37 +16,50 @@ const REGISTER_SOURCE = `builder.Services.AddLiteBus(bus =>
 {
     bus.AddMessaging(_ => { });
     bus.AddCommands(commands =>
-        commands.RegisterFromAssembly(typeof(Program).Assembly));
+        commands.RegisterFromAssembly(typeof(PlaceOrder).Assembly));
+    bus.AddQueries(queries =>
+        queries.RegisterFromAssembly(typeof(PlaceOrder).Assembly));
+    bus.AddEvents(events =>
+        events.RegisterFromAssembly(typeof(PlaceOrder).Assembly));
 });`;
 
-/** CreateProduct.cs: a command record and the handler LiteBus discovers. */
-const HANDLER_SOURCE = `public sealed record CreateProduct(string Name) : ICommand<Guid>;
+/** PlaceOrder.cs: a command record and the handler LiteBus discovers. */
+const HANDLER_SOURCE = `public sealed record PlaceOrder(
+    Guid CustomerId,
+    decimal TotalAmount) : ICommand<Guid>;
 
-public sealed class CreateProductHandler : ICommandHandler<CreateProduct, Guid>
+public sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder, Guid>
 {
-    public Task<Guid> HandleAsync(
-        CreateProduct command,
+    private readonly IOrderStore _orders;
+
+    public PlaceOrderHandler(IOrderStore orders) => _orders = orders;
+
+    public async Task<Guid> HandleAsync(
+        PlaceOrder command,
         CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(Guid.NewGuid());
+        var orderId = Guid.NewGuid();
+        await _orders.SaveAsync(
+            orderId, command.CustomerId, command.TotalAmount, cancellationToken);
+        return orderId;
     }
 }`;
 
-/** ProductsController.cs: an illustrative controller that sends the command. */
+/** OrdersController.cs: an illustrative controller that sends the command. */
 const CONTROLLER_SOURCE = `[ApiController]
-[Route("products")]
-public sealed class ProductsController : ControllerBase
+[Route("orders")]
+public sealed class OrdersController : ControllerBase
 {
     private readonly ICommandMediator _mediator;
 
-    public ProductsController(ICommandMediator mediator)
+    public OrdersController(ICommandMediator mediator)
     {
         _mediator = mediator;
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(
-        CreateProduct command,
+    public async Task<IActionResult> Place(
+        PlaceOrder command,
         CancellationToken cancellationToken)
     {
         var id = await _mediator.SendAsync(command, cancellationToken);
@@ -68,22 +81,22 @@ const FEATURES: Feature[] = [
     symbolHtml: '<span class="tk-ifc">ICommandMediator</span>',
     title: "Commands and Queries",
     text: "Separate mediators for writes and reads, so a handler states which one it is.",
-    href: "/docs/concepts/commands",
+    href: "/docs/mediation/commands",
     link: "Commands and queries",
   },
   {
     symbolHtml: '<span class="tk-ifc">IEventMediator</span>',
     title: "Events",
     text: "Publish a plain .NET type to any number of handlers, with no shared base class.",
-    href: "/docs/concepts/events",
+    href: "/docs/mediation/events",
     link: "Events",
   },
   {
     symbolHtml:
       '<span class="tk-ifc">ICommandValidator</span><span class="tk-pun">&lt;</span><span class="tk-cls">T</span><span class="tk-pun">&gt;</span>',
     title: "Handler Pipeline",
-    text: "Guards, validators, pre-, post-, error and completion handlers run in a fixed order.",
-    href: "/docs/concepts/handler-pipeline",
+    text: "Guards, validators, shortcuts, pre-handlers, context loaders, the main handler, post-handlers, error handlers and completion handlers run in a fixed order.",
+    href: "/docs/mediation/pipeline",
     link: "The Handler Pipeline",
   },
   {
@@ -91,7 +104,7 @@ const FEATURES: Feature[] = [
       '<span class="tk-ifc">IInbox</span><span class="tk-pun">.</span><span class="tk-fn">AcceptAsync</span>',
     title: "Durable Inbox",
     text: "Accept a command into storage first, then run it under a lease with retries.",
-    href: "/docs/reliable-messaging/inbox",
+    href: "/docs/durable-messaging/inbox",
     link: "Inbox",
   },
   {
@@ -99,21 +112,21 @@ const FEATURES: Feature[] = [
       '<span class="tk-ifc">IOutbox</span><span class="tk-pun">.</span><span class="tk-fn">EnqueueAsync</span>',
     title: "Transactional Outbox",
     text: "Store an event in the same transaction as your data and publish it after commit.",
-    href: "/docs/reliable-messaging/outbox",
+    href: "/docs/durable-messaging/outbox",
     link: "Outbox",
   },
   {
     symbolHtml: '<span class="tk-ifc">ITransportPublisher</span>',
     title: "Brokers and Stores",
-    text: "RabbitMQ, Kafka, AWS SQS, Azure Service Bus, PostgreSQL and EF Core, each its own package.",
-    href: "/docs/architecture/dependency-graph",
-    link: "Dependency Graph",
+    text: "RabbitMQ, Kafka, AWS SQS, Azure Service Bus, PostgreSQL, EF Core, SQLite, Marten and in-memory, each its own package.",
+    href: "/docs/integrations",
+    link: "Integrations",
   },
   {
     symbolHtml: '<span class="tk-ifc">ISagaContext</span>',
     title: "Sagas",
     text: "Keep correlated state across the commands of a long-running workflow.",
-    href: "/docs/reliable-messaging/saga",
+    href: "/docs/durable-messaging/sagas",
     link: "Sagas",
   },
   {
@@ -128,37 +141,37 @@ const FEATURES: Feature[] = [
       '<span class="tk-ifc">ICommandMediator</span><span class="tk-pun">.</span><span class="tk-fn">TrySendAsync</span>',
     title: "Decisions as Values",
     text: "Guards deny, validators reject and shortcuts answer; TrySendAsync returns the refusal instead of throwing.",
-    href: "/docs/concepts/handler-pipeline",
-    link: "The Handler Pipeline",
+    href: "/docs/mediation/decisions-and-refusals",
+    link: "Decisions and Refusals",
   },
   {
     symbolHtml:
       '<span class="tk-pun">[</span><span class="tk-cls">Audited</span><span class="tk-pun">]</span>',
     title: "Auditing",
     text: "Declare what a message audits; LiteBus writes one record per ending, denials and failures included.",
-    href: "/docs/concepts/auditing",
+    href: "/docs/policies/auditing",
     link: "Auditing",
   },
   {
     symbolHtml:
       '<span class="tk-pun">[</span><span class="tk-cls">Authorized</span><span class="tk-pun">]</span>',
     title: "Declared Metadata",
-    text: "Authorization, audit and your own declarations on the message, enforced at startup and by analyzers.",
-    href: "/docs/concepts/message-definitions",
-    link: "Message definitions",
+    text: "Authorization, tenancy, audit and your own declarations on the message, enforced at startup and by analyzers.",
+    href: "/docs/policies",
+    link: "Policies",
   },
   {
     symbolHtml: '<span class="tk-cls">Idempotency-Key</span>',
     title: "Idempotency",
-    text: "Keyed commands run once and replay their result, with PostgreSQL and Marten stores and an ASP.NET Core filter.",
-    href: "/docs/concepts/idempotency",
+    text: "Keyed commands run once and replay their result, with PostgreSQL, EF Core, SQLite and Marten stores and an ASP.NET Core filter.",
+    href: "/docs/policies/idempotency",
     link: "Idempotency",
   },
   {
     symbolHtml: '<span class="tk-ifc">IUnitOfWork</span>',
     title: "Unit of Work and Domain Events",
     text: "Commit at a fixed point after the handler, with collected domain events staged into the outbox first.",
-    href: "/docs/reliable-messaging/domain-events-and-unit-of-work",
+    href: "/docs/mediation/unit-of-work-and-domain-events",
     link: "Domain Events and Unit of Work",
   },
   {
@@ -215,15 +228,15 @@ const files = [
     textHtml: "Scan your assembly for handlers when the host starts.",
   },
   {
-    name: "CreateProduct.cs",
-    crumbs: ["src", "CreateProduct.cs", "CreateProductHandler"],
+    name: "PlaceOrder.cs",
+    crumbs: ["src", "PlaceOrder.cs", "PlaceOrderHandler"],
     html: handlerHtml,
     title: "Write a handler",
     textHtml: "A command is a type; its handler is a class LiteBus finds on its own.",
   },
   {
-    name: "ProductsController.cs",
-    crumbs: ["src", "Controllers", "ProductsController.cs", "Create"],
+    name: "OrdersController.cs",
+    crumbs: ["src", "Controllers", "OrdersController.cs", "Place"],
     html: controllerHtml,
     title: "Send the command",
     textHtml: "Inject <code>ICommandMediator</code> wherever you need it.",
@@ -337,7 +350,7 @@ const files = [
         MediatR 13.0.0 and later ships under a commercial license. LiteBus is MIT licensed, with separate
         contracts for commands, queries and events and the durable modules built in.
       </p>
-      <a class="next" href="/docs/migration/mediatr-differences">
+      <a class="next" href="/docs/getting-started/from-mediatr">
         <span class="pr" aria-hidden="true">&gt;</span>
         <span>
           <b>Compare LiteBus and MediatR</b>
@@ -373,7 +386,7 @@ const files = [
           var message = ok ? "Copied" : "Copy failed";
           // A repeat gets a trailing no-break space (silent) so a screen
           // reader announces it again.
-          if (message === lastMessage) message += " ";
+          if (message === lastMessage) message += "\u00A0";
           lastMessage = message;
           if (tip) tip.textContent = "";
           button.setAttribute(ok ? "data-copied" : "data-failed", "");
@@ -418,3 +431,4 @@ const files = [
     })();
   </script>
 </Base>
+

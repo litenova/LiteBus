@@ -7,6 +7,8 @@ $samplesRoot = Join-Path $repositoryRoot 'samples'
 $documentationFiles = @(
     Get-Item -LiteralPath (Join-Path $repositoryRoot 'README.md')
     Get-Item -LiteralPath (Join-Path $repositoryRoot 'Changelog.md')
+    Get-Item -LiteralPath (Join-Path $repositoryRoot 'docs/CONTEXT.md')
+    Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'docs/maintainers') -Filter '*.md' -File -Recurse
     Get-ChildItem -LiteralPath $documentationRoot -Filter '*.md' -File -Recurse
     Get-ChildItem -LiteralPath $samplesRoot -Filter '*.md' -File -Recurse
 )
@@ -94,7 +96,7 @@ function Test-ExactPathCase {
     return $true
 }
 
-$packageInventoryPath = Join-Path $documentationRoot 'architecture/generated-package-inventory.md'
+$packageInventoryPath = Join-Path $repositoryRoot 'docs/maintainers/generated-package-inventory.md'
 $packageInventoryGenerator = Join-Path $PSScriptRoot 'Get-PackageInventory.ps1'
 $expectedPackageInventory = & $packageInventoryGenerator
 
@@ -111,7 +113,7 @@ if (-not [string]::Equals(
     Add-Violation `
         -Path $packageInventoryPath `
         -Line 1 `
-        -Message 'Generated package inventory is stale. Run scripts/Get-PackageInventory.ps1 with -OutputPath site/content/docs/architecture/generated-package-inventory.md.'
+        -Message 'Generated package inventory is stale. Run scripts/Get-PackageInventory.ps1 with -OutputPath docs/maintainers/generated-package-inventory.md.'
 }
 
 foreach ($file in $documentationFiles) {
@@ -149,6 +151,14 @@ foreach ($file in $documentationFiles) {
             $line.Contains('LiteBus.wiki', [StringComparison]::OrdinalIgnoreCase) -or
             $line.Contains('github.com/litenova/LiteBus/wiki', [StringComparison]::OrdinalIgnoreCase)) {
             Add-Violation -Path $file.FullName -Line $lineNumber -Message 'Wiki references are not allowed in repository documentation.'
+        }
+
+        if ($insideCodeFence -and $file.FullName.StartsWith($documentationRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            if ($line.Contains('{ /* ... */ }', [StringComparison]::Ordinal) -or
+                $line.Contains('=> ...;', [StringComparison]::Ordinal) -or
+                $line.Contains('throw new NotImplementedException', [StringComparison]::Ordinal)) {
+                Add-Violation -Path $file.FullName -Line $lineNumber -Message 'Consumer documentation code blocks must not contain stub placeholders or NotImplementedException.'
+            }
         }
 
         if (-not $insideCodeFence -and $line.StartsWith(':::', [StringComparison]::Ordinal)) {

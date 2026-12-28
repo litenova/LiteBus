@@ -1,205 +1,294 @@
 # LiteBus Cheat Sheet
 
-LiteBus registration and mediation follow a small set of patterns. You install only the packages you use, and you register storage, dispatch, and processors inside nested inbox and outbox builders. This page keeps every registration and mediation call you use daily on one page.
+You register LiteBus modules, mediate messages, and persist durable work through a fixed set of APIs. This page lists the contracts, mediators, pipeline stages, builders, and defaults you reach for daily. Each section links to the full guide for the behavior behind the call.
 
-> **This page is for** developers who finished [Getting Started](README.md) and want each API without the walkthrough.
->
-> **After reading it** you can compose transports, stores, dispatchers, and mediators from memory. [Getting Started](README.md) holds the full walkthrough for each row.
+Prerequisites: [Getting Started](README.md).
+
+## Message Contracts
+
+| Contract | Role | Handler |
+| --- | --- | --- |
+| `ICommand` | Write, no result | `ICommandHandler<TCommand>` |
+| `ICommand<T>` | Write with result | `ICommandHandler<TCommand, T>` |
+| `IQuery<T>` | Read with result | `IQueryHandler<TQuery, T>` |
+| `IStreamQuery<T>` | Streaming read | `IStreamQueryHandler<TQuery, T>` |
+| `IEvent` | Fact for many handlers | `IEventHandler<TEvent>` |
+| `IReadOnlyMessage` | Read intent for direct mediation | `IAsyncMessageHandler<TMessage, T>` |
+| `IStreamMessage<T>` | Stream intent for direct mediation | Stream handler through `IMessageMediator.StreamAsync` |
+| `IProducesResult<T>` | Result intent for direct mediation | `IAsyncMessageHandler<TMessage, T>` |
+
+An event type may omit `IEvent` and stay a plain record; publish it through the generic `IEventMediator.PublishAsync<TEvent>` overload. Only `ICommand` with no result may enter the inbox. Analyzer LB1004 reports `ICommand<TResult>` at an inbox call.
 
 ## Mediators
 
-Inject `ICommandMediator`, `IQueryMediator`, or `IEventMediator`. `RegisterFromAssembly` discovers handlers and pipeline stages (guards, validators, shortcuts, pre-handlers, post-handlers, error handlers, and completion handlers), and each mediation call resolves them.
+Inject `ICommandMediator`, `IQueryMediator`, `IEventMediator`, or `IMessageMediator` for direct mediation. The `SendAsync`, `QueryAsync`, and `PublishAsync` methods throw on refusal. The `Try*` methods return a `MediationResult` instead, and faults still throw from every method. `MediationResult<T>.Map` projects a succeeded or answered value into another result type and forwards refusals unchanged.
 
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Mediation/OrderMediationSnippets.cs#direct-mediation-example -->
 ```csharp
-await commandMediator.SendAsync(new CreateOrderCommand(orderId));
-var order = await queryMediator.QueryAsync(new GetOrderQuery(orderId));
-await eventMediator.PublishAsync(new OrderPlaced(orderId));
-```
+public sealed record LookupCurrencyRate(string CurrencyCode) : IReadOnlyMessage, IProducesResult<decimal>;
 
-Mediation alone persists nothing. When the work must survive a restart, accept through `IInbox.AcceptAsync` or enqueue through `IOutbox.EnqueueAsync` instead. See [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md).
+public sealed record StreamExchangeRates(string BaseCurrency) : IReadOnlyMessage, IStreamMessage<decimal>;
 
-## Module Registration
-
-Prefer the `ILiteBusBuilder` overload when composing the features your installed packages provide:
-
-```csharp
-services.AddLiteBus(builder =>
+public sealed class LookupCurrencyRateHandler : IAsyncMessageHandler<LookupCurrencyRate, decimal>
 {
-    var assembly = typeof(Program).Assembly;
+    public Task<decimal> HandleAsync(LookupCurrencyRate message, CancellationToken cancellationToken = default)
+        => Task.FromResult(message.CurrencyCode == "EUR" ? 1.00m : 1.08m);
+}
 
-    builder.AddMessaging(messaging =>
-        messaging.Contracts.Register<OrderPlaced>("orders.events.placed", 1));
-    builder.AddCommands(c => c.RegisterFromAssembly(assembly));
-    builder.AddQueries(q => q.RegisterFromAssembly(assembly));
-    builder.AddEvents(e => e.RegisterFromAssembly(assembly));
-
-    builder.AddInbox(inbox =>
+public static class DirectMediationUsage
+{
+    public static async Task<MediationResult<string>> QuoteAsync(
+        IMessageMediator mediator,
+        string currency,
+        CancellationToken cancellationToken)
     {
-        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
-        inbox.UseInMemoryStorage();
-        inbox.UseInProcessDispatch();
-        inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(2));
-    });
-
-    builder.AddOutbox(outbox =>
-    {
-        outbox.Contracts.Register<OrderPlaced>("orders.events.placed", 1);
-        outbox.UseInMemoryStorage();
-        outbox.UseInProcessDispatch();
-        outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(2));
-    });
-});
+        var result = await mediator.TryMediateAsync(new LookupCurrencyRate(currency), cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result.Map(rate => $"{currency}: {rate:0.00}");
+    }
+}
 ```
 
-## Durable Messaging Entry Points
-
-| Intent | API | Package role |
+| Call | Returns | Refusal behavior |
 | --- | --- | --- |
-| Accept command for later execution | `IInbox.AcceptAsync` | `LiteBus.Inbox` |
-| Enqueue event for later publication | `IOutbox.EnqueueAsync` | `LiteBus.Outbox` |
-| Schedule with future visibility | `InboxAcceptMetadata.Visibility` / `OutboxEnqueueMetadata.Visibility` | `MessageVisibility.At` or `MessageVisibility.After` on the writer item |
-| Run command now | `ICommandMediator.SendAsync` | `LiteBus.Commands` |
-| Publish event now | `IEventMediator.PublishAsync` | `LiteBus.Events` |
+| `ICommandMediator.SendAsync` | Value or `Task` | Throws on denial or invalid input |
+| `ICommandMediator.TrySendAsync` | `MediationResult` | Returns denial or failures as a value |
+| `ICommandMediator.EvaluateAsync` | `MediationDecision` | Runs guards and validators only |
+| `IQueryMediator.QueryAsync` | Query result | Throws on denial or invalid input |
+| `IQueryMediator.TryQueryAsync` | `MediationResult<T>` | Returns denial or failures as a value |
+| `IQueryMediator.StreamAsync` | `IAsyncEnumerable<T>` | Single enumeration; scope lives until disposed |
+| `IEventMediator.PublishAsync` | `Task` | Completes with no handler unless settings require one |
+| `IMessageMediator.TryMediateAsync` | `MediationResult<T>` | Direct path; project with `Map` |
 
-Only `ICommand` (no result) may be stored in the inbox. Analyzer LB1004 flags `ICommand<TResult>` at compile time.
+Read `MediationResult<T>.IsSuccess` before `Value`. A refusal carries no value unless a refusal mapper is registered, and `HasValue` separates a produced `null` from no value. `EvaluateAsync` runs guards and validators only, so shortcuts, loaders, handlers, and completion handlers never run and no idempotency key or hold is claimed.
 
-## Root Transport Composition
+## Pipeline Stages
 
-Register horizontal transport infrastructure once on `ILiteBusBuilder`. Dispatch and ingress extensions require and share it. Register only one broker transport per composition.
+Every message runs nine stages in this order. Command interfaces appear below; `IQuery*` and `IEvent*` variants mirror them, and the generic `IMessage*` interfaces cover direct mediation.
 
-| Extension | NuGet package |
-| --- | --- |
-| `AddAmqpTransport(...)` | `LiteBus.Transport.Amqp` |
-| `AddKafkaTransport(...)` | `LiteBus.Transport.Kafka` |
-| `AddAwsSqsTransport(...)` | `LiteBus.Transport.AwsSqs` |
-| `AddAzureServiceBusTransport(...)` | `LiteBus.Transport.AzureServiceBus` |
-| `AddInMemoryTransport()` | `LiteBus.Transport.InMemory` |
+| Stage | Command interface | Runs when |
+| --- | --- | --- |
+| 1. Guards | `ICommandGuard<TCommand>` | Always; first denial stops the pipeline |
+| 2. Validators | `ICommandValidator<TCommand>` | After guards; collects every failure |
+| 3. Shortcuts | `ICommandShortcut<TCommand, TResult>` | Answers, denies, or passes through |
+| 4. Pre-handlers | `ICommandPreHandler<TCommand>` | Guards passed and no shortcut answered |
+| 5. Context loaders | `ICommandContextLoader<TCommand, TContext>` | Loads `IMessageContext<TContext>` for handlers |
+| 6. Main handler | `ICommandHandler<TCommand, TResult>` | Exactly one handler per command or query |
+| 7. Post-handlers | `ICommandPostHandler<TCommand, TResult>` | After a successful main handler |
+| 8. Error handlers | `ICommandErrorHandler<TCommand, TResult>` | On unhandled fault; may set handled result |
+| 9. Completion handlers | `ICommandCompletionHandler<TCommand, TResult>` | On every ending, success or refusal |
 
-## Inbox Composition (`Use*` Extensions)
+Stage handlers register as ordinary types in the scanned assemblies. `RegisterFromAssembly` discovers guards, validators, shortcuts, pre-handlers, loaders, post-handlers, error handlers, and completion handlers with the main handlers. Read [The Handler Pipeline](../mediation/pipeline.md) for ordering rules within a stage.
 
-| Extension | NuGet package |
-| --- | --- |
-| `UseInMemoryStorage()` | `LiteBus.Inbox.Storage.InMemory` |
-| `UsePostgreSqlStorage(...)` | `LiteBus.Inbox.Storage.PostgreSql` |
-| `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
-| `UseSqliteStorage(...)` | `LiteBus.Inbox.Storage.Sqlite` |
-| `UseInProcessDispatch()` | `LiteBus.Inbox.Dispatch.InProcess` |
-| `UseAmqpDispatch(...)` | `LiteBus.Inbox.Dispatch.Amqp` |
-| `UseAzureServiceBusDispatch(...)` | `LiteBus.Inbox.Dispatch.AzureServiceBus` |
-| `UseAwsSqsDispatch(...)` | `LiteBus.Inbox.Dispatch.AwsSqs` |
-| `UseKafkaDispatch(...)` | `LiteBus.Inbox.Dispatch.Kafka` |
-| `UseInMemoryDispatch(...)` | `LiteBus.Inbox.Dispatch.InMemory` |
-| `UseAmqpIngress(...)` | `LiteBus.Inbox.Ingress.Amqp` |
-| `UseAzureServiceBusIngress(...)` | `LiteBus.Inbox.Ingress.AzureServiceBus` |
-| `UseAwsSqsIngress(...)` | `LiteBus.Inbox.Ingress.AwsSqs` |
-| `UseKafkaIngress(...)` | `LiteBus.Inbox.Ingress.Kafka` |
-| `UseInMemoryIngress(...)` | `LiteBus.Inbox.Ingress.InMemory` |
-| `EnableInboxProcessor(...)` | `LiteBus.Inbox` (registers `InboxProcessorBackgroundService` through the manifest) |
-| `EnableSaga(...)` | `LiteBus.Saga.InboxIntegration` |
+## Commands Builder and Nesting Guards
 
-## Outbox Composition (`Use*` Extensions)
-
-| Extension | NuGet package |
-| --- | --- |
-| `UseInMemoryStorage()` | `LiteBus.Outbox.Storage.InMemory` |
-| `UsePostgreSqlStorage(...)` | `LiteBus.Outbox.Storage.PostgreSql` |
-| `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
-| `UseSqliteStorage(...)` | `LiteBus.Outbox.Storage.Sqlite` |
-| `UseMartenTransactionalOutbox()` on the PostgreSQL outbox builder | `LiteBus.Outbox.Storage.Marten` |
-| `UseInProcessDispatch()` | `LiteBus.Outbox.Dispatch.InProcess` |
-| `UseAmqpDispatch(...)` | `LiteBus.Outbox.Dispatch.Amqp` |
-| `UseAzureServiceBusDispatch(...)` | `LiteBus.Outbox.Dispatch.AzureServiceBus` |
-| `UseAwsSqsDispatch(...)` | `LiteBus.Outbox.Dispatch.AwsSqs` |
-| `UseKafkaDispatch(...)` | `LiteBus.Outbox.Dispatch.Kafka` |
-| `UseInMemoryDispatch(...)` | `LiteBus.Outbox.Dispatch.InMemory` |
-| `EnableOutboxProcessor(...)` | `LiteBus.Outbox` |
-
-## Accept and Enqueue Examples
+Nesting is allowed by default: a handler may send another command, and one scope may send several commands. Turn on the two guards when each handler must own one unit of work with no nested send:
 
 ```csharp
-var receipt = await inbox.AcceptAsync(
-    InboxAcceptItem<ProcessPaymentCommand>.From(
-        new ProcessPaymentCommand(paymentId, amount),
-        InboxAcceptMetadata.Immediate with
-        {
-            Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
-        }),
-    cancellationToken);
-
-var outboxReceipt = await outbox.EnqueueAsync(
-    OutboxEnqueueItem<OrderPlaced>.WithTopic(new OrderPlaced(orderId), "orders.events"),
-    cancellationToken);
+builder.AddCommands(commands => commands
+    .RegisterFromAssembly(assembly)
+    .ForbidNestedCommands()
+    .ForbidMultipleCommandsPerScope());
 ```
 
-The receipt confirms storage, not a business result. The processor runs or publishes the envelope later under a lease.
+`ForbidNestedCommands()` denies a command nested anywhere under another command and throws `NestedMediationException` before the inner pipeline starts. `ForbidMultipleCommandsPerScope()` denies a second independent command in the same scope. Pair both runtime guards with the matching `.editorconfig` options (`litebus_forbid_nested_commands = true` and `litebus_forbid_multiple_commands_per_scope = true`) so the analyzers report the same patterns at build time. Read [Commands](../mediation/commands.md) for batch sending through `ICommandBatchMediator`.
 
-## PostgreSQL Storage
+## Declarations
 
+A message definition contributes metadata through `IMessageDeclarations`: `Declare<TValue>(value)` for a typed value, `Authorized(policy)` for a required authorization policy, `AuthorizationExempt(rationale)` and `Exempt<TValue>(rationale)` for a recorded exemption, and `Refusals(...)` for the refusal codes the message can produce. Definition classes implement `IMessageDefinition<TMessage>.Describe(IMessageDeclarations)`; feature definitions such as `IIdempotencyDefinition<T>` and `IHoldDefinition<T>` supply their declaration value through one property. Attributes such as `[TenantRequired]`, `[Authorized(...)]`, and `[Audited(...)]` declare the same facts on the message type.
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Policies/OrderPolicyAndDurableSnippets.cs#policy-declarations-example -->
 ```csharp
-builder.AddInbox(inbox =>
+[TenantRequired]
+[Authorized("orders.refund")]
+[Audited("orders.refunded", Category = "billing")]
+public sealed record RefundOrder(Guid OrderId, decimal Amount, string Reason) : ICommand<Guid>;
+
+public sealed class RefundOrderIdempotencyDefinition : IIdempotencyDefinition<RefundOrder>
 {
-    inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
-    inbox.UsePostgreSqlStorage(pg =>
-    {
-        pg.UseDataSource(dataSource);
-        pg.UseOptions(new PostgreSqlInboxStoreOptions { EnsureSchemaCreationOnStartup = false }); // production: migration-owned DDL; the default is true and creates the schema on startup
-    });
-    inbox.UseInProcessDispatch();
-    inbox.EnableInboxProcessor();
-});
+    public IdempotencyDeclaration Idempotency =>
+        IdempotencyDeclaration.KeyedBy<RefundOrder>(command => $"refund:{command.OrderId}")
+            with { ReplayResult = true };
+}
+
+public sealed class RefundOrderHoldDefinition : IHoldDefinition<RefundOrder>
+{
+    public HoldDeclaration Hold =>
+        HoldDeclaration.Exclusive<RefundOrder>(command => $"order:{command.OrderId}");
+}
 ```
 
-Inbox uses PostgreSQL schema version 1; outbox and saga use version 2. For PostgreSQL outbox and saga tables, the version 2 create script holds the full baseline schema, while the 1-to-2 script upgrades an existing version 1 table. See the [Migration Guide v6](../migration/v6.md) for historical table transitions.
+Composition turns policy names into evaluated policies on the messaging builder and turns audit intent into capture settings on the auditing builder:
 
-## Health and Operations
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Policies/OrderPolicyAndDurableSnippets.cs#policy-registration-example -->
+```csharp
+public static class OrderPolicyRegistration
+{
+    public static void ConfigurePolicies(ILiteBusBuilder liteBus)
+    {
+        liteBus.AddMessaging(messaging =>
+        {
+            messaging.UseTenancy();
+            messaging.UseHolds();
+            messaging.AddAuthorizationPolicies(policies =>
+            {
+                policies.Add(
+                    "orders.refund",
+                    MessagePolicy.All(
+                        MessagePolicy.SignedIn(),
+                        MessagePolicy.Permission("orders:refund"),
+                        MessagePolicy.RecentSignIn(TimeSpan.FromMinutes(15))));
+            });
+        });
+
+        liteBus.AddAuditing(auditing => auditing
+            .Capture(AuditCapture.WithChange())
+            .UseHashChain(chain => chain.CheckpointWhen(CheckpointPolicies.EveryRecords(100))));
+    }
+}
+```
+
+Read [Authorization](../policies/authorization.md), [Command Idempotency](../policies/idempotency.md), [Concurrency Holds](../policies/holds.md), and [Auditing](../policies/auditing.md) for the runtime behavior behind each declaration.
+
+## Module Registration and Durable Entry Points
+
+Register storage, dispatch, and the processor inside the inbox and outbox builders. The processor runs only when its `Enable*Processor` call appears, and each builder takes exactly one storage adapter and one dispatcher:
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Policies/OrderPolicyAndDurableSnippets.cs#durable-inbox-outbox-quickstart -->
+```csharp
+public sealed record ProcessOrderRefund(Guid OrderId, decimal Amount, string Reason) : ICommand;
+
+public static class DurableQuickstartRegistration
+{
+    public static void ConfigureDurable(ILiteBusBuilder liteBus)
+    {
+        liteBus.AddMessaging(_ => { });
+
+        liteBus.AddInbox(inbox =>
+        {
+            inbox.Contracts.Register<ProcessOrderRefund>("orders.commands.process-refund", 1);
+            inbox.UseInMemoryStorage();
+            inbox.UseInProcessDispatch();
+            inbox.EnableInboxProcessor();
+        });
+
+        liteBus.AddOutbox(outbox =>
+        {
+            outbox.Contracts.Register<OrderShipped>("orders.events.shipped", 1);
+            outbox.UseInMemoryStorage();
+            outbox.UseInProcessDispatch();
+            outbox.EnableOutboxProcessor();
+        });
+    }
+
+    public static Task<InboxReceipt<ProcessOrderRefund>> DeferRefundAsync(
+        IInbox inbox,
+        Guid orderId,
+        decimal amount,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        return inbox.AcceptAsync(
+            InboxAcceptItem<ProcessOrderRefund>.From(
+                new ProcessOrderRefund(orderId, amount, reason),
+                InboxAcceptMetadata.Immediate with
+                {
+                    Idempotency = new Idempotency.Keyed($"refund:{orderId}")
+                }),
+            cancellationToken);
+    }
+}
+```
+
+| Intent | API | Notes |
+| --- | --- | --- |
+| Run now | `ICommandMediator.SendAsync` | Persists nothing |
+| Publish now | `IEventMediator.PublishAsync` | Persists nothing |
+| Accept for later execution | `IInbox.AcceptAsync` | Receipt confirms storage only |
+| Enqueue for later publication | `IOutbox.EnqueueAsync` | Receipt confirms storage only |
+| Enqueue inside a transaction | `ITransactionalOutbox<TContext>.EnqueueAsync` | Commits with the domain change |
+
+Build batched or scheduled work with `InboxAcceptItem<T>.From(message, metadata)` and `OutboxEnqueueItem<T>.From(message, metadata)`; metadata carries idempotency, visibility, identity, and trace values. Read [Durable Inbox](../durable-messaging/inbox.md) and [Transactional Outbox](../durable-messaging/outbox.md) for lease, retry, and replay behavior.
+
+## Saga, Projections, and Recurring Commands
+
+Enable saga support on the inbox or outbox builder and select one saga store inside the same call:
 
 ```csharp
+inbox.EnableSaga(saga => saga
+    .MapState<OrderSagaState>("order-saga")
+    .UseInMemoryStorage());
+```
+
+Register projections and recurring commands on their own builders. A projection needs a storage adapter inside `AddProjections`; a recurring command registers with its schedule on the commands builder:
+
+<!-- snippet-source: samples/LiteBus.Samples.Documentation/Policies/OrderPolicyAndDurableSnippets.cs#projection-and-recurring -->
+```csharp
+public sealed record OrderListReadModel(Guid OrderId, string Carrier, string TrackingNumber);
+
+public sealed class OrderShipmentProjection : IProjection<OrderListReadModel, Guid, OrderShipped>
+{
+    public IReadOnlyList<ProjectionWrite<OrderListReadModel, Guid>> Project(OrderShipped @event) =>
+    [
+        new ProjectionWrite<OrderListReadModel, Guid>.Upsert(
+            @event.OrderId,
+            new OrderListReadModel(@event.OrderId, @event.Carrier, @event.TrackingNumber))
+    ];
+}
+
+public sealed record SweepExpiredOrderHolds : ICommand;
+
+public static class RecurringAndProjectionRegistration
+{
+    public static void Configure(ILiteBusBuilder liteBus)
+    {
+        liteBus.AddCommands(commands =>
+        {
+            commands.RegisterFromAssembly(typeof(SweepExpiredOrderHolds).Assembly);
+            commands.AddRecurring(
+                static () => new SweepExpiredOrderHolds(),
+                host => host.Schedule = CronSchedules.FromExpression("*/5 * * * *", TimeZoneInfo.Utc));
+        });
+
+        liteBus.AddProjections(projections =>
+        {
+            projections.RegisterFromAssembly(typeof(OrderShipmentProjection).Assembly);
+        });
+    }
+}
+```
+
+Read [Sagas](../durable-messaging/sagas.md), [Projections](../policies/projections.md), and [Recurring Commands](../policies/recurring-commands.md) for state mapping, storage choices, and schedule forms.
+
+## Management and Health Defaults
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `FailHealthWhenNoProbes` (health check) | `true` | Degraded when the manifest holds no probes |
+| `DiagnosticChecks` run limits | Built-in limits | Per-probe timeout and parallelism for both health routes |
+| `AuthorizationPolicy` | None set | Management routes require any authenticated caller |
+| `AllowAnonymousManagement` | Off | Set `true` for local demos only |
+
+```csharp
+builder.Services.AddHealthChecks().AddLiteBus(options =>
+{
+    options.FailHealthWhenNoProbes = true;
+});
+
 builder.Services.AddLiteBusManagement(options =>
 {
-    options.FailHealthWhenNoProbes = false; // samples; production should use true (default)
-    options.AuthorizationPolicy = "LiteBusOperator"; // production
-    // options.AllowAnonymousManagement = true; // Development only
+    options.AuthorizationPolicy = "LiteBusOperator";
 });
-builder.Services.AddHealthChecks().AddLiteBus();
-app.UseAuthentication();
-app.UseAuthorization();
+
+var app = builder.Build();
+app.MapHealthChecks("/health");
 app.AddLiteBusManagementEndpoints();
 ```
 
-Register `IDiagnosticCheck` probes on the inbox or outbox builder with `AddDiagnosticCheck<T>(name)`.
-
-## OpenTelemetry
-
-Register OpenTelemetry for each axis you export:
-
-```csharp
-builder.Services.AddOpenTelemetry()
-    .WithMetrics(m => m
-        .AddLiteBusInboxMetrics()
-        .AddLiteBusOutboxMetrics()
-        .AddLiteBusTransportMetrics());
-```
-
-Instrument names on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, and `LiteBusTransportTelemetry` are a public contract. Renaming them is a breaking change.
-
-## Processor Options
-
-| Option | Default | Notes |
-| --- | --- | --- |
-| `HonorShutdownTokenOnPersist` | `false` | When `false`, terminal `PersistAsync` uses `CancellationToken.None`, which is safer against duplicate dispatch but may block shutdown. When `true`, it passes the shutdown token, which drains faster but risks duplicate dispatch. |
-| `DispatcherConcurrency` | `1` | Raise only when handlers are safe in parallel. |
-| `LeaseHeartbeatInterval` | 15s | Must be `<= LeaseDuration / 2`. |
-
-## Naming Schemes
-
-| Form | Meaning |
-| --- | --- |
-| Folder / project `LiteBus.Inbox.Storage.PostgreSql` | Source layout |
-| Namespace `LiteBus.Inbox.Storage.PostgreSql` | C# API |
-| NuGet `LiteBus.Inbox.Storage.PostgreSql` | Package ID |
+`LiteBusHealthCheckOptions.FailHealthWhenNoProbes` is read when the health check runs, not by the `AddLiteBus` extension method. Register authentication and the named policy before you map management endpoints. Read [Diagnostics, Health Checks, and Telemetry](../operations/diagnostics-and-health.md) and [Options and Defaults Reference](../operations/defaults.md) for probe registration and the full defaults table.
 
 ## Next
 
-- [Getting Started](README.md) for the full walkthrough
-- [Inbox](../reliable-messaging/inbox.md) and [Outbox](../reliable-messaging/outbox.md) for durable messaging depth
-- [Dependency Graph](../architecture/dependency-graph.md) for package boundaries
+- [Getting Started](README.md) for the guided walkthrough behind each row.
+- [The Handler Pipeline](../mediation/pipeline.md) for stage order and refusal outcomes.
+- [Options and Defaults Reference](../operations/defaults.md) for every option default in one table.
+- [Package and Feature Index](../reference/packages.md) for the package behind each extension.

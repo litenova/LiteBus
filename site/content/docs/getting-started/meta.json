@@ -1,11 +1,10 @@
 {
-  "title": "Getting Started",
-  "pages": [
-    "README",
-    "sample",
-    "cheat-sheet",
-    "cookbook",
-    "aspnetcore-efcore-outbox",
-    "best-practices"
-  ]
+    "title": "Getting Started",
+    "pages": [
+        "README",
+        "aspnetcore-efcore-outbox",
+        "from-mediatr",
+        "sample-application",
+        "cheat-sheet"
+    ]
 }

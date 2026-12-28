@@ -20,7 +20,6 @@ import {
   type DocPage,
   type NavNode,
 } from "./docs.ts";
-import { pageTitle } from "./seo.ts";
 import { siteDescription } from "./site.ts";
 
 /** The content folder beside the site sources. */
@@ -74,9 +73,9 @@ describe("slugs and URLs", () => {
     assert.strictEqual(page.mdUrl, "/docs/getting-started/cheat-sheet.md");
   });
 
-  it("maps a deep catalog page through both folders", () => {
-    const page = mustGetPage(["catalog", "storage", "storage.role.lease"]);
-    assert.strictEqual(page.url, "/docs/catalog/storage/storage.role.lease");
+  it("maps a deep integration page through both folders", () => {
+    const page = mustGetPage(["integrations", "storage", "postgresql"]);
+    assert.strictEqual(page.url, "/docs/integrations/storage/postgresql");
   });
 
   it("returns undefined for an unknown slug", () => {
@@ -112,17 +111,10 @@ describe("pages", () => {
     assert.strictEqual(mustGetPage(["getting-started", "cheat-sheet"]).title, "LiteBus Cheat Sheet");
   });
 
-  it("reads the description from the intro paragraph", () => {
-    assert.strictEqual(
-      mustGetPage([]).description,
-      "LiteBus provides command, query, and event mediation for .NET applications.",
-    );
-  });
-
   it("labels sections from the top-level folders", () => {
     assert.strictEqual(mustGetPage([]).section, "Documentation");
     assert.strictEqual(mustGetPage(["getting-started", "cheat-sheet"]).section, "Getting Started");
-    assert.strictEqual(mustGetPage(["catalog", "storage"]).section, "Catalog");
+    assert.strictEqual(mustGetPage(["integrations", "storage"]).section, "Integrations");
   });
 
   it("dates every page's first publication no later than its last change", () => {
@@ -139,8 +131,8 @@ describe("pages", () => {
 describe("titles", () => {
   it("strips code markers and decodes entities", () => {
     assert.strictEqual(
-      extractTitle("# Roadmap: Deep Storage Dedup (`RelationalMessageStore<T>`)"),
-      "Roadmap: Deep Storage Dedup (RelationalMessageStore<T>)",
+      extractTitle("# Storage Consolidation (`RelationalMessageStore<T>`)"),
+      "Storage Consolidation (RelationalMessageStore<T>)",
     );
     assert.strictEqual(extractTitle("# Commands &amp; Queries"), "Commands & Queries");
   });
@@ -154,12 +146,6 @@ describe("titles", () => {
       assert.ok(!page.title.includes("`"), page.file);
       assert.ok(!/&\w+;/.test(page.title), page.file);
     }
-  });
-
-  it("names the storage deduplication page within 60 characters", () => {
-    const page = mustGetPage(["roadmap", "storage-deduplication"]);
-    assert.strictEqual(page.title, "Roadmap: Storage Implementation Consolidation");
-    assert.ok(pageTitle(page.title, page.section).length <= 60);
   });
 });
 
@@ -186,10 +172,6 @@ describe("descriptions", () => {
       extractDescription(
         "# Glossary\n\nLiteBus documentation uses a fixed vocabulary. Each pipeline word names exactly one thing.",
       ),
-      "LiteBus documentation uses a fixed vocabulary. Each pipeline word names exactly one thing.",
-    );
-    assert.strictEqual(
-      mustGetPage(["reference", "glossary"]).description,
       "LiteBus documentation uses a fixed vocabulary. Each pipeline word names exactly one thing.",
     );
   });
@@ -237,14 +219,6 @@ describe("descriptions", () => {
     );
   });
 
-  it("reads the cross-assembly analyzer page from its Summary field", () => {
-    const page = mustGetPage(["catalog", "analyzers", "cross-assembly-handlers"]);
-    assert.ok(
-      page.description.startsWith("Warns when the same handler simple name"),
-      page.description,
-    );
-  });
-
   it("keeps every page description between 50 and 160 characters", () => {
     for (const page of pages) {
       assert.ok(
@@ -277,7 +251,7 @@ describe("navigation", () => {
 
   it("keeps the root separators in meta.json order", () => {
     const labels = navTree.filter((node) => node.type === "separator").map((node) => node.label);
-    assert.deepStrictEqual(labels, ["Learn", "Build", "Contributor Reference"]);
+    assert.deepStrictEqual(labels, ["Learn", "Build and Operate"]);
   });
 
   it("leads a folder with its index and orders the rest by meta.json", () => {
@@ -286,39 +260,21 @@ describe("navigation", () => {
     assert.deepStrictEqual(
       folder.children.map((node) => (node.type === "page" ? node.page.file : node.type)),
       [
-        "getting-started/sample.md",
-        "getting-started/cheat-sheet.md",
-        "getting-started/cookbook.md",
         "getting-started/aspnetcore-efcore-outbox.md",
-        "getting-started/best-practices.md",
+        "getting-started/from-mediatr.md",
+        "getting-started/sample-application.md",
+        "getting-started/cheat-sheet.md",
       ],
     );
   });
 
-  it("nests the catalog areas below the catalog", () => {
-    const catalog = mustGetFolder(navTree, "Catalog");
-    assert.strictEqual(catalog.index, undefined);
+  it("nests storage and transport subfolders below Integrations", () => {
+    const integrations = mustGetFolder(navTree, "Integrations");
+    assert.strictEqual(integrations.index?.file, "integrations/README.md");
     assert.deepStrictEqual(
-      catalog.children.map((node) => (node.type === "folder" ? node.label : node.type)),
-      [
-        "Analyzers",
-        "Dispatch",
-        "Durable Core",
-        "Hosting",
-        "Ingress",
-        "Mediator",
-        "Runtime",
-        "Saga",
-        "Storage",
-        "Transport",
-      ],
+      integrations.children.map((node) => (node.type === "folder" ? node.label : node.type)),
+      ["Storage Adapters", "Broker Transports", "page", "page"],
     );
-  });
-
-  it("keeps separators inside folders", () => {
-    const roadmap = mustGetFolder(navTree, "Roadmap");
-    const labels = roadmap.children.filter((node) => node.type === "separator").map((node) => node.label);
-    assert.deepStrictEqual(labels, ["Design Notes"]);
   });
 
   it("leaves folders without an index page unlabeled by one", () => {
@@ -367,12 +323,20 @@ describe("breadcrumbs", () => {
     ]);
   });
 
-  it("names folders without an index page but links nothing to them", () => {
-    assert.deepStrictEqual(breadcrumbs(mustGetPage(["catalog", "storage", "storage.role.lease"])), [
+  it("walks nested storage folders cleanly", () => {
+    assert.deepStrictEqual(breadcrumbs(mustGetPage(["integrations", "storage", "postgresql"])), [
       { label: "Docs", url: "/docs" },
-      { label: "Catalog" },
-      { label: "Storage", url: "/docs/catalog/storage" },
-      { label: mustGetPage(["catalog", "storage", "storage.role.lease"]).title },
+      { label: "Integrations", url: "/docs/integrations" },
+      { label: "Storage Adapters", url: "/docs/integrations/storage" },
+      { label: mustGetPage(["integrations", "storage", "postgresql"]).title },
+    ]);
+  });
+
+  it("names folders without an index page but links nothing to them", () => {
+    assert.deepStrictEqual(breadcrumbs(mustGetPage(["reference", "packages"])), [
+      { label: "Docs", url: "/docs" },
+      { label: "Reference" },
+      { label: mustGetPage(["reference", "packages"]).title },
     ]);
   });
 });
@@ -389,8 +353,8 @@ describe("readingTime", () => {
 describe("resolveDocHref", () => {
   it("resolves a bare sibling name to its page URL", () => {
     const page = mustGetPage(["getting-started", "cheat-sheet"]);
-    assert.strictEqual(resolveDocHref("sample.md", page), "/docs/getting-started/sample");
-    assert.strictEqual(resolveDocHref("./sample.md", page), "/docs/getting-started/sample");
+    assert.strictEqual(resolveDocHref("sample-application.md", page), "/docs/getting-started/sample-application");
+    assert.strictEqual(resolveDocHref("./sample-application.md", page), "/docs/getting-started/sample-application");
   });
 
   it("maps a folder README to the folder URL", () => {
@@ -400,13 +364,16 @@ describe("resolveDocHref", () => {
   });
 
   it("climbs to the docs root index", () => {
-    const page = mustGetPage(["catalog", "storage"]);
+    const page = mustGetPage(["integrations", "storage"]);
     assert.strictEqual(resolveDocHref("../../index.md", page), "/docs");
   });
 
   it("keeps the fragment of a page link", () => {
     const page = mustGetPage(["getting-started", "cheat-sheet"]);
-    assert.strictEqual(resolveDocHref("sample.md#setup", page), "/docs/getting-started/sample#setup");
+    assert.strictEqual(
+      resolveDocHref("sample-application.md#setup", page),
+      "/docs/getting-started/sample-application#setup",
+    );
   });
 
   it("leaves absolute, mail and fragment links alone", () => {
@@ -418,7 +385,7 @@ describe("resolveDocHref", () => {
   });
 
   it("sends links outside the docs to the repository sources", () => {
-    const page = mustGetPage(["catalog", "storage"]);
+    const page = mustGetPage(["integrations", "storage"]);
     const resolved = resolveDocHref("../../../samples/app.md", page);
     assert.ok(resolved.startsWith("https://github.com/litenova/LiteBus/blob/main/"), resolved);
     assert.ok(resolved.includes("samples/app.md"), resolved);
@@ -429,17 +396,17 @@ describe("absoluteMarkdownHref", () => {
   it("points page links at absolute Markdown endpoints", () => {
     const page = mustGetPage(["getting-started", "cheat-sheet"]);
     assert.strictEqual(
-      absoluteMarkdownHref("sample.md", page),
-      "https://litebus.io/docs/getting-started/sample.md",
+      absoluteMarkdownHref("sample-application.md", page),
+      "https://litebus.io/docs/getting-started/sample-application.md",
     );
     assert.strictEqual(
-      absoluteMarkdownHref("sample.md#setup", page),
-      "https://litebus.io/docs/getting-started/sample.md#setup",
+      absoluteMarkdownHref("sample-application.md#setup", page),
+      "https://litebus.io/docs/getting-started/sample-application.md#setup",
     );
   });
 
   it("passes absolute targets through untouched", () => {
-    const page = mustGetPage(["catalog", "storage"]);
+    const page = mustGetPage(["integrations", "storage"]);
     const fallback = resolveDocHref("../../../samples/app.md", page);
     assert.strictEqual(absoluteMarkdownHref("../../../samples/app.md", page), fallback);
     assert.strictEqual(

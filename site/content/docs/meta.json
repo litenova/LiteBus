@@ -4,20 +4,16 @@
         "index",
         "---Learn---",
         "getting-started",
-        "concepts",
-        "reliable-messaging",
+        "mediation",
+        "policies",
+        "durable-messaging",
         "integrations",
+        "---Build and Operate---",
         "operations",
-        "---Build---",
-        "reference",
-        "architecture",
         "testing",
         "extending",
+        "reference",
         "migration",
-        "changelog",
-        "contributing",
-        "roadmap",
-        "---Contributor Reference---",
-        "catalog"
+        "changelog"
     ]
 }

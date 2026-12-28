@@ -118,19 +118,19 @@ describe("breadcrumbList", () => {
   });
 
   it("drops folder crumbs that have no page instead of repeating the current page URL", () => {
-    // The catalog folder has no index page, so its crumb carries no URL.
-    const page = getPage(["catalog", "mediator", "commands"]);
+    // The reference folder has no index page, so its crumb carries no URL.
+    const page = getPage(["reference", "packages"]);
     assert.ok(page);
     const list = breadcrumbList(page);
     assert.ok(list);
     const entries = list.itemListElement as Record<string, unknown>[];
     assert.deepStrictEqual(
       entries.map((entry) => entry.name),
-      ["Docs", "Mediator", page.title],
+      ["Docs", page.title],
     );
     assert.deepStrictEqual(
       entries.map((entry) => entry.position),
-      [1, 2, 3],
+      [1, 2],
     );
     const items = entries.map((entry) => entry.item);
     assert.strictEqual(new Set(items).size, items.length);
