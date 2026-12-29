@@ -36,7 +36,8 @@ public sealed class RefundOrderIdempotencyDefinition : IIdempotencyDefinition<Re
 {
     public IdempotencyDeclaration Idempotency =>
         IdempotencyDeclaration.KeyedBy<RefundOrder>(command => $"refund:{command.OrderId}")
-            with { ReplayResult = true };
+            with
+        { ReplayResult = true };
 }
 
 public sealed class RefundOrderHoldDefinition : IHoldDefinition<RefundOrder>
