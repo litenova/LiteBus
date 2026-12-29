@@ -70,4 +70,4 @@ Saga hooks implement `IProcessorEnvelopeHook` from `LiteBus.Messaging.Abstractio
 
 ## Next
 
-See [Glossary](../../site/content/docs/reference/glossary.md) for vocabulary.
+See [Glossary](../reference/glossary.md) for vocabulary.

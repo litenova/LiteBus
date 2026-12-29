@@ -7,8 +7,15 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$documentationRoot = Join-Path $repositoryRoot 'site/content/docs'
-$documentationFiles = Get-ChildItem -LiteralPath $documentationRoot -Filter '*.md' -File -Recurse
+$documentationRoot = Join-Path $repositoryRoot 'docs'
+$maintainersRoot = Join-Path $documentationRoot 'maintainers'
+$archiveRoot = Join-Path $documentationRoot 'archive'
+$contextPath = Join-Path $documentationRoot 'CONTEXT.md'
+$documentationFiles = Get-ChildItem -LiteralPath $documentationRoot -Filter '*.md' -File -Recurse | Where-Object {
+    -not $_.FullName.StartsWith($maintainersRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+    -not $_.FullName.StartsWith($archiveRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+    -not [string]::Equals($_.FullName, $contextPath, [StringComparison]::OrdinalIgnoreCase)
+}
 $violations = [Collections.Generic.List[string]]::new()
 
 function Add-Violation {

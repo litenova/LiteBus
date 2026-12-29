@@ -2,14 +2,14 @@
 
 This guide tells coding agents how to change the code in this repository. Its rules are conventions and guardrails, not fixed law.
 
-Find package inventories, registration recipes, and feature-specific detail in `site/content/docs/reference/architecture.md`, `docs/maintainers/dependency-graph.md`, and `site/content/docs/reference/architecture.md`.
+Find package inventories, registration recipes, and feature-specific detail in `docs/reference/architecture.md` and `docs/maintainers/dependency-graph.md`.
 
 ## How agents should use this guide
 
-- Treat every section as a default, not a veto. When a task conflicts with a rule here or in `site/content/docs/`, state what the rule expects, what the task needs, and what the trade-off is.
+- Treat every section as a default, not a veto. When a task conflicts with a rule here or in `docs/`, state what the rule expects, what the task needs, and what the trade-off is.
 - Propose at least one workable path that follows the guide. When breaking a rule would serve the task better, propose that path too and justify it. When the trade-offs are close, argue against your own recommendation as well.
 - Override a rule only after the user confirms the deviation. If the user accepts a change such as a forbidden role edge, skipped docs, or a different package shape, proceed and note the exception in the change summary. Never ignore a rule without saying so.
-- Suggest a guide update when a rule no longer fits. When repeated overrides, new patterns, or outdated docs show that, recommend a concrete edit to `AGENTS.md` or to the `site/content/docs/` file that holds the rule. The user decides whether to adopt it.
+- Suggest a guide update when a rule no longer fits. When repeated overrides, new patterns, or outdated docs show that, recommend a concrete edit to `AGENTS.md` or to the `docs/` file that holds the rule. The user decides whether to adopt it.
 - Ask a short question instead of acting on a long assumption. If confirmation is unclear, ask once with options rather than blocking on strict compliance.
 
 ## XML documentation (required)
@@ -404,7 +404,7 @@ One mapper per feature owns translation from command value objects to persistenc
 
 #### API alignment
 
-When you next touch an area whose surface does not match this taxonomy, align it. This covers options objects that mix invocation tuning with cancellation or strategy references, methods with three or more scalar parameters where a request record would clarify intent, and error and lease APIs that pass parallel context fields instead of a context record. The [API Design](docs/maintainers/api-design.md) page tracks specific type names, CLR kind rules (`sealed record` and `sealed class` for `*HostOptions`), `*Binding` adapter types, and target shapes. Historical mappings belong in the [Migration Guides](site/content/docs/migration/README.md).
+When you next touch an area whose surface does not match this taxonomy, align it. This covers options objects that mix invocation tuning with cancellation or strategy references, methods with three or more scalar parameters where a request record would clarify intent, and error and lease APIs that pass parallel context fields instead of a context record. The [API Design](docs/maintainers/api-design.md) page tracks specific type names, CLR kind rules (`sealed record` and `sealed class` for `*HostOptions`), `*Binding` adapter types, and target shapes. Historical mappings belong in the [Migration Guides](docs/migration/README.md).
 
 ### Composite module pattern
 
@@ -445,7 +445,7 @@ A feature package layered on an axis registers a child module through the axis b
 - Diagnostic probes implement `IDiagnosticCheck` and register through `configuration.RegisterDiagnosticCheck(Type, string)`. `AddLiteBus` exposes collected descriptors on `LiteBusHostManifest`.
 - Register manifest entries instead of wiring the host directly. Any work the generic host must run, such as startup tasks, background loops, and diagnostic probes, registers through `IModuleConfiguration` manifest methods. Core and adapter packages must not register host framework types directly.
 
-See `site/content/docs/reference/architecture.md` for registration examples and feature-specific hosted types.
+See `docs/reference/architecture.md` for registration examples and feature-specific hosted types.
 
 ### Contract registration
 
@@ -465,7 +465,7 @@ See `site/content/docs/reference/architecture.md` for registration examples and 
 ## Public contract stability
 
 - Telemetry meter names, activity source names, and instrument name constants on public telemetry types are part of the consumer contract. Treat renames and removals as breaking changes.
-- When adding instruments, define names as public `const string` on the telemetry type, register meters through the matching host-adapter `*.Extensions.OpenTelemetry` package, and document new names in `site/content/docs/reference/architecture.md`.
+- When adding instruments, define names as public `const string` on the telemetry type, register meters through the matching host-adapter `*.Extensions.OpenTelemetry` package, and document new names in `docs/reference/architecture.md`.
 - Builder method renames, manifest entry changes, and persisted envelope field semantics are breaking changes. Update the docs in the same change.
 - Prefer stable contract names and versions over assembly-qualified CLR names in persisted envelopes.
 
@@ -506,12 +506,12 @@ Answer these questions before adding a project:
 3. Does it need a new `*.Abstractions` package or fit an existing one?
 4. Does it need manifest registration as a startup task, background service, or diagnostic check?
 5. Does `docs/maintainers/dependency-graph.md` need a new row?
-6. Does `site/content/docs/reference/architecture.md` need a feature section or invariant note?
+6. Does `docs/reference/architecture.md` need a feature section or invariant note?
 
 ## Analyzers
 
 - Ship compile-time rules in `LiteBus.Analyzers` only. Take no runtime dependency on mediator or durable packages.
-- Keep the rule inventory in `site/content/docs/reference/analyzers.md` aligned with `DiagnosticIds` (LB1001-LB1035). LB1002 and LB1006 are reserved and never shipped.
+- Keep the rule inventory in `docs/reference/analyzers.md` aligned with `DiagnosticIds` (LB1001-LB1036). LB1002 and LB1006 are reserved and never shipped.
 - LB1007 covers handled durable types that miss contract registration. Honor `RegisterFromAssembly` the same as explicit `Contracts.Register`.
 - LB1017 covers attributed durable types. Match only `IContractWriter` or `IMessageContractRegistry` `Register` invocations, not unrelated `Register<T>()` methods.
 - LB1004 must cover `AcceptAsync`, `AcceptBatchAsync`, and the `ITransactionalInbox` acceptance APIs.
@@ -551,9 +551,8 @@ Version 7.1.0 is the worked example of a minor. It added `EfCoreRelationalProvid
 Before pushing a stable tag:
 
 1. Rename the working changelog section to the version being released and check its Added, Changed, Fixed, and Breaking subsections against `git log <previous-tag>..HEAD`.
-2. Add an upgrade section for the version to the current migration guide under `site/content/docs/migration/` when the changelog has a Breaking entry.
-3. Set `latestRelease` in `site/src/lib/site.ts`.
-4. Merge to `main`, wait for the `CI result` gate, including `Consumer Smoke`, on the merge commit, then push the tag from that commit.
+2. Add an upgrade section for the version to the current migration guide under `docs/migration/` when the changelog has a Breaking entry.
+3. Merge to `main`, wait for the `CI result` gate, including `Consumer Smoke`, on the merge commit, then push the tag from that commit. (`Litenova-Solutions/Sites` derives `latestRelease` from `Changelog.md` automatically when rebuilding `litebus.io`.)
 
 ## Testing
 
@@ -567,25 +566,13 @@ Before pushing a stable tag:
 
 ## Documentation
 
-- Docs move with API changes. When adding, renaming, or removing public builder methods, contracts, manifest entries, metric names, or registration patterns, update the matching section in `site/content/docs/` in the same change. This is usually `site/content/docs/reference/architecture.md`, `docs/maintainers/api-design.md`, `site/content/docs/reference/architecture.md`, or a feature guide, and `GitHub Issues` when scope shifts.
+- Docs move with API changes. When adding, renaming, or removing public builder methods, contracts, manifest entries, metric names, or registration patterns, update the matching section in `docs/` in the same change. This is usually `docs/reference/architecture.md`, `docs/maintainers/api-design.md`, or a feature guide, and `GitHub Issues` when scope shifts.
 - Document application-owned integration such as health endpoints, schema probes, and export sinks as recipes. Ship framework-neutral contracts and stable telemetry names in libraries.
-- Keep `site/content/docs/reference/architecture.md` and `site/content/docs/reference/architecture.md` aligned with the manifest model: `IStartupTask`, `IBackgroundService`, `IDiagnosticCheck`, and `LiteBusHostManifest`.
+- Keep `docs/reference/architecture.md` aligned with the manifest model: `IStartupTask`, `IBackgroundService`, `IDiagnosticCheck`, and `LiteBusHostManifest`.
 - Keep `docs/maintainers/dependency-graph.md` as the living package inventory and dependency rule reference.
-- The documentation is also served as plain text for agents. `/llms.txt`, `/llms-full.txt`, and a `.md` endpoint per page are generated from the same Markdown and the same page tree that the navigation uses, so a page added to a `meta.json` reaches them with no separate edit. Titles and descriptions are derived from each page's prose, so a page that opens with neither an intro paragraph, a `Summary` metadata field, nor a `## Summary` section reaches the index with no note and fails `site/scripts/check-site.mjs`. The hand-written parts, the summary and the `Start Here` list, are in `site/src/lib/llms.ts`. `site/README.md` documents the endpoints.
-- The site documents the branch it is built from. There are no versioned documentation snapshots. `site/content/docs/` is the one documentation set, served at `/docs`. Cutting a release updates `latestRelease` in `site/src/lib/site.ts`. Old `/v7/` documentation links redirect to the same path without the prefix.
-
-### Docs site design rules
-
-These rules keep the docs site in `site/` from drifting back to generic defaults. Each one came from the 7.2 review against `googlechrome/modern-web-guidance` and the ui-unslop checklist.
-
-- **Follow the system colour scheme.** The site renders the visitor's `prefers-color-scheme` by default. The header toggle overrides it and can return to the system scheme. It keeps `<meta name="color-scheme">` and the CSS `color-scheme` property in sync from the inline script in `site/src/layouts/Base.astro` before first paint.
-- **Measure contrast, never estimate it.** Every text colour meets WCAG 2.2 AA against its background in both schemes: 4.5:1 for body text, 3:1 for large text and focus rings. Muted text on the editor surfaces is the pair most likely to fail.
-- **Keep the editor concept as the maintainer designed it.** The home page keeps its version chip above the headline, the Target, Language and License facts, the `//` section labels, the hero glow and grid, and the key hints on call-to-action rows. The maintainer chose these in 7.2 after reviewing a version without them. Do not remove them as generic decoration, and do not add new decorative elements without the maintainer's agreement.
-- **Size targets for touch.** Pointer targets are at least 24 by 24 pixels, and 44 by 44 at phone width, except inline links inside sentences.
-- **Respect reduced motion.** Under `prefers-reduced-motion: reduce`, nothing slides, types or loops, and every animation ends in its final state.
-- **Avoid unparsed CSS.** Do not put a selector the build's CSS parser rejects, such as `:target-current`, into the stylesheet. Keep the class fallback that the script sets.
-- **Verify in a browser.** After a site change, run `pnpm --dir site typecheck`, `build` and `check`. Then measure the changed pages at 320, 390, 1440 and 2560 pixels in light and dark schemes.
+- The documentation website (`https://litebus.io`) is built in the private `Litenova-Solutions/Sites` monorepo (`apps/litebus`) from the consumer Markdown under `docs/` (`docs/meta.json` navigation, excluding `docs/maintainers/`, `docs/archive/`, and `docs/CONTEXT.md`), `Changelog.md`, and `assets/`. `/llms.txt`, `/llms-full.txt`, and `.md` page endpoints are generated there from the same source tree. Titles and descriptions are derived from each page's frontmatter or opening prose (`Intro` / `Summary`), so keep every consumer page's frontmatter and summary complete.
+- The site documents the branch it is built from. There are no versioned documentation snapshots; `docs/` is the single consumer documentation set served at `/docs`.
 
 ## Evolving this guide
 
-These instructions and `site/content/docs/` should reflect how the codebase is built. Agents and maintainers may change any rule when the project direction shifts. Propose amendments in the same PR or conversation as the code change that motivates them, so guidance and implementation stay aligned.
+These instructions and `docs/` should reflect how the codebase is built. Agents and maintainers may change any rule when the project direction shifts. Propose amendments in the same PR or conversation as the code change that motivates them, so guidance and implementation stay aligned.

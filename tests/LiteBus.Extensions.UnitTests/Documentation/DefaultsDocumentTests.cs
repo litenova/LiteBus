@@ -153,7 +153,7 @@ public sealed class DefaultsDocumentTests
         while (directory is not null)
         {
             var candidate = Path.Combine(
-                directory.FullName, "site", "content", "docs", "operations", "defaults.md");
+                directory.FullName, "docs", "operations", "defaults.md");
 
             if (File.Exists(candidate))
             {
@@ -164,7 +164,7 @@ public sealed class DefaultsDocumentTests
         }
 
         throw new FileNotFoundException(
-            "Could not locate site/content/docs/operations/defaults.md above " + AppContext.BaseDirectory + ".");
+            "Could not locate docs/operations/defaults.md above " + AppContext.BaseDirectory + ".");
     }
 
     /// <summary>

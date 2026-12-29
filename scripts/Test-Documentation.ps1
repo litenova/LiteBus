@@ -2,14 +2,22 @@
 param()
 
 $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$documentationRoot = Join-Path $repositoryRoot 'site/content/docs'
+$documentationRoot = Join-Path $repositoryRoot 'docs'
+$maintainersRoot = Join-Path $documentationRoot 'maintainers'
+$archiveRoot = Join-Path $documentationRoot 'archive'
+$contextPath = Join-Path $documentationRoot 'CONTEXT.md'
 $samplesRoot = Join-Path $repositoryRoot 'samples'
+$consumerDocs = Get-ChildItem -LiteralPath $documentationRoot -Filter '*.md' -File -Recurse | Where-Object {
+    -not $_.FullName.StartsWith($maintainersRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+    -not $_.FullName.StartsWith($archiveRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+    -not [string]::Equals($_.FullName, $contextPath, [StringComparison]::OrdinalIgnoreCase)
+}
 $documentationFiles = @(
     Get-Item -LiteralPath (Join-Path $repositoryRoot 'README.md')
     Get-Item -LiteralPath (Join-Path $repositoryRoot 'Changelog.md')
-    Get-Item -LiteralPath (Join-Path $repositoryRoot 'docs/CONTEXT.md')
-    Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'docs/maintainers') -Filter '*.md' -File -Recurse
-    Get-ChildItem -LiteralPath $documentationRoot -Filter '*.md' -File -Recurse
+    Get-Item -LiteralPath $contextPath
+    Get-ChildItem -LiteralPath $maintainersRoot -Filter '*.md' -File -Recurse
+    $consumerDocs
     Get-ChildItem -LiteralPath $samplesRoot -Filter '*.md' -File -Recurse
 )
 
@@ -153,7 +161,11 @@ foreach ($file in $documentationFiles) {
             Add-Violation -Path $file.FullName -Line $lineNumber -Message 'Wiki references are not allowed in repository documentation.'
         }
 
-        if ($insideCodeFence -and $file.FullName.StartsWith($documentationRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        if ($insideCodeFence -and
+            $file.FullName.StartsWith($documentationRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+            -not $file.FullName.StartsWith($maintainersRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+            -not $file.FullName.StartsWith($archiveRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+            -not [string]::Equals($file.FullName, $contextPath, [StringComparison]::OrdinalIgnoreCase)) {
             if ($line.Contains('{ /* ... */ }', [StringComparison]::Ordinal) -or
                 $line.Contains('=> ...;', [StringComparison]::Ordinal) -or
                 $line.Contains('throw new NotImplementedException', [StringComparison]::Ordinal)) {

@@ -55,9 +55,6 @@ build2.txt
 BenchmarkDotNet.Artifacts/
 release-notes.md
 
-# Site dependencies (site/.gitignore covers the build output)
-site/node_modules/
-
 # Local tooling caches
 .fuse/
 

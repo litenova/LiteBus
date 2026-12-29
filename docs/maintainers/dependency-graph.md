@@ -4,7 +4,7 @@ LiteBus ships one package per concern, so your application references only the p
 
 > **This page is for** developers who select LiteBus packages and check that a new reference points in an allowed direction.
 >
-> **After reading it** you can place a package in its role and read what it may reference. For the processing model behind the roles, continue with the [Architecture](../../site/content/docs/reference/architecture.md).
+> **After reading it** you can place a package in its role and read what it may reference. For the processing model behind the roles, continue with the [Architecture](../reference/architecture.md).
 
 Historical package and API names live in the [v6 Migration Guide](../archive/migration/v6.md).
 
@@ -440,7 +440,7 @@ builder.Services.AddLiteBus(builder =>
 
 A bridge without its own connection, data source, schema policy, or ambient mode inherits the shared value. A bridge with its own explicit value keeps it. Registration order does not matter: defaults registered after the bridges still apply. Without shared defaults, every bridge keeps its previous default, so existing compositions behave unchanged.
 
-The `Runtime.Abstractions` project reference on both shared packages exists for the module, configuration, and builder contracts the defaults modules compose through. Two neighboring shared helpers live alongside the defaults: `EfCoreConcurrencyRefusalClassifier` in `LiteBus.Storage.EntityFrameworkCore`, which maps optimistic concurrency failures to the shared conflict refusal (see [Fault Refusal Classification](../../site/content/docs/mediation/decisions-and-refusals.md)), and `OutboxModuleBuilder.HarvestEfCoreDomainEvents<TContext>()`, the one-call Entity Framework Core outbox storage, interceptor, and domain-event harvester registration (see [Outbox Entity Framework Core Storage](../../site/content/docs/integrations/storage/ef-core.md)).
+The `Runtime.Abstractions` project reference on both shared packages exists for the module, configuration, and builder contracts the defaults modules compose through. Two neighboring shared helpers live alongside the defaults: `EfCoreConcurrencyRefusalClassifier` in `LiteBus.Storage.EntityFrameworkCore`, which maps optimistic concurrency failures to the shared conflict refusal (see [Fault Refusal Classification](../mediation/decisions-and-refusals.md)), and `OutboxModuleBuilder.HarvestEfCoreDomainEvents<TContext>()`, the one-call Entity Framework Core outbox storage, interceptor, and domain-event harvester registration (see [Outbox Entity Framework Core Storage](../integrations/storage/ef-core.md)).
 
 ## Test Dependencies
 
@@ -462,5 +462,5 @@ PostgreSQL and AMQP integration tests require Docker. When Docker is unavailable
 
 ## Next
 
-- [Architecture](../../site/content/docs/reference/architecture.md): Storage, Dispatch, and Ingress flow diagrams
+- [Architecture](../reference/architecture.md): Storage, Dispatch, and Ingress flow diagrams
 - [v6 Migration Guide](../archive/migration/v6.md): historical package mappings

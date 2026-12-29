@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Synchronizes or checks <!-- snippet-source: path#id --> fenced C# code blocks in site/content/docs/
+// Synchronizes or checks <!-- snippet-source: path#id --> fenced C# code blocks in docs/
 // against // <docs-snippet id> ... // </docs-snippet> regions in compiled sample files.
 //
 // Usage:
@@ -11,7 +11,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const docsRoot = path.join(repoRoot, 'site', 'content', 'docs');
+const docsRoot = path.join(repoRoot, 'docs');
+const excludedDirs = new Set(['archive', 'maintainers']);
+const excludedFiles = new Set(['changelog.md', 'CONTEXT.md']);
 const checkOnly = process.argv.includes('--check');
 
 function walkMarkdown(dir) {
@@ -19,8 +21,13 @@ function walkMarkdown(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (dir === docsRoot && excludedDirs.has(entry.name)) continue;
       results.push(...walkMarkdown(full));
-    } else if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'changelog.md') {
+    } else if (
+      entry.isFile() &&
+      entry.name.endsWith('.md') &&
+      !(dir === docsRoot && excludedFiles.has(entry.name))
+    ) {
       results.push(full);
     }
   }

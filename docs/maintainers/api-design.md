@@ -8,7 +8,7 @@ LiteBus public APIs group operation inputs, configuration, and value objects int
 - Reviewers checking whether a new API matches an existing pattern
 - Maintainers extending existing surfaces during feature work
 
-Before reading this page, read [Architecture](../../site/content/docs/reference/architecture.md) for the dependency role model and [Dependency graph](dependency-graph.md) for the package inventory.
+Before reading this page, read [Architecture](../reference/architecture.md) for the dependency role model and [Dependency graph](dependency-graph.md) for the package inventory.
 
 ## Model Taxonomy (with Examples)
 
@@ -208,7 +208,7 @@ await outbox.EnqueueAsync(
     cancellationToken);
 ```
 
-Feature guides ([Inbox](../../site/content/docs/durable-messaging/inbox.md), [Outbox](../../site/content/docs/durable-messaging/outbox.md), [Transactional messaging writes](../../site/content/docs/durable-messaging/transactional-writes.md)) show end-to-end usage. Historical names and package mappings remain in the [v6 Migration Guide](../archive/migration/v6.md).
+Feature guides ([Inbox](../durable-messaging/inbox.md), [Outbox](../durable-messaging/outbox.md), [Transactional messaging writes](../durable-messaging/transactional-writes.md)) show end-to-end usage. Historical names and package mappings remain in the [v6 Migration Guide](../archive/migration/v6.md).
 
 ## Ergonomics
 
@@ -221,19 +221,19 @@ Feature guides ([Inbox](../../site/content/docs/durable-messaging/inbox.md), [Ou
 
 Error handlers use `HandleErrorAsync(MessageErrorContext<TMessage, TResult>, CancellationToken)`. The typed context shares `Outcome` and `HandledResult` with the mediation pipeline, so observing a failure leaves it unhandled while recovery is an explicit state transition. Cancellation is always the token supplied to the mediation call. Error handlers do not depend on ambient token lookup.
 
-Other durable surfaces use the same shape. Inbox and outbox lease stores offer `ILeaseRenewable.RenewLeaseAsync(LeaseRenewalRequest, ...)` and `ILeaseRenewable.ReleaseLeaseAsync(LeaseReleaseRequest, ...)`. Saga persistence offers `ISagaStore.SaveAsync(SagaSaveItem<TState>, ...)`, `SagaCompleteItem`, `SagaSaveItem.From`, `SagaCorrelation.SagaDefinitionId`, and tenant-scoped saga primary keys. See [Saga](../../site/content/docs/durable-messaging/sagas.md).
+Other durable surfaces use the same shape. Inbox and outbox lease stores offer `ILeaseRenewable.RenewLeaseAsync(LeaseRenewalRequest, ...)` and `ILeaseRenewable.ReleaseLeaseAsync(LeaseReleaseRequest, ...)`. Saga persistence offers `ISagaStore.SaveAsync(SagaSaveItem<TState>, ...)`, `SagaCompleteItem`, `SagaSaveItem.From`, `SagaCorrelation.SagaDefinitionId`, and tenant-scoped saga primary keys. See [Saga](../durable-messaging/sagas.md).
 
 Track broader roadmap items in [Roadmap](https://github.com/litenova/LiteBus/issues).
 
 ## What This Does Not Cover
 
 - Dependency role rules (see [Dependency graph](dependency-graph.md))
-- Module registration and hosted-service manifest (see [Hosted services](../../site/content/docs/reference/architecture.md))
-- Mediation contract naming, stage rules, and vocabulary (see [Mediation Layer Design Rules](../../site/content/docs/reference/architecture.md))
-- Mediation pipeline behavior (see [The handler pipeline](../../site/content/docs/mediation/pipeline.md))
+- Module registration and hosted-service manifest (see [Hosted services](../reference/architecture.md))
+- Mediation contract naming, stage rules, and vocabulary (see [Mediation Layer Design Rules](../reference/architecture.md))
+- Mediation pipeline behavior (see [The handler pipeline](../mediation/pipeline.md))
 
 ## Next
 
-- [Architecture](../../site/content/docs/reference/architecture.md): storage accept/process paths and dependency roles
-- [Inbox](../../site/content/docs/durable-messaging/inbox.md) / [Outbox](../../site/content/docs/durable-messaging/outbox.md): feature guides for durable messaging
+- [Architecture](../reference/architecture.md): storage accept/process paths and dependency roles
+- [Inbox](../durable-messaging/inbox.md) / [Outbox](../durable-messaging/outbox.md): feature guides for durable messaging
 - [v6 Migration Guide](../archive/migration/v6.md): historical API and database transitions

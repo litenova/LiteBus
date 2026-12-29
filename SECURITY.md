@@ -27,4 +27,4 @@ Coordinate public disclosure with the maintainers. The default disclosure window
 
 ## Scope
 
-The scope covers the packages published from `src/`. `samples/`, `benchmarks/`, `tests/`, `scripts/`, and the documentation site in `site/` are out of scope. The [threat model](.oss-scanner/threat_model.md) lists what is security-critical, where untrusted input enters, and how severity is rated.
+The scope covers the packages published from `src/`. `samples/`, `benchmarks/`, `tests/`, `scripts/`, and `docs/` are out of scope. The [threat model](.oss-scanner/threat_model.md) lists what is security-critical, where untrusted input enters, and how severity is rated.

@@ -1,0 +1,32 @@
+name: Notify Sites Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'Changelog.md'
+      - 'Changelog.Archive.md'
+      - 'assets/logo/**'
+      - 'assets/social/**'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Trigger Cloudflare Deploy Hook
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Cloudflare Workers rebuild
+        env:
+          DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "${DEPLOY_HOOK}" ]; then
+            echo "::notice::CLOUDFLARE_SITE_DEPLOY_HOOK is not configured yet; skipping rebuild trigger."
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST "${DEPLOY_HOOK}"

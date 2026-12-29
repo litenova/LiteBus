@@ -2,7 +2,7 @@
 
 LiteBus integration tests prove broker, storage, and host-adapter behavior against real infrastructure such as containers and emulators. This page is the reference for those tests: which projects exist, what infrastructure each one uses, and which behavioral scenarios they prove. It is written for maintainers adding broker or storage coverage and for contributors running the suite locally or in CI.
 
-For handler-level and in-memory processor recipes, see [Testing LiteBus](../../site/content/docs/testing/README.md). For durable messaging setup snippets, see [Testing](../../site/content/docs/testing/README.md).
+For handler-level and in-memory processor recipes, see [Testing LiteBus](../testing/README.md). For durable messaging setup snippets, see [Testing](../testing/README.md).
 
 > [!NOTE]
 > Project, trait, and image names follow `tests/` and `.github/workflows/ci.yml` in this repository.
@@ -350,7 +350,7 @@ PostgreSQL is the reference durable store for inbox, outbox, saga, schema manage
 | **Processor E2E (inbox)** | `PostgreSqlInboxEndToEndTests` | Happy path, handler failure and retry, dead-letter, lease reclaim, deferred visibility, unknown contract |
 | **Processor E2E (outbox)** | `PostgreSqlOutboxEndToEndTests` | Publish path through PostgreSQL store |
 | **Transactional outbox** | `PostgreSqlOutboxTransactionalIntegrationTests` | Domain and outbox commit or rollback on a shared connection (`UseExistingConnection`) |
-| **Transactional writers** | `PostgreSqlInboxTransactionalIntegrationTests`, `PostgreSqlTransactionalWritersIntegrationTests` | `ITransactionalInbox` and `ITransactionalOutbox`: manual `CreateTransactionalStore`, combined inbox and outbox rollback, and ambient `IPostgreSqlTransactionProvider`. See [Transactional messaging writes](../../site/content/docs/durable-messaging/transactional-writes.md) |
+| **Transactional writers** | `PostgreSqlInboxTransactionalIntegrationTests`, `PostgreSqlTransactionalWritersIntegrationTests` | `ITransactionalInbox` and `ITransactionalOutbox`: manual `CreateTransactionalStore`, combined inbox and outbox rollback, and ambient `IPostgreSqlTransactionProvider`. See [Transactional messaging writes](../durable-messaging/transactional-writes.md) |
 | **Hosting / manifest** | `PostgreSqlInboxHostingIntegrationTests` | `IBackgroundService` processor loop, LISTEN/NOTIFY wake, retention cleanup |
 | **Work signals** | `PostgreSqlInboxWorkSignalNotifyTests`, `PostgreSqlOutboxWorkSignalNotifyTests`, `*WorkSignalTests` | Notify wake compared with poll, and reconnection after listener break |
 | **Lease stress** | `PostgreSqlInboxProcessorLeaseStressTests` | Parallel workers to single terminal state per message |
@@ -692,7 +692,7 @@ Use a separate `NUGET_PACKAGES` folder for local runs, so the locally packed ver
 
 ## Next
 
-- [Testing](../../site/content/docs/testing/README.md): InMemory processor recipes, ack policy summary, quick CI filters
-- [Testing LiteBus](../../site/content/docs/testing/README.md): handler unit tests, mediation pipeline, `WebApplicationFactory`
-- [Hosted services](../../site/content/docs/reference/architecture.md): `IStartupTask`, `IBackgroundService`, and manifest registration tested by PostgreSQL hosting integration tests
-- [Reliable Messaging](../../site/content/docs/durable-messaging/README.md): outbox to broker to inbox patterns exercised in `PostgreSqlReliableMessagingEndToEndTests`
+- [Testing](../testing/README.md): InMemory processor recipes, ack policy summary, quick CI filters
+- [Testing LiteBus](../testing/README.md): handler unit tests, mediation pipeline, `WebApplicationFactory`
+- [Hosted services](../reference/architecture.md): `IStartupTask`, `IBackgroundService`, and manifest registration tested by PostgreSQL hosting integration tests
+- [Reliable Messaging](../durable-messaging/README.md): outbox to broker to inbox patterns exercised in `PostgreSqlReliableMessagingEndToEndTests`

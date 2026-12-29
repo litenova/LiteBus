@@ -6,4 +6,4 @@ LiteBus serves its live documentation directly for language models and coding ag
 - Complete consumer documentation in one document: `https://litebus.io/llms-full.txt`
 - Raw Markdown for any page: append `.md` to any documentation URL (for example `https://litebus.io/docs/getting-started.md`)
 
-When working inside this repository, read the source pages directly under `site/content/docs/` (with navigation order in `site/content/docs/meta.json`) and maintainer references under `docs/maintainers/`.
+When working inside this repository, read the source pages directly under `docs/` (with navigation order in `docs/meta.json`) and maintainer references under `docs/maintainers/`.
