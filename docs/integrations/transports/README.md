@@ -38,7 +38,7 @@ Register exactly one dispatcher per inbox and exactly one dispatcher per outbox.
 
 ## Shared Dispatch Options
 
-Dispatch registers through a `Use*Dispatch` method on the inbox or outbox builder. The configuration action receives `TransportInboxDispatcherOptions` for the inbox or `TransportOutboxDispatcherOptions` for the outbox. Both types carry the same settings except `TenantRoutingStrategy`, which exists on the outbox options only.
+Dispatch registers through a `Use*Dispatch` method on the inbox or outbox builder. The configuration action receives `TransportInboxDispatcherOptions` for the inbox or `TransportOutboxDispatcherOptions` for the outbox. Both types carry the same settings except `TenantRoutingStrategy`, which exists as an options property on the outbox only (inbox dispatch still uses an `ITenantRoutingStrategy` registered in dependency injection when present).
 
 | Setting | Default | Notes |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Dispatch registers through a `Use*Dispatch` method on the inbox or outbox builde
 | `Mandatory` | `true` | AMQP fails unroutable publishes; other transports ignore it |
 | `ResolveRoute` | `null` | Route delegate consulted before topic and contract name |
 | `ValidatePayloadBeforeDispatch` | `false` | Deserializes the payload before publish when set |
-| `TenantRoutingStrategy` | `null` | Outbox only; consulted before `ResolveRoute` |
+| `TenantRoutingStrategy` | `null` | Outbox options property only; consulted before `ResolveRoute` |
 
 `Persistent` and `Mandatory` keep one options shape across brokers. Only the AMQP publisher honors them: a persistent flag on delivery properties and a mandatory publish that fails with `AmqpMessageReturnedException` when the broker returns the message as unroutable. The Kafka, SQS, and Azure Service Bus publishers ignore both flags because their SDKs expose no per-message equivalent on publish.
 
@@ -74,7 +74,7 @@ Oversize and poison deliveries (unknown contract, malformed payload) are never r
 
 ## Routing
 
-The dispatcher resolves the route for one envelope in a fixed order. For outbox dispatch the order is the tenant routing strategy, then `ResolveRoute`, then the envelope `Topic`, then the contract name. For inbox dispatch the order is `ResolveRoute`, then the contract name. A configured delegate or strategy must return a non-empty route; an empty result fails the dispatch and the processor applies its retry or dead-letter policy.
+The dispatcher resolves the route for one envelope in a fixed order. For outbox dispatch the order is the tenant routing strategy, then `ResolveRoute`, then the envelope `Topic`, then the contract name. For inbox dispatch the order is the registered `ITenantRoutingStrategy` (if any), then `ResolveRoute`, then the contract name. A configured delegate or strategy must return a non-empty route; an empty result fails the dispatch and the processor applies its retry or dead-letter policy.
 
 `DefaultDestination` supplies the destination when the envelope carries no route of its own. What the destination and route mean on the wire is broker-specific: AMQP sends the destination as the exchange and the route as the routing key, Kafka sends the destination as the topic, SQS sends to the queue URL in the destination, and Azure Service Bus sends to the queue or topic in the destination. The per-broker pages state the mapping for each broker.
 

@@ -26,7 +26,7 @@ Read this page before you tune processors for a throughput problem and before yo
 | In-process event handlers run in a defined sequence | `EventExecutionSettings`, sequential by default | Parallel settings remove the sequence. Durable dispatch leases each message apart. |
 | Retries become due after their delay | `RetryOptions` delay written to `VisibleAfter` | Visibility is per row. Retries never order against other rows. |
 | Global cross-worker order | Nothing provides it | Never assume FIFO across passes, workers, tenants, or instances. |
-| Broker-native order from LiteBus dispatch | Nothing in LiteBus configures it | Configure partitions, FIFO groups, or sessions outside LiteBus. |
+| Broker-native order from LiteBus dispatch | Outbox dispatch sets `MessageGroupId` and `DeduplicationKey` for SQS `.fifo` queues | No dispatcher option selects Kafka partitions or Service Bus sessions; inbox dispatch sets neither field, and AMQP, Kafka, Service Bus, and in-memory publishers ignore both fields. |
 
 Resubmission deduplication happens at accept time and says nothing about execution order. Two rows with distinct keys execute in lease order at best, and a retry of the first can finish after the second. Make consumers idempotent because at-least-once redelivery duplicates work by design.
 
@@ -55,7 +55,7 @@ The `SagaProcessorHook` gate serializes only dispatches that share tenant, saga 
 
 ## Brokers Order Nothing by Default
 
-LiteBus transport dispatch maps an envelope to a destination and a route, then publishes. The route resolves from the tenant strategy, then `ResolveRoute`, then the outbox topic, then the contract name. No dispatcher option selects a Kafka partition, an SQS FIFO message group, or a Service Bus session. `TransportPublishRequest` carries destination, route, headers, and identifiers, with no partition, session, group, or FIFO key.
+LiteBus transport dispatch maps an envelope to a destination and a route, then publishes. For outbox dispatch, the route resolves from the tenant strategy, then `ResolveRoute`, then the outbox topic, then the contract name. `TransportPublishRequest` carries `MessageGroupId` and `DeduplicationKey`, and `TransportOutboxDispatcher` populates them on every publish: `MessageGroupId` is the envelope tenant identifier (or the contract name when unscoped), and `DeduplicationKey` is the envelope idempotency key (or the message identifier when unset). `SqsMessageMapper` forwards both fields to `.fifo` queues only; standard SQS queues reject them. `TransportInboxDispatcher` sets neither field, no dispatcher option selects a Kafka partition or a Service Bus session, and the AMQP, Kafka, Azure Service Bus, and in-memory publishers ignore `MessageGroupId` and `DeduplicationKey`.
 
 Ingress accepts into `IInbox.AcceptAsync` concurrently. `TransportConsumerOptions.MaxInFlightMessages` defaults to `32`, and brokers that support batch receive or concurrent calls add their own limits on top. A deployment that needs broker-ordered intake configures broker-side ordering in its own topology and keeps consumer concurrency at `1` per ordered unit. With `DispatcherConcurrency` above `1`, broker arrival order already differs from lease order, so broker order alone never repairs publish order.
 
