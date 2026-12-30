@@ -34,62 +34,20 @@ namespace LiteBus.Auditing.Recording;
 /// </remarks>
 internal sealed class AuditRecordWriter : IAuditRecordWriter
 {
-    /// <summary>
-    ///     Resolves who the action is attributed to, or null when the application registered no resolver.
-    /// </summary>
     private readonly IAuditActorResolver? _actorResolver;
 
-    /// <summary>
-    ///     Classifies the mediation outcome in audit vocabulary.
-    /// </summary>
     private readonly IAuditOutcomeMapper _outcomeMapper;
 
-    /// <summary>
-    ///     Resolves message descriptors so the audit declaration can be read without per-dispatch reflection.
-    /// </summary>
     private readonly IMessageRegistry _registry;
 
-    /// <summary>
-    ///     Supplies the time written to the record.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Receives the produced records.
-    /// </summary>
     private readonly IAuditTrail _trail;
 
-    /// <summary>
-    ///     The mediation's scope, handed to the record mapper through the mapping context, or <see langword="null" />.
-    /// </summary>
     private readonly IServiceProvider? _services;
 
-    /// <summary>
-    ///     Gets the guard that applies the composition's policy when a record cannot be written, or
-    ///     <see langword="null" /> to let a failed write propagate.
-    /// </summary>
     private readonly AuditRecordWriteGuard? _guard;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditRecordWriter" /> class.
-    /// </summary>
-    /// <param name="trail">The trail that receives produced records.</param>
-    /// <param name="registry">The message registry supplying declarative metadata.</param>
-    /// <param name="outcomeMapper">The mapper that classifies the mediation outcome.</param>
-    /// <param name="timeProvider">The time source for the record timestamp.</param>
-    /// <param name="actorResolver">
-    ///     The resolver that says who acted, or <see langword="null" /> when the application registered none. A trail
-    ///     with no actor is still written, because a record naming nobody is more useful than no record at all, and
-    ///     the <c>litebus.audit.trail</c> probe reports the gap at startup.
-    /// </param>
-    /// <param name="services">
-    ///     The mediation's scope, which the record mapper of an audit store resolves services from, or
-    ///     <see langword="null" /> to map with the store trail's own scope.
-    /// </param>
-    /// <param name="guard">
-    ///     The guard that applies the composition's policy when a record cannot be written, or
-    ///     <see langword="null" /> to let a failed write propagate.
-    /// </param>
     public AuditRecordWriter(
         IAuditTrail trail,
         IMessageRegistry registry,
@@ -187,13 +145,6 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Hands a record to the trail inside its mediation's mapping scope.
-    /// </summary>
-    /// <param name="record">The record to write.</param>
-    /// <param name="mapping">The mapping context the trail's mapper reads, or <see langword="null" />.</param>
-    /// <param name="cancellationToken">The token that cancels the write.</param>
-    /// <returns>A task that completes when the trail has the record.</returns>
     private async Task WriteToTrailAsync(AuditRecord record, AuditMappingContext? mapping, CancellationToken cancellationToken)
     {
         if (mapping is null)
@@ -382,35 +333,17 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
         return properties;
     }
 
-    /// <summary>
-    ///     Gets whether the mediation ended in a way that produced a result the result selectors may read.
-    /// </summary>
-    /// <param name="context">How the mediation ended.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the outcome is <see cref="MediationOutcome.Succeeded" /> or
-    ///     <see cref="MediationOutcome.Answered" /> and a result is present.
-    /// </returns>
     private static bool HasUsableResult(MessageCompletionContext context)
     {
         return context.Outcome is MediationOutcome.Succeeded or MediationOutcome.Answered
             && context.MessageResult is not null;
     }
 
-    /// <summary>
-    ///     Treats a missing or blank value as no value.
-    /// </summary>
-    /// <param name="value">The value to test.</param>
-    /// <returns>The value, or <see langword="null" /> when it is <see langword="null" /> or blank.</returns>
     private static string? NonBlankOrNull(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
-    /// <summary>
-    ///     Reads a trace value carried on the ambient execution context, when present.
-    /// </summary>
-    /// <param name="key">The execution-context item key to read.</param>
-    /// <returns>The value, or <see langword="null" /> when absent.</returns>
     private static string? ReadTraceItem(string key)
     {
         var executionContext = AmbientExecutionContext.GetCurrentOrDefault();
@@ -423,10 +356,6 @@ internal sealed class AuditRecordWriter : IAuditRecordWriter
         return executionContext.Items.TryGetValue(key, out var value) ? value as string : null;
     }
 
-    /// <summary>
-    ///     Finds the command batch buffer for the current mediation, when the mediation runs inside a batch.
-    /// </summary>
-    /// <returns>The buffer, or <see langword="null" /> when no batch placed one in the execution-context items.</returns>
     private static AuditRecordBuffer? FindBatchBuffer()
     {
         var executionContext = AmbientExecutionContext.GetCurrentOrDefault();

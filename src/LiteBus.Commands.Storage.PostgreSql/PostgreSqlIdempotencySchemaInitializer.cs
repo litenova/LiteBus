@@ -10,15 +10,13 @@ namespace LiteBus.Commands.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlIdempotencySchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered idempotency store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlIdempotencyStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlIdempotencySchemaInitializer" /> class.
+    ///     Creates the startup task with the configuration that creates the idempotency schema.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL idempotency store configuration.</param>
+    /// <param name="registration">The data source and options that name the idempotency table to create.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlIdempotencySchemaInitializer(PostgreSqlIdempotencyStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

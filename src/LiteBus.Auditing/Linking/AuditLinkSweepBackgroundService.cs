@@ -24,36 +24,14 @@ namespace LiteBus.Auditing.Linking;
 /// </remarks>
 internal sealed class AuditLinkSweepBackgroundService : IBackgroundService
 {
-    /// <summary>
-    ///     The linker that assigns chain positions to staged records. Held for the life of the service.
-    /// </summary>
     private readonly IAuditLinker _linker;
 
-    /// <summary>
-    ///     The loop timing and sweep age options. Held for the life of the service.
-    /// </summary>
     private readonly AuditLinkSweepHostOptions _hostOptions;
 
-    /// <summary>
-    ///     The clock that measures sweep intervals. Held for the life of the service.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The logger that records sweep failures. Held for the life of the service.
-    /// </summary>
     private readonly ILogger<AuditLinkSweepBackgroundService> _logger;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditLinkSweepBackgroundService" /> class.
-    /// </summary>
-    /// <param name="linker">The linker that assigns chain positions to staged records.</param>
-    /// <param name="hostOptions">The loop timing and sweep age options.</param>
-    /// <param name="timeProvider">
-    ///     The clock that measures sweep intervals, or <see langword="null" /> for
-    ///     <see cref="TimeProvider.System" />.
-    /// </param>
-    /// <param name="logger">The optional logger for sweep diagnostics.</param>
     public AuditLinkSweepBackgroundService(
         IAuditLinker linker,
         AuditLinkSweepHostOptions hostOptions,

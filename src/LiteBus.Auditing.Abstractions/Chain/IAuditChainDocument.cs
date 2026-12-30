@@ -11,30 +11,28 @@ namespace LiteBus.Auditing.Abstractions;
 public interface IAuditChainDocument
 {
     /// <summary>
-    ///     Gets or sets the segment the document is chained in.
+    ///     The segment the document is chained in.
     /// </summary>
     string? Segment { get; set; }
 
     /// <summary>
-    ///     Gets or sets the position of the document in its segment, starting at one.
+    ///     The position of the document in its segment, starting at one.
     /// </summary>
     long Sequence { get; set; }
 
     /// <summary>
-    ///     Gets or sets the hash of the previous document in the segment, or <see langword="null" /> for the first one.
+    ///     The hash of the previous document in the segment, or <see langword="null" /> for the first one.
     /// </summary>
     string? PreviousHash { get; set; }
 
     /// <summary>
-    ///     Gets or sets the hash of this document.
+    ///     The hash of this document.
     /// </summary>
     string? Hash { get; set; }
 
     /// <summary>
-    ///     Gets or sets the name of the <see cref="AuditHashScheme{TDocument}" /> the hash was computed with.
+    ///     The name of the <c>AuditHashScheme&lt;TDocument&gt;</c> the hash was computed with; verification uses
+    ///     the name to pick the canonical form, link rule, and hasher per document.
     /// </summary>
-    /// <value>
-    ///     The scheme name, which verification uses to pick the canonical form, link rule and hasher per document.
-    /// </value>
     string? HashScheme { get; set; }
 }

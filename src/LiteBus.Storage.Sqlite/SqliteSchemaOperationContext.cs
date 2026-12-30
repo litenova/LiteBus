@@ -9,17 +9,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal sealed class SqliteSchemaOperationContext
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSchemaOperationContext" /> class.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional enclosing SQLite transaction.</param>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <param name="component">The LiteBus store component name.</param>
-    /// <param name="storeTable">The physical store table under operation.</param>
-    /// <param name="metadataTable">The LiteBus schema version metadata table.</param>
-    /// <param name="definition">The component schema definition, when present.</param>
-    /// <param name="logger">The schema logger that receives operational output.</param>
     private SqliteSchemaOperationContext(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -45,44 +34,20 @@ internal sealed class SqliteSchemaOperationContext
         Logger = logger;
     }
 
-    /// <summary>
-    ///     Gets the open SQLite connection.
-    /// </summary>
     public SqliteConnection Connection { get; }
 
-    /// <summary>
-    ///     Gets the optional enclosing SQLite transaction.
-    /// </summary>
     public SqliteTransaction? Transaction { get; }
 
-    /// <summary>
-    ///     Gets the store table and metadata options.
-    /// </summary>
     public ISqliteStoreTableOptions Options { get; }
 
-    /// <summary>
-    ///     Gets the component schema definition, when present.
-    /// </summary>
     public SqliteComponentSchemaDefinition? Definition { get; }
 
-    /// <summary>
-    ///     Gets the LiteBus store component name.
-    /// </summary>
     public string Component { get; }
 
-    /// <summary>
-    ///     Gets the physical store table under operation.
-    /// </summary>
     public SqliteTableReference StoreTable { get; }
 
-    /// <summary>
-    ///     Gets the LiteBus schema version metadata table.
-    /// </summary>
     public SqliteTableReference MetadataTable { get; }
 
-    /// <summary>
-    ///     Gets the schema logger that receives operational output.
-    /// </summary>
     public ISqliteSchemaLogger Logger { get; }
 
     /// <summary>

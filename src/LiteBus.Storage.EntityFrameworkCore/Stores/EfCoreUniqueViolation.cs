@@ -24,35 +24,14 @@ namespace LiteBus.Storage.EntityFrameworkCore.Stores;
 /// </remarks>
 internal static class EfCoreUniqueViolation
 {
-    /// <summary>
-    ///     The SQLSTATE PostgreSQL reports for a unique violation.
-    /// </summary>
     private const string PostgreSqlUniqueViolationState = "23505";
 
-    /// <summary>
-    ///     The name of the error-number property on SQL Server and MySQL driver exceptions.
-    /// </summary>
     private const string ErrorNumberProperty = "Number";
 
-    /// <summary>
-    ///     The name of the extended result code property on SQLite driver exceptions.
-    /// </summary>
     private const string SqliteExtendedErrorCodeProperty = "SqliteExtendedErrorCode";
 
-    /// <summary>
-    ///     Caches the integer property, or its absence, for each exception type and property name, so the reflection
-    ///     lookup runs once per driver exception type for the life of the process.
-    /// </summary>
     private static readonly ConcurrentDictionary<(Type Type, string Name), PropertyInfo?> IntegerProperties = new();
 
-    /// <summary>
-    ///     Determines whether a failed save was caused by a unique-constraint violation.
-    /// </summary>
-    /// <param name="exception">The exception the save raised.</param>
-    /// <returns>
-    ///     <see langword="true" /> when a driver error in the chain reports a unique violation; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     internal static bool IsUniqueViolation(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
@@ -93,14 +72,6 @@ internal static class EfCoreUniqueViolation
         return false;
     }
 
-    /// <summary>
-    ///     Classifies one driver error from the structured code it carries.
-    /// </summary>
-    /// <param name="databaseError">The driver error.</param>
-    /// <returns>
-    ///     <see langword="true" /> for a unique violation, <see langword="false" /> for any other structured error, or
-    ///     <see langword="null" /> when the error carries no code this method understands.
-    /// </returns>
     private static bool? Classify(DbException databaseError)
     {
         if (string.Equals(databaseError.SqlState, PostgreSqlUniqueViolationState, StringComparison.Ordinal))
@@ -123,13 +94,6 @@ internal static class EfCoreUniqueViolation
         return string.IsNullOrEmpty(databaseError.SqlState) ? null : false;
     }
 
-    /// <summary>
-    ///     Reads a public integer property from a driver exception.
-    /// </summary>
-    /// <param name="databaseError">The driver error.</param>
-    /// <param name="propertyName">The property name.</param>
-    /// <param name="value">The property value when the property exists.</param>
-    /// <returns><see langword="true" /> when the exception type has the property; otherwise, <see langword="false" />.</returns>
     private static bool TryReadInteger(DbException databaseError, string propertyName, out int value)
     {
         var property = IntegerProperties.GetOrAdd(
@@ -149,12 +113,6 @@ internal static class EfCoreUniqueViolation
         return false;
     }
 
-    /// <summary>
-    ///     Enumerates an exception, its inner exceptions, and every exception an <see cref="AggregateException" />
-    ///     carries, depth first.
-    /// </summary>
-    /// <param name="exception">The exception to start from.</param>
-    /// <returns>Every exception reachable from <paramref name="exception" />.</returns>
     private static IEnumerable<Exception> EnumerateExceptions(Exception exception)
     {
         var pending = new Stack<Exception>();

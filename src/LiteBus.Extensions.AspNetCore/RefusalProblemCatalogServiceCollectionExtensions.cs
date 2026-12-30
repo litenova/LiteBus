@@ -13,28 +13,25 @@ public static class RefusalProblemCatalogServiceCollectionExtensions
     /// <summary>
     ///     Adds the <see cref="IRefusalProblemCatalog" /> built from the composed <see cref="IRefusalCatalog" />.
     /// </summary>
-    /// <param name="services">The application service collection.</param>
+    /// <param name="services">The application service collection to add the catalog to.</param>
     /// <param name="configure">An optional callback that maps extra HTTP codes on the built catalog.</param>
-    /// <returns>The service collection for chaining.</returns>
+    /// <returns>The same service collection, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     <para>
-    ///         The catalog is built when first resolved, from the refusal registry the messaging composition holds,
-    ///         so product codes registered on the messaging builder answer as problem details without a second
-    ///         registration. The callback maps HTTP-only codes afterwards, such as a prefix the host answers with
-    ///         one status whatever the neutral kind says.
-    ///     </para>
-    ///     <para>
-    ///         When the application registered its own catalog, that registration wins and this call adds nothing.
-    ///         When messaging was never composed, resolving the catalog throws naming the missing composition
-    ///         instead of answering from an empty catalog.
-    ///     </para>
+    ///     The catalog is built when first resolved, from the refusal registry the messaging composition holds, so
+    ///     product codes registered on the messaging builder answer as problem details without a second registration.
+    ///     The callback maps HTTP-only codes afterwards. When the application registered its own catalog, that
+    ///     registration wins and this call adds nothing. When messaging was never composed, resolving the catalog
+    ///     throws naming the missing composition instead of answering from an empty catalog.
+    /// </remarks>
+    /// <example>
     ///     <code><![CDATA[
     /// services.AddRefusalProblemCatalog(catalog =>
     /// {
     ///     catalog.Map("billing.*", StatusCodes.Status402PaymentRequired, "Billing required", "billing");
     /// });
     /// ]]></code>
-    /// </remarks>
+    /// </example>
     public static IServiceCollection AddRefusalProblemCatalog(
         this IServiceCollection services,
         Action<RefusalProblemCatalog>? configure = null)

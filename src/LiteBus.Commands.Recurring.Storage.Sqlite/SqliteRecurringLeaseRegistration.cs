@@ -9,10 +9,14 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 public sealed class SqliteRecurringLeaseRegistration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringLeaseRegistration" /> class.
+    ///     Creates a registration that carries the SQLite connection factory and recurring lease options to schema
+    ///     startup tasks and diagnostic probes.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The recurring lease options.</param>
+    /// <param name="connectionFactory">The factory that opens connections for the lease and occurrence tables.</param>
+    /// <param name="options">The recurring lease options, including table names and lease timing.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public SqliteRecurringLeaseRegistration(SqliteConnectionFactory connectionFactory, SqliteRecurringLeaseOptions options)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -22,12 +26,12 @@ public sealed class SqliteRecurringLeaseRegistration
     }
 
     /// <summary>
-    ///     Gets the SQLite connection factory.
+    ///     Gets the SQLite connection factory that opens connections for the lease and occurrence tables.
     /// </summary>
     public SqliteConnectionFactory ConnectionFactory { get; }
 
     /// <summary>
-    ///     Gets the recurring lease options.
+    ///     Gets the recurring lease options, including table names and lease timing.
     /// </summary>
     public SqliteRecurringLeaseOptions Options { get; }
 }

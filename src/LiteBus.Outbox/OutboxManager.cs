@@ -13,44 +13,18 @@ namespace LiteBus.Outbox;
 /// </summary>
 internal sealed class OutboxManager : IOutboxManager
 {
-    /// <summary>
-    ///     The page size used when replaying dead-lettered messages in bulk.
-    /// </summary>
     private const int DeadLetterRequeuePageSize = 200;
 
-    /// <summary>
-    ///     Gets the loop timing and retention options for cleanup.
-    /// </summary>
     private readonly OutboxCleanupHostOptions _cleanupHostOptions;
 
-    /// <summary>
-    ///     The operations store used for browse, replay, purge, and diagnostics.
-    /// </summary>
     private readonly IOutboxOperationsStore _operationsStore;
 
-    /// <summary>
-    ///     The coordinator that tracks retention cleanup outcomes.
-    /// </summary>
     private readonly OutboxRetentionCoordinator _retentionCoordinator;
 
-    /// <summary>
-    ///     The retention store used to delete published rows.
-    /// </summary>
     private readonly IOutboxRetentionStore _retentionStore;
 
-    /// <summary>
-    ///     Gets the clock used to calculate retention cutoffs.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxManager" /> class.
-    /// </summary>
-    /// <param name="operationsStore">The operations store used for browse, replay, purge, and diagnostics.</param>
-    /// <param name="retentionStore">The retention store used to delete published rows.</param>
-    /// <param name="retentionCoordinator">The coordinator that tracks retention cleanup outcomes.</param>
-    /// <param name="cleanupHostOptions">The loop timing and retention options for cleanup.</param>
-    /// <param name="timeProvider">The clock used to calculate retention cutoffs.</param>
     public OutboxManager(
         IOutboxOperationsStore operationsStore,
         IOutboxRetentionStore retentionStore,

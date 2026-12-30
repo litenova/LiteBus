@@ -14,57 +14,57 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 public sealed class InboxMessageEntity
 {
     /// <summary>
-    ///     Gets or sets the unique persisted command identifier.
+    ///     Unique persisted command identifier.
     /// </summary>
     public Guid Id { get; set; }
 
     /// <summary>
-    ///     Gets or sets the stable command contract name.
+    ///     Stable command contract name.
     /// </summary>
     public string ContractName { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the command contract version.
+    ///     Command contract version.
     /// </summary>
     public int ContractVersion { get; set; }
 
     /// <summary>
-    ///     Gets or sets the serialized command payload stored as JSON text.
+    ///     Serialized command payload stored as JSON text.
     /// </summary>
     public string Payload { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp when the command was accepted.
+    ///     UTC instant when the command was accepted.
     /// </summary>
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the earliest UTC timestamp at which the command may be processed.
+    ///     Earliest UTC instant at which the command may be processed.
     /// </summary>
     public DateTimeOffset? VisibleAfter { get; set; }
 
     /// <summary>
-    ///     Gets or sets the number of processing attempts.
+    ///     Number of processing attempts.
     /// </summary>
     public int AttemptCount { get; set; }
 
     /// <summary>
-    ///     Gets or sets the current processing status.
+    ///     Current processing status.
     /// </summary>
     public InboxStatus Status { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional idempotency key.
+    ///     Idempotency key; <see langword="null" /> when the command carries none.
     /// </summary>
     public string? IdempotencyKey { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional processing lease owner.
+    ///     Processing lease owner; <see langword="null" /> when no lease is held.
     /// </summary>
     public string? LeaseOwner { get; set; }
 
     /// <summary>
-    ///     Gets or sets the monotonic lease fencing generation.
+    ///     Monotonic lease fencing generation.
     /// </summary>
     /// <remarks>
     ///     Configured as an Entity Framework concurrency token, so a tracked update that lost a lease race fails
@@ -73,62 +73,62 @@ public sealed class InboxMessageEntity
     public long LeaseGeneration { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional UTC timestamp when the processing lease expires.
+    ///     UTC instant when the processing lease expires; <see langword="null" /> when no lease is held.
     /// </summary>
     public DateTimeOffset? LeaseExpiresAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional latest processing error.
+    ///     Latest processing error; <see langword="null" /> when none is recorded.
     /// </summary>
     public string? LastError { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional correlation identifier.
+    ///     Correlation identifier; <see langword="null" /> when the command carries none.
     /// </summary>
     public string? CorrelationId { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional causation identifier.
+    ///     Causation identifier; <see langword="null" /> when the command carries none.
     /// </summary>
     public string? CausationId { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional tenant identifier.
+    ///     Tenant identifier; <see langword="null" /> when the command is unscoped.
     /// </summary>
     public string? TenantId { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional distributed trace context stored as JSON text.
+    ///     Distributed trace context stored as JSON text; <see langword="null" /> when none is recorded.
     /// </summary>
     public string? TraceContext { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional UTC timestamp when the command reached the completed state.
+    ///     UTC instant when the command reached the completed state; <see langword="null" /> until then.
     /// </summary>
     public DateTimeOffset? CompletedAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional UTC timestamp of the most recent processing attempt.
+    ///     UTC instant of the most recent processing attempt; <see langword="null" /> before the first attempt.
     /// </summary>
     public DateTimeOffset? LastAttemptedAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional UTC timestamp when the command first entered a failed state.
+    ///     UTC instant when the command first entered a failed state; <see langword="null" /> until then.
     /// </summary>
     public DateTimeOffset? FirstFailedAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional UTC timestamp when the command was dead-lettered.
+    ///     UTC instant when the command was dead-lettered; <see langword="null" /> until then.
     /// </summary>
     public DateTimeOffset? DeadLetteredAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional lease owner recorded from the most recent processing attempt.
+    ///     Lease owner recorded from the most recent processing attempt; <see langword="null" /> before the first attempt.
     /// </summary>
     public string? LastLeaseOwner { get; set; }
 
     /// <summary>
-    ///     Gets or sets the optional error classification from the most recent failure.
+    ///     Error classification from the most recent failure; <see langword="null" /> when none is recorded.
     /// </summary>
     public string? ErrorType { get; set; }
 }

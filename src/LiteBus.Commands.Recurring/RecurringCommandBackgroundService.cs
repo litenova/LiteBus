@@ -44,54 +44,33 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundService, IRecurringCommandRun
     where TCommand : notnull
 {
-    /// <summary>
-    ///     Produces the command instance sent on each pass.
-    /// </summary>
     private readonly Func<TCommand> _commandFactory;
 
-    /// <summary>
-    ///     Computes the identity one pass sends for from the command it built, or null to send without an identity.
-    /// </summary>
     private readonly Func<TCommand, ExecutionIdentity>? _identityOf;
 
-    /// <summary>
-    ///     The lifecycle and timing settings for this loop.
-    /// </summary>
     private readonly RecurringCommandHostOptions _options;
 
-    /// <summary>
-    ///     Opens the scope used to resolve the mediator once when the loop starts.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _scopeFactory;
 
-    /// <summary>
-    ///     Records pass failures and lifecycle transitions.
-    /// </summary>
     private readonly ILogger<RecurringCommandBackgroundService<TCommand>> _logger;
 
-    /// <summary>
-    ///     Supplies the delay between passes.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Builds the stable key identifying one scheduled occurrence.
-    /// </summary>
     private readonly IRecurringOccurrenceKey _occurrenceKey;
 
-    /// <summary>
-    ///     Evaluates and executes deterministic passes for the aggregate recurring runner.
-    /// </summary>
     private readonly RecurringCommandDueRun _dueRun;
 
-
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandBackgroundService{TCommand}" /> class.
+    ///     Sends one command on each pass for the life of the host.
     /// </summary>
     /// <param name="declaration">The registered declaration carrying the factory and the host options.</param>
     /// <param name="scopeFactory">Opens the scope used to resolve the mediator once when the loop starts.</param>
     /// <param name="timeProvider">Supplies the delay between passes.</param>
-    /// <param name="logger">Records pass failures and lifecycle transitions, or null to discard them.</param>
+    /// <param name="logger">Records pass failures and lifecycle transitions, or <see langword="null" /> to discard them.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="declaration" />, <paramref name="scopeFactory" />, or <paramref name="timeProvider" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public RecurringCommandBackgroundService(
         RecurringCommandDeclaration<TCommand> declaration,
         IMessageDispatchScopeFactory scopeFactory,
@@ -143,12 +122,6 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
         await _dueRun.RunAsync(runScope.ServiceProvider, now, passAsync, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the command mediator from the loop's scope and returns the pass that sends one command.
-    /// </summary>
-    /// <param name="serviceProvider">The service provider of the loop's scope.</param>
-    /// <returns>The pass, which reports whether the result asked for more work.</returns>
-    /// <exception cref="LiteBusDependencyResolutionException">No <see cref="ICommandMediator" /> is registered.</exception>
     private Func<CancellationToken, Task<bool>> CreatePass(IServiceProvider serviceProvider)
     {
         var mediator = (ICommandMediator?) serviceProvider.GetService(typeof(ICommandMediator));
@@ -164,7 +137,7 @@ public sealed class RecurringCommandBackgroundService<TCommand> : IBackgroundSer
     ///     Sends the command once through the mediator resolved when the loop started.
     /// </summary>
     /// <param name="mediator">The command mediator resolved once when the loop started.</param>
-    /// <param name="cancellationToken">A token that stops the send when the host shuts down.</param>
+    /// <param name="cancellationToken">Cancels the send when the host shuts down or the lease is lost.</param>
     /// <exception cref="ArgumentNullException"><paramref name="mediator" /> is <see langword="null" />.</exception>
     /// <returns>
     ///     <see langword="true" /> when the result reported more work through <see cref="IRecurringWorkReport" />.

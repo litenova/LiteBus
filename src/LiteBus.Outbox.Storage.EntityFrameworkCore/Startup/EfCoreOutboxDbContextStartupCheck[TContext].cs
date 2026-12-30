@@ -23,15 +23,14 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore.Startup;
 public sealed class EfCoreOutboxDbContextStartupCheck<TContext> : IStartupTask
     where TContext : DbContext
 {
-    /// <summary>
-    ///     Gets the root provider used to open the scope the check resolves from.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxDbContextStartupCheck{TContext}" /> class.
+    ///     Creates a startup check that resolves <typeparamref name="TContext" /> from
+    ///     <paramref name="serviceProvider" />.
     /// </summary>
     /// <param name="serviceProvider">The root provider used to open the scope the check resolves from.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public EfCoreOutboxDbContextStartupCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);
@@ -64,10 +63,6 @@ public sealed class EfCoreOutboxDbContextStartupCheck<TContext> : IStartupTask
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    ///     Throws when neither the scoped database context nor its factory can be resolved from the given provider.
-    /// </summary>
-    /// <param name="serviceProvider">The provider used for resolution.</param>
     private static void ThrowWhenUnresolvable(IServiceProvider serviceProvider)
     {
         var factoryType = typeof(IDbContextFactory<>).MakeGenericType(typeof(TContext));

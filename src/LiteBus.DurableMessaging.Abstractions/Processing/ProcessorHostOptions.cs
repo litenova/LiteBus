@@ -8,29 +8,43 @@ namespace LiteBus.Messaging.Abstractions.Processing;
 public class ProcessorHostOptions
 {
     /// <summary>
-    ///     Gets or sets a value indicating whether the processor is active.
+    ///     Gets a value indicating whether the processor is active.
     /// </summary>
-    /// <value>The default is <see langword="true" />.</value>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    ///     Gets or sets the delay between poll cycles when the previous batch was empty or partial.
+    ///     Gets the delay between poll cycles when the previous batch was empty or partial.
     /// </summary>
+    /// <value>
+    ///     Default is one second.
+    /// </value>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    ///     Gets or sets the delay after host start before the first poll cycle.
+    ///     Gets the delay after host start before the first poll cycle.
     /// </summary>
+    /// <value>
+    ///     Default is <see cref="TimeSpan.Zero" />, so the first poll runs without a startup delay.
+    /// </value>
     public TimeSpan StartupDelay { get; set; } = TimeSpan.Zero;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the poll delay is skipped after a full batch.
+    ///     Gets a value indicating whether the poll delay is skipped after a full batch.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool UseAdaptivePolling { get; set; } = true;
 
     /// <summary>
     ///     Validates timing values before the background processor starts.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <see cref="PollInterval" /> or <see cref="StartupDelay" /> is negative.
+    /// </exception>
     public void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(PollInterval, TimeSpan.Zero);

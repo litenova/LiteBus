@@ -7,19 +7,11 @@ namespace LiteBus.Messaging.Abstractions;
 ///     deliberately exempt.
 /// </summary>
 /// <remarks>
-///     <para>
-///         The two positions are separate types rather than one type with a flag, so a declaration cannot hold a
-///         combination that means nothing. An exemption has no key; a keyed message has no exemption rationale. Match
-///         on <see cref="KeyedIdempotencyDeclaration" /> and <see cref="IdempotencyExemptDeclaration" /> to tell them
-///         apart.
-///     </para>
-///     <para>
-///         Declare it with an <c>IIdempotencyDefinition&lt;TMessage&gt;</c> in a definition class beside the message.
-///         An exempt declaration satisfies a <c>RequireDeclaration&lt;IdempotencyDeclaration&gt;()</c> requirement and
-///         passes the idempotency shortcut untouched, exactly as
-///         <c>declarations.Exempt&lt;IdempotencyDeclaration&gt;(rationale)</c> does, so one definition interface covers
-///         both positions.
-///     </para>
+///     The two positions are separate types, so a declaration cannot hold a key and an exemption together. Match on
+///     <see cref="KeyedIdempotencyDeclaration" /> and <see cref="IdempotencyExemptDeclaration" /> to tell them apart.
+///     Declare with <c>IIdempotencyDefinition&lt;TMessage&gt;</c> in a definition class beside the message. An exempt
+///     declaration satisfies <c>RequireDeclaration&lt;IdempotencyDeclaration&gt;()</c> and passes the idempotency
+///     shortcut untouched, as does <c>declarations.Exempt&lt;IdempotencyDeclaration&gt;(rationale)</c>.
 /// </remarks>
 /// <example>
 ///     <code><![CDATA[
@@ -40,12 +32,8 @@ namespace LiteBus.Messaging.Abstractions;
 public abstract record IdempotencyDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyDeclaration" /> class.
+    ///     Creates the base idempotency declaration. The hierarchy is closed to the two positions LiteBus defines.
     /// </summary>
-    /// <remarks>
-    ///     The hierarchy is closed to the two positions LiteBus defines, so the constructor is not accessible outside
-    ///     this assembly.
-    /// </remarks>
     internal IdempotencyDeclaration()
     {
     }
@@ -53,6 +41,10 @@ public abstract record IdempotencyDeclaration
     /// <summary>
     ///     Gets a value indicating whether mediating the message claims an idempotency key.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> for <see cref="KeyedIdempotencyDeclaration" />; <see langword="false" /> for
+    ///     <see cref="IdempotencyExemptDeclaration" />.
+    /// </value>
     public abstract bool RequiresIdempotency { get; }
 
     /// <summary>
@@ -78,17 +70,11 @@ public abstract record IdempotencyDeclaration
     /// </summary>
     /// <returns>The keyed declaration.</returns>
     /// <remarks>
-    ///     <para>
-    ///         Use this when the key cannot be read off the message because deriving it needs services: a signature to
-    ///         verify, a payload to parse, a lookup to perform. A guard does that work and stores the result as a
-    ///         <see cref="SuppliedIdempotencyKey" /> in <see cref="IExecutionContext.Data" />; guards run before
-    ///         shortcuts, so the key is present by the time idempotency asks for it.
-    ///     </para>
-    ///     <para>
-    ///         A message declared this way that reaches the shortcut with no key in context is a configuration error
-    ///         and is reported as one. Falling back to a generated key would make every delivery look distinct, which
-    ///         is idempotency silently not working.
-    ///     </para>
+    ///     Use this when deriving the key needs services, such as verifying a signature or parsing a payload. A guard
+    ///     performs that work and stores a <see cref="SuppliedIdempotencyKey" /> in <see cref="IExecutionContext.Data" />;
+    ///     guards run before shortcuts, so the key is present when idempotency asks for it. A message that reaches the
+    ///     shortcut with no key in context is reported as a configuration fault instead of falling back to a generated
+    ///     key.
     /// </remarks>
     /// <example>
     ///     <code><![CDATA[
@@ -125,7 +111,7 @@ public abstract record IdempotencyDeclaration
     /// </summary>
     /// <param name="rationale">The recorded reason a repeat of the message needs no recognition.</param>
     /// <returns>The exempt declaration.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="rationale" /> is null or whitespace.</exception>
+    /// <exception cref="ArgumentException"><paramref name="rationale" /> is null or whitespace.</exception>
     public static IdempotencyExemptDeclaration Exempt(string rationale)
     {
         return new IdempotencyExemptDeclaration(rationale);

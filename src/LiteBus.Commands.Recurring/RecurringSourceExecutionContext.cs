@@ -19,12 +19,6 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal sealed class RecurringSourceExecutionContext : IExecutionContext
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringSourceExecutionContext" /> class.
-    /// </summary>
-    /// <param name="identity">The identity source reads run under.</param>
-    /// <param name="timeProvider">The time provider the handled instant is read from, once.</param>
-    /// <param name="cancellationToken">The cancellation token associated with the source read.</param>
     public RecurringSourceExecutionContext(
         ExecutionIdentity identity,
         TimeProvider timeProvider,

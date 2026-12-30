@@ -12,15 +12,8 @@ namespace LiteBus.Saga.InboxIntegration;
 /// </summary>
 internal sealed class SagaInboxCommandScopePreHandler : ICommandPreHandler
 {
-    /// <summary>
-    ///     Gets the ambient saga context exposed to handlers.
-    /// </summary>
     private readonly SagaExecutionContext _context;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaInboxCommandScopePreHandler" /> class.
-    /// </summary>
-    /// <param name="context">The ambient saga context exposed to handlers.</param>
     public SagaInboxCommandScopePreHandler(SagaExecutionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

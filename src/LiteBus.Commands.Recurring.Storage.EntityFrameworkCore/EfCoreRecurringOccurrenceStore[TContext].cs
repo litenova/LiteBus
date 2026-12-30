@@ -17,27 +17,20 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurrenceStore
     where TContext : DbContext, IRecurringDbContext
 {
-    /// <summary>
-    ///     Serializes in-memory occurrence writes across all instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryLock = new(1, 1);
 
-    /// <summary>
-    ///     Creates a database context for each store operation.
-    /// </summary>
     private readonly Func<CancellationToken, Task<TContext>> _contextFactory;
 
-    /// <summary>
-    ///     The options controlling table names and provider override.
-    /// </summary>
     private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringOccurrenceStore{TContext}" /> class using an EF Core
-    ///     context factory.
+    ///     Creates the store with an EF Core context factory that supplies one context per store operation.
     /// </summary>
-    /// <param name="dbContextFactory">The factory that creates one context per store operation.</param>
-    /// <param name="options">Optional store options.</param>
+    /// <param name="dbContextFactory">Factory that creates one context per store operation.</param>
+    /// <param name="options">Lease and occurrence table options; a new default instance when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringOccurrenceStore(
         IDbContextFactory<TContext> dbContextFactory,
         EntityFrameworkCoreRecurringLeaseOptions? options = null)
@@ -50,11 +43,13 @@ public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurre
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringOccurrenceStore{TContext}" /> class using a custom
-    ///     context factory delegate.
+    ///     Creates the store with a context factory delegate that supplies one context per store operation.
     /// </summary>
-    /// <param name="contextFactory">The delegate that creates one context per store operation.</param>
-    /// <param name="options">Optional store options.</param>
+    /// <param name="contextFactory">Delegate that creates one context per store operation.</param>
+    /// <param name="options">Lease and occurrence table options; a new default instance when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringOccurrenceStore(
         Func<CancellationToken, Task<TContext>> contextFactory,
         EntityFrameworkCoreRecurringLeaseOptions? options = null)
@@ -141,13 +136,6 @@ public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurre
         }
     }
 
-    /// <summary>
-    ///     Records an occurrence on SQLite with <c>INSERT ... ON CONFLICT DO NOTHING</c>.
-    /// </summary>
-    /// <param name="dbContext">The SQLite database context.</param>
-    /// <param name="occurrence">The occurrence to record.</param>
-    /// <param name="cancellationToken">A token that cancels the write.</param>
-    /// <returns><see langword="true" /> when inserted; <see langword="false" /> when already recorded.</returns>
     private async Task<bool> TryRecordSqliteAsync(
         DbContext dbContext,
         RecurringOccurrence occurrence,
@@ -199,13 +187,6 @@ public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurre
         }
     }
 
-    /// <summary>
-    ///     Records an occurrence on the in-memory provider under a process-wide lock.
-    /// </summary>
-    /// <param name="dbContext">The in-memory database context.</param>
-    /// <param name="occurrence">The occurrence to record.</param>
-    /// <param name="cancellationToken">A token that cancels the write.</param>
-    /// <returns><see langword="true" /> when inserted; <see langword="false" /> when already recorded.</returns>
     private static async Task<bool> TryRecordInMemoryAsync(
         DbContext dbContext,
         RecurringOccurrence occurrence,
@@ -242,22 +223,11 @@ public sealed class EfCoreRecurringOccurrenceStore<TContext> : IRecurringOccurre
         }
     }
 
-    /// <summary>
-    ///     Quotes one SQLite identifier safely.
-    /// </summary>
-    /// <param name="identifier">The unquoted column identifier.</param>
-    /// <returns>The double-quoted SQLite identifier.</returns>
     private static string QuoteSqliteIdentifier(string identifier)
     {
         return $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 
-    /// <summary>
-    ///     Adds a named parameter to an ADO.NET command.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The parameter value.</param>
     private static void AddParameter(DbCommand command, string name, object value)
     {
         var parameter = command.CreateParameter();

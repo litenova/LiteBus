@@ -4,9 +4,9 @@
     "documentationRules": {
       "companyName": "LiteBus",
       "documentExposedElements": true,
-      "documentInternalElements": true,
-      "documentPrivateElements": true,
-      "documentPrivateFields": true,
+      "documentInternalElements": false,
+      "documentPrivateElements": false,
+      "documentPrivateFields": false,
       "documentInterfaces": true,
       "documentationCulture": "en-US"
     }

@@ -15,38 +15,27 @@ namespace LiteBus.Inbox.Ingress;
 /// </summary>
 public sealed class TransportInboxIngressHandler
 {
-    /// <summary>
-    ///     Gets the registry used to resolve persisted contracts back to CLR types.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the inbox writer used to accept deserialized messages.
-    /// </summary>
     private readonly IInbox _inbox;
 
-    /// <summary>
-    ///     Gets the mapping policy applied when transport deliveries become acceptance metadata.
-    /// </summary>
     private readonly TransportInboxIngressMappingOptions _mappingOptions;
 
-    /// <summary>
-    ///     Gets the ingress options that control body limits and delivery authorization.
-    /// </summary>
     private readonly TransportInboxIngressOptions _options;
 
-    /// <summary>
-    ///     Gets the serializer used to hydrate transport message bodies.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportInboxIngressHandler" /> class.
+    ///     Creates a handler from an inbox writer, contract reader, serializer, and ingress options.
     /// </summary>
-    /// <param name="inbox">The inbox writer used to accept deserialized messages.</param>
-    /// <param name="contractRegistry">The registry used to resolve persisted contracts back to CLR types.</param>
-    /// <param name="messageSerializer">The serializer used to hydrate transport message bodies.</param>
-    /// <param name="options">The ingress options that control body limits and delivery authorization.</param>
+    /// <param name="inbox">Inbox writer that accepts deserialized messages.</param>
+    /// <param name="contractRegistry">Registry that resolves persisted contracts back to CLR types.</param>
+    /// <param name="messageSerializer">Serializer that hydrates transport message bodies.</param>
+    /// <param name="options">Ingress options that control body limits and delivery authorization.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="inbox" />, <paramref name="contractRegistry" />, <paramref name="messageSerializer" />, or
+    ///     <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public TransportInboxIngressHandler(
         IInbox inbox,
         IContractReader contractRegistry,
@@ -72,8 +61,10 @@ public sealed class TransportInboxIngressHandler
     ///     Accepts one transport delivery into the inbox store.
     /// </summary>
     /// <param name="message">The received transport delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel deserialization or the store write.</param>
+    /// <param name="cancellationToken">Cancels deserialization and the store write before completion.</param>
     /// <returns>A task that completes when the inbox accepts the message.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
+    /// <exception cref="InboxIngressException">The delivery body exceeds the configured limit or carries invalid transport headers.</exception>
     public async Task AcceptAsync(TransportMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -93,9 +84,10 @@ public sealed class TransportInboxIngressHandler
     ///     Accepts multiple transport deliveries into the inbox store in one batch store round trip.
     /// </summary>
     /// <param name="messages">The received transport deliveries.</param>
-    /// <param name="cancellationToken">The token used to cancel deserialization or the store write.</param>
+    /// <param name="cancellationToken">Cancels deserialization and the store write before completion.</param>
     /// <returns>A task that completes when the inbox accepts every message.</returns>
-    /// <exception cref="InboxIngressException">A delivery carries invalid transport headers.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="messages" /> is <see langword="null" />.</exception>
+    /// <exception cref="InboxIngressException">A delivery body exceeds the configured limit or carries invalid transport headers.</exception>
     public async Task AcceptBatchAsync(
         IReadOnlyList<TransportMessage> messages,
         CancellationToken cancellationToken = default)
@@ -126,12 +118,6 @@ public sealed class TransportInboxIngressHandler
         }
     }
 
-    /// <summary>
-    ///     Deserializes one transport delivery and maps its headers to an inbox acceptance item.
-    /// </summary>
-    /// <param name="message">The received transport delivery.</param>
-    /// <param name="cancellationToken">The token used to cancel deserialization.</param>
-    /// <returns>An acceptance item ready for <see cref="IInbox.AcceptAsync(InboxAcceptItem, System.Threading.CancellationToken)" />.</returns>
     private async Task<InboxAcceptItem> BuildAcceptItemAsync(
         TransportMessage message,
         CancellationToken cancellationToken)

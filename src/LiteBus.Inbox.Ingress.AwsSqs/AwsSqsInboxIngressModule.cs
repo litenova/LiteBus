@@ -9,22 +9,20 @@ using LiteBus.Transport.AwsSqs;
 namespace LiteBus.Inbox.Ingress.AwsSqs;
 
 /// <summary>
-///     Module that registers AWS SQS inbox ingress services.
+///     Registers AWS SQS inbox ingress services. Requires <see cref="InboxModule" /> and <see cref="AwsSqsTransportModule" />.
 /// </summary>
 public sealed class AwsSqsInboxIngressModule :
     IInboxIngressModule,
     IRequires<InboxModule>,
     IRequires<AwsSqsTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly AwsSqsInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AwsSqsInboxIngressModule" /> class.
+    ///     Creates a module that registers AWS SQS inbox ingress services from <paramref name="builder" />.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The AWS SQS ingress configuration action applied to the module builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public AwsSqsInboxIngressModule(Action<AwsSqsInboxIngressModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

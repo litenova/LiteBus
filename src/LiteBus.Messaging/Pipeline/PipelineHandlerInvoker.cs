@@ -20,9 +20,6 @@ namespace LiteBus.Messaging;
 /// </remarks>
 internal static class PipelineHandlerInvoker
 {
-    /// <summary>
-    ///     Dispatches bound at runtime for handlers registered under an open generic contract, keyed by closed contract.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, PipelineDispatch> RuntimeDispatches = new();
 
     /// <summary>
@@ -140,15 +137,6 @@ internal static class PipelineHandlerInvoker
         return dispatch.InvokeRefusalMapper(mapper, message, refusal);
     }
 
-    /// <summary>
-    ///     Binds and caches the dispatch for a handler registered under an open generic contract.
-    /// </summary>
-    /// <param name="descriptor">The descriptor whose contract is open.</param>
-    /// <param name="runtimeMessageType">The concrete runtime type of the message being mediated.</param>
-    /// <returns>The dispatch for the contract closed over the runtime message type.</returns>
-    /// <exception cref="PipelineContractException">
-    ///     Thrown when the recorded contract cannot be closed over the runtime message type.
-    /// </exception>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     private static PipelineDispatch ResolveRuntimeDispatch(IHandlerDescriptor descriptor, Type runtimeMessageType)
     {

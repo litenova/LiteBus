@@ -36,44 +36,31 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 public sealed class PostgreSqlAuditTrail<TDocument> : IAuditTrail
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Gets the chain store that stages documents in the business transaction or out of band.
-    /// </summary>
     private readonly PostgreSqlAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     Gets the mapper from an audit record to a new stored document.
-    /// </summary>
     private readonly IAuditRecordMapper<TDocument> _mapper;
 
-    /// <summary>
-    ///     Gets the segmenter that assigns a stored document to its segment.
-    /// </summary>
     private readonly IAuditSegmenter<TDocument> _segmenter;
 
-    /// <summary>
-    ///     Gets the holder collecting staged segments for linking after commit, or <see langword="null" />
-    ///     when the composition registered none.
-    /// </summary>
     private readonly AuditStagedSegments? _stagedSegments;
 
-    /// <summary>
-    ///     Gets the dispatch-scope provider the record mapper resolves services from when no mediation context is
-    ///     current, or <see langword="null" />.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditTrail{TDocument}" /> class.
+    ///     Creates an audit trail that writes records as PostgreSQL rows.
     /// </summary>
-    /// <param name="store">The chain store that stages documents.</param>
-    /// <param name="mapper">The mapper from an audit record to a new stored document.</param>
-    /// <param name="segmenter">The segmenter that assigns a stored document to its segment.</param>
+    /// <param name="store">Chain store that stages documents.</param>
+    /// <param name="mapper">Mapper from an audit record to a new stored document.</param>
+    /// <param name="segmenter">Segmenter that assigns a stored document to its segment.</param>
     /// <param name="serviceProvider">
-    ///     The dispatch-scope provider the staged-segment holder and the business transaction provider are resolved
+    ///     Dispatch-scope provider the staged-segment holder and the business transaction provider are resolved
     ///     from, or <see langword="null" /> when the composition links nothing after commit and stages outside any
     ///     business transaction.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" />, <paramref name="mapper" />, or <paramref name="segmenter" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public PostgreSqlAuditTrail(
         PostgreSqlAuditChainStore<TDocument> store,
         IAuditRecordMapper<TDocument> mapper,
@@ -92,6 +79,8 @@ public sealed class PostgreSqlAuditTrail<TDocument> : IAuditTrail
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="record" /> is <see langword="null" />.</exception>
+    /// <exception cref="InvalidOperationException">The segmenter returned no segment for the record.</exception>
     /// <remarks>
     ///     The mapper runs through <see cref="IAuditRecordMapper{TDocument}.MapAsync" /> on the connection and
     ///     transaction the record is staged on, offered as <see cref="NpgsqlConnection" /> and
@@ -132,13 +121,6 @@ public sealed class PostgreSqlAuditTrail<TDocument> : IAuditTrail
         }
     }
 
-    /// <summary>
-    ///     Gets the segment of a mapped document.
-    /// </summary>
-    /// <param name="record">The record the document was mapped from, named in the error.</param>
-    /// <param name="document">The mapped document.</param>
-    /// <returns>The segment.</returns>
-    /// <exception cref="InvalidOperationException">The segmenter returned no segment.</exception>
     private string SegmentOf(AuditRecord record, TDocument document)
     {
         var segment = _segmenter.SegmentOf(document);

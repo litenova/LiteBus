@@ -8,19 +8,21 @@ namespace LiteBus.Transport.Abstractions;
 public sealed class TransportHeaderMappingException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportHeaderMappingException" /> class.
+    ///     Creates an exception for a transport delivery that is missing required LiteBus header metadata.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Description of the missing or invalid header.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public TransportHeaderMappingException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportHeaderMappingException" /> class.
+    ///     Creates a header mapping exception naming the header that was missing or invalid.
     /// </summary>
-    /// <param name="headerName">The header name that was missing or invalid.</param>
-    /// <param name="message">The error message.</param>
+    /// <param name="headerName">Name of the header that was missing or invalid.</param>
+    /// <param name="message">Description of the header mapping failure.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public TransportHeaderMappingException(string headerName, string message)
         : base(message)
     {
@@ -28,25 +30,26 @@ public sealed class TransportHeaderMappingException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportHeaderMappingException" /> class.
+    ///     Creates a header mapping exception with an inner exception that caused the failure.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception that caused this mapping failure.</param>
+    /// <param name="message">Description of the header mapping failure.</param>
+    /// <param name="innerException">Exception that caused this mapping failure.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public TransportHeaderMappingException(string message, Exception innerException)
         : base(message, innerException)
     {
     }
 
     /// <summary>
-    ///     Gets the transport header name that was missing or invalid, when known.
+    ///     Name of the transport header that was missing or invalid, when known.
     /// </summary>
     public string? HeaderName { get; }
 
     /// <summary>
     ///     Creates an exception for a required header that the publisher did not supply.
     /// </summary>
-    /// <param name="headerName">The required header name.</param>
-    /// <returns>A mapping exception naming the header and publisher responsibility.</returns>
+    /// <param name="headerName">Name of the required header that is absent.</param>
+    /// <returns>A transport header mapping exception naming the missing header.</returns>
     public static TransportHeaderMappingException MissingRequiredHeader(string headerName)
     {
         return new TransportHeaderMappingException(
@@ -59,9 +62,9 @@ public sealed class TransportHeaderMappingException : Exception
     /// <summary>
     ///     Creates an exception for a required header whose value is invalid.
     /// </summary>
-    /// <param name="headerName">The required header name.</param>
-    /// <param name="detail">The validation detail describing the invalid value.</param>
-    /// <returns>A mapping exception naming the header and publisher responsibility.</returns>
+    /// <param name="headerName">Name of the required header with an invalid value.</param>
+    /// <param name="detail">Validation detail describing the invalid value.</param>
+    /// <returns>A transport header mapping exception naming the invalid header.</returns>
     public static TransportHeaderMappingException InvalidRequiredHeader(string headerName, string detail)
     {
         return new TransportHeaderMappingException(

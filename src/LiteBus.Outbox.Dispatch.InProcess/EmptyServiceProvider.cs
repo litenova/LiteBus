@@ -13,14 +13,8 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </remarks>
 internal sealed class EmptyServiceProvider : IServiceProvider
 {
-    /// <summary>
-    ///     Gets the shared instance.
-    /// </summary>
     public static EmptyServiceProvider Instance { get; } = new();
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EmptyServiceProvider" /> class.
-    /// </summary>
     private EmptyServiceProvider()
     {
     }

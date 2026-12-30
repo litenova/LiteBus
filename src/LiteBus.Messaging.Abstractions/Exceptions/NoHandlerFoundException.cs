@@ -3,25 +3,19 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents an exception that is thrown when no handler is found for a specific message type.
+///     Thrown when no registered handler can process a message type.
 /// </summary>
 /// <remarks>
-///     This exception is typically thrown during the mediation process when the system attempts to
-///     handle a message but cannot find any registered handler capable of processing it. This can occur
-///     if the message type has not been registered in the message registry or if no handler has been
-///     registered for the message type or any of its base types or interfaces.
+///     This happens when the message type is not in the registry, or no handler is registered for it or any of its
+///     base types or interfaces.
 /// </remarks>
 [Serializable]
 public sealed class NoHandlerFoundException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="NoHandlerFoundException" /> class with a message
-    ///     that includes the name of the message type for which no handler was found.
+    ///     Creates the exception for the message type with no handler.
     /// </summary>
     /// <param name="messageType">The type of the message for which no handler was found.</param>
-    /// <remarks>
-    ///     The exception message includes the name of the message type to help diagnose the issue.
-    /// </remarks>
     public NoHandlerFoundException(Type messageType)
         : base(
             $"No handler found for message type '{messageType.FullName ?? messageType.Name}'. " +
@@ -33,5 +27,6 @@ public sealed class NoHandlerFoundException : Exception
     /// <summary>
     ///     Gets the message type for which no handler was found.
     /// </summary>
+    /// <value>The message type for which no handler was found.</value>
     public Type MessageType { get; }
 }

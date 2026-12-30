@@ -17,44 +17,43 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class RefusalProblemOptions
 {
     /// <summary>
-    ///     Gets or sets the formatter for the problem <c>type</c> URI.
+    ///     Formatter for the problem <c>type</c> URI.
     /// </summary>
     /// <value>The default is <see cref="UrnProblemTypeFormatter.Default" />.</value>
     public IProblemTypeFormatter TypeFormatter { get; set; } = UrnProblemTypeFormatter.Default;
 
     /// <summary>
-    ///     Gets or sets the writer for the validation errors extension.
+    ///     Writer for the validation errors extension.
     /// </summary>
     /// <value>The default is <see cref="DictionaryValidationErrorsWriter.Default" />.</value>
     public IValidationErrorsWriter ValidationErrors { get; set; } = DictionaryValidationErrorsWriter.Default;
 
     /// <summary>
-    ///     Gets or sets the enricher for application-specific problem content.
+    ///     Enricher for application-specific problem content.
     /// </summary>
     /// <value>The default is <see cref="NullProblemDetailsEnricher.Default" />.</value>
     public IProblemDetailsEnricher Enricher { get; set; } = NullProblemDetailsEnricher.Default;
 
     /// <summary>
-    ///     Gets or sets how a denied refusal code with no catalog mapping is answered.
+    ///     How a denied refusal code with no catalog mapping is answered.
     /// </summary>
     /// <value>The default is <see cref="UnmappedRefusalCode.UseFallback" />.</value>
     public UnmappedRefusalCode UnmappedRefusalCode { get; set; } = UnmappedRefusalCode.UseFallback;
 
     /// <summary>
-    ///     Gets or sets how an invalid refusal code with no catalog mapping is answered.
+    ///     How an invalid refusal code with no catalog mapping is answered.
     /// </summary>
     /// <value>The default is <see cref="UnmappedValidationCode.UseFallback" />.</value>
     public UnmappedValidationCode UnmappedValidationCode { get; set; } = UnmappedValidationCode.UseFallback;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the refusal code is written as the <c>code</c> extension.
+    ///     Whether the refusal code is written as the <c>code</c> extension.
     /// </summary>
     /// <value>The default is <see langword="true" />.</value>
     public bool IncludeRefusalCode { get; set; } = true;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether a failed mediation's fault reason is written as the problem
-    ///     <c>detail</c>.
+    ///     Whether a failed mediation fault reason is written as the problem <c>detail</c>.
     /// </summary>
     /// <value>
     ///     The default is <see langword="false" />: a failed answer carries the generic

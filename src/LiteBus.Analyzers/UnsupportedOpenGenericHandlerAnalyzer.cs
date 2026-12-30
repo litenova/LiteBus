@@ -26,10 +26,6 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterHandlerAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-type and <c>typeof</c> analyses when the compilation references a handler contract.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterHandlerAnalysis(CompilationStartAnalysisContext context)
     {
         var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -47,11 +43,6 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
             SyntaxKind.TypeOfExpression);
     }
 
-    /// <summary>
-    ///     Reports unsupported open generic handler type declarations.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
     private static void AnalyzeNamedType(SymbolAnalysisContext context, LiteBusKnownSymbols knownSymbols)
     {
         if (context.Symbol is not INamedTypeSymbol handlerType)
@@ -87,11 +78,6 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
             openDefinition.TypeParameters.Length));
     }
 
-    /// <summary>
-    ///     Reports unsupported open generic handler registrations through <c>typeof</c> expressions.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="knownSymbols">The pre-resolved compilation symbol table.</param>
     private static void AnalyzeTypeOfExpression(SyntaxNodeAnalysisContext context, LiteBusKnownSymbols knownSymbols)
     {
         if (context.Node is not TypeOfExpressionSyntax typeOfExpression)
@@ -168,11 +154,6 @@ public sealed class UnsupportedOpenGenericHandlerAnalyzer : DiagnosticAnalyzer
         };
     }
 
-    /// <summary>
-    ///     Determines whether a type syntax is, or contains, a generic name syntax node.
-    /// </summary>
-    /// <param name="type">The type syntax to inspect.</param>
-    /// <returns><see langword="true" /> when the type syntax is or contains a <see cref="GenericNameSyntax" />; otherwise, <see langword="false" />.</returns>
     private static bool ContainsGenericNameSyntax(TypeSyntax type)
     {
         if (type is GenericNameSyntax)

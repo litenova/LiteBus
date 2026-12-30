@@ -7,51 +7,33 @@ using System.Threading.Tasks;
 namespace LiteBus.Transport.InMemory;
 
 /// <summary>
-///     Consumes in-memory channel deliveries with manual acknowledgement support.
+///     Consumes deliveries from the in-memory channel broker with manual acknowledgement.
 /// </summary>
 /// <remarks>
-///     When a handler throws, the delivery is returned to the channel for redelivery by default. A handler that
-///     returns successfully without settling is returned to the channel for redelivery as well, so a missing settle
-///     never drops the delivery silently. Handlers that reject a message without throwing should call
+///     A handler that throws, or returns without settling the delivery, returns the delivery to the channel for
+///     redelivery. A handler that rejects a message without throwing calls
 ///     <see cref="TransportMessage.ReturnToQueueAsync" /> or <see cref="TransportMessage.DiscardAsync" /> explicitly.
-///     This differs from broker transports where the broker owns retry and dead-letter policy.
+///     Broker transports leave retry and dead-letter policy to the broker.
 /// </remarks>
 public sealed class InMemoryConsumer : IMessageConsumer
 {
-    /// <summary>
-    ///     Gets the shared broker supplying channel readers.
-    /// </summary>
     private readonly InMemoryTransportBroker _broker;
 
-    /// <summary>
-    ///     Serializes start and stop operations on the consume loop.
-    /// </summary>
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the cancellation source used to stop the active consume loop.
-    /// </summary>
     private CancellationTokenSource? _consumeCts;
 
-    /// <summary>
-    ///     Gets the background task running the consume loop.
-    /// </summary>
     private Task? _consumeTask;
 
-    /// <summary>
-    ///     Signals when the active consume loop stops because of shutdown or cancellation.
-    /// </summary>
     private TaskCompletionSource _stoppedTcs = CreateStoppedTaskSource();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryConsumer" /> class.
+    ///     Creates an in-memory consumer over a shared broker.
     /// </summary>
-    /// <param name="broker">The shared broker supplying channel readers.</param>
+    /// <param name="broker">Shared broker supplying the destination channel readers.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="broker" /> is <see langword="null" />.</exception>
     public InMemoryConsumer(InMemoryTransportBroker broker)
     {
         ArgumentNullException.ThrowIfNull(broker);
@@ -60,8 +42,8 @@ public sealed class InMemoryConsumer : IMessageConsumer
 
     /// <inheritdoc />
     /// <remarks>
-    ///     The caller token cancels startup only. The consume loop runs on a subscription-owned source so cancelling
-    ///     or disposing the startup token after startup does not stop deliveries, matching the AMQP consumer.
+    ///     The caller token cancels startup only. The consume loop runs on a subscription-owned source, so cancelling
+    ///     or disposing the startup token after startup does not stop deliveries.
     /// </remarks>
     public async Task StartAsync(
         TransportConsumerOptions options,
@@ -185,14 +167,6 @@ public sealed class InMemoryConsumer : IMessageConsumer
         _lifecycleGate.Dispose();
     }
 
-    /// <summary>
-    ///     Reads deliveries from the destination channel until cancellation is requested.
-    /// </summary>
-    /// <param name="endpoint">The destination endpoint supplying deliveries.</param>
-    /// <param name="handler">The handler invoked for each delivery.</param>
-    /// <param name="maxInFlightMessages">The maximum number of handler invocations admitted concurrently.</param>
-    /// <param name="cancellationToken">The token used to cancel the consume loop.</param>
-    /// <returns>A task that completes when the consume loop stops.</returns>
     private async Task RunConsumeLoopAsync(
         InMemoryDestinationEndpoint endpoint,
         Func<TransportMessage, CancellationToken, Task> handler,
@@ -236,12 +210,6 @@ public sealed class InMemoryConsumer : IMessageConsumer
         }
     }
 
-    /// <summary>
-    ///     Creates a transport message with acknowledgement delegates for one pending delivery.
-    /// </summary>
-    /// <param name="delivery">The pending delivery read from the channel.</param>
-    /// <param name="settlement">The settlement state that owns the delivery capacity reservation.</param>
-    /// <returns>The transport message passed to consumer handlers.</returns>
     private static TransportMessage CreateTransportMessage(
         InMemoryPendingDelivery delivery,
         InMemoryDeliverySettlement settlement)
@@ -261,18 +229,11 @@ public sealed class InMemoryConsumer : IMessageConsumer
         };
     }
 
-    /// <summary>
-    ///     Creates a new task source used to observe consumer shutdown.
-    /// </summary>
-    /// <returns>The task source for the current consume session.</returns>
     private static TaskCompletionSource CreateStoppedTaskSource()
     {
         return new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    /// <summary>
-    ///     Marks the current consume session as stopped.
-    /// </summary>
     private void SignalStopped()
     {
         _stoppedTcs.TrySetResult();

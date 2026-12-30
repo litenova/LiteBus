@@ -10,15 +10,13 @@ namespace LiteBus.Inbox.Abstractions;
 /// </summary>
 public sealed class InboxAcceptanceService
 {
-    /// <summary>
-    ///     Gets the factory used to create envelopes before persistence.
-    /// </summary>
     private readonly IInboxEnvelopeFactory _envelopeFactory;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxAcceptanceService" /> class.
+    ///     Creates an acceptance service from an envelope factory.
     /// </summary>
-    /// <param name="envelopeFactory">The factory used to create envelopes before persistence.</param>
+    /// <param name="envelopeFactory">Factory that creates envelopes before persistence.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="envelopeFactory" /> is <see langword="null" />.</exception>
     public InboxAcceptanceService(IInboxEnvelopeFactory envelopeFactory)
     {
         ArgumentNullException.ThrowIfNull(envelopeFactory);
@@ -29,10 +27,13 @@ public sealed class InboxAcceptanceService
     ///     Accepts one typed message through the supplied persistence delegate.
     /// </summary>
     /// <typeparam name="TMessage">The compile-time message type associated with the acceptance command.</typeparam>
-    /// <param name="item">The acceptance item describing the message and metadata.</param>
-    /// <param name="persistAsync">The delegate that persists or stages the created envelope.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="item">Message and metadata to accept.</param>
+    /// <param name="persistAsync">Persists or stages one created envelope and returns its append result.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The typed acceptance receipt returned to callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="item" /> or <paramref name="persistAsync" /> is <see langword="null" />.
+    /// </exception>
     public async Task<InboxReceipt<TMessage>> AcceptAsync<TMessage>(
         InboxAcceptItem<TMessage> item,
         Func<InboxEnvelope, CancellationToken, Task<InboxAppendResult>> persistAsync,
@@ -57,10 +58,13 @@ public sealed class InboxAcceptanceService
     /// <summary>
     ///     Accepts one untyped message through the supplied persistence delegate.
     /// </summary>
-    /// <param name="item">The acceptance item describing the message and metadata.</param>
-    /// <param name="persistAsync">The delegate that persists or stages the created envelope.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="item">Message and metadata to accept.</param>
+    /// <param name="persistAsync">Persists or stages one created envelope and returns its append result.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The acceptance receipt returned to callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="item" /> or <paramref name="persistAsync" /> is <see langword="null" />.
+    /// </exception>
     public async Task<InboxReceipt> AcceptAsync(
         InboxAcceptItem item,
         Func<InboxEnvelope, CancellationToken, Task<InboxAppendResult>> persistAsync,
@@ -81,10 +85,14 @@ public sealed class InboxAcceptanceService
     /// <summary>
     ///     Accepts a batch of untyped messages through the supplied persistence delegate.
     /// </summary>
-    /// <param name="items">The acceptance items describing each message and metadata pair.</param>
-    /// <param name="persistBatchAsync">The delegate that persists or stages the created envelopes.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <param name="items">Acceptance items that describe each message and metadata pair.</param>
+    /// <param name="persistBatchAsync">Persists or stages the created envelopes and returns one append result per envelope.</param>
+    /// <param name="cancellationToken">Cancels envelope creation and persistence before completion.</param>
     /// <returns>The acceptance receipts returned to batch callers.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> or <paramref name="persistBatchAsync" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The persistence delegate returned a result count that differs from the input count.</exception>
     public async Task<IReadOnlyList<InboxReceipt>> AcceptBatchAsync(
         IReadOnlyList<InboxAcceptItem> items,
         Func<IReadOnlyList<InboxEnvelope>, CancellationToken, Task<IReadOnlyList<InboxAppendResult>>> persistBatchAsync,

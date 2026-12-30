@@ -8,7 +8,7 @@ namespace LiteBus.Storage.Sqlite;
 public sealed class SqliteSchemaDriftException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSchemaDriftException" /> class.
+    ///     Creates a drift exception that names the table and both schema versions.
     /// </summary>
     /// <param name="component">The LiteBus store component that failed validation.</param>
     /// <param name="tableName">The SQLite table name of the validated table.</param>
@@ -31,39 +31,30 @@ public sealed class SqliteSchemaDriftException : Exception
     }
 
     /// <summary>
-    ///     Gets the LiteBus store component that failed validation.
+    ///     LiteBus store component that failed validation.
     /// </summary>
     public string Component { get; }
 
     /// <summary>
-    ///     Gets the SQLite table name of the validated table.
+    ///     SQLite table name of the validated table.
     /// </summary>
     public string TableName { get; }
 
     /// <summary>
-    ///     Gets the schema version expected by the library.
+    ///     Schema version expected by the library.
     /// </summary>
     public int ExpectedVersion { get; }
 
     /// <summary>
-    ///     Gets the schema version recorded in metadata, if any.
+    ///     Schema version recorded in metadata, or <see langword="null" /> when none is recorded.
     /// </summary>
     public int? ActualVersion { get; }
 
     /// <summary>
-    ///     Gets additional validation details.
+    ///     Additional validation details supplied by the schema validator.
     /// </summary>
     public string Details { get; }
 
-    /// <summary>
-    ///     Builds the exception message describing the detected schema drift.
-    /// </summary>
-    /// <param name="component">The LiteBus store component.</param>
-    /// <param name="tableName">The SQLite table name.</param>
-    /// <param name="expectedVersion">The expected schema version.</param>
-    /// <param name="actualVersion">The recorded schema version, if any.</param>
-    /// <param name="details">Additional validation details.</param>
-    /// <returns>The formatted exception message.</returns>
     private static string BuildMessage(
         string component,
         string tableName,

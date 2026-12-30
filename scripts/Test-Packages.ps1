@@ -192,8 +192,10 @@ foreach ($package in $packageMetadata) {
         $errors.Add("Package '$($package.Id)' does not declare a description.")
     }
 
-    if ($null -ne $description -and $description.InnerText.StartsWith("Mediator and durable messaging contracts for explicit command")) {
-        $errors.Add("Package '$($package.Id)' publishes the shared fallback description; give it its own in src/Directory.Build.props.")
+    if ($null -ne $description -and (
+        $description.InnerText.StartsWith("Mediator and durable messaging contracts for explicit command") -or
+        $description.InnerText.EndsWith("for the $($package.Id) package."))) {
+        $errors.Add("Package '$($package.Id)' publishes a generic placeholder description; give it a concrete description in its .csproj or src/Directory.Build.props.")
     }
 
     if ($null -eq $license -or $license.InnerText -ne "MIT") {

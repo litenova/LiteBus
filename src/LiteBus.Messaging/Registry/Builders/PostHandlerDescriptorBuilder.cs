@@ -12,6 +12,11 @@ namespace LiteBus.Messaging.Registry.Builders;
 /// <summary>
 ///     Discovers <see cref="IPostHandlerDescriptor" /> instances from post-handler types.
 /// </summary>
+/// <example>
+///     <code><![CDATA[
+/// var descriptors = new PostHandlerDescriptorBuilder().Build(typeof(PublishOrderPlacedHandler));
+/// ]]></code>
+/// </example>
 public sealed class PostHandlerDescriptorBuilder : IHandlerDescriptorBuilder
 {
     /// <inheritdoc />

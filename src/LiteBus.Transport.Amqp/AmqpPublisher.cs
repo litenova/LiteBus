@@ -15,38 +15,27 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncDisposable
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by exchange or default-exchange route.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the connection manager used to open publish channels.
-    /// </summary>
     private readonly IAmqpConnectionManager _connectionManager;
 
-    /// <summary>
-    ///     Serializes publish operations on the shared publish channel.
-    /// </summary>
     private readonly SemaphoreSlim _publishGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposeState;
 
-    /// <summary>
-    ///     Gets the lazily created channel reused for publications.
-    /// </summary>
     private IChannel? _publishChannel;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpPublisher" /> class.
+    ///     Creates an AMQP publisher using the shared connection manager and circuit breaker registry.
     /// </summary>
-    /// <param name="connectionManager">The connection manager used to open publish channels.</param>
+    /// <param name="connectionManager">Connection manager used to open publish channels.</param>
     /// <param name="circuitBreakerRegistry">
-    ///     The registry that scopes publish resilience by exchange or default-exchange route.
+    ///     Registry that scopes publish resilience by exchange or default-exchange route.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionManager" /> or <paramref name="circuitBreakerRegistry" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public AmqpPublisher(
         IAmqpConnectionManager connectionManager,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -59,9 +48,9 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
 
     /// <inheritdoc />
     /// <remarks>
-    ///     <see cref="OperationInterruptedException" />, <see cref="PublishException" />, and
-    ///     <see cref="BrokerUnreachableException" /> are handled explicitly so broker failures increment the exchange
-    ///     circuit. Unexpected application failures are traced and rethrown without changing broker resilience state.
+    ///     Broker failures increment the exchange circuit. A mandatory publication returned as unroutable throws
+    ///     <see cref="AmqpMessageReturnedException" /> and releases the circuit permit. Cancelled attempts release
+    ///     the permit. Unexpected failures are traced and rethrown without changing broker resilience state.
     /// </remarks>
     public async Task PublishAsync(AmqpPublishRequest request, CancellationToken cancellationToken = default)
     {
@@ -219,11 +208,6 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
         }
     }
 
-    /// <summary>
-    ///     Gets the reusable publish channel, creating it when needed.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel channel creation.</param>
-    /// <returns>The open publish channel.</returns>
     private async Task<IChannel> GetPublishChannelAsync(CancellationToken cancellationToken)
     {
         if (_publishChannel is { IsOpen: true })
@@ -241,11 +225,6 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
         return _publishChannel;
     }
 
-    /// <summary>
-    ///     Creates AMQP message properties from the publish request.
-    /// </summary>
-    /// <param name="request">The publish request containing body metadata and headers.</param>
-    /// <returns>The AMQP basic properties for the publication.</returns>
     private static BasicProperties CreateBasicProperties(AmqpPublishRequest request)
     {
         var properties = new BasicProperties
@@ -262,14 +241,14 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
     }
 
     /// <summary>
-    ///     Gets the non-empty publisher circuit scope for an AMQP publication.
+    ///     Returns the publisher circuit scope for an AMQP publication.
     /// </summary>
-    /// <param name="request">The publication request containing the exchange and routing key.</param>
-    /// <returns>The exchange scope, or the routing-key scope when publishing through the default exchange.</returns>
     /// <remarks>
     ///     AMQP reserves the empty exchange name for the default exchange. Its routing key identifies the destination
     ///     queue, so default-exchange publications must not share one unnamed circuit or fail destination validation.
     /// </remarks>
+    /// <param name="request">Publication request containing the exchange and routing key.</param>
+    /// <returns>The exchange scope, or the routing-key scope when publishing through the default exchange.</returns>
     private static string GetCircuitDestination(AmqpPublishRequest request)
     {
         return request.Exchange.Length == 0
@@ -277,11 +256,6 @@ public sealed class AmqpPublisher : IAmqpPublisher, ITransportPublisher, IAsyncD
             : string.Concat("amqp:exchange:", request.Exchange);
     }
 
-    /// <summary>
-    ///     Copies request headers into a mutable dictionary suitable for AMQP message properties.
-    /// </summary>
-    /// <param name="headers">The optional request headers.</param>
-    /// <returns>A header dictionary, or <see langword="null" /> when no headers were supplied.</returns>
     private static Dictionary<string, object?>? CopyHeaders(IReadOnlyDictionary<string, object?>? headers)
     {
         if (headers is null || headers.Count == 0)

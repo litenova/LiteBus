@@ -8,9 +8,9 @@ namespace LiteBus.Inbox.Ingress.Amqp.Exceptions;
 public sealed class AmqpInboxIngressConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpInboxIngressConfigurationException" /> class.
+    ///     Creates the exception for a misconfigured AMQP inbox ingress setup.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The configuration error message.</param>
     public AmqpInboxIngressConfigurationException(string message)
         : base(message)
     {

@@ -22,9 +22,6 @@ namespace LiteBus.Auditing.Recording;
 /// </remarks>
 internal static class AuditMappingScope
 {
-    /// <summary>
-    ///     The mapping context of the record being written in the current asynchronous flow.
-    /// </summary>
     private static readonly AsyncLocal<AuditMappingContext?> Current = new();
 
     /// <summary>
@@ -71,12 +68,6 @@ internal static class AuditMappingScope
             });
     }
 
-    /// <summary>
-    ///     Gets the mapping context for a record a store trail is about to map, with a fresh feature collection.
-    /// </summary>
-    /// <param name="record">The record being written.</param>
-    /// <param name="services">The scope of the store trail, used when no mediation context is current.</param>
-    /// <returns>The mapping context.</returns>
     public static AuditMappingContext Resolve(AuditRecord record, IServiceProvider? services)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -103,20 +94,10 @@ internal static class AuditMappingScope
             });
     }
 
-    /// <summary>
-    ///     Restores the previous mapping context when disposed.
-    /// </summary>
     private sealed class Restore : IDisposable
     {
-        /// <summary>
-        ///     The context that was current before the scope was entered.
-        /// </summary>
         private readonly AuditMappingContext? _previous;
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="Restore" /> class.
-        /// </summary>
-        /// <param name="previous">The context to restore.</param>
         public Restore(AuditMappingContext? previous)
         {
             _previous = previous;
@@ -129,14 +110,8 @@ internal static class AuditMappingScope
         }
     }
 
-    /// <summary>
-    ///     A service provider that resolves nothing, for a trail constructed without one.
-    /// </summary>
     private sealed class EmptyServiceProvider : IServiceProvider
     {
-        /// <summary>
-        ///     Gets the shared instance.
-        /// </summary>
         public static EmptyServiceProvider Instance { get; } = new();
 
         /// <inheritdoc />

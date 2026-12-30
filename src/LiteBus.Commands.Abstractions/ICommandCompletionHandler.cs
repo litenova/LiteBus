@@ -3,12 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when any command mediation ends, whatever the outcome.
+///     Runs when any command mediation ends, whatever the outcome.
 /// </summary>
 /// <remarks>
-///     Command completion handlers provide a single place to observe how a command finished. Unlike post-handlers, which
-///     run only on success, and error handlers, which run only for recoverable exceptions, a completion handler runs on
-///     every path: success, answer, denial, invalid input, failure, and cancellation. This makes it the stage for recording an
-///     audit trail, emitting metrics, or closing a unit of work.
+///     Runs on every path: success, answer, denial, invalid input, failure, and cancellation. Use it to record
+///     an audit trail, emit metrics, or close a unit of work. Post-handlers run on success only and error handlers
+///     run on faults only; a completion handler observes the ending and cannot change it.
 /// </remarks>
 public interface ICommandCompletionHandler : IMessageCompletionHandler<ICommand>;

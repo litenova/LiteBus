@@ -8,72 +8,48 @@ namespace LiteBus.Inbox;
 /// </summary>
 internal static class InboxProcessorLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the inbox processor loop failure event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> LoopFailedMessage =
         LoggerMessage.Define(
             LogLevel.Error,
             new EventId(1001, nameof(LoopFailed)),
             "Inbox processor loop failed before the next pass.");
 
-    /// <summary>
-    ///     The delegate that writes an inbox dispatch failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, int, Exception> DispatchFailedMessage =
         LoggerMessage.Define<Guid, int>(
             LogLevel.Warning,
             new EventId(1002, nameof(DispatchFailed)),
             "Inbox dispatch failed for message {MessageId} on attempt {AttemptCount}.");
 
-    /// <summary>
-    ///     The delegate that writes a skipped lease-loss persistence event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> LeaseLossPersistSkippedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(1003, nameof(LeaseLossPersistSkipped)),
             "Inbox lease-loss persistence was skipped for message {MessageId} because the active lease was lost.");
 
-    /// <summary>
-    ///     The delegate that writes a failed lease-loss persistence event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> LeaseLossPersistFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Error,
             new EventId(1008, nameof(LeaseLossPersistFailed)),
             "Inbox lease-loss persistence failed for message {MessageId}. Continuing the pass with remaining messages.");
 
-    /// <summary>
-    ///     The delegate that writes a tolerated post-dispatch hook failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> AfterDispatchCompletedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(1004, nameof(AfterDispatchCompleted)),
             "The inbox AfterDispatch hook failed for message {MessageId}; completing dispatch despite the hook failure.");
 
-    /// <summary>
-    ///     The delegate that writes a dead-lettering post-dispatch hook failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> AfterDispatchDeadLetteredMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(1005, nameof(AfterDispatchDeadLettered)),
             "The inbox AfterDispatch hook failed for message {MessageId}; moving the message to dead letter.");
 
-    /// <summary>
-    ///     The delegate that writes a skipped terminal persistence event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> TerminalPersistSkippedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(1006, nameof(TerminalPersistSkipped)),
             "Inbox terminal persistence was skipped for message {MessageId} because the active lease was lost.");
 
-    /// <summary>
-    ///     The delegate that writes the inbox processor pass completion event.
-    /// </summary>
     private static readonly Action<ILogger, double, int, int, int, int, Exception?> PassCompletedMessage =
         LoggerMessage.Define<double, int, int, int, int>(
             LogLevel.Information,
@@ -182,9 +158,6 @@ internal static class InboxProcessorLogMessages
             null);
     }
 
-    /// <summary>
-    ///     The delegate that writes the event for an application failure classifier that threw.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> PermanentFailureClassifierFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,

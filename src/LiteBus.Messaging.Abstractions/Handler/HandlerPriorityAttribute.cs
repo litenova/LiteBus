@@ -6,54 +6,36 @@ namespace LiteBus.Messaging.Abstractions;
 ///     Specifies the execution priority for an event handler.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Handlers are organized into priority groups based on their priority value. All handlers
-///         with the same priority number form a priority group and execute together according to
-///         the concurrency settings in the mediator configuration.
-///     </para>
-///     <para>
-///         Lower priority numbers execute before higher priority numbers. For example, all handlers
-///         with priority 1 will complete execution before any handler with priority 2 begins
-///         (when using sequential priority group execution).
-///     </para>
-///     <para>
-///         Handlers without this attribute are assigned a default priority of 0 and will execute
-///         before any explicitly prioritized handlers.
-///     </para>
+///     Lower priority numbers run before higher numbers, and handlers sharing a number form one group. Handlers without the attribute use priority <c>0</c>.
 /// </remarks>
 /// <example>
-///     <code>
+///     <code><![CDATA[
 /// [HandlerPriority(1)]
-/// public class ValidationHandler : IEventHandler&lt;OrderCreated&gt;
+/// public class ValidationHandler : IEventHandler<OrderCreated>
 /// {
-///     // This handler executes in priority group 1
+///     // Runs in priority group 1.
 /// }
-/// 
+///
 /// [HandlerPriority(2)]
-/// public class ProcessingHandler : IEventHandler&lt;OrderCreated&gt;
+/// public class ProcessingHandler : IEventHandler<OrderCreated>
 /// {
-///     // This handler executes in priority group 2, after group 1 completes
+///     // Runs in priority group 2, after group 1 completes.
 /// }
-/// 
+///
 /// [HandlerPriority(2)]
-/// public class NotificationHandler : IEventHandler&lt;OrderCreated&gt;
+/// public class NotificationHandler : IEventHandler<OrderCreated>
 /// {
-///     // This handler also executes in priority group 2, alongside ProcessingHandler
+///     // Runs in priority group 2, alongside ProcessingHandler.
 /// }
-/// </code>
+/// ]]></code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class HandlerPriorityAttribute : Attribute
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HandlerPriorityAttribute" /> class.
+    ///     Stores the execution priority for the annotated handler without range validation.
     /// </summary>
-    /// <param name="priority">
-    ///     The execution priority number. Lower numbers execute before higher numbers.
-    /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <paramref name="priority" /> is negative.
-    /// </exception>
+    /// <param name="priority">The priority number assigned to the annotated handler. Lower numbers run before higher numbers.</param>
     public HandlerPriorityAttribute(int priority)
     {
         Priority = priority;

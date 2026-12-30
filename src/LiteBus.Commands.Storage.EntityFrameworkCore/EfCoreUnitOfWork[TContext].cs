@@ -27,21 +27,15 @@ namespace LiteBus.Commands.Storage.EntityFrameworkCore;
 public sealed class EfCoreUnitOfWork<TContext> : IUnitOfWork, IUnitOfWorkBoundary, IAsyncDisposable, IDisposable
     where TContext : DbContext
 {
-    /// <summary>
-    ///     The scoped database context committed or rolled back as the mediation ends.
-    /// </summary>
     private readonly TContext _dbContext;
 
-    /// <summary>
-    ///     The database transaction opened by <see cref="BeginAsync" />, or <see langword="null" /> when no transaction
-    ///     is owned by this unit of work.
-    /// </summary>
     private IDbContextTransaction? _transaction;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreUnitOfWork{TContext}" /> class.
+    ///     Creates the unit of work over the scoped context shared with handlers in the mediation scope.
     /// </summary>
-    /// <param name="dbContext">The scoped database context shared with handlers in the mediation scope.</param>
+    /// <param name="dbContext">Scoped database context shared with handlers in the mediation scope.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContext" /> is <see langword="null" />.</exception>
     public EfCoreUnitOfWork(TContext dbContext)
     {
         ArgumentNullException.ThrowIfNull(dbContext);

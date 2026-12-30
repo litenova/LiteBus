@@ -8,17 +8,19 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 public sealed class ProjectionProcessedEventEntity
 {
     /// <summary>
-    ///     Gets or sets the unique event identifier that was projected.
+    ///     Unique event identifier that was projected. Part of the composite key with
+    ///     <see cref="ProjectionName" />.
     /// </summary>
     public string EventId { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the stable projection name that projected the event.
+    ///     Stable projection name that projected the event. Part of the composite key with
+    ///     <see cref="EventId" />.
     /// </summary>
     public string ProjectionName { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp when the event was claimed by the projection.
+    ///     UTC timestamp when the projection claimed the event.
     /// </summary>
     public DateTimeOffset ProcessedAt { get; set; }
 }

@@ -15,30 +15,26 @@ namespace LiteBus.Testing;
 ///     All members are thread-safe. Recording properties return snapshots, so a held reference never observes later
 ///     queries and mutating it never affects the recorded history.
 /// </remarks>
+/// <example>
+///     Return a configured result for one query and record that the query was sent:
+///     <code>
+///         var mediator = new TestQueryMediator { NextResult = new OrderSummary() };
+///         var summary = await mediator.QueryAsync(new GetOrderSummaryQuery());
+///         mediator.Queries.Should().ContainSingle();
+///     </code>
+/// </example>
 public sealed class TestQueryMediator : IQueryMediator
 {
-    /// <summary>
-    ///     Gets queries recorded by <see cref="QueryAsync" /> overloads.
-    /// </summary>
     private readonly List<object> _queries = [];
 
-    /// <summary>
-    ///     Queries recorded by <see cref="EvaluateAsync" />, kept apart because evaluating is not executing.
-    /// </summary>
     private readonly List<object> _evaluated = [];
 
-    /// <summary>
-    ///     Gets the lock that serializes recording mutations, snapshot reads, and result stub consumption.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The stubbed result consumed by the next query, stream, or tried query.
-    /// </summary>
     private object? _nextResult;
 
     /// <summary>
-    ///     Gets or sets the result returned for the next query.
+    ///     Single-use result returned for the next query.
     /// </summary>
     /// <value>
     ///     The stub is single-use: each <see cref="QueryAsync" />, <see cref="StreamAsync" />, and
@@ -68,6 +64,7 @@ public sealed class TestQueryMediator : IQueryMediator
     /// <summary>
     ///     Gets a snapshot of the queries recorded since construction or the last <see cref="Clear" /> call.
     /// </summary>
+    /// <value>One entry per sent query, in send order.</value>
     public IReadOnlyList<object> Queries
     {
         get

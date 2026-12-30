@@ -18,64 +18,56 @@ namespace LiteBus.Extensions.AspNetCore;
 /// <remarks>
 ///     <para>
 ///         Handles <see cref="LiteBusMessageDeniedException" /> and <see cref="LiteBusMessageInvalidException" /> by
-///         resolving the refusal code through <see cref="IRefusalProblemCatalog" /> and writing the problem details
-///         <see cref="MediationResultHttpExtensions" /> writes for the same refusal, through
-///         <see cref="RefusalProblemDetailsFactory" /> so the two paths cannot drift. Handles
-///         <see cref="MessageFaultException" /> as <c>500 Internal Server Error</c>, logged at error level. Every other
-///         exception is left for the next handler unless an opt-in on <see cref="LiteBusExceptionHandlerOptions" />
-///         takes it: <see cref="LiteBusExceptionHandlerOptions.HandleRequestBindingFailures" /> answers a
+///         resolving the refusal code through <see cref="IRefusalProblemCatalog" /> and writing the same problem
+///         details <see cref="MediationResultHttpExtensions" /> writes for the same refusal, through
+///         <see cref="RefusalProblemDetailsFactory" />. Handles <see cref="MessageFaultException" /> as
+///         <c>500 Internal Server Error</c>, logged at error level. Every other exception is left for the next
+///         handler unless an opt-in on <see cref="LiteBusExceptionHandlerOptions" /> takes it:
+///         <see cref="LiteBusExceptionHandlerOptions.HandleRequestBindingFailures" /> answers a
 ///         <see cref="BadHttpRequestException" /> or a <see cref="JsonException" /> as an invalid refusal, and
-///         <see cref="LiteBusExceptionHandlerOptions.HandleUnhandledExceptions" /> answers anything else as a
-///         server error.
+///         <see cref="LiteBusExceptionHandlerOptions.HandleUnhandledExceptions" /> answers anything else as a server
+///         error.
 ///     </para>
 ///     <para>
-///         The catalog is read from request services with <see cref="RefusalProblemCatalog.Default" /> as the fallback.
-///         The rendering options are read from request services with a default instance as the fallback; when no
-///         <see cref="RefusalProblemOptions" /> is registered, the denied policy falls back to
-///         <see cref="LiteBusExceptionHandlerOptions.UnmappedRefusalCode" /> and the invalid policy falls back to
+///         The catalog and rendering options are read from request services, falling back to
+///         <see cref="RefusalProblemCatalog.Default" /> and a default instance. When no
+///         <see cref="RefusalProblemOptions" /> is registered, the unmapped-code policies fall back to
+///         <see cref="LiteBusExceptionHandlerOptions.UnmappedRefusalCode" /> and
 ///         <see cref="LiteBusExceptionHandlerOptions.UnmappedValidationCode" />. The problem is written through
-///         <see cref="IProblemDetailsService" /> when the host registered it with <c>AddProblemDetails</c>; otherwise
-///         it is written directly with the same shape.
+///         <see cref="IProblemDetailsService" /> when the host registered it with <c>AddProblemDetails</c>;
+///         otherwise it is written directly with the same shape. A refusal without a code always uses the outcome
+///         default.
 ///     </para>
-///     <para>
-///         A refusal code with no mapping follows the per-outcome unmapped-code policy: a denied code follows
-///         <see cref="UnmappedRefusalCode" /> and an invalid code follows <see cref="UnmappedValidationCode" />,
-///         answering the outcome default, or <c>500 Internal Server Error</c> with a generic server-error type,
-///         logged at error level. A refusal without a code always uses the outcome default.
-///     </para>
+/// </remarks>
+/// <example>
+///     Treat a denied refusal code with no catalog mapping as a server error:
 ///     <code><![CDATA[
 /// services.AddLiteBusExceptionHandler(options =>
 /// {
 ///     options.UnmappedRefusalCode = UnmappedRefusalCode.TreatAsServerError;
 /// });
 /// ]]></code>
-/// </remarks>
+/// </example>
 public sealed class LiteBusExceptionHandler : IExceptionHandler
 {
-    /// <summary>
-    ///     Logs a mediation fault reported as a server error.
-    /// </summary>
     private static readonly Action<ILogger, string?, string?, Exception?> MediationFaultMessage =
         LoggerMessage.Define<string?, string?>(
             LogLevel.Error,
             new EventId(4102, "MediationFault"),
             "Mediation failed with fault {Code}: {Reason}.");
 
-    /// <summary>
-    ///     Decides how a denied refusal code with no catalog mapping is answered.
-    /// </summary>
     private readonly LiteBusExceptionHandlerOptions _options;
 
-    /// <summary>
-    ///     Records mediation faults and unmapped refusal codes reported as server errors.
-    /// </summary>
     private readonly ILogger<LiteBusExceptionHandler> _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusExceptionHandler" /> class.
+    ///     Creates a handler that maps mediation exceptions to problem responses.
     /// </summary>
     /// <param name="options">Decides how a denied refusal code with no catalog mapping is answered.</param>
     /// <param name="logger">Records mediation faults and unmapped refusal codes reported as server errors.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="options" /> or <paramref name="logger" /> is <see langword="null" />.
+    /// </exception>
     public LiteBusExceptionHandler(LiteBusExceptionHandlerOptions options, ILogger<LiteBusExceptionHandler> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -140,15 +132,6 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
         return true;
     }
 
-    /// <summary>
-    ///     Reads the refusal or fault a mediation exception carries, when it carries one.
-    /// </summary>
-    /// <param name="exception">The exception the pipeline raised.</param>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
-    /// <returns><see langword="true" /> when the exception is a mediation refusal or fault.</returns>
     private static bool TryDescribeRefusal(
         Exception exception,
         out MediationOutcome outcome,
@@ -203,15 +186,6 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
         return false;
     }
 
-    /// <summary>
-    ///     Reads a request binding failure the opt-in answers as an invalid refusal.
-    /// </summary>
-    /// <param name="exception">The exception the pipeline raised.</param>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
-    /// <returns><see langword="true" /> when binding handling is on and the exception is a binding failure.</returns>
     private bool TryDescribeBindingFailure(
         Exception exception,
         out MediationOutcome outcome,
@@ -238,15 +212,6 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
         return false;
     }
 
-    /// <summary>
-    ///     Reads any other exception the opt-in answers as a server error.
-    /// </summary>
-    /// <param name="exception">The exception the pipeline raised.</param>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
-    /// <returns><see langword="true" /> when unhandled-exception handling is on.</returns>
     private bool TryDescribeUnhandledFailure(
         Exception exception,
         out MediationOutcome outcome,
@@ -272,11 +237,6 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
         return false;
     }
 
-    /// <summary>
-    ///     Resolves the catalog a refusal is mapped through.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <returns>The request-services catalog, or the default catalog.</returns>
     private static IRefusalProblemCatalog ResolveCatalog(HttpContext httpContext)
     {
         if (httpContext.RequestServices.GetService<IRefusalProblemCatalog>() is IRefusalProblemCatalog registered)
@@ -287,14 +247,6 @@ public sealed class LiteBusExceptionHandler : IExceptionHandler
         return RefusalProblemCatalog.Default;
     }
 
-    /// <summary>
-    ///     Resolves the options a refusal is rendered with.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <returns>
-    ///     The request-services options, or default options carrying this handler's denied policy with a lenient
-    ///     invalid policy when none is registered.
-    /// </returns>
     private RefusalProblemOptions ResolveOptions(HttpContext httpContext)
     {
         if (httpContext.RequestServices.GetService<RefusalProblemOptions>() is RefusalProblemOptions registered)

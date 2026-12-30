@@ -7,9 +7,6 @@ namespace LiteBus.Storage.PostgreSql;
 /// </summary>
 public sealed class NullPostgreSqlSchemaLogger : IPostgreSqlSchemaLogger
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="NullPostgreSqlSchemaLogger" /> class.
-    /// </summary>
     private NullPostgreSqlSchemaLogger()
     {
     }

@@ -176,12 +176,6 @@ public static class LiteBusHostValidation
         }
     }
 
-    /// <summary>
-    ///     Formats one failure with the target description, the exception type, and the exception message.
-    /// </summary>
-    /// <param name="description">The description of the target that failed.</param>
-    /// <param name="exception">The exception raised while resolving the target.</param>
-    /// <returns>The formatted failure message.</returns>
     private static string FormatFailure(string description, Exception exception)
     {
         return $"{description}: {exception.GetType().FullName}: {exception.Message}";

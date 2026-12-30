@@ -18,14 +18,14 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class DictionaryValidationErrorsWriter : IValidationErrorsWriter
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DictionaryValidationErrorsWriter" /> class.
+    ///     Creates a writer that writes <c>errors</c> and <c>errorCodes</c> dictionaries keyed by member.
     /// </summary>
     public DictionaryValidationErrorsWriter()
     {
     }
 
     /// <summary>
-    ///     Gets the shared writer used unless the application configures another one.
+    ///     Shared writer used unless the application configures another one.
     /// </summary>
     public static DictionaryValidationErrorsWriter Default { get; } = new();
 

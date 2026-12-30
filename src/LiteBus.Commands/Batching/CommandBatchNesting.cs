@@ -14,24 +14,23 @@ namespace LiteBus.Commands.Batching;
 /// </remarks>
 internal static class CommandBatchNesting
 {
-    /// <summary>
-    ///     The marker for the current asynchronous flow; set while a batch runs.
-    /// </summary>
-    private static readonly AsyncLocal<bool> Running = new();
+    private static readonly AsyncLocal<string?> ActiveBatchId = new();
 
-    /// <summary>
-    ///     Gets a value indicating whether a batch is running in the current asynchronous flow.
-    /// </summary>
-    public static bool IsRunning => Running.Value;
+    public static bool IsRunning => ActiveBatchId.Value is not null;
+
+    public static string? CurrentBatchId => ActiveBatchId.Value;
 
     /// <summary>
     ///     Marks a batch as running in the current asynchronous flow until the returned scope is disposed.
     /// </summary>
+    /// <param name="batchId">
+    ///     The identifier of the batch entering execution, or <see langword="null" /> to generate one.
+    /// </param>
     /// <returns>The scope that clears the marker.</returns>
     /// <exception cref="InvalidOperationException">A batch is already running in the current asynchronous flow.</exception>
-    public static IDisposable Enter()
+    public static IDisposable Enter(string? batchId = null)
     {
-        if (Running.Value)
+        if (ActiveBatchId.Value is not null)
         {
             throw new InvalidOperationException(
                 "A command batch cannot start inside another command batch: each batch commits on its own, so a nested "
@@ -39,18 +38,12 @@ internal static class CommandBatchNesting
                 + "outer batch instead.");
         }
 
-        Running.Value = true;
+        ActiveBatchId.Value = string.IsNullOrWhiteSpace(batchId) ? Guid.NewGuid().ToString() : batchId;
         return new Scope();
     }
 
-    /// <summary>
-    ///     Clears the running marker when disposed.
-    /// </summary>
     private sealed class Scope : IDisposable
     {
-        /// <summary>
-        ///     Whether the marker was already cleared.
-        /// </summary>
         private bool _disposed;
 
         /// <inheritdoc />
@@ -62,7 +55,7 @@ internal static class CommandBatchNesting
             }
 
             _disposed = true;
-            Running.Value = false;
+            ActiveBatchId.Value = null;
         }
     }
 }

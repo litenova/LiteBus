@@ -9,33 +9,29 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlTransactionalInboxParticipant
 {
-    /// <summary>
-    ///     Gets the PostgreSQL store registration used to create bound writer stores.
-    /// </summary>
     private readonly PostgreSqlInboxStoreRegistration _registration;
 
-    /// <summary>
-    ///     Gets the singleton inbox store used when immediate commit fallback is enabled.
-    /// </summary>
     private readonly IInboxStore _singletonStore;
 
-    /// <summary>
-    ///     Gets the optional ambient transaction provider supplied by the application.
-    /// </summary>
     private readonly IPostgreSqlTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Gets the transactional write mode configured on the PostgreSQL inbox module builder.
-    /// </summary>
     private readonly TransactionalWriteMode _writeMode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlTransactionalInboxParticipant" /> class.
+    ///     Creates the participant that resolves transactional inbox stores for the current scope.
     /// </summary>
-    /// <param name="registration">The PostgreSQL store registration.</param>
+    /// <param name="registration">Creates transactional stores bound to the ambient connection and transaction.</param>
     /// <param name="singletonStore">The singleton inbox store registered for processors and auto-commit acceptance.</param>
-    /// <param name="transactionProvider">The optional ambient transaction provider supplied by the application.</param>
-    /// <param name="writeMode">The transactional write mode configured on the module builder.</param>
+    /// <param name="transactionProvider">
+    ///     The ambient transaction provider supplied by the application, or <see langword="null" /> when the
+    ///     application supplies no ambient transaction.
+    /// </param>
+    /// <param name="writeMode">
+    ///     Behavior when no ambient transaction is active: return the singleton store, or refuse with an exception.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="registration" /> or <paramref name="singletonStore" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlTransactionalInboxParticipant(
         PostgreSqlInboxStoreRegistration registration,
         IInboxStore singletonStore,

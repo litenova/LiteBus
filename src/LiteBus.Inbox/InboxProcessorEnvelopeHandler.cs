@@ -188,17 +188,6 @@ internal static class InboxProcessorEnvelopeHandler
         }
     }
 
-    /// <summary>
-    ///     Determines whether an application-supplied classifier marks a dispatch failure as permanent.
-    /// </summary>
-    /// <param name="retry">The retry settings carrying the application classifier.</param>
-    /// <param name="exception">The exception that ended the dispatch.</param>
-    /// <param name="messageId">The identifier of the message whose failure is classified.</param>
-    /// <param name="logger">Records a classifier that throws.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the classifier recognizes the failure as permanent; otherwise
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool IsPermanent(RetryOptions retry, Exception exception, Guid messageId, ILogger logger)
     {
         var classifier = retry.IsPermanentFailure;
@@ -221,11 +210,6 @@ internal static class InboxProcessorEnvelopeHandler
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Records a terminal envelope in the pass accumulator when dispatch failed.
-    /// </summary>
-    /// <param name="updated">The post-transition envelope.</param>
-    /// <param name="accumulator">The pass accumulator that collects post-transition envelopes.</param>
     private static void RecordTerminalOutcome(
         InboxEnvelope updated,
         IProcessorPassRecorder<InboxEnvelope> accumulator)
@@ -246,11 +230,6 @@ internal static class InboxProcessorEnvelopeHandler
         }
     }
 
-    /// <summary>
-    ///     Records a terminal envelope in the concurrent pass accumulator.
-    /// </summary>
-    /// <param name="updated">The post-transition envelope.</param>
-    /// <param name="accumulator">The concurrent pass accumulator that collects post-transition envelopes.</param>
     internal static void RecordTerminalOutcome(
         InboxEnvelope updated,
         ConcurrentProcessorPassAccumulator<InboxEnvelope> accumulator)

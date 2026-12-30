@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>PostgreSQL persistence, LISTEN/NOTIFY work signal, and transactional writer adapter for the LiteBus durable inbox.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Npgsql"/>
     </ItemGroup>

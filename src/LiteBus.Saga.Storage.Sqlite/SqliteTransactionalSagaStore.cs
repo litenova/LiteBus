@@ -15,39 +15,20 @@ namespace LiteBus.Saga.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteTransactionalSagaStore : ISagaStore
 {
-    /// <summary>
-    ///     The clock used to stamp saga row creation and update times.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The singleton saga store used for reads without an ambient transaction and for writes when immediate
-    ///     commit fallback is enabled.
-    /// </summary>
     private readonly SqliteSagaStore? _fallbackStore;
 
-    /// <summary>
-    ///     The serializer used to convert saga state objects to JSON.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     The quoted saga table name built from store options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     The optional ambient SQLite transaction provider supplied by the current scope.
-    /// </summary>
     private readonly ISqliteTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Controls behavior when no ambient SQLite transaction is active.
-    /// </summary>
     private readonly SqliteTransactionalWriteMode _writeMode;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteTransactionalSagaStore" /> class.
+    ///     Creates a scoped store that writes on the ambient transaction when one is active.
     /// </summary>
     /// <param name="connectionFactory">
     ///     The SQLite connection factory used for immediate-commit fallback, or <see langword="null" /> when
@@ -60,7 +41,8 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
     /// <param name="clock">The optional clock used to stamp saga row creation and update times.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="connectionFactory" /> is <see langword="null" /> when
-    ///     <paramref name="writeMode" /> is <see cref="SqliteTransactionalWriteMode.AllowImmediateCommit" />.
+    ///     <paramref name="writeMode" /> is <see cref="SqliteTransactionalWriteMode.AllowImmediateCommit" />, or
+    ///     <paramref name="serializer" /> is <see langword="null" />.
     /// </exception>
     public SqliteTransactionalSagaStore(
         SqliteConnectionFactory? connectionFactory,
@@ -228,14 +210,6 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
         return await RequireFallbackStoreForWrite().PurgeAsync(filter, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves the fallback singleton store used for a read when no ambient transaction is active.
-    /// </summary>
-    /// <returns>The fallback saga store.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when no connection factory was supplied, so neither an ambient transaction nor the fallback store
-    ///     can serve the read.
-    /// </exception>
     private SqliteSagaStore RequireFallbackStoreForRead()
     {
         if (_fallbackStore is not null)
@@ -250,14 +224,6 @@ public sealed class SqliteTransactionalSagaStore : ISagaStore
             "SqliteTransactionalSagaStore.");
     }
 
-    /// <summary>
-    ///     Resolves the fallback singleton store used for a write when no ambient transaction is active.
-    /// </summary>
-    /// <returns>The fallback saga store.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
-    ///     transaction is active.
-    /// </exception>
     private SqliteSagaStore RequireFallbackStoreForWrite()
     {
         if (_writeMode == SqliteTransactionalWriteMode.AllowImmediateCommit && _fallbackStore is not null)

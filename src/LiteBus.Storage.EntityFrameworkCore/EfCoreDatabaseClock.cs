@@ -10,13 +10,6 @@ namespace LiteBus.Storage.EntityFrameworkCore;
 /// </summary>
 internal static class EfCoreDatabaseClock
 {
-    /// <summary>
-    ///     Reads the current UTC timestamp through the active database connection and transaction.
-    /// </summary>
-    /// <param name="dbContext">The database context that owns the connection.</param>
-    /// <param name="provider">The resolved relational provider.</param>
-    /// <param name="cancellationToken">A token that cancels the scalar query.</param>
-    /// <returns>The provider's current timestamp normalized to UTC.</returns>
     internal static async Task<DateTimeOffset> GetUtcNowAsync(
         DbContext dbContext,
         EfCoreStorageProvider provider,
@@ -50,11 +43,6 @@ internal static class EfCoreDatabaseClock
         }
     }
 
-    /// <summary>
-    ///     Returns the provider-specific scalar query for the current UTC timestamp.
-    /// </summary>
-    /// <param name="provider">The resolved storage provider.</param>
-    /// <returns>The scalar SQL statement.</returns>
     private static string GetCurrentTimestampSql(EfCoreStorageProvider provider)
     {
         return provider switch
@@ -68,12 +56,6 @@ internal static class EfCoreDatabaseClock
         };
     }
 
-    /// <summary>
-    ///     Converts a provider scalar timestamp to a UTC offset value.
-    /// </summary>
-    /// <param name="value">The scalar value returned by the provider.</param>
-    /// <param name="provider">The provider used to improve conversion errors.</param>
-    /// <returns>The timestamp normalized to UTC.</returns>
     private static DateTimeOffset ConvertToUtc(object? value, EfCoreStorageProvider provider)
     {
         if (value is DateTimeOffset offset)

@@ -15,31 +15,14 @@ namespace LiteBus.Messaging.Registry;
 /// </remarks>
 internal sealed class MessageDeclarationCollector : IMessageDeclarations
 {
-    /// <summary>
-    ///     The definition type that is describing, named in configuration diagnostics.
-    /// </summary>
     private readonly Type _definitionType;
 
-    /// <summary>
-    ///     The exemptions collected so far, aggregated into one value because metadata holds one per key type.
-    /// </summary>
     private readonly List<DeclarationExemption> _exemptions = [];
 
-    /// <summary>
-    ///     The message type the declarations apply to.
-    /// </summary>
     private readonly Type _messageType;
 
-    /// <summary>
-    ///     The declarations collected so far, in the order they were declared.
-    /// </summary>
     private readonly List<MessageDeclaration> _values = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageDeclarationCollector" /> class.
-    /// </summary>
-    /// <param name="messageType">The message type the declarations apply to.</param>
-    /// <param name="definitionType">The definition type that is describing.</param>
     public MessageDeclarationCollector(Type messageType, Type definitionType)
     {
         _messageType = messageType;

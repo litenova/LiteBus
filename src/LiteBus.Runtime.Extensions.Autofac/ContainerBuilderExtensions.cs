@@ -16,9 +16,6 @@ namespace LiteBus.Extensions.Autofac;
 /// </summary>
 public static class ContainerBuilderExtensions
 {
-    /// <summary>
-    ///     Marks a <see cref="ContainerBuilder" /> that already ran <see cref="AddLiteBus" /> so a second call fails fast.
-    /// </summary>
     private const string CompositionMarkerKey = "LiteBus.AddLiteBus.Composed";
 
     /// <summary>
@@ -79,11 +76,6 @@ public static class ContainerBuilderExtensions
         return builder;
     }
 
-    /// <summary>
-    ///     Registers the host manifest describing startup tasks, background services, and diagnostic probes.
-    /// </summary>
-    /// <param name="builder">The Autofac container builder receiving the manifest registration.</param>
-    /// <param name="moduleConfiguration">The module configuration that collected host registrations.</param>
     private static void RegisterHostManifest(ContainerBuilder builder, ModuleConfiguration moduleConfiguration)
     {
         builder.Register(_ => LiteBusHostManifest.FromConfiguration(moduleConfiguration))
@@ -91,11 +83,6 @@ public static class ContainerBuilderExtensions
             .SingleInstance();
     }
 
-    /// <summary>
-    ///     Registers an <see cref="IServiceProvider" /> adapter before module build so factory registrations can resolve
-    ///     services.
-    /// </summary>
-    /// <param name="builder">The Autofac container builder receiving the adapter registration.</param>
     private static void RegisterServiceProviderAdapter(ContainerBuilder builder)
     {
         builder.Register(c => (IServiceProvider) new AutofacServiceProviderAdapter(c.Resolve<ILifetimeScope>()))
@@ -103,10 +90,6 @@ public static class ContainerBuilderExtensions
             .InstancePerLifetimeScope();
     }
 
-    /// <summary>
-    ///     Registers the Autofac dispatch-scope adapter before module validation.
-    /// </summary>
-    /// <param name="dependencyRegistry">The registry receiving the adapter descriptor.</param>
     private static void RegisterDispatchScopeFactory(AutofacDependencyRegistryAdapter dependencyRegistry)
     {
         dependencyRegistry.Register(new DependencyDescriptor(

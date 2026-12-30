@@ -22,28 +22,29 @@ namespace LiteBus.Outbox;
 ///         <see cref="OutboxEnqueueMetadata.Identity" />.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Enqueue an event for later publication:
+///     <code>
+///         await outbox.EnqueueAsync(new OrderPlaced(orderId, total));
+///     </code>
+/// </example>
 public sealed class Outbox : IOutbox
 {
-    /// <summary>
-    ///     Gets the outbox writer store used to persist newly accepted envelopes.
-    /// </summary>
     private readonly IOutboxStore _store;
 
-    /// <summary>
-    ///     Gets the factory used to create envelopes and discard immediate marks after direct appends.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
-    /// <summary>
-    ///     Gets the shared enqueue pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Outbox" /> class.
+    ///     Creates an <see cref="Outbox" /> writer from the supplied <paramref name="store" /> and
+    ///     <paramref name="envelopeFactory" />.
     /// </summary>
-    /// <param name="store">The outbox writer store used to persist newly accepted envelopes.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before store writes.</param>
+    /// <param name="store">Outbox writer store used to persist newly accepted envelopes.</param>
+    /// <param name="envelopeFactory">Factory used to create envelopes before store writes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" /> or <paramref name="envelopeFactory" /> is <see langword="null" />.
+    /// </exception>
     public Outbox(
         IOutboxStore store,
         IOutboxEnvelopeFactory envelopeFactory)
@@ -114,10 +115,6 @@ public sealed class Outbox : IOutbox
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
     private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)

@@ -10,15 +10,14 @@ namespace LiteBus.Outbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlOutboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered outbox store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlOutboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlOutboxSchemaInitializer" /> class.
+    ///     Creates a <see cref="PostgreSqlOutboxSchemaInitializer" /> that ensures and validates the outbox schema
+    ///     named by <paramref name="registration" /> during host startup.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL outbox store configuration.</param>
+    /// <param name="registration">The registered PostgreSQL outbox store configuration that carries the data source and options to apply.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlOutboxSchemaInitializer(PostgreSqlOutboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

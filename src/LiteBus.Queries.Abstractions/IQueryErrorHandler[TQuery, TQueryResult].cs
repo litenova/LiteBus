@@ -3,15 +3,14 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during the processing of a specific
-///     query type <typeparamref name="TQuery" /> that returns <typeparamref name="TQueryResult" />.
+///     Runs when mediation of <typeparamref name="TQuery" /> raises an unhandled exception.
 /// </summary>
-/// <typeparam name="TQuery">The specific query type this error handler targets.</typeparam>
-/// <typeparam name="TQueryResult">The result type produced by the query handler.</typeparam>
+/// <typeparam name="TQuery">The query type this handler runs for.</typeparam>
+/// <typeparam name="TQueryResult">The result type the query handler produces.</typeparam>
 /// <remarks>
-///     Typed query error handlers can set <see cref="MessageErrorContext{TQuery,TQueryResult}.Outcome" /> and
-///     <see cref="MessageErrorContext{TQuery,TQueryResult}.HandledResult" /> to suppress recoverable exceptions and
-///     return a fallback result.
+///     Set <see cref="MessageErrorContext{TQuery,TQueryResult}.Outcome" /> to handled and
+///     <see cref="MessageErrorContext{TQuery,TQueryResult}.HandledResult" /> to a fallback value to suppress the
+///     exception and return that value. Otherwise the fault propagates to the caller.
 /// </remarks>
 public interface IQueryErrorHandler<TQuery, TQueryResult>
     : IMessageErrorHandler<TQuery, TQueryResult>

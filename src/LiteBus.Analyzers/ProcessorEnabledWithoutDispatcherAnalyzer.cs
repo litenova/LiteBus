@@ -32,10 +32,6 @@ public sealed class ProcessorEnabledWithoutDispatcherAnalyzer : DiagnosticAnalyz
         context.RegisterCompilationStartAction(RegisterProcessorAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-invocation analysis when the compilation references an inbox or outbox module builder.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterProcessorAnalysis(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;

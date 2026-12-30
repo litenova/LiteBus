@@ -1,0 +1,12 @@
+{
+    "title": "Durable Messaging",
+    "pages": [
+        "README",
+        "walkthrough",
+        "inbox",
+        "outbox",
+        "transactional-writes",
+        "sagas",
+        "ordering-and-fan-out"
+    ]
+}

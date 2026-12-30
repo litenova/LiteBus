@@ -100,12 +100,6 @@ internal static class ProcessorLeaseHeartbeat
         }
     }
 
-    /// <summary>
-    ///     Extends the lease once and cancels dispatch when renewal fails.
-    /// </summary>
-    /// <param name="context">The lease renewal inputs shared across heartbeat attempts.</param>
-    /// <param name="operationCts">The linked token source used to cancel dispatch when the lease is lost.</param>
-    /// <returns><see langword="true" /> when the lease was renewed; otherwise <see langword="false" />.</returns>
     private static async Task<bool> TryRenewLeaseAsync(
         LeaseHeartbeatContext context,
         CancellationTokenSource operationCts)
@@ -168,13 +162,6 @@ internal static class ProcessorLeaseHeartbeat
         return false;
     }
 
-    /// <summary>
-    ///     Extends the lease on a fixed interval until cancellation is requested.
-    /// </summary>
-    /// <param name="context">The lease renewal inputs shared across heartbeat attempts.</param>
-    /// <param name="operationCts">The linked token source used to cancel dispatch when the lease is lost.</param>
-    /// <param name="cancellationToken">A token that stops the renewal loop.</param>
-    /// <returns>A task that completes when the loop is canceled.</returns>
     private static async Task RenewLoopAsync(
         LeaseHeartbeatContext context,
         CancellationTokenSource operationCts,

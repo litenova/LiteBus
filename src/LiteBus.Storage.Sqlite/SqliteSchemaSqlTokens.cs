@@ -7,11 +7,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteSchemaSqlTokens
 {
-    /// <summary>
-    ///     Builds placeholder tokens for metadata table SQL templates.
-    /// </summary>
-    /// <param name="options">The store options that supply the metadata table name.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     internal static Dictionary<string, string> ForMetadata(ISqliteStoreTableOptions options)
     {
         return new Dictionary<string, string>
@@ -20,11 +15,6 @@ internal static class SqliteSchemaSqlTokens
         };
     }
 
-    /// <summary>
-    ///     Builds placeholder tokens for a SQLite store table.
-    /// </summary>
-    /// <param name="options">The store options that supply the table name.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     internal static Dictionary<string, string> ForStoreTable(ISqliteStoreTableOptions options)
     {
         return new Dictionary<string, string>
@@ -33,12 +23,6 @@ internal static class SqliteSchemaSqlTokens
         };
     }
 
-    /// <summary>
-    ///     Combines two token maps, with values from <paramref name="second" /> overriding duplicates.
-    /// </summary>
-    /// <param name="first">The first token map.</param>
-    /// <param name="second">The second token map whose values take precedence.</param>
-    /// <returns>A merged token map.</returns>
     internal static Dictionary<string, string> Merge(
         IReadOnlyDictionary<string, string> first,
         IReadOnlyDictionary<string, string> second)

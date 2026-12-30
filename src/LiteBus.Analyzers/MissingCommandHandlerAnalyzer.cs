@@ -23,10 +23,6 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers handler registrations and command types for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -49,12 +45,6 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
             endContext => AnalyzeCompilationEnd(endContext, cache, handlers, commands));
     }
 
-    /// <summary>
-    ///     Adds the handler and command facts declared on one type symbol.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlers">The handler registration collector.</param>
-    /// <param name="commands">The command type collector.</param>
     private static void AnalyzeSymbol(
         SymbolAnalysisContext context,
         HandlerRegistrationCollector handlers,
@@ -121,12 +111,6 @@ public sealed class MissingCommandHandlerAnalyzer : DiagnosticAnalyzer
         ReportMissingReferencedHandlers(context, referencedIndex, handlerIndex, openGenericHandlers);
     }
 
-    /// <summary>
-    ///     Builds the concrete handler lookup index for one pipeline stage.
-    /// </summary>
-    /// <param name="registrations">The discovered handler registrations from source and referenced assemblies.</param>
-    /// <param name="pipeline">The handler pipeline stage name to index.</param>
-    /// <returns>The lookup index over the registrations for <paramref name="pipeline" />.</returns>
     private static HandlerLookupIndex BuildHandlerIndex(
         ImmutableArray<HandlerRegistration> registrations,
         string pipeline)

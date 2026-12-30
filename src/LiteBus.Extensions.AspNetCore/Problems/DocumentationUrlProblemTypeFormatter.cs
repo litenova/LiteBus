@@ -15,20 +15,18 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class DocumentationUrlProblemTypeFormatter : IProblemTypeFormatter
 {
-    /// <summary>
-    ///     The placeholder the template must contain.
-    /// </summary>
     private const string CodePlaceholder = "{code}";
 
-    /// <summary>
-    ///     The documentation URL template with a <c>{code}</c> placeholder.
-    /// </summary>
     private readonly string _template;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DocumentationUrlProblemTypeFormatter" /> class.
+    ///     Creates a formatter that builds problem types from a documentation URL template.
     /// </summary>
     /// <param name="template">The documentation URL template with a <c>{code}</c> placeholder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="template" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="template" /> is blank or contains no <c>{code}</c> placeholder.
+    /// </exception>
     public DocumentationUrlProblemTypeFormatter(string template)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
@@ -44,7 +42,7 @@ public sealed class DocumentationUrlProblemTypeFormatter : IProblemTypeFormatter
     }
 
     /// <summary>
-    ///     Gets the documentation URL template with a <c>{code}</c> placeholder.
+    ///     Documentation URL template with a <c>{code}</c> placeholder.
     /// </summary>
     public string Template => _template;
 

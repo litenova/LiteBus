@@ -6,15 +6,17 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 ///     Collects in-process outbox dispatch settings inside the <c>UseInProcessDispatch</c> configuration action.
 /// </summary>
 /// <remarks>
-///     A mutable builder is used here rather than the immutable <see cref="InProcessOutboxDispatchOptions" /> record
-///     so the registration reads as a sequence of acknowledgement calls, which is the shape every other <c>Use*</c>
-///     extension in the outbox module uses.
+///     Used inside the <c>UseInProcessDispatch</c> configuration action. Call
+///     <see cref="AllowEnvelopesWithoutHandler" /> only when publishing to zero handlers is intended.
 /// </remarks>
+/// <example>
+///     Allow envelopes with no local handler to complete as published:
+///     <code>
+///         builder.AllowEnvelopesWithoutHandler("No local handler runs for OrderPlaced by design.");
+///     </code>
+/// </example>
 public sealed class InProcessOutboxDispatchOptionsBuilder
 {
-    /// <summary>
-    ///     The acknowledgement recorded when envelopes without a handler are allowed, or null while a handler is required.
-    /// </summary>
     private string? _missingHandlerReason;
 
     /// <summary>
@@ -22,6 +24,9 @@ public sealed class InProcessOutboxDispatchOptionsBuilder
     /// </summary>
     /// <param name="reason">The acknowledgement explaining why publishing to zero handlers is intended.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="reason" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
     /// <remarks>
     ///     Without this call a dispatched message with no registered handler fails the attempt, which retries the
     ///     message and eventually dead-letters it. Calling it completes such a dispatch and marks the message

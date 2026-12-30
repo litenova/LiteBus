@@ -9,33 +9,38 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 public sealed class EntityFrameworkCoreProjectionStoreOptions
 {
     /// <summary>
-    ///     Gets or sets the optional database schema name containing the processed events table.
+    ///     Optional database schema name for the processed-events table.
     /// </summary>
     /// <value>
-    ///     When <see langword="null" /> or whitespace, no explicit schema is configured in the model so each provider
-    ///     uses its default schema.
+    ///     Default is <see langword="null" />. When <see langword="null" /> or whitespace, no explicit schema is
+    ///     configured in the model, so each provider uses its default schema.
     /// </value>
     public string? SchemaName { get; set; }
 
     /// <summary>
-    ///     Gets or sets the table name that stores durable projection processed-event rows.
+    ///     Table name that stores durable projection processed-event rows.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_projection_processed_events</c>. Blank values are rejected by <see cref="Validate" />.
+    /// </value>
     public string TableName { get; set; } = "litebus_projection_processed_events";
 
     /// <summary>
-    ///     Gets or sets an optional storage provider override.
+    ///     Optional storage provider override.
     /// </summary>
+    /// <value><see langword="null" /> by default. When set, the runner resolves this provider for the context.</value>
     public EfCoreStorageProvider? Provider { get; set; }
 
     /// <summary>
-    ///     Gets the composite-key accessors used to decompose read-model keys into primary-key components.
+    ///     Composite-key accessors used to decompose read-model keys into primary-key components.
     /// </summary>
     /// <value>The registry holding one accessor per key type that cannot be matched by member name.</value>
     public ProjectionKeyAccessorRegistry KeyAccessors { get; } = new();
 
     /// <summary>
-    ///     Validates the configured options before use.
+    ///     Throws when <see cref="TableName" /> is blank.
     /// </summary>
+    /// <exception cref="ArgumentException"><see cref="TableName" /> is blank.</exception>
     public void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(TableName);

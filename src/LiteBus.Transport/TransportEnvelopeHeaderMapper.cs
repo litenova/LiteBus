@@ -40,12 +40,6 @@ public static class TransportEnvelopeHeaderMapper
         return headers;
     }
 
-    /// <summary>
-    ///     Adds one optional header when the value is present.
-    /// </summary>
-    /// <param name="headers">The header dictionary being built.</param>
-    /// <param name="name">The header name.</param>
-    /// <param name="value">The optional header value.</param>
     private static void AddOptionalHeader(Dictionary<string, object?> headers, string name, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value))

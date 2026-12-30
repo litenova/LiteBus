@@ -69,46 +69,16 @@ namespace LiteBus.Commands.Idempotency;
 [HandlerPriority(HandlerPriorities.Persistence)]
 internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
 {
-    /// <summary>
-    ///     Holds the batch's deferred settlements while a command batch runs, or <see langword="null" /> when the
-    ///     mediation runs outside a batch scope.
-    /// </summary>
     private readonly CommandBatchIdempotencyParticipant? _batchParticipant;
 
-    /// <summary>
-    ///     The command module's unit-of-work registration, or <see langword="null" /> when no unit of work is registered.
-    /// </summary>
     private readonly CommandUnitOfWorkRegistration? _unitOfWork;
 
-    /// <summary>
-    ///     Records a claim release that failed after its settlement threw, without failing the mediation further.
-    /// </summary>
     private readonly ILogger<IdempotencyCompletionHandler> _logger;
 
-    /// <summary>
-    ///     Serializes the result recorded for replay.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     Remembers which keys have been applied.
-    /// </summary>
     private readonly IIdempotencyStore _store;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyCompletionHandler" /> class.
-    /// </summary>
-    /// <param name="store">Remembers which keys have been applied.</param>
-    /// <param name="serializer">Serializes the result recorded for replay.</param>
-    /// <param name="unitOfWork">
-    ///     The command module's unit-of-work registration, present only when <c>UseUnitOfWork</c> was called on the command
-    ///     builder. A unit of work registered only on the query builder leaves it absent.
-    /// </param>
-    /// <param name="batchParticipant">
-    ///     Holds the batch's deferred settlements while a command batch runs, or <see langword="null" /> when the
-    ///     mediation runs outside a batch scope.
-    /// </param>
-    /// <param name="logger">Records a claim release that failed after its settlement threw, or <see langword="null" /> to discard it.</param>
     public IdempotencyCompletionHandler(
         IIdempotencyStore store,
         IMessageSerializer serializer,
@@ -224,15 +194,6 @@ internal sealed class IdempotencyCompletionHandler : ICommandCompletionHandler
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Determines whether a succeeded mediation opted out of completing its idempotency claim.
-    /// </summary>
-    /// <param name="executionContext">The execution context of the mediation in flight.</param>
-    /// <param name="messageResult">The result produced by the mediation, or <see langword="null" /> when none was produced.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the mediation requested claim release or matched the declaration's release
-    ///     predicate; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool ShouldReleaseSucceededClaim(IExecutionContext executionContext, object? messageResult)
     {
         if (executionContext.IsIdempotencyClaimReleaseRequested())

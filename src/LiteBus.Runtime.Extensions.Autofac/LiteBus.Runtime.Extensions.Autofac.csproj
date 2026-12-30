@@ -1,4 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Description>Autofac ContainerBuilder composition entry point (AddLiteBus) for LiteBus modules.</Description>
+    </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Autofac"/>
         <PackageReference Include="Autofac.Extensions.DependencyInjection"/>

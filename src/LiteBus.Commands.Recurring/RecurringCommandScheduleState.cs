@@ -24,36 +24,14 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal sealed class RecurringCommandScheduleState : IDisposable
 {
-    /// <summary>
-    ///     Serializes passes of the hosted loop and the deterministic runner so at most one runs at a time.
-    /// </summary>
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>
-    ///     Indicates whether the shared gate has already been released by <see cref="Dispose" />.
-    /// </summary>
     private bool _disposed;
 
-    /// <summary>
-    ///     Gets the gate that serializes passes between the hosted loop and the deterministic runner.
-    /// </summary>
-    /// <value>The one-count semaphore both paths acquire before evaluating or running a pass.</value>
     public SemaphoreSlim Gate => _gate;
 
-    /// <summary>
-    ///     Gets or sets the next instant at which this registration is due, shared by both execution paths.
-    /// </summary>
-    /// <value>
-    ///     The next due instant, or <see langword="null" /> when no occurrence remains or none has been computed.
-    ///     Read and written only while holding <see cref="Gate" />.
-    /// </value>
     public DateTimeOffset? NextRunAt { get; set; }
 
-    /// <summary>
-    ///     Gets or sets a value indicating whether the first due instant has been computed into
-    ///     <see cref="NextRunAt" />.
-    /// </summary>
-    /// <value><see langword="true" /> once either execution path has computed the first due instant.</value>
     public bool Initialized { get; set; }
 
     /// <summary>

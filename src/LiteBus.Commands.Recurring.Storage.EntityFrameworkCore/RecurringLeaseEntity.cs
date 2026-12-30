@@ -8,27 +8,27 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class RecurringLeaseEntity
 {
     /// <summary>
-    ///     Gets or sets the unique lease name identifying the recurring loop.
+    ///     Unique lease name identifying the recurring loop.
     /// </summary>
     public string LeaseName { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the replica holder identity that currently owns the lease.
+    ///     Replica holder identity that currently owns the lease.
     /// </summary>
     public string Holder { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp when the current holder acquired the lease.
+    ///     UTC instant when the current holder acquired the lease.
     /// </summary>
     public DateTimeOffset AcquiredAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp when the lease expires if not renewed.
+    ///     UTC instant when the lease expires unless renewed.
     /// </summary>
     public DateTimeOffset ExpiresAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the UTC timestamp of the most recent acquisition or renewal.
+    ///     UTC instant of the most recent acquisition or renewal.
     /// </summary>
     public DateTimeOffset RenewedAt { get; set; }
 }

@@ -13,21 +13,24 @@ namespace LiteBus.Testing;
 ///     All members are thread-safe. <see cref="Events" /> returns a snapshot, so a held reference never observes later
 ///     publications and mutating it never affects the recorded history.
 /// </remarks>
+/// <example>
+///     Record a published event and assert it was recorded:
+///     <code>
+///         var mediator = new TestEventMediator();
+///         await mediator.PublishAsync(new OrderPlacedEvent());
+///         mediator.Events.Should().ContainSingle(@event => @event is OrderPlacedEvent);
+///     </code>
+/// </example>
 public sealed class TestEventMediator : IEventMediator
 {
-    /// <summary>
-    ///     Gets events recorded by <see cref="PublishAsync" /> overloads.
-    /// </summary>
     private readonly List<object> _events = [];
 
-    /// <summary>
-    ///     Gets the lock that serializes recording mutations and snapshot reads.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>
     ///     Gets a snapshot of the events recorded since construction or the last <see cref="Clear" /> call.
     /// </summary>
+    /// <value>One entry per published event, in publish order.</value>
     public IReadOnlyList<object> Events
     {
         get

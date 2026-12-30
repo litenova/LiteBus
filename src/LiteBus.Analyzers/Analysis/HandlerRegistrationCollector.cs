@@ -19,25 +19,12 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal sealed class HandlerRegistrationCollector
 {
-    /// <summary>
-    ///     The handler types already added from source symbols.
-    /// </summary>
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processed = new(SymbolEqualityComparer.Default);
 
-    /// <summary>
-    ///     The registration groups gathered from source types, one group per matching type in interface order.
-    /// </summary>
     private readonly ConcurrentBag<List<HandlerRegistration>> _sourceGroups = new();
 
-    /// <summary>
-    ///     The per-compilation type cache.
-    /// </summary>
     private readonly LiteBusTypeCache _typeCache;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="HandlerRegistrationCollector" /> class.
-    /// </summary>
-    /// <param name="typeCache">The per-compilation type cache.</param>
     internal HandlerRegistrationCollector(LiteBusTypeCache typeCache)
     {
         _typeCache = typeCache;
@@ -88,12 +75,6 @@ internal sealed class HandlerRegistrationCollector
             .Select(entry => entry.Registration)];
     }
 
-    /// <summary>
-    ///     Gets all handler registrations: gathered source facts in discovery order, then referenced assemblies from
-    ///     the shared compilation-end index.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>All discovered handler registrations.</returns>
     internal ImmutableArray<HandlerRegistration> ToRegistrations(CancellationToken cancellationToken = default)
     {
         var sourceRegistrations = ToSourceRegistrations();
@@ -120,14 +101,6 @@ internal sealed class HandlerRegistrationCollector
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Creates the handler registrations declared on one type symbol in interface order.
-    /// </summary>
-    /// <param name="symbol">The candidate handler type symbol.</param>
-    /// <returns>
-    ///     The registrations declared on the symbol, or <see langword="null" /> when it implements no handler
-    ///     interface.
-    /// </returns>
     private List<HandlerRegistration>? CreateRegistrations(INamedTypeSymbol symbol)
     {
         var interfaces = symbol.AllInterfaces;

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Autofac dependency injection integration for the LiteBus command module.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\LiteBus.Commands\LiteBus.Commands.csproj"/>
         <ProjectReference Include="..\LiteBus.Runtime.Extensions.Autofac\LiteBus.Runtime.Extensions.Autofac.csproj"/>

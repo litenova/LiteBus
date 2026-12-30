@@ -15,21 +15,26 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </summary>
 public sealed class S3CheckpointSource : ICheckpointSource
 {
-    /// <summary>
-    ///     Gets the shared S3 client checkpoints are read with.
-    /// </summary>
     private readonly IAmazonS3 _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the bucket and the object key prefix.
-    /// </summary>
     private readonly S3CheckpointAnchorOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="S3CheckpointSource" /> class.
+    ///     Creates a source that reads the latest checkpoint of a segment back from S3-compatible object storage.
     /// </summary>
     /// <param name="client">The shared S3 client checkpoints are read with.</param>
     /// <param name="options">The anchor settings naming the bucket and the object key prefix.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     The bucket name is blank or breaks S3 naming rules, the key prefix starts with a slash, only one of the
+    ///     credential pair is supplied, the service URL is not an absolute HTTP or HTTPS address, or a retention
+    ///     mode is set without a retention period and vice versa.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The retention mode is not defined or the retention period is set without being positive.
+    /// </exception>
     public S3CheckpointSource(IAmazonS3 client, S3CheckpointAnchorOptions options)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -46,6 +51,11 @@ public sealed class S3CheckpointSource : ICheckpointSource
     ///     <see cref="S3CheckpointAnchorException" /> instead of being skipped, so a damaged anchor cannot
     ///     pass as the latest checkpoint. Storage I/O failures surface as the AWS SDK exception.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
+    /// <exception cref="S3CheckpointAnchorException">
+    ///     A checkpoint object is unreadable or carries a format the anchor does not recognize.
+    /// </exception>
+    /// <exception cref="AmazonS3Exception">The storage operation failed.</exception>
     public async ValueTask<AuditCheckpoint?> GetLatestAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -100,11 +110,6 @@ public sealed class S3CheckpointSource : ICheckpointSource
         return latest;
     }
 
-    /// <summary>
-    ///     Determines whether the checkpoint bucket exists.
-    /// </summary>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns><see langword="true" /> when the bucket exists; otherwise, <see langword="false" />.</returns>
     private async ValueTask<bool> BucketExistsAsync(CancellationToken cancellationToken)
     {
         try
@@ -122,12 +127,6 @@ public sealed class S3CheckpointSource : ICheckpointSource
         }
     }
 
-    /// <summary>
-    ///     Reads and parses one checkpoint object.
-    /// </summary>
-    /// <param name="objectKey">The checkpoint object key.</param>
-    /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>The checkpoint the object holds.</returns>
     private async ValueTask<AuditCheckpoint> ReadCheckpointAsync(string objectKey, CancellationToken cancellationToken)
     {
         using var response = await _client.GetObjectAsync(

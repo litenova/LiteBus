@@ -19,9 +19,6 @@ public abstract record Idempotency
     /// </summary>
     public sealed record None : Idempotency
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="Idempotency.None" /> class.
-        /// </summary>
         private None()
         {
         }

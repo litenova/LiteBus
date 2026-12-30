@@ -50,72 +50,24 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal sealed class RecurringCommandLoop
 {
-    /// <summary>
-    ///     The lifecycle and timing settings for this loop.
-    /// </summary>
     private readonly RecurringCommandHostOptions _options;
 
-    /// <summary>
-    ///     Opens the scope the pass and the lease are resolved from once when the loop starts.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _scopeFactory;
 
-    /// <summary>
-    ///     Supplies the delay between passes.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Records pass failures and lifecycle transitions under the owning service's category.
-    /// </summary>
     private readonly ILogger _logger;
 
-    /// <summary>
-    ///     The name the log messages use for this loop, such as the command type name.
-    /// </summary>
     private readonly string _displayName;
 
-    /// <summary>
-    ///     The lease name used when <see cref="RecurringCommandHostOptions.LeaseName" /> is not set.
-    /// </summary>
     private readonly string _defaultLeaseName;
 
-    /// <summary>
-    ///     Computes the next occurrence a tenant sweep waits for, or null to wait on the shared schedule or the interval.
-    /// </summary>
     private readonly Func<DateTimeOffset, CancellationToken, ValueTask<DateTimeOffset?>>? _getNextOccurrenceAsync;
 
-    /// <summary>
-    ///     Indicates whether the pass acquires one lease per tenant instead of one lease for the whole pass.
-    /// </summary>
     private readonly bool _perTenantLeasing;
 
-    /// <summary>
-    ///     The next-run schedule state shared with the deterministic runner of this registration.
-    /// </summary>
     private readonly RecurringCommandScheduleState _scheduleState;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandLoop" /> class.
-    /// </summary>
-    /// <param name="options">The lifecycle and timing settings for this loop.</param>
-    /// <param name="scopeFactory">Opens the scope the pass and the lease are resolved from.</param>
-    /// <param name="timeProvider">Supplies the delay between passes.</param>
-    /// <param name="logger">Records pass failures and lifecycle transitions.</param>
-    /// <param name="displayName">The name the log messages use for this loop.</param>
-    /// <param name="defaultLeaseName">The lease name used when the options name none.</param>
-    /// <param name="getNextOccurrenceAsync">
-    ///     Computes the next occurrence a tenant sweep waits for from the supplied instant, or
-    ///     <see langword="null" /> to wait on the shared schedule or the interval.
-    /// </param>
-    /// <param name="perTenantLeasing">
-    ///     <see langword="true" /> when the pass acquires one lease per tenant; the loop then resolves the lease
-    ///     service but never acquires the loop lease itself.
-    /// </param>
-    /// <param name="scheduleState">
-    ///     The next-run schedule state shared with the deterministic runner, or <see langword="null" /> for a state
-    ///     owned by this loop alone.
-    /// </param>
     public RecurringCommandLoop(
         RecurringCommandHostOptions options,
         IMessageDispatchScopeFactory scopeFactory,
@@ -735,14 +687,6 @@ internal sealed class RecurringCommandLoop
         }
     }
 
-    /// <summary>
-    ///     Reads the last recorded scheduled occurrence for the loop, or null when none was recorded or the read fails.
-    /// </summary>
-    /// <param name="occurrenceStore">The store holding recorded occurrences.</param>
-    /// <param name="loopName">The name identifying this loop in the store.</param>
-    /// <param name="stoppingToken">The token that stops the loop when the host shuts down.</param>
-    /// <returns>The scheduled instant of the last recorded occurrence, or <see langword="null" />.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="occurrenceStore" /> is <see langword="null" />.</exception>
     private async Task<DateTimeOffset?> ReadLastScheduledOccurrenceAsync(
         IRecurringOccurrenceStore occurrenceStore,
         string loopName,
@@ -772,14 +716,6 @@ internal sealed class RecurringCommandLoop
 #pragma warning restore CA1031
     }
 
-    /// <summary>
-    ///     Asks the per-tenant occurrence provider for the next occurrence, retrying after the error backoff while it fails.
-    /// </summary>
-    /// <param name="occurrenceProvider">Computes the next occurrence the sweep waits for.</param>
-    /// <param name="errorBackoff">The delay applied after a failure, instead of the normal wait.</param>
-    /// <param name="stoppingToken">The token that stops the loop when the host shuts down.</param>
-    /// <returns>The next occurrence, or <see langword="null" /> when every tenant schedule ended.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="occurrenceProvider" /> is <see langword="null" />.</exception>
     private async Task<DateTimeOffset?> GetProviderOccurrenceWithRetryAsync(
         Func<DateTimeOffset, CancellationToken, ValueTask<DateTimeOffset?>> occurrenceProvider,
         TimeSpan errorBackoff,
@@ -817,10 +753,6 @@ internal sealed class RecurringCommandLoop
         }
     }
 
-    /// <summary>
-    ///     Logs the missed occurrences one evaluation counted.
-    /// </summary>
-    /// <param name="plan">The evaluated plan.</param>
     private void LogMissedPlan(RecurringOccurrencePlan plan)
     {
         if (plan.MissedCount <= 0)

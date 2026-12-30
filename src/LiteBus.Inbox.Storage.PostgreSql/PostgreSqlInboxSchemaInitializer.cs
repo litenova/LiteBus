@@ -10,15 +10,13 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlInboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered inbox store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlInboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlInboxSchemaInitializer" /> class.
+    ///     Creates the startup task with the configuration that creates the inbox schema.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL inbox store configuration.</param>
+    /// <param name="registration">The data source and options that name the inbox table to create.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlInboxSchemaInitializer(PostgreSqlInboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

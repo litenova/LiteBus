@@ -11,7 +11,7 @@ namespace LiteBus.Messaging.Abstractions;
 /// <remarks>
 ///     <para>
 ///         The guard reads the message's <see cref="AuthorizationDeclaration" /> through the shared
-///         <see cref="DeclarationGuard{TMessage, TValue}" /> lookup, so it follows the same rules: the runtime message
+///         <see cref="DeclarationGuard{TMessage, AuthorizationDeclaration}" /> lookup, so it follows the same rules: the runtime message
 ///         type is read, a recorded exemption allows, and a message declaring nothing is denied with
 ///         <see cref="DeclarationGuard{TMessage, AuthorizationDeclaration}.UndeclaredCode" /> unless a subclass overrides
 ///         <see cref="DeclarationGuard{TMessage, AuthorizationDeclaration}.DecideUndeclaredAsync(TMessage, CancellationToken)" />.
@@ -57,16 +57,17 @@ public abstract class AuthorizationGuard<TMessage> : DeclarationGuard<TMessage, 
     where TMessage : notnull
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizationGuard{TMessage}" /> class.
+    ///     Creates an authorization guard over a metadata accessor.
     /// </summary>
     /// <param name="metadataAccessor">Reads the authorization declaration for the message being mediated.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="metadataAccessor" /> is <see langword="null" />.</exception>
     public AuthorizationGuard(IMessageMetadataAccessor metadataAccessor)
         : base(metadataAccessor)
     {
     }
 
     /// <summary>
-    ///     Gets the identity of the mediation currently running: the calling principal and the tenant the work belongs to.
+    ///     The identity of the mediation currently running: the calling principal and the tenant the work belongs to.
     /// </summary>
     /// <remarks>
     ///     The mediator resolves it once per mediation, so a guard reads the caller from here instead of from a
@@ -80,8 +81,11 @@ public abstract class AuthorizationGuard<TMessage> : DeclarationGuard<TMessage, 
     /// </summary>
     /// <param name="declaration">The authorization declaration read from the message.</param>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the guard decision before completion.</param>
     /// <returns>The verdict that allows or denies the message.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="declaration" /> or <paramref name="message" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     An <see cref="AuthorizationExemptDeclaration" /> allows. An <see cref="AuthorizedDeclaration" /> delegates to
     ///     <see cref="AuthorizeAsync(string, TMessage, CancellationToken)" /> with the declared policy.
@@ -107,7 +111,7 @@ public abstract class AuthorizationGuard<TMessage> : DeclarationGuard<TMessage, 
     /// </summary>
     /// <param name="policy">The policy the message declares, in the application's own vocabulary.</param>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the guard decision before completion.</param>
     /// <returns>The verdict that allows or denies the message.</returns>
     protected abstract Task<Verdict> AuthorizeAsync(string policy, TMessage message, CancellationToken cancellationToken);
 }

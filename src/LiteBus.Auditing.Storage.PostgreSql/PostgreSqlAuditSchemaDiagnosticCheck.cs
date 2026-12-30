@@ -17,15 +17,13 @@ public sealed class PostgreSqlAuditSchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "audit.postgresql.schema";
 
-    /// <summary>
-    ///     The registered audit store configuration consumed by the probe.
-    /// </summary>
     private readonly PostgreSqlAuditStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditSchemaDiagnosticCheck" /> class.
+    ///     Creates a schema diagnostic check for the PostgreSQL audit store.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL audit store configuration.</param>
+    /// <param name="registration">Registered PostgreSQL audit store configuration with its data source and options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlAuditSchemaDiagnosticCheck(PostgreSqlAuditStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -33,7 +31,7 @@ public sealed class PostgreSqlAuditSchemaDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Stable probe name reported to operators. Always <see cref="CheckName" />.
     /// </summary>
     public string Name => CheckName;
 

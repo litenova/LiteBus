@@ -8,22 +8,25 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageErrorContext
 {
     /// <summary>
-    ///     Gets the message that was being processed when the error occurred.
+    ///     Gets the message that was being mediated when the error occurred.
     /// </summary>
+    /// <value>The message instance being mediated; always present.</value>
     public required object Message { get; init; }
 
     /// <summary>
-    ///     Gets the exception that triggered the error handler.
+    ///     Gets the exception that triggered error handling.
     /// </summary>
+    /// <value>The exception observed by the pipeline; always present.</value>
     public required Exception Exception { get; init; }
 
     /// <summary>
-    ///     Gets the result produced before the error, when available.
+    ///     Gets the result produced before the error, when the pipeline produced one.
     /// </summary>
+    /// <value><see langword="null" /> when no result was produced before the error.</value>
     public object? MessageResult { get; init; }
 
     /// <summary>
-    ///     Gets or sets the outcome that determines whether the original exception propagates after error handlers run.
+    ///     Outcome that determines whether the original exception propagates after error handlers run.
     /// </summary>
     /// <value>
     ///     Defaults to <see cref="MessageErrorOutcome.Unhandled" />, which rethrows the original exception unless a handler
@@ -32,9 +35,10 @@ public sealed class MessageErrorContext
     public MessageErrorOutcome Outcome { get; set; } = MessageErrorOutcome.Unhandled;
 
     /// <summary>
-    ///     Gets or sets the result to return when <see cref="Outcome" /> is <see cref="MessageErrorOutcome.Handled" /> and the
-    ///     mediated message has a typed result.
+    ///     Result returned to the caller when <see cref="Outcome" /> is
+    ///     <see cref="MessageErrorOutcome.Handled" /> and the mediated message has a typed result.
     /// </summary>
+    /// <value><see langword="null" /> until an error handler sets a handled result.</value>
     public object? HandledResult { get; set; }
 
     /// <summary>

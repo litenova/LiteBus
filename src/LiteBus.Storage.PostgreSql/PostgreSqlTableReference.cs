@@ -12,10 +12,13 @@ namespace LiteBus.Storage.PostgreSql;
 public sealed record PostgreSqlTableReference
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlTableReference" /> class.
+    ///     Creates a <see cref="PostgreSqlTableReference" /> from an unquoted schema name and table name.
     /// </summary>
     /// <param name="schemaName">The unquoted PostgreSQL schema name.</param>
     /// <param name="tableName">The unquoted PostgreSQL table name.</param>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="schemaName" /> or <paramref name="tableName" /> is null, empty, or whitespace.
+    /// </exception>
     public PostgreSqlTableReference(string schemaName, string tableName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
@@ -26,22 +29,22 @@ public sealed record PostgreSqlTableReference
     }
 
     /// <summary>
-    ///     Gets the unquoted PostgreSQL schema name.
+    ///     Unquoted PostgreSQL schema name.
     /// </summary>
     public string SchemaName { get; }
 
     /// <summary>
-    ///     Gets the unquoted PostgreSQL table name.
+    ///     Unquoted PostgreSQL table name.
     /// </summary>
     public string TableName { get; }
 
     /// <summary>
-    ///     Gets the qualified table name in the form <c>schema.table</c> for logging and error messages.
+    ///     Qualified table name in the form <c>schema.table</c> for logging and error messages.
     /// </summary>
     public string QualifiedName => $"{SchemaName}.{TableName}";
 
     /// <summary>
-    ///     Gets the quoted qualified identifier in the form <c>"schema"."table"</c>.
+    ///     Quoted qualified identifier in the form <c>"schema"."table"</c>.
     /// </summary>
     public string QuotedQualifiedName => PostgreSqlIdentifier.Qualify(SchemaName, TableName);
 
@@ -50,6 +53,7 @@ public sealed record PostgreSqlTableReference
     /// </summary>
     /// <param name="options">The store table and metadata options.</param>
     /// <returns>A table reference for the physical store table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public static PostgreSqlTableReference ForStore(IPostgreSqlStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -62,6 +66,7 @@ public sealed record PostgreSqlTableReference
     /// </summary>
     /// <param name="options">The store table and metadata options.</param>
     /// <returns>A table reference for the schema metadata table.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public static PostgreSqlTableReference ForMetadata(IPostgreSqlStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -75,6 +80,9 @@ public sealed record PostgreSqlTableReference
     /// <param name="schemaName">The unquoted PostgreSQL schema name.</param>
     /// <param name="tableName">The unquoted PostgreSQL table name.</param>
     /// <returns>The table reference.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="schemaName" /> or <paramref name="tableName" /> is null, empty, or whitespace.
+    /// </exception>
     public static PostgreSqlTableReference Create(string schemaName, string tableName)
     {
         return new PostgreSqlTableReference(schemaName, tableName);

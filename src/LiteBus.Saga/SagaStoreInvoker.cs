@@ -10,22 +10,8 @@ namespace LiteBus.Saga;
 /// </summary>
 internal static class SagaStoreInvoker
 {
-    /// <summary>
-    ///     Cached generic invokers keyed by state type and operation.
-    /// </summary>
     private static readonly ConcurrentDictionary<(Type StateType, string Operation), object> InvokerCache = new();
 
-    /// <summary>
-    ///     Loads saga state for a runtime-resolved state type.
-    /// </summary>
-    /// <param name="store">The saga store.</param>
-    /// <param name="stateType">The saga state type.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>
-    ///     The loaded state, version, completion flag, lifecycle state, status reason, and applied message
-    ///     identifier when a row exists.
-    /// </returns>
     internal static async Task<(object State, int Version, bool IsCompleted, SagaStatus Status, string? StatusReason, Guid? LastAppliedMessageId)?> LoadAsync(
         ISagaStore store,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
@@ -40,19 +26,6 @@ internal static class SagaStoreInvoker
         return await invoker(store, correlation, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Saves saga state for a runtime-resolved state type.
-    /// </summary>
-    /// <param name="store">The saga store.</param>
-    /// <param name="stateType">The saga state type.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="state">The state object.</param>
-    /// <param name="expectedVersion">The optimistic lock version.</param>
-    /// <param name="appliedMessageId">The durable inbox message identifier applied by this save.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <param name="status">The lifecycle state persisted with the saga row.</param>
-    /// <param name="statusReason">The status reason persisted with the saga row.</param>
-    /// <returns>A task that completes when the save succeeds.</returns>
     internal static Task SaveAsync(
         ISagaStore store,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
@@ -72,18 +45,6 @@ internal static class SagaStoreInvoker
         return invoker(store, correlation, state, expectedVersion, appliedMessageId, status, statusReason, cancellationToken);
     }
 
-    /// <summary>
-    ///     Writes the final saga state and marks the instance completed for a runtime-resolved state type.
-    /// </summary>
-    /// <param name="store">The saga store.</param>
-    /// <param name="stateType">The saga state type.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="state">The final state object.</param>
-    /// <param name="expectedVersion">The optimistic lock version.</param>
-    /// <param name="appliedMessageId">The durable inbox message identifier applied by this write.</param>
-    /// <param name="statusReason">The caller-supplied reason the stores ignore: completion clears the stored reason.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the atomic save and completion succeeds.</returns>
     internal static Task SaveAndCompleteAsync(
         ISagaStore store,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
@@ -102,11 +63,6 @@ internal static class SagaStoreInvoker
         return invoker(store, correlation, state, expectedVersion, appliedMessageId, statusReason, cancellationToken);
     }
 
-    /// <summary>
-    ///     Creates a cached load invoker for one state type.
-    /// </summary>
-    /// <param name="stateType">The saga state type.</param>
-    /// <returns>The load invoker delegate.</returns>
     private static LoadInvoker CreateLoadInvoker(Type stateType)
     {
         var method = typeof(ISagaStore)
@@ -142,11 +98,6 @@ internal static class SagaStoreInvoker
         };
     }
 
-    /// <summary>
-    ///     Creates a cached save invoker for one state type.
-    /// </summary>
-    /// <param name="stateType">The saga state type.</param>
-    /// <returns>The save invoker delegate.</returns>
     private static SaveInvoker CreateSaveInvoker(Type stateType)
     {
         var method = typeof(ISagaStore)
@@ -165,11 +116,6 @@ internal static class SagaStoreInvoker
         };
     }
 
-    /// <summary>
-    ///     Creates a cached save-and-complete invoker for one state type.
-    /// </summary>
-    /// <param name="stateType">The saga state type.</param>
-    /// <returns>The save-and-complete invoker delegate.</returns>
     private static SaveAndCompleteInvoker CreateSaveAndCompleteInvoker(Type stateType)
     {
         var method = typeof(ISagaStore)
@@ -187,30 +133,11 @@ internal static class SagaStoreInvoker
         };
     }
 
-    /// <summary>
-    ///     Delegate that loads saga state for one runtime-resolved state type.
-    /// </summary>
-    /// <param name="store">The saga store.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The loaded state tuple when a row exists.</returns>
     private delegate Task<(object State, int Version, bool IsCompleted, SagaStatus Status, string? StatusReason, Guid? LastAppliedMessageId)?> LoadInvoker(
         ISagaStore store,
         SagaCorrelation correlation,
         CancellationToken cancellationToken);
 
-    /// <summary>
-    ///     Delegate that saves saga state for one runtime-resolved state type.
-    /// </summary>
-    /// <param name="store">The saga store.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="state">The state object.</param>
-    /// <param name="expectedVersion">The optimistic lock version.</param>
-    /// <param name="appliedMessageId">The durable inbox message identifier applied by this save.</param>
-    /// <param name="status">The lifecycle state persisted with the saga row.</param>
-    /// <param name="statusReason">The status reason persisted with the saga row.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the save succeeds.</returns>
     private delegate Task SaveInvoker(
         ISagaStore store,
         SagaCorrelation correlation,
@@ -221,18 +148,6 @@ internal static class SagaStoreInvoker
         string? statusReason,
         CancellationToken cancellationToken);
 
-    /// <summary>
-    ///     Delegate that writes the final saga state and marks the instance completed for one runtime-resolved state
-    ///     type.
-    /// </summary>
-    /// <param name="store">The saga store.</param>
-    /// <param name="correlation">The saga correlation.</param>
-    /// <param name="state">The final state object.</param>
-    /// <param name="expectedVersion">The optimistic lock version.</param>
-    /// <param name="appliedMessageId">The durable inbox message identifier applied by this write.</param>
-    /// <param name="statusReason">The status reason persisted with the completed saga row.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the atomic save and completion succeeds.</returns>
     private delegate Task SaveAndCompleteInvoker(
         ISagaStore store,
         SagaCorrelation correlation,

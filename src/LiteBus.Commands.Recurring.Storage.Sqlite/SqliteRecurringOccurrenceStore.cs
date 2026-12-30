@@ -9,32 +9,24 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 ///     Records recurring loop occurrences as durable rows in a SQLite table.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Each recording is one insert into <c>litebus_recurring_occurrences</c> under <c>BEGIN IMMEDIATE</c> that does
-///         nothing when the occurrence key already exists, so two replicas or passes racing to record the same
-///         occurrence agree on the first writer. Timestamps are stored as UTC ticks (<c>BIGINT</c>).
-///     </para>
+///     Each recording is one insert into <c>litebus_recurring_occurrences</c> under <c>BEGIN IMMEDIATE</c> that does
+///     nothing when the occurrence key already exists, so two replicas or passes racing to record the same
+///     occurrence agree on the first writer. Timestamps are stored as UTC ticks (<c>BIGINT</c>).
 /// </remarks>
 public sealed class SqliteRecurringOccurrenceStore : IRecurringOccurrenceStore
 {
-    /// <summary>
-    ///     The SQLite connection factory used to execute occurrence store statements.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The quoted occurrences table name built from lease options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringOccurrenceStore" /> class.
+    ///     Creates a store that records recurring occurrences in the SQLite table named by the options.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The occurrence table and schema bootstrap options.</param>
+    /// <param name="connectionFactory">The factory that opens SQLite writes under <c>BEGIN IMMEDIATE</c>.</param>
+    /// <param name="options">The occurrence table and schema bootstrap options, or <see langword="null" /> for defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">
-    ///     The occurrence table name in <paramref name="options" /> is <see langword="null" />, empty, or whitespace.
+    ///     A table name in <paramref name="options" /> is <see langword="null" />, empty, or whitespace.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     The lease timing values in <paramref name="options" /> are invalid; see

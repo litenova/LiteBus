@@ -62,27 +62,12 @@ namespace LiteBus.Outbox;
 internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IMessageCompletionHandler<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The mediation-scoped collector drained when the mediation completes successfully.
-    /// </summary>
     private readonly IDomainEventCollector _collector;
 
-    /// <summary>
-    ///     The enqueue options that decide whether staged envelopes stamp ambient trace and tenant.
-    /// </summary>
     private readonly OutboxEnqueueOptions? _enqueueOptions;
 
-    /// <summary>
-    ///     The dispatch-scope provider used to resolve the transactional outbox lazily.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="StageCollectedDomainEventsCompletionHandler{TMessage}" /> class.
-    /// </summary>
-    /// <param name="collector">The mediation-scoped collector drained on success.</param>
-    /// <param name="serviceProvider">The dispatch-scope provider used to resolve the transactional outbox.</param>
-    /// <param name="enqueueOptions">The enqueue options, or <see langword="null" /> when composed without them.</param>
     public StageCollectedDomainEventsCompletionHandler(
         IDomainEventCollector collector,
         IServiceProvider serviceProvider,
@@ -224,12 +209,6 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
         }
     }
 
-    /// <summary>
-    ///     Enqueues the staged messages into the transactional outbox.
-    /// </summary>
-    /// <param name="toStage">The messages to stage, in drain order.</param>
-    /// <param name="cancellationToken">The token used to cancel the enqueue.</param>
-    /// <returns>A task representing the asynchronous enqueue.</returns>
     private async Task StageAsync(List<object> toStage, CancellationToken cancellationToken)
     {
         var outbox = (ITransactionalOutbox?) _serviceProvider.GetService(typeof(ITransactionalOutbox));
@@ -264,12 +243,6 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
         await outbox.EnqueueBatchAsync(items, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Publishes the recorded domain events in process, after the commit when one will notify the commit listener and when staging completes otherwise.
-    /// </summary>
-    /// <param name="staged">The recorded domain events, in drain order.</param>
-    /// <param name="cancellationToken">The token used to cancel publication.</param>
-    /// <returns>A task representing the asynchronous publication.</returns>
     private async Task PublishInProcessAsync(IReadOnlyList<StagedInProcessDomainEvent> staged, CancellationToken cancellationToken)
     {
         var mediator = _serviceProvider.GetService(typeof(IEventMediator)) as IEventMediator;
@@ -397,12 +370,6 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
         return new StagedInProcessDomainEvent(domainEvent, cause, translationContext.TenantId, traceContext);
     }
 
-    /// <summary>
-    ///     Reads one trace metadata item from the ambient execution context.
-    /// </summary>
-    /// <param name="ambient">The ambient execution context, or <see langword="null" /> when no mediation is ambient.</param>
-    /// <param name="key">The trace metadata item key.</param>
-    /// <returns>The trace value, or <see langword="null" /> when the context carries none.</returns>
     private static string? ReadTraceItem(IExecutionContext? ambient, string key)
     {
         if (ambient is null)
@@ -415,10 +382,6 @@ internal sealed class StageCollectedDomainEventsCompletionHandler<TMessage> : IM
             : null;
     }
 
-    /// <summary>
-    ///     Resolves the ambient execution identity tenant as enqueue tenant metadata.
-    /// </summary>
-    /// <returns>The ambient tenant, or <see cref="TenantScope.Unscoped" /> when no mediation carries one.</returns>
     private static TenantScope ResolveAmbientTenant()
     {
         var tenantId = AmbientExecutionContext.GetCurrentOrDefault()?.Identity.TenantId;

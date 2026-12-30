@@ -12,9 +12,6 @@ namespace LiteBus.Runtime.Abstractions.Diagnostics;
 /// </summary>
 public static class DiagnosticCheckRunner
 {
-    /// <summary>
-    ///     The grace applied after a computed run budget expires before unfinished probes are reported as over budget.
-    /// </summary>
     private static readonly TimeSpan RunBudgetGracePeriod = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -232,12 +229,6 @@ public static class DiagnosticCheckRunner
         }
     }
 
-    /// <summary>
-    ///     Computes the default run budget from the probe count, parallelism, and per-probe timeout.
-    /// </summary>
-    /// <param name="probeCount">The number of probes in the run.</param>
-    /// <param name="options">The timeout and concurrency limits for this run.</param>
-    /// <returns>The worst-case wall time for the run when no explicit budget is configured.</returns>
     private static TimeSpan ComputeDefaultRunTimeout(int probeCount, DiagnosticCheckRunOptions options)
     {
         var waves = (probeCount + options.MaxParallelism - 1) / options.MaxParallelism;
@@ -276,11 +267,6 @@ public static class DiagnosticCheckRunner
             TaskScheduler.Default);
     }
 
-    /// <summary>
-    ///     Derives the aggregate status from individual probe outcomes.
-    /// </summary>
-    /// <param name="probes">The probe outcomes collected during the run.</param>
-    /// <returns>The aggregate status applied by health and management adapters.</returns>
     private static DiagnosticAggregateStatus AggregateStatus(IReadOnlyList<DiagnosticProbeOutcome> probes)
     {
         if (probes.All(probe => probe.Status == DiagnosticStatus.Healthy))

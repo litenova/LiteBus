@@ -11,18 +11,6 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 /// </summary>
 internal static class EfCoreProjectionAttemptExecutor
 {
-    /// <summary>
-    ///     Routes one projection attempt to the transactional or the in-memory execution for its provider.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="clock">The clock used to stamp the processed-event marker.</param>
-    /// <param name="provider">The resolved storage provider for this attempt.</param>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="applyAsync">The callback that stages the read-model writes for this attempt.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the attempt commits or proves to be a redelivery.</returns>
     internal static Task ExecuteAsync<TContext>(
         TContext dbContext,
         TimeProvider clock,
@@ -42,17 +30,6 @@ internal static class EfCoreProjectionAttemptExecutor
             : ExecuteTransactionalAsync(dbContext, clock, projectionName, eventId, applyAsync, cancellationToken);
     }
 
-    /// <summary>
-    ///     Applies one projection attempt inside its own database transaction.
-    /// </summary>
-    /// <typeparam name="TContext">The application database context type.</typeparam>
-    /// <param name="dbContext">The database context for this attempt.</param>
-    /// <param name="clock">The clock used to stamp the processed-event marker.</param>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="applyAsync">The callback that stages the read-model writes for this attempt.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the attempt commits or proves to be a redelivery.</returns>
     internal static async Task ExecuteTransactionalAsync<TContext>(
         TContext dbContext,
         TimeProvider clock,

@@ -19,9 +19,6 @@ public abstract record MessageTrace
     /// </summary>
     public sealed record None : MessageTrace
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="MessageTrace.None" /> class.
-        /// </summary>
         private None()
         {
         }
@@ -123,12 +120,6 @@ public abstract record MessageTrace
         return new Workflow(correlationId, causationId);
     }
 
-    /// <summary>
-    ///     Reads one trace value written by <see cref="MessageProcessorDiagnostics.ApplyTraceMetadata" />.
-    /// </summary>
-    /// <param name="items">The ambient execution-context items to read.</param>
-    /// <param name="key">The trace item key to read.</param>
-    /// <returns>The stored value, or <see langword="null" /> when absent or blank.</returns>
     private static string? ReadTraceItem(IDictionary<string, object> items, string key)
     {
         if (!items.TryGetValue(key, out var value))
@@ -141,14 +132,6 @@ public abstract record MessageTrace
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
-    /// <summary>
-    ///     Reads the incoming message identifier stored by inbox dispatchers.
-    /// </summary>
-    /// <param name="items">The ambient execution-context items to read.</param>
-    /// <returns>
-    ///     The incoming message identifier, or <see langword="null" /> when the mediation does not replay a stored
-    ///     inbox envelope.
-    /// </returns>
     private static string? ReadIncomingMessageId(IDictionary<string, object> items)
     {
         if (!items.TryGetValue(InboxMessageIdKey, out var value))

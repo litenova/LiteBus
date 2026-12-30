@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>In-memory transport outbound dispatch adapter for leased LiteBus outbox events.</Description>
+    </PropertyGroup>
+
 
     <ItemGroup>
 

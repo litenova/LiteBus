@@ -18,36 +18,18 @@ namespace LiteBus.Saga.OutboxIntegration;
 /// </remarks>
 internal static class SagaScheduleMarker
 {
-    /// <summary>
-    ///     The causation identifier and idempotency key prefix shared by saga-scheduled wakeups.
-    /// </summary>
     internal const string SchedulePrefix = "saga-schedule:";
 
-    /// <summary>
-    ///     Builds the idempotency key stored with a scheduled wakeup.
-    /// </summary>
-    /// <param name="key">The stable schedule key supplied by the caller.</param>
-    /// <returns>The idempotency key persisted on the outbox row.</returns>
     internal static string IdempotencyKeyFor(string key)
     {
         return SchedulePrefix + key;
     }
 
-    /// <summary>
-    ///     Builds the causation identifier stored with a scheduled wakeup.
-    /// </summary>
-    /// <param name="key">The stable schedule key supplied by the caller.</param>
-    /// <returns>The causation identifier persisted on the outbox row.</returns>
     internal static string CausationIdFor(string key)
     {
         return SchedulePrefix + key;
     }
 
-    /// <summary>
-    ///     Determines whether an envelope causation identifier marks a saga-scheduled wakeup.
-    /// </summary>
-    /// <param name="causationId">The envelope causation identifier.</param>
-    /// <returns><see langword="true" /> when the envelope carries a scheduled wakeup; otherwise, <see langword="false" />.</returns>
     internal static bool IsScheduledWakeup(string? causationId)
     {
         return causationId is not null && causationId.StartsWith(SchedulePrefix, StringComparison.Ordinal);

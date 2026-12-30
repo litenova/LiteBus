@@ -25,33 +25,26 @@ namespace LiteBus.Auditing.Checkpoints;
 /// </remarks>
 public sealed class CheckpointPublishBackgroundService : IBackgroundService
 {
-    /// <summary>
-    ///     Resolves the checkpoint lifecycle the passes run on. Held for the life of the service.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>
-    ///     The clock that measures poll and backoff delays. Held for the life of the service.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The logger failed passes are reported to. Held for the life of the service.
-    /// </summary>
     private readonly ILogger<CheckpointPublishBackgroundService> _logger;
 
-    /// <summary>
-    ///     How often passes run and how failed passes back off. Held for the life of the service.
-    /// </summary>
     private readonly CheckpointPublishHostOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CheckpointPublishBackgroundService" /> class.
+    ///     Creates a background service that publishes pending checkpoints and cuts due ones on the provider in
+    ///     <paramref name="serviceProvider" />.
     /// </summary>
     /// <param name="serviceProvider">Resolves the checkpoint lifecycle the passes run on.</param>
     /// <param name="timeProvider">The clock that measures delays, or <see langword="null" /> for the system clock.</param>
     /// <param name="logger">The logger failed passes are reported to, or <see langword="null" /> for none.</param>
     /// <param name="options">How often passes run, or <see langword="null" /> for the defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="options" /> carries a zero or negative poll or retry delay.
+    /// </exception>
     public CheckpointPublishBackgroundService(
         IServiceProvider serviceProvider,
         TimeProvider? timeProvider = null,

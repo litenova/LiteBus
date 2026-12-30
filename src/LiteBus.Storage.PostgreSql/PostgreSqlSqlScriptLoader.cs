@@ -24,20 +24,6 @@ namespace LiteBus.Storage.PostgreSql;
 /// </remarks>
 internal static class PostgreSqlSqlScriptLoader
 {
-    /// <summary>
-    ///     Loads one embedded SQL template and replaces <c>{{TokenName}}</c> placeholders.
-    /// </summary>
-    /// <param name="assembly">The assembly that embeds the SQL file.</param>
-    /// <param name="relativePath">
-    ///     The path relative to the package <c>Sql</c> folder without extension segments duplicated in the
-    ///     assembly name, for example <c>inbox/v1/create.sql</c>.
-    /// </param>
-    /// <param name="tokens">Placeholder values such as <c>QualifiedTableName</c>.</param>
-    /// <returns>The rendered SQL batch.</returns>
-    /// <exception cref="Exceptions.PostgreSqlStorageConfigurationException">
-    ///     Thrown when the embedded resource name cannot be
-    ///     resolved.
-    /// </exception>
     internal static string LoadAndRender(Assembly assembly, string relativePath, IReadOnlyDictionary<string, string> tokens)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -48,16 +34,6 @@ internal static class PostgreSqlSqlScriptLoader
         return PostgreSqlSchemaScriptRenderer.Render(template, tokens);
     }
 
-    /// <summary>
-    ///     Loads one embedded SQL template without token replacement.
-    /// </summary>
-    /// <param name="assembly">The assembly that embeds the SQL file.</param>
-    /// <param name="relativePath">The path relative to the package <c>Sql</c> folder.</param>
-    /// <returns>The raw SQL template text.</returns>
-    /// <exception cref="Exceptions.PostgreSqlStorageConfigurationException">
-    ///     Thrown when the embedded resource name cannot be
-    ///     resolved.
-    /// </exception>
     internal static string Load(Assembly assembly, string relativePath)
     {
         ArgumentNullException.ThrowIfNull(assembly);

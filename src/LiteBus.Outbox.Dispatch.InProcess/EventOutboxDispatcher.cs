@@ -19,13 +19,9 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This dispatcher is useful when the outbox should replay events into the local LiteBus event pipeline instead
-///         of an external broker. It resolves the stored contract, deserializes the payload, then publishes the event
-///         with the same event mediator semantics as an immediate <c>PublishAsync</c> call.
-///     </para>
-///     <para>
-///         Events that implement <see cref="IEvent" /> are sent through the non-generic publisher overload. POCO events
-///         are published through a closed generic helper cached per event type.
+///         Replays events into the local LiteBus event pipeline rather than an external broker. It resolves the
+///         stored contract, deserializes the payload, then publishes the event with the same event mediator
+///         semantics as an immediate <c>PublishAsync</c> call.
 ///     </para>
 ///     <para>
 ///         An envelope that records one handler publishes to that handler alone; an envelope without a recorded
@@ -48,72 +44,39 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </remarks>
 public sealed class EventOutboxDispatcher : IOutboxDispatcher
 {
-    /// <summary>
-    ///     Caches closed generic publish delegates keyed by event type to avoid repeated reflection overhead.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<IEventMediator, object, EventMediationSettings?, CancellationToken, Task>> PublishDelegateCache = new();
 
-    /// <summary>
-    ///     The open generic publish helper resolved once at type initialization.
-    /// </summary>
     private static readonly MethodInfo PublishTypedAsyncMethod = typeof(EventOutboxDispatcher)
                                                                      .GetMethod(nameof(PublishTypedAsync), BindingFlags.NonPublic | BindingFlags.Static) ??
                                                                  throw new InvalidOperationException($"Could not resolve {nameof(PublishTypedAsync)}.");
 
-    /// <summary>
-    ///     Gets the registry used to resolve persisted contracts back to event types.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the LiteBus event publisher used as the dispatch target.
-    /// </summary>
     private readonly IEventMediator _eventPublisher;
 
-    /// <summary>
-    ///     Gets the serializer used to hydrate the persisted payload.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
-    /// <summary>
-    ///     Gets the optional outbox protector used to decrypt stored payloads before deserialization.
-    /// </summary>
     private readonly IOutboxPayloadProtector? _payloadProtector;
 
-    /// <summary>
-    ///     Gets the dispatch options that decide how a message with no handler is treated.
-    /// </summary>
     private readonly InProcessOutboxDispatchOptions _options;
 
-    /// <summary>
-    ///     Gets the factory used to create the scope a retry policy evaluation resolves from, or
-    ///     <see langword="null" /> when the dispatcher was constructed without one.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory? _dispatchScopeFactory;
 
-    /// <summary>
-    ///     Gets the clock retry delays are waited against.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the bound and delay curve for in-dispatch retries of conflicted reactions.
-    /// </summary>
     private readonly OutboxReactionRetryOptions _reactionRetryOptions;
 
-    /// <summary>
-    ///     Gets the logger used for reaction retry diagnostics.
-    /// </summary>
     private readonly ILogger<EventOutboxDispatcher> _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventOutboxDispatcher" /> class.
+    ///     Creates an <see cref="EventOutboxDispatcher" /> for in-process event publication from stored outbox
+    ///     envelopes.
     /// </summary>
-    /// <param name="eventPublisher">The LiteBus event publisher used as the dispatch target.</param>
-    /// <param name="contractRegistry">The registry used to resolve persisted contracts back to event types.</param>
-    /// <param name="messageSerializer">The serializer used to hydrate the persisted payload.</param>
-    /// <param name="payloadProtector">The optional outbox protector used to decrypt stored payloads before deserialization.</param>
-    /// <param name="options">The dispatch options, or null to require a handler for every dispatched message.</param>
+    /// <param name="eventPublisher">LiteBus event publisher used as the dispatch target.</param>
+    /// <param name="contractRegistry">Registry used to resolve persisted contracts back to event types.</param>
+    /// <param name="messageSerializer">Serializer used to hydrate the persisted payload.</param>
+    /// <param name="payloadProtector">Optional outbox protector used to decrypt stored payloads before deserialization.</param>
+    /// <param name="options">Dispatch options, or <see langword="null" /> to require a handler for every dispatched message.</param>
     /// <param name="dispatchScopeFactory">
     ///     The factory used to create the scope a retry policy evaluation resolves from, or <see langword="null" />
     ///     to evaluate the default policy without a scope.
@@ -121,6 +84,10 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
     /// <param name="clock">The clock retry delays are waited against, or <see langword="null" /> for the system clock.</param>
     /// <param name="reactionRetryOptions">The bound and delay curve for in-dispatch retries, or <see langword="null" /> for the defaults.</param>
     /// <param name="logger">The logger used for reaction retry diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="eventPublisher" />, <paramref name="contractRegistry" />, or
+    ///     <paramref name="messageSerializer" /> is <see langword="null" />.
+    /// </exception>
     public EventOutboxDispatcher(
         IEventMediator eventPublisher,
         IContractReader contractRegistry,
@@ -323,7 +290,7 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
     /// <param name="messageType">The runtime message type resolved from the outbox contract.</param>
     /// <param name="dispatch">The delivery the failed attempt belongs to.</param>
     /// <param name="failure">The exception that ended the attempt.</param>
-    /// <param name="reactionAttempt">The 1-based in-dispatch attempt that just failed.</param>
+    /// <param name="reactionAttempt">The 1-based in-dispatch attempt that failed.</param>
     /// <param name="cancellationToken">A token used to cancel dispatch before the target observes the message.</param>
     /// <returns>
     ///     The policy decision, or <see langword="null" /> when the policy threw and the dispatch must end without
@@ -415,11 +382,6 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
         return MediationExceptionFilters.IsConcurrencyConflict(exception) && !ContainsMessageFault(exception);
     }
 
-    /// <summary>
-    ///     Determines whether an exception graph carries a configuration fault.
-    /// </summary>
-    /// <param name="exception">The exception to inspect.</param>
-    /// <returns><see langword="true" /> when the graph carries a <see cref="MessageFaultException" />.</returns>
     private static bool ContainsMessageFault(Exception exception)
     {
         if (exception is MessageFaultException)
@@ -443,11 +405,6 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
         return exception.InnerException is not null && ContainsMessageFault(exception.InnerException);
     }
 
-    /// <summary>
-    ///     Bounds a policy-advised delay at zero from below.
-    /// </summary>
-    /// <param name="delay">The delay the policy advised.</param>
-    /// <returns>The delay, or <see cref="TimeSpan.Zero" /> when the policy advised a negative one.</returns>
     private static TimeSpan ClampDelay(TimeSpan delay)
     {
         return delay < TimeSpan.Zero ? TimeSpan.Zero : delay;
@@ -481,15 +438,6 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
                "on UseInProcessDispatch only when publishing to zero handlers is intended.";
     }
 
-    /// <summary>
-    ///     Publishes a POCO event through the generic <see cref="IEventMediator.PublishAsync{TEvent}" /> overload.
-    /// </summary>
-    /// <typeparam name="TEvent">The compile-time event type closed from the persisted contract.</typeparam>
-    /// <param name="eventPublisher">The event mediator used as the dispatch target.</param>
-    /// <param name="messageInstance">The deserialized message instance.</param>
-    /// <param name="mediationSettings">The mediation settings copied from the outbox envelope.</param>
-    /// <param name="cancellationToken">The token used to cancel publication.</param>
-    /// <returns>A task that completes when publication finishes.</returns>
     private static Task PublishTypedAsync<TEvent>(
         IEventMediator eventPublisher,
         object messageInstance,
@@ -531,12 +479,6 @@ public sealed class EventOutboxDispatcher : IOutboxDispatcher
         }
     }
 
-    /// <summary>
-    ///     Creates the dispatch context describing one delivery for handlers and retry policies.
-    /// </summary>
-    /// <param name="message">The outbox message being dispatched.</param>
-    /// <param name="kind">The delivery path that started this dispatch.</param>
-    /// <returns>The dispatch context stamped into the mediation items.</returns>
     private static OutboxDispatchContext CreateDispatchContext(OutboxEnvelope message, OutboxDispatchKind kind)
     {
         return new OutboxDispatchContext(

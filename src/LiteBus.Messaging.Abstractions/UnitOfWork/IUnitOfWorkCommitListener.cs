@@ -19,12 +19,23 @@ namespace LiteBus.Messaging.Abstractions;
 ///         mediation.
 ///     </para>
 /// </remarks>
+/// <example>
+///     <code><![CDATA[
+/// public sealed class PublishOrderOutboxListener : IUnitOfWorkCommitListener
+/// {
+///     public async Task OnCommittedAsync(CancellationToken cancellationToken = default)
+///     {
+///         await _outbox.DispatchPendingAsync(cancellationToken);
+///     }
+/// }
+/// ]]></code>
+/// </example>
 public interface IUnitOfWorkCommitListener
 {
     /// <summary>
-    ///     Runs after the unit of work committed.
+    ///     Runs post-commit work after <see cref="IUnitOfWork.CommitAsync" /> returns for the mediation.
     /// </summary>
-    /// <param name="cancellationToken">The cancellation token supplied by the committing step.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
+    /// <param name="cancellationToken">Cancels the post-commit work before it completes.</param>
+    /// <returns>A task that completes when the post-commit work finishes.</returns>
     Task OnCommittedAsync(CancellationToken cancellationToken = default);
 }

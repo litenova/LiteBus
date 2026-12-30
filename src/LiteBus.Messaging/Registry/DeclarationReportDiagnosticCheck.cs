@@ -13,35 +13,23 @@ namespace LiteBus.Messaging.Registry;
 ///     Lists the messages that state no position on a report-mode declaration requirement.
 /// </summary>
 /// <remarks>
-///     <para>
-///         A failing requirement can only land atomically with the last declaration, because the first missing
-///         position fails the whole composition. Reporting the gap as degraded instead lets a team adopt positions
-///         message by message: the probe lists what remains, and the requirement changes to fail enforcement once the
-///         list is empty.
-///     </para>
-///     <para>
-///         Every resolution happens inside a dispatch scope rather than against the provider the probe was given. The
-///         catalog is a singleton, so either would answer, but resolving through the scope keeps the probe consistent
-///         with the other probes when a container validates scopes.
-///     </para>
+///     Reports degraded with every message still missing a position, so a team adopts declarations message by
+///     message; reports healthy when nothing is missing. Every resolution happens inside a dispatch scope.
 /// </remarks>
 public sealed class DeclarationReportDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     The name reported by this probe.
+    ///     Probe name reported in diagnostic results.
     /// </summary>
     public const string CheckName = "litebus.declarations";
 
-    /// <summary>
-    ///     Resolves the catalog and the report without requiring them, so a missing registration is reported rather
-    ///     than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DeclarationReportDiagnosticCheck" /> class.
+    ///     Creates a probe listing messages with no position on a report-mode declaration requirement.
     /// </summary>
-    /// <param name="serviceProvider">The provider used to look for the catalog and the declaration report.</param>
+    /// <param name="serviceProvider">Provider used to look for the catalog and the declaration report.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public DeclarationReportDiagnosticCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);
@@ -145,13 +133,6 @@ public sealed class DeclarationReportDiagnosticCheck : IDiagnosticCheck
             }));
     }
 
-    /// <summary>
-    ///     Names the first dependency the probe could not resolve.
-    /// </summary>
-    /// <param name="catalog">The resolved message catalog, or <see langword="null" />.</param>
-    /// <param name="report">The resolved declaration report, or <see langword="null" />.</param>
-    /// <param name="model">The resolved composition model, or <see langword="null" />.</param>
-    /// <returns>Which registration is missing.</returns>
     private static string MissingRegistration(
         IMessageCatalog? catalog,
         DeclarationReport? report,

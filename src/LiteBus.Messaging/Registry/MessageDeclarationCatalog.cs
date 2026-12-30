@@ -17,20 +17,10 @@ namespace LiteBus.Messaging.Registry;
 /// </remarks>
 internal sealed class MessageDeclarationCatalog : IMessageDeclarationCatalog
 {
-    /// <summary>
-    ///     The source type that is describing, named in configuration diagnostics.
-    /// </summary>
     private readonly Type _sourceType;
 
-    /// <summary>
-    ///     The declarations collected so far, in the order they were declared.
-    /// </summary>
     private readonly List<MessageDeclaration> _declarations = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageDeclarationCatalog" /> class.
-    /// </summary>
-    /// <param name="sourceType">The catalog source type that is describing.</param>
     public MessageDeclarationCatalog(Type sourceType)
     {
         ArgumentNullException.ThrowIfNull(sourceType);
@@ -87,18 +77,6 @@ internal sealed class MessageDeclarationCatalog : IMessageDeclarationCatalog
         return _declarations;
     }
 
-    /// <summary>
-    ///     Records the declarations one <c>Describe</c> call contributes for one message type.
-    /// </summary>
-    /// <param name="messageType">The message type the declarations apply to.</param>
-    /// <param name="describe">Receives the collection that records every declaration for the message.</param>
-    /// <param name="replace">
-    ///     <see langword="true" /> when the call deliberately overwrites the recorded values.
-    /// </param>
-    /// <returns>The catalog, for chaining.</returns>
-    /// <exception cref="MessageDeclarationException">
-    ///     The source declared the same value type twice for this message without replacing it.
-    /// </exception>
     private MessageDeclarationCatalog DescribeMessage(Type messageType, Action<IMessageDeclarations> describe, bool replace)
     {
         var normalized = messageType.NormalizeMessageRegistrationType();

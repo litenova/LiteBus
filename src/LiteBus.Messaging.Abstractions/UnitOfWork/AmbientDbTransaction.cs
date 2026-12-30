@@ -10,10 +10,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public static class AmbientDbTransaction
 {
-    /// <summary>
-    ///     Stores a mutable scope slot inside the execution context so asynchronous begin methods can publish back to
-    ///     their synchronous caller when the slot was initialized before awaiting.
-    /// </summary>
     private static readonly AsyncLocal<ScopeSlot?> FlowSlot = new();
 
     /// <summary>
@@ -41,8 +37,8 @@ public static class AmbientDbTransaction
     }
 
     /// <summary>
-    ///     Initializes a mutable ambient slot in the current synchronous execution context before entering an
-    ///     asynchronous begin operation.
+    ///     Ensures the async-local slot exists so <see cref="Push" /> can publish the ambient scope across async
+    ///     state machine boundaries to the caller that invoked this method.
     /// </summary>
     public static void EnsureFlowSlot()
     {
@@ -61,6 +57,7 @@ public static class AmbientDbTransaction
     /// <param name="providerName">Optional provider identifier such as an Entity Framework Core provider name.</param>
     /// <param name="databaseKey">Optional normalized database key identifying which database the transaction targets.</param>
     /// <returns>The pushed <see cref="AmbientDbTransactionScope" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.</exception>
     public static AmbientDbTransactionScope Push(
         DbConnection connection,
         DbTransaction transaction,
@@ -113,7 +110,7 @@ public static class AmbientDbTransaction
     private sealed class ScopeSlot
     {
         /// <summary>
-        ///     Gets or sets the active ambient scope for the slot.
+        ///     Holds the active ambient scope for the slot, or <see langword="null" /> when no scope is active.
         /// </summary>
         public AmbientDbTransactionScope? Current { get; set; }
     }

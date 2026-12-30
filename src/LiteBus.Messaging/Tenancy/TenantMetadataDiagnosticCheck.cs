@@ -13,35 +13,25 @@ namespace LiteBus.Messaging.Tenancy;
 ///     enabled tenancy.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Enabling tenancy registers the default <see cref="ITenantMetadataProvider" />, which answers every tenant
-///         with unknown metadata. That keeps schedules and policies running, with occurrences read in UTC, but it is a
-///         placeholder rather than tenant data: per-tenant zones, cultures, and attributes all stay unknown until the
-///         application registers its own provider. A probe turns that into an answer an operator can read before the
-///         first schedule observes that every tenant shares one zone.
-///     </para>
-///     <para>
-///         Every resolution happens inside a dispatch scope rather than against the provider the probe was given, so
-///         the lookup stays consistent with the other probes under a container that validates scopes.
-///     </para>
+///     Enabling tenancy registers the default <see cref="ITenantMetadataProvider" />, which answers every tenant with
+///     unknown metadata: no time zone, culture, or attributes, and schedules read occurrences in UTC. The probe reports
+///     degraded while the default provider answers, so an application registers its own provider over tenant records.
+///     Every resolution happens inside a dispatch scope.
 /// </remarks>
 public sealed class TenantMetadataDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     The name reported by this probe.
+    ///     Probe name reported in diagnostic results.
     /// </summary>
     public const string CheckName = "litebus.tenancy.metadata";
 
-    /// <summary>
-    ///     Resolves the tenant metadata provider without requiring it, so a missing registration is reported rather
-    ///     than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TenantMetadataDiagnosticCheck" /> class.
+    ///     Creates a probe reporting whether tenant metadata comes from the default provider.
     /// </summary>
-    /// <param name="serviceProvider">The provider used to look for a registered tenant metadata provider.</param>
+    /// <param name="serviceProvider">Provider used to look for a registered tenant metadata provider.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public TenantMetadataDiagnosticCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

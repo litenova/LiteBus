@@ -19,60 +19,26 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal sealed class ContractRegistrationCollector
 {
-    /// <summary>
-    ///     The <c>IContractWriter</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _contractWriter;
 
-    /// <summary>
-    ///     The <c>IMessageContractRegistry</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _contractRegistry;
 
-    /// <summary>
-    ///     The <c>MessageContractBuilder</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _contractBuilder;
 
-    /// <summary>
-    ///     The <c>CommandModuleBuilder</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _commandModuleBuilder;
 
-    /// <summary>
-    ///     The <c>EventModuleBuilder</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _eventModuleBuilder;
 
-    /// <summary>
-    ///     The <c>QueryModuleBuilder</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _queryModuleBuilder;
 
-    /// <summary>
-    ///     The <c>System.Type</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _systemType;
 
-    /// <summary>
-    ///     The <c>System.Reflection.Assembly</c> symbol, when the compilation references it.
-    /// </summary>
     private readonly INamedTypeSymbol? _systemReflectionAssembly;
 
-    /// <summary>
-    ///     The message types registered through <c>Register</c> calls.
-    /// </summary>
     private readonly ConcurrentDictionary<ITypeSymbol, byte> _registeredTypes = new(SymbolEqualityComparer.Default);
 
-    /// <summary>
-    ///     The assemblies registered through <c>RegisterFromAssembly</c> or <c>AddFromAssembly</c> calls.
-    /// </summary>
     private readonly ConcurrentDictionary<IAssemblySymbol, byte> _registeredAssemblies = new(SymbolEqualityComparer.Default);
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ContractRegistrationCollector" /> class.
-    /// </summary>
-    /// <param name="symbols">The per-compilation cached symbols shared by every analyzer.</param>
     internal ContractRegistrationCollector(LiteBusKnownSymbols symbols)
     {
         if (symbols is null)
@@ -90,12 +56,6 @@ internal sealed class ContractRegistrationCollector
         _systemReflectionAssembly = symbols.SystemReflectionAssembly;
     }
 
-    /// <summary>
-    ///     Adds the contract registration performed by one invocation node, when it registers contracts.
-    /// </summary>
-    /// <param name="semanticModel">The semantic model for the invocation.</param>
-    /// <param name="invocation">The invocation node.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
     internal void AddInvocation(SemanticModel semanticModel, InvocationExpressionSyntax invocation, CancellationToken cancellationToken)
     {
         var name = GetInvokedName(invocation.Expression);
@@ -154,10 +114,6 @@ internal sealed class ContractRegistrationCollector
                SymbolEqualityComparer.Default.Equals(typeArgument, messageType);
     }
 
-    /// <summary>
-    ///     Gets the message types registered through explicit <c>Contracts.Register</c> calls.
-    /// </summary>
-    /// <returns>The registered message type symbols.</returns>
     internal ImmutableHashSet<ITypeSymbol> ToRegisteredTypes()
     {
         var builder = ImmutableHashSet.CreateBuilder<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -170,10 +126,6 @@ internal sealed class ContractRegistrationCollector
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Gets the assemblies passed to <c>RegisterFromAssembly</c> or <c>AddFromAssembly</c> calls.
-    /// </summary>
-    /// <returns>The assemblies registered through assembly scanning.</returns>
     internal ImmutableHashSet<IAssemblySymbol> ToRegisteredAssemblies()
     {
         var builder = ImmutableHashSet.CreateBuilder<IAssemblySymbol>(SymbolEqualityComparer.Default);
@@ -186,11 +138,6 @@ internal sealed class ContractRegistrationCollector
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Gets the invoked member name without binding, unwrapping redundant syntax.
-    /// </summary>
-    /// <param name="expression">The invoked expression.</param>
-    /// <returns>The member name, or <see langword="null" /> when it cannot name a registration.</returns>
     private static string? GetInvokedName(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -281,13 +228,6 @@ internal sealed class ContractRegistrationCollector
         }
     }
 
-    /// <summary>
-    ///     Resolves the type argument from a registration expression.
-    /// </summary>
-    /// <param name="expression">The registration argument expression.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The resolved type symbol, if any.</returns>
     private static ITypeSymbol? ResolveTypeArgument(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
@@ -358,13 +298,6 @@ internal sealed class ContractRegistrationCollector
         return null;
     }
 
-    /// <summary>
-    ///     Determines whether the invocation answers the calling compilation's own assembly.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns><see langword="true" /> when the call is <c>Assembly.GetExecutingAssembly()</c> or <c>Assembly.GetCallingAssembly()</c>.</returns>
     private bool IsExecutingOrCallingAssemblyCall(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -390,13 +323,6 @@ internal sealed class ContractRegistrationCollector
                SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, _systemReflectionAssembly);
     }
 
-    /// <summary>
-    ///     Follows a local reference to the expression that initializes it.
-    /// </summary>
-    /// <param name="identifier">The local reference syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The initializer expression, when the identifier names an initialized local.</returns>
     private static ExpressionSyntax? FollowLocalAssemblyInitializer(
         IdentifierNameSyntax identifier,
         SemanticModel semanticModel,
@@ -451,11 +377,6 @@ internal sealed class ContractRegistrationCollector
         return IsContractWriterExtension(method);
     }
 
-    /// <summary>
-    ///     Determines whether the method has a contract registration signature.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <returns><see langword="true" /> when the method is generic or takes a <c>System.Type</c> first.</returns>
     private bool HasContractRegisterSignature(IMethodSymbol method)
     {
         if (method.TypeArguments.Length > 0)
@@ -493,11 +414,6 @@ internal sealed class ContractRegistrationCollector
         return declaredMethod.Parameters[0].Type is INamedTypeSymbol receiver && IsContractWriterType(receiver);
     }
 
-    /// <summary>
-    ///     Determines whether the type is a durable contract writer surface.
-    /// </summary>
-    /// <param name="containingType">The invoked method containing type.</param>
-    /// <returns><see langword="true" /> when the type is, or implements, a contract writer surface.</returns>
     private bool IsContractWriterType(INamedTypeSymbol containingType)
     {
         if (MatchesTypeDefinition(containingType, _contractWriter) ||
@@ -519,12 +435,6 @@ internal sealed class ContractRegistrationCollector
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the candidate type matches the expected type definition.
-    /// </summary>
-    /// <param name="candidate">The candidate type symbol.</param>
-    /// <param name="expected">The expected type symbol, if resolved.</param>
-    /// <returns><see langword="true" /> when the original definitions match; otherwise, <see langword="false" />.</returns>
     private static bool MatchesTypeDefinition(INamedTypeSymbol candidate, INamedTypeSymbol? expected)
     {
         if (expected is null)

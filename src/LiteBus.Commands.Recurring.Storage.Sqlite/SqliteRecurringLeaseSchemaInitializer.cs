@@ -6,19 +6,17 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 
 /// <summary>
-///     Ensures the SQLite recurring lease schema exists during host startup when configured to do so.
+///     Creates and validates the recurring lease schema during host startup when the registration options enable it.
 /// </summary>
 public sealed class SqliteRecurringLeaseSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered recurring lease configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteRecurringLeaseRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringLeaseSchemaInitializer" /> class.
+    ///     Creates a startup task that ensures and validates the recurring lease schema from the supplied registration.
     /// </summary>
-    /// <param name="registration">The registered SQLite recurring lease configuration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and lease options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteRecurringLeaseSchemaInitializer(SqliteRecurringLeaseRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

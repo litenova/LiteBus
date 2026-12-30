@@ -12,9 +12,6 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteOutboxWorkSignal : IOutboxWorkSignal, IUnitOfWorkCommitListener, IDisposable
 {
-    /// <summary>
-    ///     The shared in-process SQLite work signal wrapped by this adapter.
-    /// </summary>
     private readonly SqliteWorkSignal _inner = new();
 
     /// <summary>

@@ -11,30 +11,25 @@ namespace LiteBus.Commands.Storage.Marten;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Registered through <c>UseMartenUnitOfWork</c>, which delegates to the command <c>UseUnitOfWork</c> hook: the
-///         instance is resolved scoped as <see cref="IUnitOfWork" />, and the completion handler the hook registers
-///         calls <see cref="CommitAsync" /> only when the mediation completed successfully, at
-///         <see cref="HandlerPriorities.UnitOfWork" />. A denied, invalid, failed, or cancelled mediation disposes the
-///         session without saving, so staged documents are rolled back by construction.
+///         Registered through <c>UseMartenUnitOfWork</c> as the scoped <see cref="IUnitOfWork" />. The completion
+///         handler calls <see cref="CommitAsync" /> only when the mediation completed successfully, at
+///         <see cref="HandlerPriorities.UnitOfWork" />. A denied, invalid, failed, or cancelled mediation disposes
+///         the session without saving.
 ///     </para>
 ///     <para>
 ///         The application registers Marten itself with <c>AddMarten</c>, which supplies the scoped
-///         <see cref="IDocumentSession" /> this instance commits. Query mediations reuse the same instance through the
-///         query <c>UseUnitOfWork</c> hook; this package ships no query builder extension so that a command storage
-///         package does not pull the query axis onto its consumers.
+///         <see cref="IDocumentSession" /> this instance commits.
 ///     </para>
 /// </remarks>
 public sealed class MartenUnitOfWork : IUnitOfWork
 {
-    /// <summary>
-    ///     Gets the scoped document session committed by <see cref="CommitAsync" />.
-    /// </summary>
     private readonly IDocumentSession _session;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenUnitOfWork" /> class.
+    ///     Commits the scoped document session the handler staged documents on.
     /// </summary>
-    /// <param name="session">The scoped document session the handler staged its documents on.</param>
+    /// <param name="session">Scoped document session committed by this unit of work.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="session" /> is <see langword="null" />.</exception>
     public MartenUnitOfWork(IDocumentSession session)
     {
         ArgumentNullException.ThrowIfNull(session);

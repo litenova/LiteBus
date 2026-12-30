@@ -93,63 +93,24 @@ internal sealed class CompositionModel : ICompositionModel
             [typeof(ITenantIdentifierValidator)] = typeof(DefaultTenantIdentifierValidator),
         };
 
-    /// <summary>
-    ///     The effective declaration records by registered message type.
-    /// </summary>
     private readonly IReadOnlyDictionary<Type, IReadOnlyList<MessageDeclarationRecord>> _declarations;
 
-    /// <summary>
-    ///     The contract registrations the composition holds, in ordinal contract name, then version, order.
-    /// </summary>
     private readonly IReadOnlyList<ContractRegistration> _contracts;
 
-    /// <summary>
-    ///     The policy names messages declare, in ordinal order.
-    /// </summary>
     private readonly IReadOnlyCollection<string> _declaredPolicies;
 
-    /// <summary>
-    ///     Every registered message and what it declares.
-    /// </summary>
     private readonly IMessageCatalog _messages;
 
-    /// <summary>
-    ///     The policy names the composition registered, in ordinal order.
-    /// </summary>
     private readonly IReadOnlyCollection<string> _registeredPolicies;
 
-    /// <summary>
-    ///     The sections features contributed to the composition, in ordinal section name order.
-    /// </summary>
     private readonly IReadOnlyList<ICompositionSectionSource> _sections;
 
-    /// <summary>
-    ///     The resolved implementation of every port, in ordinal port type name order.
-    /// </summary>
     private readonly IReadOnlyList<CompositionPortEntry> _ports;
 
-    /// <summary>
-    ///     The handler entries, ordered for a stable snapshot.
-    /// </summary>
     private readonly IReadOnlyList<CompositionHandlerEntry> _handlers;
 
-    /// <summary>
-    ///     The safeguards the composition leaves relaxed, in ordinal order.
-    /// </summary>
     private readonly IReadOnlyList<string> _relaxedSafeguards;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CompositionModel" /> class.
-    /// </summary>
-    /// <param name="messages">Every registered message and what it declares.</param>
-    /// <param name="declarations">The effective declaration records by registered message type.</param>
-    /// <param name="declaredPolicies">The policy names messages declare, in ordinal order.</param>
-    /// <param name="registeredPolicies">The policy names the composition registered, in ordinal order.</param>
-    /// <param name="contracts">The contract registrations the composition holds.</param>
-    /// <param name="ports">The resolved implementation of every port.</param>
-    /// <param name="sections">The sections features contributed to the composition.</param>
-    /// <param name="handlers">The handler entries, ordered for a stable snapshot.</param>
-    /// <param name="relaxedSafeguards">The safeguards the composition leaves relaxed, in ordinal order.</param>
     private CompositionModel(
         IMessageCatalog messages,
         IReadOnlyDictionary<Type, IReadOnlyList<MessageDeclarationRecord>> declarations,
@@ -325,9 +286,6 @@ internal sealed class CompositionModel : ICompositionModel
             RelaxedSafeguardsFor(reader, requiredDeclarationTypes));
     }
 
-    /// <summary>
-    ///     The relaxed safeguard recorded when tenancy is enabled without a tenancy declaration requirement.
-    /// </summary>
     internal const string TenancyRelaxedSafeguard =
         "Tenancy guard allows messages with no tenancy declaration; call RequireDeclaration<TenancyDeclaration>() so every message states its tenancy position.";
 
@@ -364,11 +322,6 @@ internal sealed class CompositionModel : ICompositionModel
         return safeguards;
     }
 
-    /// <summary>
-    ///     Determines whether the registry carries the tenancy guard for any registered message.
-    /// </summary>
-    /// <param name="reader">The registry holding every registered message descriptor.</param>
-    /// <returns><see langword="true" /> when a tenancy guard closes over a registered message.</returns>
     private static bool HasTenancyGuard(IMessageReader reader)
     {
         foreach (var descriptor in reader)
@@ -678,11 +631,6 @@ internal sealed class CompositionModel : ICompositionModel
         return sections.OrderBy(section => section.SectionName, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>
-    ///     Describes a misregistered section contributor for a composition error.
-    /// </summary>
-    /// <param name="descriptor">The descriptor registered for the contributor service type.</param>
-    /// <returns>What was registered instead of a contributor instance.</returns>
     private static string DescribeContributor(DependencyDescriptor descriptor)
     {
         if (descriptor.ImplementationType is not null)
@@ -881,16 +829,6 @@ internal sealed class CompositionModel : ICompositionModel
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether an effective port implementation is the framework default.
-    /// </summary>
-    /// <param name="descriptors">The dependency descriptors every module registered.</param>
-    /// <param name="portType">The port interface the composition resolved.</param>
-    /// <param name="effective">The effective implementation type the provider answered.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the effective implementation is the default the known-port table or
-    ///     the marked descriptor names.
-    /// </returns>
     private static bool IsDefaultImplementation(
         IReadOnlyCollection<DependencyDescriptor> descriptors,
         Type portType,
@@ -917,11 +855,6 @@ internal sealed class CompositionModel : ICompositionModel
         return false;
     }
 
-    /// <summary>
-    ///     Orders port entries by port type name.
-    /// </summary>
-    /// <param name="ports">The entries to order.</param>
-    /// <returns>The entries in ordinal port type name order.</returns>
     private static List<CompositionPortEntry> OrderPorts(List<CompositionPortEntry> ports)
     {
         return ports
@@ -930,10 +863,6 @@ internal sealed class CompositionModel : ICompositionModel
             .ToList();
     }
 
-    /// <summary>
-    ///     Renders the messages and their declaration source tables for the snapshot document.
-    /// </summary>
-    /// <returns>One object per registered message, in ordinal message type name order.</returns>
     private List<object?> MessagesForJson()
     {
         return _declarations
@@ -956,10 +885,6 @@ internal sealed class CompositionModel : ICompositionModel
             .ToList();
     }
 
-    /// <summary>
-    ///     Renders the contract registrations for the snapshot document.
-    /// </summary>
-    /// <returns>One object per contract, in ordinal contract name, then version, order.</returns>
     private List<object?> ContractsForJson()
     {
         return _contracts
@@ -973,10 +898,6 @@ internal sealed class CompositionModel : ICompositionModel
             .ToList();
     }
 
-    /// <summary>
-    ///     Renders the port entries for the snapshot document.
-    /// </summary>
-    /// <returns>One object per port, in ordinal port type name order.</returns>
     private List<object?> PortsForJson()
     {
         return _ports
@@ -1037,11 +958,6 @@ internal sealed class CompositionModel : ICompositionModel
     {
         return string.Format(CultureInfo.InvariantCulture, "{0}", value);
     }
-    /// <summary>
-    ///     Builds the handler entries of every registered message.
-    /// </summary>
-    /// <param name="reader">The registry holding every registered message descriptor.</param>
-    /// <returns>The entries ordered by message type name, then stage, then priority, then handler type name.</returns>
     private static List<CompositionHandlerEntry> HandlersFor(IMessageReader reader)
     {
         List<CompositionHandlerEntry> entries = [];
@@ -1069,14 +985,6 @@ internal sealed class CompositionModel : ICompositionModel
             .ToList();
     }
 
-    /// <summary>
-    ///     Adds the entries of one stage of one message.
-    /// </summary>
-    /// <param name="entries">The list to add to.</param>
-    /// <param name="messageType">The message the handlers are linked to.</param>
-    /// <param name="stage">The stage name.</param>
-    /// <param name="handlers">The handler descriptors of the stage.</param>
-    /// <param name="indirect">Whether the handlers are registered for a base type or interface of the message.</param>
     private static void AddHandlers(
         List<CompositionHandlerEntry> entries,
         Type messageType,
@@ -1100,11 +1008,6 @@ internal sealed class CompositionModel : ICompositionModel
         }
     }
 
-    /// <summary>
-    ///     Gets the position of a stage in pipeline order.
-    /// </summary>
-    /// <param name="stage">The stage name.</param>
-    /// <returns>The stage position.</returns>
     private static int StageOrder(string stage)
     {
         return stage switch
@@ -1117,10 +1020,6 @@ internal sealed class CompositionModel : ICompositionModel
         };
     }
 
-    /// <summary>
-    ///     Renders the handler entries for <see cref="ToJson" />.
-    /// </summary>
-    /// <returns>One object per handler entry, in the entries' order.</returns>
     private List<object?> HandlersForJson()
     {
         return _handlers

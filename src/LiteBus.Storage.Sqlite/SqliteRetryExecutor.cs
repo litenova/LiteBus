@@ -12,24 +12,10 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteRetryExecutor
 {
-    /// <summary>
-    ///     SQLite primary error code indicating the database file is locked (<c>SQLITE_BUSY</c>).
-    /// </summary>
     internal const int SqliteBusy = 5;
 
-    /// <summary>
-    ///     SQLite primary error code indicating a table in the database is locked (<c>SQLITE_LOCKED</c>).
-    /// </summary>
     internal const int SqliteLocked = 6;
 
-    /// <summary>
-    ///     Executes an asynchronous operation and retries on transient SQLite lock contention.
-    /// </summary>
-    /// <typeparam name="T">The return type of the operation.</typeparam>
-    /// <param name="operation">The operation to execute.</param>
-    /// <param name="options">The pragma and retry options.</param>
-    /// <param name="cancellationToken">A token used to cancel waiting.</param>
-    /// <returns>The result of <paramref name="operation" />.</returns>
     internal static async Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> operation,
         SqlitePragmaOptions options,
@@ -67,11 +53,6 @@ internal static class SqliteRetryExecutor
         }
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when the exception represents transient SQLite lock contention.
-    /// </summary>
-    /// <param name="exception">The SQLite exception.</param>
-    /// <returns><see langword="true" /> for <c>SQLITE_BUSY</c> or <c>SQLITE_LOCKED</c>; otherwise <see langword="false" />.</returns>
     internal static bool IsTransientLock(SqliteException exception)
     {
         ArgumentNullException.ThrowIfNull(exception);

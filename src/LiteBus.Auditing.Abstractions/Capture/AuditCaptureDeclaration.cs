@@ -28,7 +28,7 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed record AuditCaptureDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditCaptureDeclaration" /> class.
+    ///     Creates a declaration that overrides the audit capture mode for one message with <paramref name="capture" />.
     /// </summary>
     /// <param name="capture">The capture mode used for the message instead of the builder's capture.</param>
     /// <exception cref="ArgumentNullException"><paramref name="capture" /> is <see langword="null" />.</exception>

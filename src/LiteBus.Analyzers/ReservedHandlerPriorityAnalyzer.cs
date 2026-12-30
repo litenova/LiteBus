@@ -26,14 +26,8 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ReservedHandlerPriorityAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The lowest priority reserved by LiteBus, mirroring <c>HandlerPriorities.ReservedFloor</c>.
-    /// </summary>
     private const int ReservedFloor = 1_000_000;
 
-    /// <summary>
-    ///     The first priority above the reserved range, mirroring <c>HandlerPriorities.ReservedCeiling</c>.
-    /// </summary>
     private const int ReservedCeiling = 2_000_000;
 
     /// <inheritdoc />
@@ -48,10 +42,6 @@ public sealed class ReservedHandlerPriorityAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterPriorityAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-type analysis when the compilation references the priority attribute and a handler contract.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterPriorityAnalysis(CompilationStartAnalysisContext context)
     {
         var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;

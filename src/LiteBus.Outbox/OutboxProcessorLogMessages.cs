@@ -8,72 +8,48 @@ namespace LiteBus.Outbox;
 /// </summary>
 internal static class OutboxProcessorLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the outbox processor loop failure event.
-    /// </summary>
     private static readonly Action<ILogger, Exception> LoopFailedMessage =
         LoggerMessage.Define(
             LogLevel.Error,
             new EventId(2001, nameof(LoopFailed)),
             "Outbox processor loop failed before the next pass.");
 
-    /// <summary>
-    ///     The delegate that writes an outbox dispatch failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, int, Exception> DispatchFailedMessage =
         LoggerMessage.Define<Guid, int>(
             LogLevel.Warning,
             new EventId(2002, nameof(DispatchFailed)),
             "Outbox dispatch failed for message {MessageId} on attempt {AttemptCount}.");
 
-    /// <summary>
-    ///     The delegate that writes a skipped lease-loss persistence event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> LeaseLossPersistSkippedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(2003, nameof(LeaseLossPersistSkipped)),
             "Outbox lease-loss persistence was skipped for message {MessageId} because the active lease was lost.");
 
-    /// <summary>
-    ///     The delegate that writes a failed lease-loss persistence event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> LeaseLossPersistFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Error,
             new EventId(2008, nameof(LeaseLossPersistFailed)),
             "Outbox lease-loss persistence failed for message {MessageId}. Continuing the pass with remaining messages.");
 
-    /// <summary>
-    ///     The delegate that writes a tolerated post-dispatch hook failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> AfterDispatchCompletedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(2004, nameof(AfterDispatchCompleted)),
             "The outbox AfterDispatch hook failed for message {MessageId}; completing dispatch despite the hook failure.");
 
-    /// <summary>
-    ///     The delegate that writes a dead-lettering post-dispatch hook failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> AfterDispatchDeadLetteredMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(2005, nameof(AfterDispatchDeadLettered)),
             "The outbox AfterDispatch hook failed for message {MessageId}; moving the message to dead letter.");
 
-    /// <summary>
-    ///     The delegate that writes a skipped terminal persistence event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> TerminalPersistSkippedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,
             new EventId(2006, nameof(TerminalPersistSkipped)),
             "Outbox terminal persistence was skipped for message {MessageId} because the active lease was lost.");
 
-    /// <summary>
-    ///     The delegate that writes the outbox processor pass completion event.
-    /// </summary>
     private static readonly Action<ILogger, double, int, int, int, int, Exception?> PassCompletedMessage =
         LoggerMessage.Define<double, int, int, int, int>(
             LogLevel.Information,
@@ -182,9 +158,6 @@ internal static class OutboxProcessorLogMessages
             null);
     }
 
-    /// <summary>
-    ///     The delegate that writes the event for an application failure classifier that threw.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception> PermanentFailureClassifierFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Warning,

@@ -15,21 +15,8 @@ namespace LiteBus.Saga.Correlation;
 /// </remarks>
 internal sealed class SagaCorrelationRegistry : ISagaCorrelationResolver
 {
-    /// <summary>
-    ///     The business-key registrations keyed by exact CLR message type.
-    /// </summary>
     private readonly Dictionary<Type, SagaCorrelationRegistration> _registrations = new();
 
-    /// <summary>
-    ///     Registers a message type whose business key may create the saga instance.
-    /// </summary>
-    /// <param name="messageType">The CLR message type the registration applies to.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the instance.</param>
-    /// <param name="keySelector">The untyped selector that extracts the business key from a message.</param>
-    /// <param name="sourceSelector">The original selector passed by the caller, used for repeat detection.</param>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     A conflicting registration already exists for <paramref name="messageType" />.
-    /// </exception>
     internal void RegisterStarter(
         Type messageType,
         string sagaDefinitionId,
@@ -44,16 +31,6 @@ internal sealed class SagaCorrelationRegistry : ISagaCorrelationResolver
         Register(messageType, sagaDefinitionId, keySelector, canStart: true, sourceSelector);
     }
 
-    /// <summary>
-    ///     Registers a message type whose business key applies only to an existing saga instance.
-    /// </summary>
-    /// <param name="messageType">The CLR message type the registration applies to.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the instance.</param>
-    /// <param name="keySelector">The untyped selector that extracts the business key from a message.</param>
-    /// <param name="sourceSelector">The original selector passed by the caller, used for repeat detection.</param>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     A conflicting registration already exists for <paramref name="messageType" />.
-    /// </exception>
     internal void RegisterContinuer(
         Type messageType,
         string sagaDefinitionId,
@@ -68,10 +45,6 @@ internal sealed class SagaCorrelationRegistry : ISagaCorrelationResolver
         Register(messageType, sagaDefinitionId, keySelector, canStart: false, sourceSelector);
     }
 
-    /// <summary>
-    ///     Gets a value indicating whether a message business-key registration exists.
-    /// </summary>
-    /// <value><see langword="true" /> when a starter or continuer was registered.</value>
     internal bool HasRegistrations => _registrations.Count > 0;
 
     /// <inheritdoc />
@@ -113,10 +86,6 @@ internal sealed class SagaCorrelationRegistry : ISagaCorrelationResolver
         return true;
     }
 
-    /// <summary>
-    ///     Gets every registered saga definition identifier for composition validation.
-    /// </summary>
-    /// <returns>The registered definition identifiers in registration order.</returns>
     internal IReadOnlyList<SagaCorrelationRegistration> CollectRegistrations()
     {
         return [.. _registrations.Values];
@@ -166,22 +135,11 @@ internal sealed class SagaCorrelationRegistry : ISagaCorrelationResolver
             sourceSelector);
     }
 
-    /// <summary>
-    ///     Describes one stored registration for a composition conflict message.
-    /// </summary>
-    /// <param name="registration">The stored registration.</param>
-    /// <returns>The human-readable registration description.</returns>
     private static string Describe(SagaCorrelationRegistration registration)
     {
         return Describe(registration.SagaDefinitionId, registration.CanStart);
     }
 
-    /// <summary>
-    ///     Describes one requested registration for a composition conflict message.
-    /// </summary>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the instance.</param>
-    /// <param name="canStart">Whether the message may create the saga instance when no row exists.</param>
-    /// <returns>The human-readable registration description.</returns>
     private static string Describe(string sagaDefinitionId, bool canStart)
     {
         var kind = canStart ? "StartsWith" : "ContinuesWith";

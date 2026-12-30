@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Amazon SQS transport publisher and consumer built on AWSSDK.SQS for LiteBus.</Description>
     </PropertyGroup>
 
     <ItemGroup>

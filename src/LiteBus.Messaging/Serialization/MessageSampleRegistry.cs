@@ -24,14 +24,8 @@ namespace LiteBus.Messaging;
 /// </remarks>
 internal sealed class MessageSampleRegistry : ICompositionSectionSource
 {
-    /// <summary>
-    ///     The registered samples by sampled type.
-    /// </summary>
     private readonly Dictionary<Type, SampleEntry> _samples = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageSampleRegistry" /> class.
-    /// </summary>
     public MessageSampleRegistry()
     {
     }
@@ -39,9 +33,6 @@ internal sealed class MessageSampleRegistry : ICompositionSectionSource
     /// <inheritdoc />
     public string SectionName => "message-samples";
 
-    /// <summary>
-    ///     Gets the number of registered samples.
-    /// </summary>
     public int Count => _samples.Count;
 
     /// <summary>
@@ -204,21 +195,10 @@ internal sealed class MessageSampleRegistry : ICompositionSectionSource
         };
     }
 
-    /// <summary>
-    ///     Names a type the way registrations and the snapshot identify it.
-    /// </summary>
-    /// <param name="type">The type to name.</param>
-    /// <returns>The full type name, or the type name when no full name exists.</returns>
     private static string TypeName(Type type)
     {
         return type.FullName ?? type.Name;
     }
 
-    /// <summary>
-    ///     One registered sample and the call site that registered it.
-    /// </summary>
-    /// <param name="Original">The delegate the call site registered, compared by the conflict rule.</param>
-    /// <param name="Factory">The factory answering the sample.</param>
-    /// <param name="Source">The call site that registered the sample, as file and line.</param>
     private sealed record SampleEntry(Delegate Original, Func<object?> Factory, string Source);
 }

@@ -9,7 +9,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageContractMismatchException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageContractMismatchException" /> class.
+    ///     Creates the exception for explicit registration that disagrees with the contract attribute.
     /// </summary>
     /// <param name="messageType">The CLR message type with conflicting contract metadata.</param>
     /// <param name="attributeName">The contract name declared by the attribute.</param>
@@ -32,5 +32,6 @@ public sealed class MessageContractMismatchException : Exception
     /// <summary>
     ///     Gets the CLR message type with conflicting contract metadata.
     /// </summary>
+    /// <value>The CLR message type whose attribute and registration disagree.</value>
     public Type MessageType { get; }
 }

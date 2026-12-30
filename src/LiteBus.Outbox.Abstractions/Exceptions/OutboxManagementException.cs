@@ -8,7 +8,7 @@ namespace LiteBus.Outbox.Abstractions;
 public sealed class OutboxManagementException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxManagementException" /> class.
+    ///     Creates the exception for an outbox management operation that violates operator safety rules.
     /// </summary>
     /// <param name="message">The error message that explains why the operation was rejected.</param>
     public OutboxManagementException(string message)

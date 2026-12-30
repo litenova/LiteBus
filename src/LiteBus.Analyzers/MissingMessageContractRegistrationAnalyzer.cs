@@ -26,10 +26,6 @@ public sealed class MissingMessageContractRegistrationAnalyzer : DiagnosticAnaly
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers handler registrations and contract registrations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var typeCache = new LiteBusTypeCache(context.Compilation);
@@ -55,11 +51,6 @@ public sealed class MissingMessageContractRegistrationAnalyzer : DiagnosticAnaly
             endContext => AnalyzeCompilationEnd(endContext, handlers, contracts));
     }
 
-    /// <summary>
-    ///     Adds the handler registrations declared on one type symbol.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlers">The handler registration collector.</param>
     private static void AnalyzeSymbol(SymbolAnalysisContext context, HandlerRegistrationCollector handlers)
     {
         if (context.Symbol is INamedTypeSymbol symbol)
@@ -68,11 +59,6 @@ public sealed class MissingMessageContractRegistrationAnalyzer : DiagnosticAnaly
         }
     }
 
-    /// <summary>
-    ///     Adds the contract registration performed by one invocation node.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="contracts">The contract registration collector.</param>
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, ContractRegistrationCollector contracts)
     {
         contracts.AddInvocation(

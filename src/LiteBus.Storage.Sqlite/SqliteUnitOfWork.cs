@@ -25,52 +25,28 @@ namespace LiteBus.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqliteTransactionProvider, IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     The connection factory used to open a connection for the mediation scope.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The optional DI scope services exposed to nested operations joining the ambient transaction.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
-    /// <summary>
-    ///     The active per-database write gate lease held for the duration of the unit-of-work transaction.
-    /// </summary>
     private IDisposable? _writeGate;
 
-    /// <summary>
-    ///     The active ambient SQLite transaction scope pushed for nested child scopes.
-    /// </summary>
     private SqliteAmbientTransactionScope? _ambientScope;
 
-    /// <summary>
-    ///     The active connection lease opened by <see cref="BeginAsync" />.
-    /// </summary>
     private SqliteConnectionLease? _lease;
 
-    /// <summary>
-    ///     The active <c>BEGIN IMMEDIATE</c> transaction opened by <see cref="BeginAsync" />.
-    /// </summary>
     private SqliteTransaction? _transaction;
 
-    /// <summary>
-    ///     The outer ambient SQLite transaction scope joined by a nested unit-of-work scope, or <see langword="null" />
-    ///     when this unit of work owns its own transaction.
-    /// </summary>
     private SqliteAmbientTransactionScope? _joinedAmbientScope;
 
-    /// <summary>
-    ///     Tracks whether the transaction has already been committed or rolled back.
-    /// </summary>
     private bool _completed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteUnitOfWork" /> class.
+    ///     Creates a scoped unit of work over a <c>BEGIN IMMEDIATE</c> transaction.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="serviceProvider">Optional DI scope services for the unit-of-work scope.</param>
+    /// <param name="connectionFactory">Factory that opens the unit-of-work connection.</param>
+    /// <param name="serviceProvider">Scope services published with the ambient transaction. <see langword="null" /> when the scope has none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteUnitOfWork(SqliteConnectionFactory connectionFactory, IServiceProvider? serviceProvider = null)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -79,12 +55,12 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
     }
 
     /// <summary>
-    ///     Gets the active SQLite connection when a unit-of-work transaction is open.
+    ///     Active SQLite connection while a unit-of-work transaction is open, or <see langword="null" /> when closed.
     /// </summary>
     public SqliteConnection? Connection => _joinedAmbientScope?.Connection ?? _lease?.Connection;
 
     /// <summary>
-    ///     Gets the active SQLite transaction when a unit-of-work transaction is open.
+    ///     Active SQLite transaction while a unit-of-work transaction is open, or <see langword="null" /> when closed.
     /// </summary>
     public SqliteTransaction? Transaction => _joinedAmbientScope?.Transaction ?? _transaction;
 
@@ -132,12 +108,6 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
         return BeginCoreAsync(cancellationToken);
     }
 
-    /// <summary>
-    ///     Asynchronously acquires the SQLite write gate, opens the connection, starts <c>BEGIN IMMEDIATE</c>, and
-    ///     publishes the ambient transaction scope.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel opening the unit-of-work transaction.</param>
-    /// <returns>A task that completes when the transaction has begun.</returns>
     private async Task BeginCoreAsync(CancellationToken cancellationToken)
     {
         _completed = false;
@@ -299,10 +269,6 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
         }
     }
 
-    /// <summary>
-    ///     Detaches and deactivates the active ambient transaction scope before releasing SQLite locks.
-    /// </summary>
-    /// <returns>The detached ambient transaction scope, or <see langword="null" /> when none was active.</returns>
     private SqliteAmbientTransactionScope? DetachAmbientScope()
     {
         var scope = _ambientScope;
@@ -311,10 +277,6 @@ public sealed class SqliteUnitOfWork : IUnitOfWork, IUnitOfWorkBoundary, ISqlite
         return scope;
     }
 
-    /// <summary>
-    ///     Disposes the transaction, connection lease, and write gate held by this unit of work.
-    /// </summary>
-    /// <returns>A task that completes when cleanup finishes.</returns>
     private async Task CleanupAsync()
     {
         try

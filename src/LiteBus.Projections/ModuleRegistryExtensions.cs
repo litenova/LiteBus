@@ -4,7 +4,8 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Projections;
 
 /// <summary>
-///     Provides extension methods for <see cref="IModuleRegistry" /> to register projection-related modules.
+///     Adds the projection module to a LiteBus composition through
+///     <see cref="IModuleRegistry" /> and <see cref="ILiteBusBuilder" />.
 /// </summary>
 public static class ModuleRegistryExtensions
 {
@@ -13,7 +14,20 @@ public static class ModuleRegistryExtensions
     /// </summary>
     /// <param name="builder">The package-neutral LiteBus builder.</param>
     /// <param name="builderAction">The projection registration callback.</param>
-    /// <returns>The current LiteBus builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> or <paramref name="builderAction" /> is <see langword="null" />.</exception>
+    /// <example>
+    ///     <code>
+    ///         services.AddLiteBus(builder =&gt;
+    ///         {
+    ///             builder.AddProjections(projections =&gt;
+    ///             {
+    ///                 projections.UseInMemoryStorage();
+    ///                 projections.RegisterStateless&lt;OrderPaidProjection, OrderSummary, Guid, OrderPaid&gt;("order-paid");
+    ///             });
+    ///         });
+    ///     </code>
+    /// </example>
     public static ILiteBusBuilder AddProjections(
         this ILiteBusBuilder builder,
         Action<ProjectionModuleBuilder> builderAction)
@@ -26,13 +40,13 @@ public static class ModuleRegistryExtensions
     }
 
     /// <summary>
-    ///     Registers a projection module with the specified configuration, or configures the registered one again.
+    ///     Registers a projection module with a configuration callback, or configures the registered one again.
     /// </summary>
     /// <param name="moduleRegistry">The module registry to register the projection module with.</param>
-    /// <param name="builderAction">An action to configure the projection module builder.</param>
-    /// <returns>The current <see cref="IModuleRegistry" /> instance for method chaining.</returns>
+    /// <param name="builderAction">Callback that configures the projection module builder.</param>
+    /// <returns>The same <see cref="IModuleRegistry" />, for chaining.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    ///     <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
     /// </exception>
     /// <remarks>
     ///     <see cref="ProjectionModule" /> declares <see cref="IRequires{TModule}" /> for <see cref="Messaging.MessageModule" />.
@@ -74,13 +88,13 @@ public static class ModuleRegistryExtensions
     ///     Registers a projection module with default configuration.
     /// </summary>
     /// <param name="moduleRegistry">The module registry to register the projection module with.</param>
-    /// <returns>The current <see cref="IModuleRegistry" /> instance for method chaining.</returns>
+    /// <returns>The same <see cref="IModuleRegistry" />, for chaining.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="moduleRegistry" /> is <see langword="null" />.
+    ///     <paramref name="moduleRegistry" /> is <see langword="null" />.
     /// </exception>
     /// <remarks>
-    ///     The projection storage still has to be selected inside the configuration callback; the parameterless
-    ///     overload only exists so the module shape matches the other axes.
+    ///     Projection storage still has to be selected inside the configuration callback on the
+    ///     parameterized overload. This overload registers the module with no configuration.
     /// </remarks>
     public static IModuleRegistry AddProjectionModule(this IModuleRegistry moduleRegistry)
     {

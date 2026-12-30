@@ -32,7 +32,7 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed record AuditedDeclaration : AuditDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditedDeclaration" /> class.
+    ///     Creates an audited declaration under the use-case identity <paramref name="action" />.
     /// </summary>
     /// <param name="action">The use-case identity written to the audit record.</param>
     /// <exception cref="ArgumentException">Thrown when <paramref name="action" /> is null or whitespace.</exception>

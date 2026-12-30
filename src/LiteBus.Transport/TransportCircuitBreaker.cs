@@ -11,61 +11,40 @@ namespace LiteBus.Transport;
 /// </remarks>
 public class TransportCircuitBreaker : ITransportCircuitBreaker
 {
-    /// <summary>
-    ///     Identifies a circuit that is accepting operations normally.
-    /// </summary>
     private const int ClosedState = 0;
 
-    /// <summary>
-    ///     Identifies a circuit that is rejecting operations for the configured break duration.
-    /// </summary>
     private const int OpenState = 1;
 
-    /// <summary>
-    ///     Identifies a circuit that has admitted one recovery probe and rejects sibling probes.
-    /// </summary>
     private const int HalfOpenState = 2;
 
-    /// <summary>
-    ///     Gets the circuit breaker settings.
-    /// </summary>
     private readonly TransportCircuitBreakerOptions _options;
 
-    /// <summary>
-    ///     Serializes circuit state transitions and half-open probe admission.
-    /// </summary>
     private readonly object _stateSync = new();
 
-    /// <summary>
-    ///     Gets the monotonic time source used to measure break durations.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Gets the number of consecutive failures observed while the circuit is closed.
-    /// </summary>
     private int _consecutiveFailures;
 
-    /// <summary>
-    ///     Gets the generation used to reject outcomes from operations admitted before a state transition.
-    /// </summary>
     private long _generation = 1;
 
-    /// <summary>
-    ///     Gets the monotonic timestamp recorded when the circuit most recently opened.
-    /// </summary>
     private long _openedAtTimestamp;
 
-    /// <summary>
-    ///     Gets the current closed, open, or half-open state.
-    /// </summary>
     private int _state;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportCircuitBreaker" /> class.
+    ///     Creates a circuit breaker from optional settings and a time source.
     /// </summary>
-    /// <param name="options">The circuit breaker settings.</param>
-    /// <param name="timeProvider">The monotonic time source used to measure break durations.</param>
+    /// <param name="options">
+    ///     Circuit breaker settings. When <see langword="null" />, default settings apply.
+    /// </param>
+    /// <param name="timeProvider">
+    ///     Monotonic time source used to measure break durations. When <see langword="null" />,
+    ///     <see cref="TimeProvider.System" /> applies.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The failure threshold is negative, or the break duration is not positive while the threshold is greater
+    ///     than zero.
+    /// </exception>
     public TransportCircuitBreaker(
         TransportCircuitBreakerOptions? options = null,
         TimeProvider? timeProvider = null)
@@ -206,9 +185,6 @@ public class TransportCircuitBreaker : ITransportCircuitBreaker
         }
     }
 
-    /// <summary>
-    ///     Transitions the circuit to open without extending an already-open deadline.
-    /// </summary>
     private void OpenCircuit()
     {
         _consecutiveFailures = _options.FailureThreshold;
@@ -218,10 +194,6 @@ public class TransportCircuitBreaker : ITransportCircuitBreaker
         TransportCircuitBreakerTelemetry.RecordCircuitOpened();
     }
 
-    /// <summary>
-    ///     Determines whether circuit breaker enforcement is active.
-    /// </summary>
-    /// <returns><see langword="true" /> when failures should open the circuit; otherwise, <see langword="false" />.</returns>
     private bool IsEnabled()
     {
         return _options.FailureThreshold > 0;

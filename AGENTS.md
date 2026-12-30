@@ -2,41 +2,41 @@
 
 This guide tells coding agents how to change the code in this repository. Its rules are conventions and guardrails, not fixed law.
 
-Find package inventories, registration recipes, and feature-specific detail in `site/content/docs/architecture/README.md`, `site/content/docs/architecture/dependency-graph.md`, and `site/content/docs/architecture/hosted-services.md`.
+Find package inventories, registration recipes, and feature-specific detail in `docs/reference/architecture.md` and `docs/maintainers/dependency-graph.md`.
 
 ## How agents should use this guide
 
-- Treat every section as a default, not a veto. When a task conflicts with a rule here or in `site/content/docs/`, state what the rule expects, what the task needs, and what the trade-off is.
+- Treat every section as a default, not a veto. When a task conflicts with a rule here or in `docs/`, state what the rule expects, what the task needs, and what the trade-off is.
 - Propose at least one workable path that follows the guide. When breaking a rule would serve the task better, propose that path too and justify it. When the trade-offs are close, argue against your own recommendation as well.
 - Override a rule only after the user confirms the deviation. If the user accepts a change such as a forbidden role edge, skipped docs, or a different package shape, proceed and note the exception in the change summary. Never ignore a rule without saying so.
-- Suggest a guide update when a rule no longer fits. When repeated overrides, new patterns, or outdated docs show that, recommend a concrete edit to `AGENTS.md` or to the `site/content/docs/` file that holds the rule. The user decides whether to adopt it.
+- Suggest a guide update when a rule no longer fits. When repeated overrides, new patterns, or outdated docs show that, recommend a concrete edit to `AGENTS.md` or to the `docs/` file that holds the rule. The user decides whether to adopt it.
 - Ask a short question instead of acting on a long assumption. If confirmation is unclear, ask once with options rather than blocking on strict compliance.
 
 ## XML documentation (required)
 
-Document every C# construct under `src/` with XML documentation comments (`///`), including `private` and `internal` members. This rule covers both the shipping libraries that consumers reference and the internal implementation details that agents maintain.
+Document every public and protected C# API construct under `src/` with XML documentation comments (`///`). Write XML comments for someone calling or implementing the API through IntelliSense without reading the source. Do not add ceremonial `///` comments on `private` fields, `private` members, or `internal` implementation types merely to satisfy a linter; use concise `//` comments inside implementations only for non-obvious invariants, lock ordering, or edge cases.
 
 ### What must be documented
 
 | Construct | Required tags |
 |-----------|----------------|
 | Namespace | Not required (no XML on namespace declarations) |
-| Type (`class`, `struct`, `record`, `interface`, `enum`, `delegate`) | `<summary>`; add `<remarks>` when the behavior is not obvious |
-| Public / internal / protected members | `<summary>`; `<param>` per parameter; `<returns>` when not void; `<typeparam>` per type parameter |
-| Private members | `<summary>` at minimum; add `<param>` / `<returns>` / `<typeparam>` when the member has parameters, a return value, or type parameters |
-| Private and internal fields | `<summary>` that describes the role and lifetime |
-| Explicit interface implementations | `<inheritdoc />` or an explicit `<summary>` |
-| Constructors | `<summary>`; `<param>` for each parameter |
-| Properties | `<summary>`; `<value>` when the meaning of the value is not obvious from the name |
+| Public / protected type (`class`, `struct`, `record`, `interface`, `enum`, `delegate`) | `<summary>` stating the role and key invariant; add `<remarks>` for caller-facing guarantees; add `<example>` on headline entry interfaces and builders |
+| Public / protected members | `<summary>`; `<param>` per parameter with constraints; `<returns>` when not void; `<typeparam>` per type parameter; `<exception>` for every caller-facing exception |
+| Public / protected properties | `<summary>`; `<value>` with the default value and unit on options and settings types |
+| Public / protected constructors | `<summary>`; `<param>` per parameter |
+| Explicit interface implementations | `<inheritdoc />` or an explicit `<summary>` when behavior narrows or differs |
+| Private / internal members and fields | Optional; keep `//` or `///` only where a non-obvious invariant or contract matters |
 
-### Style (match existing LiteBus packages)
+### Voice and style
 
-- Indent summary text by four spaces after the opening tag, as the current public API docs do.
-- Use `<see cref="TypeName" />` for references to types and members in this solution.
-- Use `<see langword="null" />`, `<see langword="true" />`, and `<see langword="false" />` when the text refers to those values.
-- Write summaries as complete sentences.
-- Do not document auto-generated designer or assembly attribute boilerplate.
-- Replace a member-level `//` comment with `///` when the comment documents that member. Keep `//` only for notes about the algorithm inside method bodies.
+- Match the repository prose voice: plain, literal, present-tense, active sentences. No promotional adjectives (`seamless`, `powerful`, `modern`) and no hedging (`simply`, `just`, `easily`).
+- State what the API does and enforces directly. Avoid vacuous openers such as `"Represents a..."`, `"Provides a..."`, `"Initializes a new instance of..."`, or `"Gets or sets..."` unless the phrase adds meaning.
+- Keep `<remarks>` focused on caller-facing guarantees (ordering, thread safety, lifetime, cancellation, refusal vs exception, and defaults). Put architecture essays and design history in Markdown documentation, not inside IntelliSense `<remarks>`.
+- Put usage snippets inside `<example><code>...</code></example>`, never bare `<code>` blocks inside `<remarks>`.
+- Indent summary text by four spaces after `/// ` (`///     `), matching existing LiteBus packages.
+- Use `<see cref="TypeName" />` for type and member references, `<c>...</c>` for literals or external symbols, and `<see langword="null" />`, `<see langword="true" />`, and `<see langword="false" />`.
+- Do not add file header blocks such as `// <copyright>` or license banners.
 
 ### Examples
 
@@ -48,33 +48,21 @@ Document every C# construct under `src/` with XML documentation comments (`///`)
 /// <param name="name">The stable contract name stored in persisted envelopes.</param>
 /// <param name="version">The positive contract version stored with the payload.</param>
 /// <returns>The registry so module builders can chain registrations.</returns>
+/// <exception cref="ArgumentException"><paramref name="name" /> is blank.</exception>
+/// <exception cref="ArgumentOutOfRangeException"><paramref name="version" /> is less than 1.</exception>
 IMessageContractRegistry Register<TMessage>(string name, int version = 1)
     where TMessage : notnull;
-
-/// <summary>
-///     Gets the message registry used to register handlers and message types.
-/// </summary>
-private readonly IMessageRegistry _messageRegistry;
-```
-
-```csharp
-/// <summary>
-///     Links newly discovered handler descriptors to committed message descriptors.
-/// </summary>
-/// <param name="newDescriptors">The handler descriptors to link.</param>
-private void LinkHandlersToCommittedMessages(IList<IHandlerDescriptor> newDescriptors)
 ```
 
 ### Out of scope
 
-- Unless a task explicitly says otherwise, `benchmarks/` code does not need to follow documentation rules.
-- Do not add an XML comment that restates the identifier without adding meaning. For example, `/// <summary>Gets the count.</summary>` on `Count` is acceptable, but `/// <summary>Count.</summary>` is not.
-- Do not add file header blocks such as `// <copyright>` or license banners. LiteBus uses per-member `///` documentation only.
+- Unless a task explicitly says otherwise, `benchmarks/` code does not need XML documentation.
+- Do not add an XML comment that restates the identifier without adding meaning (such as `/// <param name="cancellationToken">The cancellation token.</param>`).
 
 ### Tests and samples
 
-- Document `tests/` and `samples/` code with XML comments on public types and members in test helpers, shared fixtures, and sample host entry points. Private test methods and nested types do not need `///` unless a task says otherwise.
-- The `tests/.editorconfig` and `samples/.editorconfig` files enable StyleCop documentation warnings.
+- Document public types and members in shared test helpers (`LiteBus.Testing.*`, `LiteBus.Storage.Testing`, `LiteBus.Transport.Testing`) with XML comments. Private test methods, fixtures, and internal sample types do not need `///`.
+- The `tests/.editorconfig` and `samples/.editorconfig` files control StyleCop rules outside `src/`.
 
 ### Verification
 
@@ -84,7 +72,7 @@ After editing `src/`, run this build:
 dotnet build LiteBus.slnx
 ```
 
-`src/Directory.Build.props` references `StyleCop.Analyzers`. Fix documentation analyzer warnings (SA1600 through SA1629) before finishing a documentation task. File header rules (SA1633 and related) stay disabled. See Code style and analyzers for the full analyzer inventory on `src/`, `tests/`, and `samples/`.
+`src/Directory.Build.props` references `StyleCop.Analyzers`, and `stylecop.json` enforces documentation rules (SA1600 through SA1629) on public and protected surfaces (`documentExposedElements: true`, `documentInterfaces: true`) with private and internal documentation enforcement disabled. File header rules (SA1633 and related) stay disabled. See Code style and analyzers for the full analyzer inventory on `src/`, `tests/`, and `samples/`.
 
 ## Code style and analyzers
 
@@ -139,7 +127,7 @@ Follow these conventions during cleanup and in all new code. The `src/.editorcon
 - Prefer `params` read-only spans or arrays for convenience APIs where callers pass a small, inline list:
   - Module registration helpers such as `RegisterDiagnosticCheck`, tag lists, and module type lists.
   - Internal builder wiring that takes 2 to 5 arguments of the same type.
-- Keep `IReadOnlyList<T>` for batch and domain writer APIs, following the [API Design](site/content/docs/architecture/api-design.md) rules. This covers `AcceptBatchAsync`, `EnqueueAsync` batch entries, and parallel business data. Do not replace batch contracts with `params`.
+- Keep `IReadOnlyList<T>` for batch and domain writer APIs, following the [API Design](docs/maintainers/api-design.md) rules. This covers `AcceptBatchAsync`, `EnqueueAsync` batch entries, and parallel business data. Do not replace batch contracts with `params`.
 - When converting, use `params ReadOnlySpan<T>` or `params T[]`. Wrap to `IReadOnlyList` inside the method only at the public batch boundary, and only if needed.
 
 ### Enums
@@ -237,7 +225,7 @@ Forbidden role edges are the usual reason reviews fail. Before adding a project 
 | Consumer tooling | Analyzers and test support | Roles and packages required by the tool |
 | Aggregate | The `LiteBus` convenience package | Contract and core implementation roles only |
 
-The [Dependency Graph](site/content/docs/architecture/dependency-graph.md) lists the current package-to-role map and exact allowlist. For every `src/**/*.csproj`, `ArchitectureDependencyPolicyTests` enforces them.
+The [Dependency Graph](docs/maintainers/dependency-graph.md) lists the current package-to-role map and exact allowlist. For every `src/**/*.csproj`, `ArchitectureDependencyPolicyTests` enforces them.
 
 ### Package roles
 
@@ -288,7 +276,7 @@ Do not propose any of the following by default:
 - Do not merge inbox and outbox adapters into one package because they share similar file names.
 - Do not build a single `UseTransport(TransportKind, ...)` API backed by one assembly that references every `Transport.*` broker, because it forces unused SDKs onto consumers.
 - Do not build "Durable" or "Transport" meta-packages that bundle both axes and multiple brokers for convenience, because they repeat the forbidden kitchen-sink pattern outside the documented `LiteBus` and `Extensions.*` entry points.
-- Do not treat a high package count in `site/content/docs/architecture/dependency-graph.md` as technical debt. Treat **unwanted transitive dependencies** as the debt signal instead.
+- Do not treat a high package count in `docs/maintainers/dependency-graph.md` as technical debt. Treat **unwanted transitive dependencies** as the debt signal instead.
 
 Consolidation is in scope in these cases:
 
@@ -298,11 +286,11 @@ Consolidation is in scope in these cases:
 
 The per-module empty DI and Autofac extension shells are not consolidation candidates unless a maintainer explicitly requests their removal in a tracked packaging change.
 
-Put ergonomic aliases in documentation and samples, not in wider default dependency graphs. See the [Dependency Graph](site/content/docs/architecture/dependency-graph.md) for the living inventory.
+Put ergonomic aliases in documentation and samples, not in wider default dependency graphs. See the [Dependency Graph](docs/maintainers/dependency-graph.md) for the living inventory.
 
 ### Feature axes
 
-- Vertical domain packages (durable messaging, saga, and semantic mediators) must not reference each other or broker or ORM SDKs unless the dependency rule table in `site/content/docs/architecture/dependency-graph.md` explicitly allows it.
+- Vertical domain packages (durable messaging, saga, and semantic mediators) must not reference each other or broker or ORM SDKs unless the dependency rule table in `docs/maintainers/dependency-graph.md` explicitly allows it.
 - Horizontal platform packages (runtime and transport) must not reference vertical domain abstractions.
 - Put mapping between axes in feature bridges, not in platform core. This covers domain envelopes to wire format and store rows to contracts.
 - Messaging owns the concerns that decide how a mediation ends: authorization, validation, tenancy and refusal mapping. A feature that only observes how a mediation ended, such as auditing, lives in its own package family and reaches the pipeline through generic seams: completion handlers registered in the message registry, generic declarations through `IMessageDeclarations.Declare`, and `ICommandBatchParticipant`. `LiteBus.Messaging` and `LiteBus.Messaging.Abstractions` hold no audit type.
@@ -315,7 +303,7 @@ Keep abstractions abstract on public surfaces. Parameters, return types, propert
 
 ### API and value object design
 
-Public APIs group related parameters into semantic types named by role, not by parameter count. Match an existing suffix before inventing a new one. The [API Design](site/content/docs/architecture/api-design.md) page holds the concrete inventories, package maps, feature exemplars, CLR kind selection, and the inbox and outbox `Message` property rule. This section states the rules that apply to every axis.
+Public APIs group related parameters into semantic types named by role, not by parameter count. Match an existing suffix before inventing a new one. The [API Design](docs/maintainers/api-design.md) page holds the concrete inventories, package maps, feature exemplars, CLR kind selection, and the inbox and outbox `Message` property rule. This section states the rules that apply to every axis.
 
 #### Separate concerns by model role
 
@@ -366,7 +354,7 @@ When a command carries optional behavior, group it by concern inside `*Metadata`
 | Tenancy | unscoped or isolated tenant |
 | Routing or target | default or explicit destination (axis-specific) |
 
-Feature packages name their own value objects. Put shared cross-axis primitives in the narrowest contract role that both axes may reference. See [API Design](site/content/docs/architecture/api-design.md) for the durable-messaging application.
+Feature packages name their own value objects. Put shared cross-axis primitives in the narrowest contract role that both axes may reference. See [API Design](docs/maintainers/api-design.md) for the durable-messaging application.
 
 #### Optional data and mapping
 
@@ -416,7 +404,7 @@ One mapper per feature owns translation from command value objects to persistenc
 
 #### API alignment
 
-When you next touch an area whose surface does not match this taxonomy, align it. This covers options objects that mix invocation tuning with cancellation or strategy references, methods with three or more scalar parameters where a request record would clarify intent, and error and lease APIs that pass parallel context fields instead of a context record. The [API Design](site/content/docs/architecture/api-design.md) page tracks specific type names, CLR kind rules (`sealed record` and `sealed class` for `*HostOptions`), `*Binding` adapter types, and target shapes. Historical mappings belong in the [Migration Guides](site/content/docs/migration/README.md).
+When you next touch an area whose surface does not match this taxonomy, align it. This covers options objects that mix invocation tuning with cancellation or strategy references, methods with three or more scalar parameters where a request record would clarify intent, and error and lease APIs that pass parallel context fields instead of a context record. The [API Design](docs/maintainers/api-design.md) page tracks specific type names, CLR kind rules (`sealed record` and `sealed class` for `*HostOptions`), `*Binding` adapter types, and target shapes. Historical mappings belong in the [Migration Guides](docs/migration/README.md).
 
 ### Composite module pattern
 
@@ -436,7 +424,7 @@ A feature package layered on an axis registers a child module through the axis b
 
 - Applications must reference only the packages they compose. See Granular opt-in packages above. Never widen a package reference graph because another integration exists in the same repo.
 - Do not add convenience APIs on shared builders that add storage, transport, or other adapters to generic DI packages.
-- When an ergonomic shortcut would violate role boundaries or opt-in packaging, defer it to `site/content/docs/roadmap/README.md`.
+- When an ergonomic shortcut would violate role boundaries or opt-in packaging, defer it to `GitHub Issues`.
 
 ### Adapter rules
 
@@ -457,7 +445,7 @@ A feature package layered on an axis registers a child module through the axis b
 - Diagnostic probes implement `IDiagnosticCheck` and register through `configuration.RegisterDiagnosticCheck(Type, string)`. `AddLiteBus` exposes collected descriptors on `LiteBusHostManifest`.
 - Register manifest entries instead of wiring the host directly. Any work the generic host must run, such as startup tasks, background loops, and diagnostic probes, registers through `IModuleConfiguration` manifest methods. Core and adapter packages must not register host framework types directly.
 
-See `site/content/docs/architecture/hosted-services.md` for registration examples and feature-specific hosted types.
+See `docs/reference/architecture.md` for registration examples and feature-specific hosted types.
 
 ### Contract registration
 
@@ -477,7 +465,7 @@ See `site/content/docs/architecture/hosted-services.md` for registration example
 ## Public contract stability
 
 - Telemetry meter names, activity source names, and instrument name constants on public telemetry types are part of the consumer contract. Treat renames and removals as breaking changes.
-- When adding instruments, define names as public `const string` on the telemetry type, register meters through the matching host-adapter `*.Extensions.OpenTelemetry` package, and document new names in `site/content/docs/architecture/README.md`.
+- When adding instruments, define names as public `const string` on the telemetry type, register meters through the matching host-adapter `*.Extensions.OpenTelemetry` package, and document new names in `docs/reference/architecture.md`.
 - Builder method renames, manifest entry changes, and persisted envelope field semantics are breaking changes. Update the docs in the same change.
 - Prefer stable contract names and versions over assembly-qualified CLR names in persisted envelopes.
 
@@ -517,13 +505,13 @@ Answer these questions before adding a project:
 2. Can an existing package absorb this without a forbidden role edge?
 3. Does it need a new `*.Abstractions` package or fit an existing one?
 4. Does it need manifest registration as a startup task, background service, or diagnostic check?
-5. Does `site/content/docs/architecture/dependency-graph.md` need a new row?
-6. Does `site/content/docs/architecture/README.md` need a feature section or invariant note?
+5. Does `docs/maintainers/dependency-graph.md` need a new row?
+6. Does `docs/reference/architecture.md` need a feature section or invariant note?
 
 ## Analyzers
 
 - Ship compile-time rules in `LiteBus.Analyzers` only. Take no runtime dependency on mediator or durable packages.
-- Keep the rule inventory in `site/content/docs/reference/analyzers.md` aligned with `DiagnosticIds` (LB1001-LB1035). LB1002 and LB1006 are reserved and never shipped.
+- Keep the rule inventory in `docs/reference/analyzers.md` aligned with `DiagnosticIds` (LB1001-LB1036). LB1002 and LB1006 are reserved and never shipped.
 - LB1007 covers handled durable types that miss contract registration. Honor `RegisterFromAssembly` the same as explicit `Contracts.Register`.
 - LB1017 covers attributed durable types. Match only `IContractWriter` or `IMessageContractRegistry` `Register` invocations, not unrelated `Register<T>()` methods.
 - LB1004 must cover `AcceptAsync`, `AcceptBatchAsync`, and the `ITransactionalInbox` acceptance APIs.
@@ -563,9 +551,8 @@ Version 7.1.0 is the worked example of a minor. It added `EfCoreRelationalProvid
 Before pushing a stable tag:
 
 1. Rename the working changelog section to the version being released and check its Added, Changed, Fixed, and Breaking subsections against `git log <previous-tag>..HEAD`.
-2. Add an upgrade section for the version to the current migration guide under `site/content/docs/migration/` when the changelog has a Breaking entry.
-3. Set `latestRelease` in `site/src/lib/site.ts`.
-4. Merge to `main`, wait for the `CI result` gate, including `Consumer Smoke`, on the merge commit, then push the tag from that commit.
+2. Add an upgrade section for the version to the current migration guide under `docs/migration/` when the changelog has a Breaking entry.
+3. Merge to `main`, wait for the `CI result` gate, including `Consumer Smoke`, on the merge commit, then push the tag from that commit. (`Litenova-Solutions/Sites` derives `latestRelease` from `Changelog.md` automatically when rebuilding `litebus.io`.)
 
 ## Testing
 
@@ -575,29 +562,17 @@ Before pushing a stable tag:
 - When fixing manifest ordering, diagnostic registration, telemetry recording, or composite module child expansion, add regression tests.
 - Do not assert on what a fixed delay lets happen. A test that sleeps 150 ms and expects two 20 ms ticks fails on a loaded runner. Wait on a `TaskCompletionSource` that the code under test completes, with a generous timeout, and keep fixed delays only for proving that something did not happen.
 - Put store behavior in the shared contract tests (`tests/LiteBus.Storage.Testing`) so every provider proves it, rather than in one provider's test class. The MySQL suites run on Oracle's `MySql.EntityFrameworkCore`, because Pomelo has no EF Core 10 release.
-- Run the consumer smoke application locally when changing a dependency version or a storage code path that binds to an SDK at runtime. [Consumer Smoke Test](site/content/docs/testing/integration-tests.md#consumer-smoke-test) gives the commands.
+- Run the consumer smoke application locally when changing a dependency version or a storage code path that binds to an SDK at runtime. [Consumer Smoke Test](docs/maintainers/integration-tests.md#consumer-smoke-test) gives the commands.
 
 ## Documentation
 
-- Docs move with API changes. When adding, renaming, or removing public builder methods, contracts, manifest entries, metric names, or registration patterns, update the matching section in `site/content/docs/` in the same change. This is usually `site/content/docs/architecture/README.md`, `site/content/docs/architecture/api-design.md`, `site/content/docs/architecture/hosted-services.md`, or a feature guide, and `site/content/docs/roadmap/README.md` when scope shifts.
+- Docs move with API changes. When adding, renaming, or removing public builder methods, contracts, manifest entries, metric names, or registration patterns, update the matching section in `docs/` in the same change. This is usually `docs/reference/architecture.md`, `docs/maintainers/api-design.md`, or a feature guide, and `GitHub Issues` when scope shifts.
 - Document application-owned integration such as health endpoints, schema probes, and export sinks as recipes. Ship framework-neutral contracts and stable telemetry names in libraries.
-- Keep `site/content/docs/architecture/hosted-services.md` and `site/content/docs/architecture/README.md` aligned with the manifest model: `IStartupTask`, `IBackgroundService`, `IDiagnosticCheck`, and `LiteBusHostManifest`.
-- Keep `site/content/docs/architecture/dependency-graph.md` as the living package inventory and dependency rule reference.
-- The documentation is also served as plain text for agents. `/llms.txt`, `/llms-full.txt`, and a `.md` endpoint per page are generated from the same Markdown and the same page tree that the navigation uses, so a page added to a `meta.json` reaches them with no separate edit. Titles and descriptions are derived from each page's prose, so a page that opens with neither an intro paragraph, a `Summary` metadata field, nor a `## Summary` section reaches the index with no note and fails `site/scripts/check-site.mjs`. The hand-written parts, the summary and the `Start Here` list, are in `site/src/lib/llms.ts`. `site/README.md` documents the endpoints.
-- The site documents the branch it is built from. There are no versioned documentation snapshots. `site/content/docs/` is the one documentation set, served at `/docs`. Cutting a release updates `latestRelease` in `site/src/lib/site.ts`. Old `/v7/` documentation links redirect to the same path without the prefix.
-
-### Docs site design rules
-
-These rules keep the docs site in `site/` from drifting back to generic defaults. Each one came from the 7.2 review against `googlechrome/modern-web-guidance` and the ui-unslop checklist.
-
-- **Follow the system colour scheme.** The site renders the visitor's `prefers-color-scheme` by default. The header toggle overrides it and can return to the system scheme. It keeps `<meta name="color-scheme">` and the CSS `color-scheme` property in sync from the inline script in `site/src/layouts/Base.astro` before first paint.
-- **Measure contrast, never estimate it.** Every text colour meets WCAG 2.2 AA against its background in both schemes: 4.5:1 for body text, 3:1 for large text and focus rings. Muted text on the editor surfaces is the pair most likely to fail.
-- **Keep the editor concept as the maintainer designed it.** The home page keeps its version chip above the headline, the Target, Language and License facts, the `//` section labels, the hero glow and grid, and the key hints on call-to-action rows. The maintainer chose these in 7.2 after reviewing a version without them. Do not remove them as generic decoration, and do not add new decorative elements without the maintainer's agreement.
-- **Size targets for touch.** Pointer targets are at least 24 by 24 pixels, and 44 by 44 at phone width, except inline links inside sentences.
-- **Respect reduced motion.** Under `prefers-reduced-motion: reduce`, nothing slides, types or loops, and every animation ends in its final state.
-- **Avoid unparsed CSS.** Do not put a selector the build's CSS parser rejects, such as `:target-current`, into the stylesheet. Keep the class fallback that the script sets.
-- **Verify in a browser.** After a site change, run `pnpm --dir site typecheck`, `build` and `check`. Then measure the changed pages at 320, 390, 1440 and 2560 pixels in light and dark schemes.
+- Keep `docs/reference/architecture.md` aligned with the manifest model: `IStartupTask`, `IBackgroundService`, `IDiagnosticCheck`, and `LiteBusHostManifest`.
+- Keep `docs/maintainers/dependency-graph.md` as the living package inventory and dependency rule reference.
+- The documentation website (`https://litebus.io`) is built in the private `Litenova-Solutions/Sites` monorepo (`apps/litebus`) from the consumer Markdown under `docs/` (`docs/meta.json` navigation, excluding `docs/maintainers/`, `docs/archive/`, and `docs/CONTEXT.md`), `Changelog.md`, and `assets/`. `/llms.txt`, `/llms-full.txt`, and `.md` page endpoints are generated there from the same source tree. Titles and descriptions are derived from each page's frontmatter or opening prose (`Intro` / `Summary`), so keep every consumer page's frontmatter and summary complete.
+- The site documents the branch it is built from. There are no versioned documentation snapshots; `docs/` is the single consumer documentation set served at `/docs`.
 
 ## Evolving this guide
 
-These instructions and `site/content/docs/` should reflect how the codebase is built. Agents and maintainers may change any rule when the project direction shifts. Propose amendments in the same PR or conversation as the code change that motivates them, so guidance and implementation stay aligned.
+These instructions and `docs/` should reflect how the codebase is built. Agents and maintainers may change any rule when the project direction shifts. Propose amendments in the same PR or conversation as the code change that motivates them, so guidance and implementation stay aligned.

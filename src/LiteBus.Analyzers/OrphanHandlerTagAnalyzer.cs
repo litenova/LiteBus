@@ -28,10 +28,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers referenced tags and tagged handler declarations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var knownSymbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -80,11 +76,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
             endContext => AnalyzeCompilationEnd(endContext, tagCollector, occurrences));
     }
 
-    /// <summary>
-    ///     Collects referenced tags from one assignment node.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="tags">The tag collection to populate.</param>
     private static void AnalyzeAssignment(SyntaxNodeAnalysisContext context, TagReferenceCollector tags)
     {
         TagReferenceAnalysis.CollectTagsFromAssignment(
@@ -94,11 +85,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
             context.CancellationToken);
     }
 
-    /// <summary>
-    ///     Collects referenced tags from one object creation node.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="tags">The tag collection to populate.</param>
     private static void AnalyzeObjectCreation(SyntaxNodeAnalysisContext context, TagReferenceCollector tags)
     {
         TagReferenceAnalysis.CollectTagsFromObjectCreation(
@@ -108,11 +94,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
             context.CancellationToken);
     }
 
-    /// <summary>
-    ///     Collects referenced tags from one invocation node.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="tags">The tag collection to populate.</param>
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, TagReferenceCollector tags)
     {
         TagReferenceAnalysis.CollectTagsFromInvocation(
@@ -178,12 +159,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
         occurrences.TryAdd(symbol, new TagHandlerOccurrence(symbol.Name, location, tags));
     }
 
-    /// <summary>
-    ///     Reports the handler tags that no mediation filter referenced.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="tags">The collected referenced tags.</param>
-    /// <param name="occurrences">The collected handler occurrences, deduplicated by symbol.</param>
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
         TagReferenceCollector tags,
@@ -218,11 +193,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Determines whether the symbol carries a handler tag attribute.
-    /// </summary>
-    /// <param name="symbol">The handler type symbol.</param>
-    /// <returns><see langword="true" /> when the symbol carries a handler tag attribute; otherwise, <see langword="false" />.</returns>
     private static bool HasHandlerTagAttribute(INamedTypeSymbol symbol)
     {
         foreach (var attribute in symbol.GetAttributes())
@@ -236,11 +206,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Gets the handler tags declared on the symbol in attribute and argument order.
-    /// </summary>
-    /// <param name="symbol">The handler type symbol.</param>
-    /// <returns>The handler tags in report order.</returns>
     private static ImmutableArray<string> GetHandlerTags(INamedTypeSymbol symbol)
     {
         var builder = ImmutableArray.CreateBuilder<string>();
@@ -276,11 +241,6 @@ public sealed class OrphanHandlerTagAnalyzer : DiagnosticAnalyzer
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Determines whether the attribute type is a handler tag attribute.
-    /// </summary>
-    /// <param name="attributeClass">The attribute class symbol.</param>
-    /// <returns><see langword="true" /> when the attribute declares handler tags.</returns>
     private static bool IsHandlerTagAttribute(INamedTypeSymbol? attributeClass)
     {
         while (attributeClass is not null)

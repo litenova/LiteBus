@@ -7,9 +7,6 @@ namespace LiteBus.Inbox;
 /// </summary>
 internal static class InboxCommandMessageGuard
 {
-    /// <summary>
-    ///     The full name of the generic command-with-result interface used for reflection-based detection.
-    /// </summary>
     private const string CommandWithResultInterfaceFullName = "LiteBus.Commands.Abstractions.ICommand`1";
 
     /// <summary>

@@ -17,51 +17,20 @@ namespace LiteBus.Inbox;
 /// </summary>
 internal sealed class InboxPipelinedMessageProcessorOperations : IPipelinedMessageProcessorOperations<InboxEnvelope, InboxProcessorOptions>
 {
-    /// <summary>
-    ///     Gets the time provider used for retry timestamps during dispatch.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the dispatcher used to execute each leased envelope.
-    /// </summary>
     private readonly IInboxDispatcher _dispatcher;
 
-    /// <summary>
-    ///     Gets the optional scope factory used to resolve scoped handlers per message.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory? _dispatchScopeFactory;
 
-    /// <summary>
-    ///     Gets the processor envelope hooks invoked around dispatch.
-    /// </summary>
     private readonly IReadOnlyList<IProcessorEnvelopeHook> _hooks;
 
-    /// <summary>
-    ///     Gets the lease store used to claim envelopes during processing.
-    /// </summary>
     private readonly IInboxLeaseStore _leaseStore;
 
-    /// <summary>
-    ///     Gets the logger used for dispatch failure diagnostics.
-    /// </summary>
     private readonly ILogger _logger;
 
-    /// <summary>
-    ///     Gets the state writer used to persist terminal envelope transitions.
-    /// </summary>
     private readonly IInboxStateWriter _stateWriter;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxPipelinedMessageProcessorOperations" /> class.
-    /// </summary>
-    /// <param name="leaseStore">The lease store used to claim envelopes during processing.</param>
-    /// <param name="stateWriter">The state writer used to persist terminal envelope transitions.</param>
-    /// <param name="dispatcher">The dispatcher used to execute each leased envelope.</param>
-    /// <param name="clock">The time provider used for retry timestamps during dispatch.</param>
-    /// <param name="hooks">The processor envelope hooks invoked around dispatch.</param>
-    /// <param name="logger">The logger used for dispatch failure diagnostics.</param>
-    /// <param name="dispatchScopeFactory">The optional scope factory used to resolve scoped handlers per message.</param>
     public InboxPipelinedMessageProcessorOperations(
         IInboxLeaseStore leaseStore,
         IInboxStateWriter stateWriter,

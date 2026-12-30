@@ -13,9 +13,9 @@ namespace LiteBus.Auditing.Checkpoints;
 public sealed class CheckpointPublishHostOptions
 {
     /// <summary>
-    ///     Gets or sets a value indicating whether the checkpoint publish and cut loop runs in this host.
+    ///     Whether the checkpoint publish and cut loop runs in this host.
     /// </summary>
-    /// <value>The default is <see langword="true" />.</value>
+    /// <value><see langword="true" /> by default.</value>
     /// <remarks>
     ///     Turn it off in every host but one when several hosts compose the same modules, such as a web host and a
     ///     worker host, so the time-based cutter and the publish retrier run once. Explicit cuts, expiry and
@@ -39,26 +39,26 @@ public sealed class CheckpointPublishHostOptions
     public static readonly TimeSpan DefaultMaxRetryDelay = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    ///     Gets or sets the delay between passes that succeed. Must be positive.
+    ///     The delay between passes that succeed. Must be positive.
     /// </summary>
     /// <value>
-    ///     The default is <see cref="DefaultPollInterval" />.
+    ///     Default is <see cref="DefaultPollInterval" /> (1 minute).
     /// </value>
     public TimeSpan PollInterval { get; set; } = DefaultPollInterval;
 
     /// <summary>
-    ///     Gets or sets the delay after the first failed pass, doubled after each further failure. Must be positive.
+    ///     The delay after the first failed pass, doubled after each further failure. Must be positive.
     /// </summary>
     /// <value>
-    ///     The default is <see cref="DefaultInitialRetryDelay" />.
+    ///     Default is <see cref="DefaultInitialRetryDelay" /> (5 seconds).
     /// </value>
     public TimeSpan InitialRetryDelay { get; set; } = DefaultInitialRetryDelay;
 
     /// <summary>
-    ///     Gets or sets the longest delay between failed passes. Must be positive.
+    ///     The longest delay between failed passes. Must be positive.
     /// </summary>
     /// <value>
-    ///     The default is <see cref="DefaultMaxRetryDelay" />.
+    ///     Default is <see cref="DefaultMaxRetryDelay" /> (5 minutes).
     /// </value>
     public TimeSpan MaxRetryDelay { get; set; } = DefaultMaxRetryDelay;
 

@@ -3,7 +3,7 @@ using System;
 namespace LiteBus.Messaging.Abstractions.Authorization;
 
 /// <summary>
-///     The input one authorization policy evaluation reads: the message, who the mediation runs for, and where to resolve ports from.
+///     Carries the message, identity, services, clock, and handled instant one authorization policy evaluation reads.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -24,13 +24,17 @@ namespace LiteBus.Messaging.Abstractions.Authorization;
 public sealed record AuthorizationContext : MessageEvaluationContext
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizationContext" /> class.
+    ///     Creates an authorization context for one evaluation.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
     /// <param name="messageType">The runtime type of the message being mediated.</param>
     /// <param name="identity">Who the mediation runs for: the calling principal and the tenant the work belongs to.</param>
     /// <param name="services">The dispatch scope the evaluation resolves ports such as <see cref="IPermissionLookup" /> from.</param>
     /// <param name="handledAt">The instant the mediation started, read once from the configured time provider.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message" />, <paramref name="messageType" />, <paramref name="identity" />, or
+    ///     <paramref name="services" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     The clock defaults to <see cref="TimeProvider.System" />. Use the overload that takes a clock when the
     ///     mediation runs on a configured time provider.
@@ -50,7 +54,7 @@ public sealed record AuthorizationContext : MessageEvaluationContext
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizationContext" /> class.
+    ///     Creates an authorization context over the given clock.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
     /// <param name="messageType">The runtime type of the message being mediated.</param>
@@ -58,6 +62,10 @@ public sealed record AuthorizationContext : MessageEvaluationContext
     /// <param name="services">The dispatch scope the evaluation resolves ports such as <see cref="IPermissionLookup" /> from.</param>
     /// <param name="clock">The time provider the evaluation reads the current instant from.</param>
     /// <param name="handledAt">The instant the mediation started, read once from the configured time provider.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message" />, <paramref name="messageType" />, <paramref name="identity" />, <paramref name="services" />, or
+    ///     <paramref name="clock" /> is <see langword="null" />.
+    /// </exception>
     public AuthorizationContext(
         object message,
         Type messageType,
@@ -79,6 +87,7 @@ public sealed record AuthorizationContext : MessageEvaluationContext
     /// </summary>
     /// <param name="context">The evaluation context that carries the message, identity, services, clock, and instant.</param>
     /// <returns>The authorization context that carries the same values.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
     public static AuthorizationContext From(MessageEvaluationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

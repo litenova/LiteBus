@@ -29,32 +29,22 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContext>
     where TContext : DbContext
 {
-    /// <summary>
-    ///     Gets the database context that owns the ambient transaction for staged envelopes.
-    /// </summary>
     private readonly TContext _dbContext;
 
-    /// <summary>
-    ///     Gets the factory used to create envelopes before interceptor staging.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
-    /// <summary>
-    ///     Gets the interceptor that queues envelopes until the next <c>SaveChanges</c> call.
-    /// </summary>
     private readonly LiteBusOutboxSaveChangesInterceptor _interceptor;
 
-    /// <summary>
-    ///     Gets the shared enqueue pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransactionalOutbox{TContext}" /> class.
+    ///     Creates a transactional outbox that stages envelopes for <paramref name="dbContext" /> through
+    ///     <paramref name="interceptor" />.
     /// </summary>
     /// <param name="interceptor">The interceptor that stages envelopes for the active context.</param>
     /// <param name="dbContext">The database context that owns the ambient transaction.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before interceptor staging.</param>
+    /// <param name="envelopeFactory">The factory that creates envelopes before interceptor staging.</param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public TransactionalOutbox(
         LiteBusOutboxSaveChangesInterceptor interceptor,
         TContext dbContext,
@@ -105,12 +95,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Resolves a batch before adding any new envelopes to the interceptor pending queue.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue batch.</param>
-    /// <param name="cancellationToken">The token used to cancel existing-row lookups.</param>
-    /// <returns>The staged or existing envelope outcome for every batch item.</returns>
     private async Task<IReadOnlyList<OutboxAppendResult>> StageBatchAsync(
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -163,7 +147,7 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
     ///     Stages one envelope through the save-changes interceptor or returns an existing row for duplicate submissions.
     /// </summary>
     /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
+    /// <param name="cancellationToken">Cancels the existing-row lookup before completion.</param>
     /// <returns>The staged or existing envelope with its enqueue outcome.</returns>
     /// <remarks>
     ///     Strict conflict mode resolves known duplicates here and throws for conflicting content; only concurrent races
@@ -201,10 +185,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         }
     }
 
-    /// <summary>
-    ///     Reports newly staged envelopes to the factory so it records the immediate ones for dispatch after the commit.
-    /// </summary>
-    /// <param name="staged">The staged or existing envelope outcome for every batch item.</param>
     private void RecordStagedImmediateEnvelopes(OutboxAppendResult[] staged)
     {
         for (var index = 0; index < staged.Length; index++)
@@ -218,10 +198,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         }
     }
 
-    /// <summary>
-    ///     Reports one newly staged envelope to the factory so it records it when marked for immediate dispatch.
-    /// </summary>
-    /// <param name="envelopeId">The staged envelope identifier.</param>
     private void RecordStagedImmediateEnvelope(Guid envelopeId)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
@@ -230,10 +206,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark recorded for one newly created envelope identifier.
-    /// </summary>
-    /// <param name="envelopeId">The newly created envelope identifier whose mark is discarded.</param>
     private void DiscardImmediateEnvelopeMark(Guid envelopeId)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
@@ -242,10 +214,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
     private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
@@ -257,13 +225,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         }
     }
 
-    /// <summary>
-    ///     Finds an existing outbox row matching the attempted message identifier or tenant-scoped idempotency key.
-    /// </summary>
-    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
-    /// <param name="pendingBatch">New envelopes resolved earlier in the current batch, when resolving a batch.</param>
-    /// <returns>The existing envelope when one is already tracked or persisted; otherwise <see langword="null" />.</returns>
     private async Task<OutboxEnvelope?> FindExistingAsync(
         OutboxEnvelope envelope,
         CancellationToken cancellationToken,
@@ -316,12 +277,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         return tracked is null ? null : ToEnvelope(tracked);
     }
 
-    /// <summary>
-    ///     Finds an envelope already resolved for the current batch before that batch reaches the interceptor.
-    /// </summary>
-    /// <param name="pending">The new envelopes resolved earlier in the current batch.</param>
-    /// <param name="envelope">The envelope being resolved.</param>
-    /// <returns>The matching batch envelope, or <see langword="null" /> when no match exists.</returns>
     private static OutboxEnvelope? FindPendingBatchMatch(
         IReadOnlyList<OutboxEnvelope> pending,
         OutboxEnvelope envelope)
@@ -335,12 +290,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
             EfCoreIdempotencyResolution.NormalizeTenantId(candidate.TenantId) == normalizedTenantId);
     }
 
-    /// <summary>
-    ///     Finds a tracked outbox row matching the attempted message identifier or tenant-scoped idempotency key.
-    /// </summary>
-    /// <param name="outboxDbContext">The outbox database context bound to the current scope.</param>
-    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <returns>The tracked entity when one matches; otherwise <see langword="null" />.</returns>
     private static OutboxMessageEntity? FindLocalMatch(IOutboxDbContext outboxDbContext, OutboxEnvelope envelope)
     {
         var normalizedTenantId = EfCoreIdempotencyResolution.NormalizeTenantId(envelope.TenantId);
@@ -352,11 +301,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
             EfCoreIdempotencyResolution.NormalizeTenantId(message.TenantId) == normalizedTenantId);
     }
 
-    /// <summary>
-    ///     Maps a persistence entity to an outbox envelope.
-    /// </summary>
-    /// <param name="entity">The tracked or queried outbox entity.</param>
-    /// <returns>The mapped outbox envelope.</returns>
     private static OutboxEnvelope ToEnvelope(OutboxMessageEntity entity)
     {
         return new OutboxEnvelope
@@ -410,11 +354,6 @@ public sealed class TransactionalOutbox<TContext> : ITransactionalOutbox<TContex
         }
     }
 
-    /// <summary>
-    ///     Throws when a strict submission differs from the envelope already staged or stored for its identifier.
-    /// </summary>
-    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="existing">The staged or stored envelope that caused the conflict.</param>
     private static void ThrowIfStrictConflict(OutboxEnvelope envelope, OutboxEnvelope existing)
     {
         if (envelope.IdempotencyConflictMode != IdempotencyConflictMode.Strict)

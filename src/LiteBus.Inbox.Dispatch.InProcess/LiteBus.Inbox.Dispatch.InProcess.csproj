@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>In-process command mediator dispatcher for leased LiteBus inbox commands without an external broker.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\LiteBus.Commands.Abstractions\LiteBus.Commands.Abstractions.csproj"/>
         <ProjectReference Include="..\LiteBus.Commands\LiteBus.Commands.csproj"/>

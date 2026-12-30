@@ -1,20 +1,22 @@
 namespace LiteBus.Transport;
 
 /// <summary>
-///     Identifies one operation admitted by a transport circuit breaker.
+///     Records admission of one operation by a transport circuit breaker.
 /// </summary>
 /// <remarks>
-///     Callers obtain permits from <see cref="ITransportCircuitBreaker.AcquirePermit" /> and return the same value when
-///     recording the operation outcome. The generation is intentionally opaque so stale completions cannot mutate a
+///     Callers obtain a permit from <see cref="ITransportCircuitBreaker.AcquirePermit" /> and return the same value
+///     when recording the operation outcome. The generation stays opaque, so a stale completion cannot mutate a
 ///     newer open or half-open state.
 /// </remarks>
 public readonly struct TransportCircuitBreakerPermit
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportCircuitBreakerPermit" /> struct.
+    ///     Creates a permit for a circuit generation and recovery probe admission.
     /// </summary>
-    /// <param name="generation">The circuit generation that admitted the operation.</param>
-    /// <param name="isRecoveryProbe">Whether the operation is the single half-open recovery probe.</param>
+    /// <param name="generation">Circuit generation that admitted the operation.</param>
+    /// <param name="isRecoveryProbe">
+    ///     <see langword="true" /> when the operation is the single half-open recovery probe.
+    /// </param>
     internal TransportCircuitBreakerPermit(long generation, bool isRecoveryProbe)
     {
         Generation = generation;
@@ -22,12 +24,12 @@ public readonly struct TransportCircuitBreakerPermit
     }
 
     /// <summary>
-    ///     Gets the circuit generation that admitted the operation.
+    ///     Circuit generation that admitted the operation.
     /// </summary>
     internal long Generation { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether the operation is the single half-open recovery probe.
+    ///     Whether the operation is the single half-open recovery probe.
     /// </summary>
     internal bool IsRecoveryProbe { get; }
 }

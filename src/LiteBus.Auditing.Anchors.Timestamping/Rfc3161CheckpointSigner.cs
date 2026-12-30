@@ -40,60 +40,31 @@ namespace LiteBus.Auditing.Anchors.Timestamping;
 public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
 {
     /// <summary>
-    ///     The scheme an <see cref="AuditCheckpointSignature" /> carries when its value is an RFC 3161 time-stamp
-    ///     token. Stored on checkpoints, so it is part of the persisted contract.
+    ///     Scheme an <see cref="AuditCheckpointSignature" /> carries when its value is an RFC 3161 time-stamp token.
+    ///     Stored on checkpoints, so it is part of the persisted contract.
     /// </summary>
     public const string SignatureScheme = "rfc3161";
 
-    /// <summary>
-    ///     The media type of an RFC 3161 timestamp query posted to the authority.
-    /// </summary>
     private const string TimestampQueryMediaType = "application/timestamp-query";
 
-    /// <summary>
-    ///     How many random bytes the request nonce holds.
-    /// </summary>
     private const int NonceSizeInBytes = 8;
 
-    /// <summary>
-    ///     The authority and token settings. Held for the life of the signer.
-    /// </summary>
     private readonly Rfc3161TimestampOptions _options;
 
-    /// <summary>
-    ///     The client timestamp queries are posted with. Held for the life of the signer.
-    /// </summary>
     private readonly HttpClient _httpClient;
 
-    /// <summary>
-    ///     The pinned authority certificates, copied at construction. Empty when any valid signer is accepted.
-    /// </summary>
     private readonly X509Certificate2[] _trustedSignerCertificates;
 
-    /// <summary>
-    ///     The pinned certificates as token verification candidates, or <see langword="null" /> when nothing is
-    ///     pinned. Held for the life of the signer.
-    /// </summary>
     private readonly X509Certificate2Collection? _extraCandidates;
 
-    /// <summary>
-    ///     The logger timestamp events are written to, or <see langword="null" /> for none. Held for the life of
-    ///     the signer.
-    /// </summary>
     private readonly ILogger<Rfc3161CheckpointSigner>? _logger;
 
-    /// <summary>
-    ///     Gets a value indicating whether the signer created the HTTP client and disposes it.
-    /// </summary>
     private readonly bool _ownsHttpClient;
 
-    /// <summary>
-    ///     Gets a value indicating whether the signer has been disposed. Zero while the signer is live.
-    /// </summary>
     private int _disposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Rfc3161CheckpointSigner" /> class.
+    ///     Creates a signer that time-stamps audit checkpoints with RFC 3161 tokens from the configured authority.
     /// </summary>
     /// <param name="options">The time-stamping authority and token settings.</param>
     /// <param name="httpClient">
@@ -174,6 +145,12 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
+    /// <exception cref="ObjectDisposedException">The signer has been disposed.</exception>
+    /// <exception cref="Rfc3161TimestampException">
+    ///     The checkpoint carries no usable hash, the authority cannot be reached or answers with an error, or the
+    ///     authority response cannot be combined with the request.
+    /// </exception>
     public async ValueTask<AuditCheckpointSignature> SignAsync(
         AuditCheckpoint checkpoint,
         CancellationToken cancellationToken)
@@ -259,6 +236,11 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    ///     Verification makes no network call and never throws for a missing or unusable token: those cases return
+    ///     <see langword="false" />.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
     public ValueTask<bool> VerifyAsync(AuditCheckpoint checkpoint, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
@@ -376,13 +358,6 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
         return ValueTask.FromResult(true);
     }
 
-    /// <summary>
-    ///     Posts a timestamp query to the authority and reads the raw response bytes.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint the query time-stamps, named when the exchange fails.</param>
-    /// <param name="requestBytes">The DER-encoded timestamp query.</param>
-    /// <param name="cancellationToken">The token used to cancel the exchange.</param>
-    /// <returns>The raw timestamp response bytes.</returns>
     private async Task<byte[]> PostQueryAsync(
         AuditCheckpoint checkpoint,
         byte[] requestBytes,
@@ -426,14 +401,6 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Finds the timestamp signature on a checkpoint, in either signature slot.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint to search.</param>
-    /// <returns>
-    ///     The first <see cref="SignatureScheme" /> signature, or <see langword="null" /> when the checkpoint
-    ///     carries none.
-    /// </returns>
     private static AuditCheckpointSignature? FindTimestampSignature(AuditCheckpoint checkpoint)
     {
         foreach (var signature in checkpoint.Signatures)
@@ -454,14 +421,6 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
         return null;
     }
 
-    /// <summary>
-    ///     Decides whether a token signer is one of the pinned authority certificates.
-    /// </summary>
-    /// <param name="signerCertificate">The certificate that signed the token.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the signer matches a pinned certificate byte for byte; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private bool IsTrustedSigner(X509Certificate2 signerCertificate)
     {
         foreach (var pinned in _trustedSignerCertificates)
@@ -475,11 +434,6 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
         return false;
     }
 
-    /// <summary>
-    ///     Reads the checkpoint hash as the digest bytes the authority time-stamps.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint whose hash is read.</param>
-    /// <returns>The checkpoint hash bytes.</returns>
     private static byte[] ParseCheckpointHash(AuditCheckpoint checkpoint)
     {
         if (checkpoint.Hash.Length == 0)
@@ -497,11 +451,6 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Reports an unusable timestamp signature to the logger, when one is configured.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint that carries the signature.</param>
-    /// <param name="reason">Why the signature cannot prove the checkpoint hash.</param>
     private void ReportInvalid(AuditCheckpoint checkpoint, string reason)
     {
         if (_logger is not null)
@@ -514,25 +463,12 @@ public sealed class Rfc3161CheckpointSigner : ICheckpointSigner, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Builds the exception a failed timestamp exchange throws.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint that could not be time-stamped.</param>
-    /// <param name="reason">Why the exchange failed.</param>
-    /// <returns>The exception describing the failed exchange.</returns>
     private static Rfc3161TimestampException TimestampFailed(AuditCheckpoint checkpoint, string reason)
     {
         return new Rfc3161TimestampException(
             $"Checkpoint {checkpoint.Sequence} of segment '{checkpoint.Segment}' cannot be time-stamped: {reason}.");
     }
 
-    /// <summary>
-    ///     Builds the exception a failed timestamp exchange throws, keeping the transport or protocol cause.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint that could not be time-stamped.</param>
-    /// <param name="reason">Why the exchange failed.</param>
-    /// <param name="innerException">The transport or protocol exception the exchange failed with.</param>
-    /// <returns>The exception describing the failed exchange.</returns>
     private static Rfc3161TimestampException TimestampFailed(
         AuditCheckpoint checkpoint,
         string reason,

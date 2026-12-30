@@ -21,20 +21,10 @@ namespace LiteBus.Messaging;
 /// </remarks>
 public sealed class RootMediationScope : IDisposable
 {
-    /// <summary>
-    ///     The execution context that was current before this scope began.
-    /// </summary>
     private readonly IExecutionContext? _previousContext;
 
-    /// <summary>
-    ///     Indicates whether this scope has already been disposed.
-    /// </summary>
     private bool _disposed;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RootMediationScope" /> class.
-    /// </summary>
-    /// <param name="previousContext">The execution context that was current before this scope began.</param>
     private RootMediationScope(IExecutionContext? previousContext)
     {
         _previousContext = previousContext;

@@ -3,8 +3,7 @@ using System;
 namespace LiteBus.Messaging.Abstractions.Authorization;
 
 /// <summary>
-///     The outcome of one authorization policy evaluation: the message may proceed, it is denied, or evaluation
-///     failed with a fault.
+///     Ends one authorization policy evaluation as an allow, a denial, or a fault.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,7 +20,7 @@ namespace LiteBus.Messaging.Abstractions.Authorization;
 public abstract record PolicyResult
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PolicyResult" /> class.
+    ///     Creates the base policy result.
     /// </summary>
     /// <remarks>
     ///     Internal so an evaluation can only end as <see cref="PolicyAllow" />, <see cref="PolicyDeny" />, or
@@ -32,7 +31,7 @@ public abstract record PolicyResult
     }
 
     /// <summary>
-    ///     Gets the result that permits the message to proceed.
+    ///     The result that permits the message to proceed.
     /// </summary>
     public static PolicyAllow Allow { get; } = new PolicyAllow();
 

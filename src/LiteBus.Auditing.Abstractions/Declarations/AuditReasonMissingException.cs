@@ -9,8 +9,7 @@ namespace LiteBus.Auditing.Abstractions;
 /// <remarks>
 ///     <para>
 ///         This is a data problem in one mediation, not a composition error, which is why it does not derive from
-///         <c>LiteBusConfigurationException</c>. It used to, and that made an application catching configuration
-///         faults at startup catch a per-message fault at runtime instead.
+///         <c>LiteBusConfigurationException</c>.
 ///     </para>
 ///     <para>
 ///         It is raised from the completion stage at <see cref="HandlerPriorities.Observability" />, which is before
@@ -24,7 +23,8 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed class AuditReasonMissingException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditReasonMissingException" /> class.
+    ///     Creates a missing-reason exception for <paramref name="action" /> mediated as
+    ///     <paramref name="messageType" /> without a reason.
     /// </summary>
     /// <param name="action">The audit action that declares a reason is required.</param>
     /// <param name="messageType">The message whose handler supplied no reason.</param>
@@ -46,12 +46,6 @@ public sealed class AuditReasonMissingException : Exception
     /// </summary>
     public Type MessageType { get; }
 
-    /// <summary>
-    ///     Builds the exception message, naming the action, the message, and both ways out.
-    /// </summary>
-    /// <param name="action">The audit action that declares a reason is required.</param>
-    /// <param name="messageType">The message whose handler supplied no reason.</param>
-    /// <returns>The exception message.</returns>
     private static string BuildMessage(string action, Type messageType)
     {
         ArgumentNullException.ThrowIfNull(messageType);

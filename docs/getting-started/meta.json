@@ -1,0 +1,10 @@
+{
+    "title": "Getting Started",
+    "pages": [
+        "README",
+        "aspnetcore-efcore-outbox",
+        "from-mediatr",
+        "sample-application",
+        "cheat-sheet"
+    ]
+}

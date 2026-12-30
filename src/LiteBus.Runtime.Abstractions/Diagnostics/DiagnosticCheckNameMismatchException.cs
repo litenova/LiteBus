@@ -8,13 +8,14 @@ namespace LiteBus.Runtime.Abstractions.Diagnostics;
 public sealed class DiagnosticCheckNameMismatchException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DiagnosticCheckNameMismatchException" /> class.
+    ///     Creates the exception thrown when a diagnostic check reports a different probe name than its
+    ///     manifest descriptor.
     /// </summary>
     /// <param name="implementationType">The diagnostic check implementation type.</param>
     /// <param name="descriptorName">The probe name recorded in the host manifest.</param>
     /// <param name="checkName">The probe name reported by the check instance.</param>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="implementationType" />, <paramref name="descriptorName" />, or
+    ///     <paramref name="implementationType" />, <paramref name="descriptorName" />, or
     ///     <paramref name="checkName" /> is <see langword="null" />.
     /// </exception>
     public DiagnosticCheckNameMismatchException(Type implementationType, string descriptorName, string checkName)
@@ -26,31 +27,23 @@ public sealed class DiagnosticCheckNameMismatchException : Exception
     }
 
     /// <summary>
-    ///     Gets the diagnostic check implementation type.
+    ///     Type of the diagnostic check that reported the mismatched probe name.
     /// </summary>
+    /// <value>The implementation type that reported <see cref="CheckName" /> instead of <see cref="DescriptorName" />.</value>
     public Type ImplementationType { get; }
 
     /// <summary>
-    ///     Gets the probe name recorded in the host manifest.
+    ///     Probe name recorded in the host manifest descriptor.
     /// </summary>
+    /// <value>The name passed to <c>RegisterDiagnosticCheck</c> when the check was registered.</value>
     public string DescriptorName { get; }
 
     /// <summary>
-    ///     Gets the probe name reported by the check instance.
+    ///     Probe name reported by the check instance.
     /// </summary>
+    /// <value>The <c>Name</c> value the check instance returned when it ran.</value>
     public string CheckName { get; }
 
-    /// <summary>
-    ///     Builds the exception message for the mismatched probe names.
-    /// </summary>
-    /// <param name="implementationType">The diagnostic check implementation type.</param>
-    /// <param name="descriptorName">The probe name recorded in the host manifest.</param>
-    /// <param name="checkName">The probe name reported by the check instance.</param>
-    /// <returns>The exception message naming the expected and reported probe names.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="implementationType" />, <paramref name="descriptorName" />, or
-    ///     <paramref name="checkName" /> is <see langword="null" />.
-    /// </exception>
     private static string BuildMessage(Type implementationType, string descriptorName, string checkName)
     {
         ArgumentNullException.ThrowIfNull(implementationType);

@@ -15,52 +15,22 @@ namespace LiteBus.Messaging;
 ///     Builds sample message instances with non-default values for host validation round trips.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Registered as the <see cref="IMessageSampleFactory" /> LiteBus default when the messaging module builds
-///         without an explicit sample factory. A sample carries values a serializer must preserve: a non-empty
-///         string, non-zero numbers, a non-empty GUID, a fixed instant, and the first enum value. Defaults would
-///         hide the defect class the round-trip check hunts, because a value the serializer drops reads back as
-///         the default it already held.
-///     </para>
-///     <para>
-///         Construction tries, in order: a registered sample for the exact type; static factories named
-///         <c>TryParse</c>, <c>TryCreate</c>, <c>Create</c>, <c>From</c>, or <c>Parse</c>, each filled with
-///         sampled arguments; then the public constructors in ascending parameter count. A factory or
-///         constructor that rejects the sampled arguments is skipped and the next one is tried. Reference
-///         types keep parameterless-first order, while value types try parameterized constructors first and
-///         use the default value only when the type declares no constructor at all, because the default of a
-///         validating struct is the invalid value the recipe exists to avoid.
-///     </para>
-///     <para>
-///         A rejected argument is never retried with another value: when no factory or constructor accepts
-///         the sampled arguments, the run reports the member path with its type and reason, and the host
-///         validation check pairs that diagnosis with the <c>RegisterSample</c> remedy. A guarded string
-///         needs a registered sample.
-///     </para>
-///     <para>
-///         An abstract class samples through the same factories and constructors, then through parameterless
-///         static members returning the type or a non-empty enumerable of it, and finally through a concrete
-///         derived type from the same assembly, ordered by full name. Interfaces stay unsampleable. After
-///         construction the factory sets writable public properties, skipping one whose setter throws so a
-///         guarded setter does not fail the whole sample. Nested reference values recurse one level with cycle
-///         protection, and anything deeper stays at its default.
-///     </para>
+///     Registered as the <see cref="IMessageSampleFactory" /> LiteBus default without an explicit sample factory.
+///     A sample carries values a serializer must preserve: a non-empty string, non-zero numbers, a non-empty GUID, a
+///     fixed instant, and the first enum value. Construction tries a registered sample for the exact type, then static
+///     factories named <c>TryParse</c>, <c>TryCreate</c>, <c>Create</c>, <c>From</c>, or <c>Parse</c>, then public
+///     constructors. A factory or constructor that rejects the sampled arguments is skipped. When none accepts them,
+///     the run reports the member path with its type and reason; a guarded member needs a registered sample. Abstract
+///     classes sample through derived types from the same assembly; interfaces stay unsampleable. Writable public
+///     properties are set after construction, skipping one whose setter throws. Nested reference values recurse one
+///     level with cycle protection.
 /// </remarks>
 public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
 {
-    /// <summary>
-    ///     The string every sampled string value carries.
-    /// </summary>
     private const string SampleString = "sample";
 
-    /// <summary>
-    ///     The character every sampled character value carries.
-    /// </summary>
     private const char SampleCharacter = 's';
 
-    /// <summary>
-    ///     The section of a registered-sample exception message kept in a failure reason.
-    /// </summary>
     private const int MaxSampleExceptionLength = 200;
 
     /// <summary>
@@ -73,46 +43,22 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     /// </remarks>
     private const int MaxDepth = 32;
 
-    /// <summary>
-    ///     The GUID every sampled GUID value carries.
-    /// </summary>
     private static readonly Guid SampleGuid = new("11111111-1111-1111-1111-111111111111");
 
-    /// <summary>
-    ///     The instant every sampled date and time value carries.
-    /// </summary>
     private static readonly DateTime SampleInstant = new(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc);
 
-    /// <summary>
-    ///     The URI every sampled URI value carries.
-    /// </summary>
     private static readonly Uri SampleUri = new("https://example.com/sample");
 
-    /// <summary>
-    ///     The version every sampled version value carries.
-    /// </summary>
     private static readonly Version SampleVersion = new(1, 2);
 
-    /// <summary>
-    ///     The static factory method name groups, in trial order. A method matches when its name equals the
-    ///     group or starts with it, so <c>FromCode</c> matches <c>From</c>.
-    /// </summary>
     private static readonly string[] FactoryMethodGroups = ["TryParse", "TryCreate", "Create", "From", "Parse"];
 
-    /// <summary>
-    ///     The per-type samples registered through the message module builder, or <see langword="null" /> when
-    ///     the composition registered none.
-    /// </summary>
     private readonly IReadOnlyDictionary<Type, Func<object?>>? _samples;
 
-    /// <summary>
-    ///     The ordered sample value providers registered through the message module builder, consulted at every
-    ///     member level after the per-type samples and before the built-in rules.
-    /// </summary>
     private readonly IReadOnlyList<IMessageSampleValueProvider> _providers;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class.
+    ///     Creates a factory with no registered samples or providers.
     /// </summary>
     public DefaultMessageSampleFactory()
     {
@@ -120,7 +66,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with registered samples.
+    ///     Creates a factory answering sampled types from registered samples.
     /// </summary>
     /// <param name="samples">The sample factories by sampled type.</param>
     internal DefaultMessageSampleFactory(IReadOnlyDictionary<Type, Func<object?>> samples)
@@ -129,7 +75,7 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with ordered providers.
+    ///     Creates a factory consulting ordered providers at every member level.
     /// </summary>
     /// <param name="providers">The ordered sample value providers consulted at every member level.</param>
     internal DefaultMessageSampleFactory(IReadOnlyList<IMessageSampleValueProvider> providers)
@@ -138,10 +84,11 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultMessageSampleFactory" /> class with registered samples and ordered providers.
+    ///     Creates a factory with registered samples and ordered providers.
     /// </summary>
-    /// <param name="samples">The sample factories by sampled type, or <see langword="null" /> when none were registered.</param>
-    /// <param name="providers">The ordered sample value providers consulted at every member level.</param>
+    /// <param name="samples">Sample factories by sampled type, or <see langword="null" /> when none were registered.</param>
+    /// <param name="providers">Ordered sample value providers consulted at every member level.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="providers" /> is <see langword="null" />.</exception>
     internal DefaultMessageSampleFactory(IReadOnlyDictionary<Type, Func<object?>>? samples, IReadOnlyList<IMessageSampleValueProvider> providers)
     {
         ArgumentNullException.ThrowIfNull(providers);
@@ -191,18 +138,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
                 "no static factory or constructor accepts sample values"));
     }
 
-    /// <summary>
-    ///     Builds a sample value for one type, or answers <see langword="null" /> when the type cannot be sampled.
-    /// </summary>
-    /// <param name="type">The type to sample.</param>
-    /// <param name="fillNested">
-    ///     <see langword="true" /> to fill nested reference values; <see langword="false" /> to fill leaf values
-    ///     only, which bounds sampling to one level of nested objects.
-    /// </param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
-    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
-    /// <returns>The sample value, or <see langword="null" /> when the type cannot be sampled.</returns>
     private object? TryCreateSample(Type type, bool fillNested, SamplingContext context, string? memberName = null, int depth = 0)
     {
         if (depth >= MaxDepth)
@@ -450,12 +385,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 #pragma warning restore CA1031
 
-    /// <summary>
-    ///     Builds a leaf sample value, which needs no construction and carries no nested values.
-    /// </summary>
-    /// <param name="type">The type to sample.</param>
-    /// <param name="leaf">When this method returns <see langword="true" />, the sample value.</param>
-    /// <returns><see langword="true" /> when the type is a sampled leaf; otherwise, <see langword="false" />.</returns>
     private static bool TryCreateLeaf(Type type, out object? leaf)
     {
         if (type.IsEnum)
@@ -608,13 +537,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     }
 #pragma warning restore CA1031
 
-    /// <summary>
-    ///     Builds a single-element array sample.
-    /// </summary>
-    /// <param name="type">The array type to sample.</param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="depth">The nesting depth of the array, used for provider sampling of its element.</param>
-    /// <returns>The sample array, or <see langword="null" /> when the element type cannot be sampled.</returns>
     private Array? TryCreateArray(Type type, SamplingContext context, int depth)
     {
         if (type.GetArrayRank() != 1 || type.GetElementType() is not { } elementType)
@@ -648,13 +570,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
     }
 
-    /// <summary>
-    ///     Reads the key and value types of a dictionary shape.
-    /// </summary>
-    /// <param name="type">The type to inspect.</param>
-    /// <param name="keyType">When this method returns <see langword="true" />, the dictionary key type.</param>
-    /// <param name="valueType">When this method returns <see langword="true" />, the dictionary value type.</param>
-    /// <returns><see langword="true" /> when the type is a closed dictionary shape.</returns>
     private static bool TryGetDictionaryArguments(Type type, out Type? keyType, out Type? valueType)
     {
         if (type.IsGenericType)
@@ -691,14 +606,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return false;
     }
 
-    /// <summary>
-    ///     Builds a single-entry dictionary sample.
-    /// </summary>
-    /// <param name="keyType">The dictionary key type.</param>
-    /// <param name="valueType">The dictionary value type.</param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="depth">The nesting depth of the dictionary, used for provider sampling of its entries.</param>
-    /// <returns>The sample dictionary, or <see langword="null" /> when the key or value cannot be sampled.</returns>
     private object? TryCreateDictionary(Type keyType, Type valueType, SamplingContext context, int depth)
     {
         context.Path.Add("[key]");
@@ -756,13 +663,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
     }
 
-    /// <summary>
-    ///     Reads the element type of a list shape. Dictionaries answer through
-    ///     <see cref="TryGetDictionaryArguments" /> instead and never reach here.
-    /// </summary>
-    /// <param name="type">The type to inspect.</param>
-    /// <param name="elementType">When this method returns <see langword="true" />, the element type.</param>
-    /// <returns><see langword="true" /> when the type is a closed enumerable shape.</returns>
     private static bool TryGetEnumerableElementType(Type type, out Type? elementType)
     {
         if (type.IsGenericType)
@@ -797,14 +697,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return false;
     }
 
-    /// <summary>
-    ///     Builds a single-element list sample.
-    /// </summary>
-    /// <param name="type">The list shape to sample.</param>
-    /// <param name="elementType">The element type.</param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="depth">The nesting depth of the list, used for provider sampling of its element.</param>
-    /// <returns>The sample list, or <see langword="null" /> when the element type cannot be sampled.</returns>
     private object? TryCreateList(Type type, Type elementType, SamplingContext context, int depth)
     {
         context.Path.Add("[0]");
@@ -863,12 +755,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
     }
 
-    /// <summary>
-    ///     Adds one element through a public <c>Add</c> method, for collections that are not lists.
-    /// </summary>
-    /// <param name="instance">The collection instance.</param>
-    /// <param name="element">The element to add.</param>
-    /// <returns><see langword="true" /> when an element was added; otherwise, <see langword="false" />.</returns>
     private static bool TryAddThroughAddMethod(object instance, object element)
     {
         foreach (var method in instance.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
@@ -900,19 +786,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return false;
     }
 
-    /// <summary>
-    ///     Builds a sample object through static factories and constructors, and for abstract classes through
-    ///     instance members and derived types.
-    /// </summary>
-    /// <param name="type">The type to sample.</param>
-    /// <param name="fillNested">
-    ///     <see langword="true" /> to fill nested reference values; <see langword="false" /> to fill leaf values
-    ///     only, which bounds sampling to one level of nested objects.
-    /// </param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
-    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
-    /// <returns>The sample instance, or <see langword="null" /> when the type cannot be constructed.</returns>
     private object? TryCreateObject(Type type, bool fillNested, SamplingContext context, string? memberName = null, int depth = 0)
     {
         if (!context.Active.Add(type))
@@ -982,11 +855,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
     }
 
-    /// <summary>
-    ///     Finds the static factory methods that can build one type, in trial order.
-    /// </summary>
-    /// <param name="type">The type to build.</param>
-    /// <returns>The factory methods, ordered by name group, name, then parameter count.</returns>
     private static List<MethodInfo> FindFactoryMethods(Type type)
     {
         List<MethodInfo> matches = [];
@@ -1030,11 +898,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return matches;
     }
 
-    /// <summary>
-    ///     Reads the factory group of a method name.
-    /// </summary>
-    /// <param name="name">The method name to classify.</param>
-    /// <returns>The group index, or <c>-1</c> when the name matches no group.</returns>
     private static int FactoryGroup(string name)
     {
         for (var index = 0; index < FactoryMethodGroups.Length; index++)
@@ -1048,13 +911,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return -1;
     }
 
-    /// <summary>
-    ///     Determines whether a method is a <c>Try</c> factory answering one type through an <c>out</c> value.
-    /// </summary>
-    /// <param name="factory">The method to test.</param>
-    /// <param name="type">The type the factory must answer.</param>
-    /// <param name="outIndex">When this method returns <see langword="true" />, the <c>out</c> parameter index.</param>
-    /// <returns><see langword="true" /> when the method answers the type through an <c>out</c> value.</returns>
     private static bool IsTryFactory(MethodInfo factory, Type type, out int outIndex)
     {
         outIndex = -1;
@@ -1096,12 +952,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return true;
     }
 
-    /// <summary>
-    ///     Determines whether a method is a factory answering one type through its return value.
-    /// </summary>
-    /// <param name="factory">The method to test.</param>
-    /// <param name="type">The type the factory must answer.</param>
-    /// <returns><see langword="true" /> when the method returns the type and takes values only.</returns>
     private static bool IsInstanceFactory(MethodInfo factory, Type type)
     {
         if (factory.ReturnType == typeof(void) || !type.IsAssignableFrom(factory.ReturnType))
@@ -1120,15 +970,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return true;
     }
 
-    /// <summary>
-    ///     Invokes one static factory with sampled arguments.
-    /// </summary>
-    /// <param name="factory">The factory to invoke.</param>
-    /// <param name="type">The type the factory must answer.</param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="depth">The nesting depth of the value being built, used for provider sampling of its arguments.</param>
-    /// <param name="instance">When this method returns <see langword="true" />, the produced instance.</param>
-    /// <returns><see langword="true" /> when the factory answered; otherwise, <see langword="false" />.</returns>
     private bool TryInvokeFactory(MethodInfo factory, Type type, SamplingContext context, int depth, out object? instance)
     {
         var parameters = factory.GetParameters();
@@ -1168,14 +1009,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
             out instance);
     }
 
-    /// <summary>
-    ///     Invokes one constructor with sampled arguments.
-    /// </summary>
-    /// <param name="constructor">The constructor to invoke.</param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="depth">The nesting depth of the value being built, used for provider sampling of its arguments.</param>
-    /// <param name="instance">When this method returns <see langword="true" />, the constructed instance.</param>
-    /// <returns><see langword="true" /> when the constructor ran; otherwise, <see langword="false" />.</returns>
     private bool TryInvokeConstructor(ConstructorInfo constructor, SamplingContext context, int depth, out object? instance)
     {
         var parameters = constructor.GetParameters();
@@ -1194,15 +1027,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
             out instance);
     }
 
-    /// <summary>
-    ///     Samples the arguments for one factory or constructor invocation.
-    /// </summary>
-    /// <param name="parameters">The parameters to fill.</param>
-    /// <param name="outIndex">The <c>out</c> parameter index, or <c>-1</c> when no parameter is filled by the callee.</param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="depth">The nesting depth of the value being built, used for provider sampling of its arguments.</param>
-    /// <param name="arguments">When this method returns <see langword="true" />, the sampled arguments.</param>
-    /// <returns><see langword="true" /> when every parameter sampled; otherwise, <see langword="false" />.</returns>
     private bool TrySampleArguments(ParameterInfo[] parameters, int outIndex, SamplingContext context, int depth, out object?[] arguments)
     {
         arguments = new object?[parameters.Length];
@@ -1239,14 +1063,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return true;
     }
 
-    /// <summary>
-    ///     Runs one factory or constructor attempt and validates its answer.
-    /// </summary>
-    /// <param name="arguments">The arguments to invoke with.</param>
-    /// <param name="attempt">The invocation, answering the candidate or <see langword="null" /> when rejected.</param>
-    /// <param name="accept">Whether an answered candidate is usable.</param>
-    /// <param name="instance">When this method returns <see langword="true" />, the produced instance.</param>
-    /// <returns><see langword="true" /> when the attempt answered a usable instance.</returns>
     private static bool TryAttempt(
         object?[] arguments,
         Func<object?[], object?> attempt,
@@ -1383,13 +1199,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return false;
     }
 
-    /// <summary>
-    ///     Reads the first usable item of an enumerable member value.
-    /// </summary>
-    /// <param name="items">The enumerable to read.</param>
-    /// <param name="type">The type the item must answer.</param>
-    /// <param name="first">When this method returns <see langword="true" />, the first usable item.</param>
-    /// <returns><see langword="true" /> when the first item is usable; otherwise, <see langword="false" />.</returns>
     private static bool TryReadFirst(IEnumerable items, Type type, out object? first)
     {
         first = null;
@@ -1416,19 +1225,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return false;
     }
 
-    /// <summary>
-    ///     Samples an abstract class through a concrete derived type from the same assembly.
-    /// </summary>
-    /// <param name="type">The abstract class to sample.</param>
-    /// <param name="fillNested">
-    ///     <see langword="true" /> to fill nested reference values; <see langword="false" /> to fill leaf values
-    ///     only, which bounds sampling to one level of nested objects.
-    /// </param>
-    /// <param name="context">The sampling context carrying cycle protection and the failure diagnosis.</param>
-    /// <param name="memberName">The property or parameter name being populated, or <see langword="null" /> for the root and collection elements.</param>
-    /// <param name="depth">The nesting depth of the value, starting at zero for the root.</param>
-    /// <param name="instance">When this method returns <see langword="true" />, the sampled instance.</param>
-    /// <returns><see langword="true" /> when a derived type sampled; otherwise, <see langword="false" />.</returns>
     private bool TryCreateFromDerivedType(Type type, bool fillNested, SamplingContext context, string? memberName, int depth, out object? instance)
     {
         Type[] candidates;
@@ -1495,12 +1291,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         return false;
     }
 
-    /// <summary>
-    ///     Orders constructors for trial: reference types by ascending parameter count, value types with the
-    ///     parameterless constructor last.
-    /// </summary>
-    /// <param name="type">The type the constructors build.</param>
-    /// <param name="constructors">The constructors to order.</param>
     private static void OrderConstructors(Type type, ConstructorInfo[] constructors)
     {
         if (type.IsValueType)
@@ -1517,11 +1307,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
     }
 
-    /// <summary>
-    ///     Reads the trial order of one value type constructor.
-    /// </summary>
-    /// <param name="constructor">The constructor to order.</param>
-    /// <returns>The parameter count, or the largest value for the parameterless constructor.</returns>
     private static int ValueConstructorOrder(ConstructorInfo constructor)
     {
         var count = constructor.GetParameters().Length;
@@ -1579,21 +1364,11 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
         }
     }
 
-    /// <summary>
-    ///     Names a type the way failure reasons identify it.
-    /// </summary>
-    /// <param name="type">The type to name.</param>
-    /// <returns>The full type name, or the type name when no full name exists.</returns>
     private static string TypeName(Type type)
     {
         return type.FullName ?? type.Name;
     }
 
-    /// <summary>
-    ///     Truncates an exception message to the length a failure reason keeps.
-    /// </summary>
-    /// <param name="value">The message to truncate.</param>
-    /// <returns>The message, truncated to a bounded length.</returns>
     private static string Truncate(string value)
     {
         return value.Length > MaxSampleExceptionLength ? value[..MaxSampleExceptionLength] + "..." : value;
@@ -1605,34 +1380,30 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
     private sealed class SamplingContext
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SamplingContext" /> class.
+        ///     Creates a sampling context with cycle protection and failure diagnosis state.
         /// </summary>
         public SamplingContext()
         {
             Active = [];
         }
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="SamplingContext" /> class with shared cycle protection.
-        /// </summary>
-        /// <param name="active">The cycle guard shared with the parent run.</param>
         private SamplingContext(HashSet<Type> active)
         {
             Active = active;
         }
 
         /// <summary>
-        ///     Gets the types already being constructed up the call stack, which guards cycles.
+        ///     Types already being constructed up the call stack, which guard cycles.
         /// </summary>
         public HashSet<Type> Active { get; }
 
         /// <summary>
-        ///     Gets the member path segments from the sampled root to the value under construction.
+        ///     Member path segments from the sampled root to the value under construction.
         /// </summary>
         public List<string> Path { get; } = [];
 
         /// <summary>
-        ///     Gets the first sampling failure recorded during the run.
+        ///     First sampling failure recorded during the run.
         /// </summary>
         public MessageSampleFailure? Failure { get; private set; }
 
@@ -1659,10 +1430,6 @@ public sealed class DefaultMessageSampleFactory : IMessageSampleFactory
             Failure ??= new MessageSampleFailure(failedType, FormatPath(), reason);
         }
 
-        /// <summary>
-        ///     Formats the member path from the sampled root to the value under construction.
-        /// </summary>
-        /// <returns>The path, or the empty string at the root.</returns>
         private string FormatPath()
         {
             if (Path.Count == 0)

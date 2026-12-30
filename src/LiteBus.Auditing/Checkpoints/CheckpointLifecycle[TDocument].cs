@@ -35,55 +35,20 @@ namespace LiteBus.Auditing.Checkpoints;
 internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The most times a conflicted cut is retried against the winning head before the conflict is reported
-    ///     to the caller.
-    /// </summary>
     private const int MaxConflictRetries = 32;
 
-    /// <summary>
-    ///     The longest pause between conflict retries, so sustained contention backs off without stalling a
-    ///     cut for long.
-    /// </summary>
     private const int MaxConflictBackoffMilliseconds = 25;
 
-    /// <summary>
-    ///     The store heads, documents, and checkpoints are read from and written to. Held for the life of the lifecycle.
-    /// </summary>
     private readonly IAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     The chain configuration naming the policy, signers, and publishers. Held for the life of the lifecycle.
-    /// </summary>
     private readonly AuditHashChainOptions _chainOptions;
 
-    /// <summary>
-    ///     Resolves pieces the builder named as types, or <see langword="null" /> when every piece was given as an
-    ///     instance. Held for the life of the lifecycle.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
-    /// <summary>
-    ///     The clock that stamps cut checkpoints and policy evaluations. Held for the life of the lifecycle.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The logger publish and cut failures are reported to. Held for the life of the lifecycle.
-    /// </summary>
     private readonly ILogger<CheckpointLifecycle<TDocument>> _logger;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CheckpointLifecycle{TDocument}" /> class.
-    /// </summary>
-    /// <param name="store">The store heads, documents, and checkpoints are read from and written to.</param>
-    /// <param name="chainOptions">The chain configuration naming the policy, signers, and publishers.</param>
-    /// <param name="serviceProvider">
-    ///     Resolves pieces the builder named as types, or <see langword="null" /> when every piece was given as an
-    ///     instance.
-    /// </param>
-    /// <param name="timeProvider">The clock that stamps cut checkpoints, or <see langword="null" /> for the system clock.</param>
-    /// <param name="logger">The logger publish and cut failures are reported to, or <see langword="null" /> for none.</param>
     public CheckpointLifecycle(
         IAuditChainStore<TDocument> store,
         AuditHashChainOptions chainOptions,
@@ -373,10 +338,6 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
         return _chainOptions.SchemeName;
     }
 
-    /// <summary>
-    ///     Resolves the checkpoint policy from the configured instance or type, or the record-count default.
-    /// </summary>
-    /// <returns>The policy the chain evaluates.</returns>
     private ICheckpointPolicy ResolvePolicy()
     {
         if (_chainOptions.CheckpointPolicy is not null)
@@ -394,10 +355,6 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
             "checkpoint policy");
     }
 
-    /// <summary>
-    ///     Resolves every configured checkpoint signer in registration order.
-    /// </summary>
-    /// <returns>The signers that sign every cut checkpoint.</returns>
     private List<ICheckpointSigner> ResolveSigners()
     {
         if (_chainOptions.SignerTypes.Count == 0)
@@ -415,10 +372,6 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
         return signers;
     }
 
-    /// <summary>
-    ///     Resolves every configured checkpoint publisher in registration order.
-    /// </summary>
-    /// <returns>The publishers that receive every cut checkpoint.</returns>
     private List<ICheckpointPublisher> ResolvePublishers()
     {
         if (_chainOptions.PublisherTypes.Count == 0)
@@ -436,13 +389,6 @@ internal sealed class CheckpointLifecycle<TDocument> : ICheckpointLifecycle
         return publishers;
     }
 
-    /// <summary>
-    ///     Resolves a chain piece the builder named as a type from the service provider.
-    /// </summary>
-    /// <typeparam name="TService">The piece contract.</typeparam>
-    /// <param name="implementationType">The implementation type the builder named.</param>
-    /// <param name="pieceName">The piece name used in the error when no provider is available.</param>
-    /// <returns>The resolved piece.</returns>
     private TService ResolveService<TService>(Type implementationType, string pieceName)
         where TService : class
     {

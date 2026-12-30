@@ -31,25 +31,17 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class OutboxTestHarness
 {
-    /// <summary>
-    ///     The page size used when paging stored envelopes for a read or a delivery capture.
-    /// </summary>
     private const int QueryPageSize = 200;
 
-    /// <summary>
-    ///     The maximum number of processor passes the processor fallback runs for one captured snapshot.
-    /// </summary>
     private const int MaxFallbackPasses = 100;
 
-    /// <summary>
-    ///     Gets the service provider the harness resolves outbox roles from on every call.
-    /// </summary>
     private readonly IServiceProvider _services;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxTestHarness" /> class.
+    ///     Creates a harness that reads and delivers through <paramref name="services" />.
     /// </summary>
     /// <param name="services">The service provider built for the test host.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="services" /> is <see langword="null" />.</exception>
     public OutboxTestHarness(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -83,8 +75,12 @@ public sealed class OutboxTestHarness
     ///     The per-handler delivery name to match against <see cref="OutboxEnvelope.Handler" />, or
     ///     <see langword="null" /> to read broadcast and targeted envelopes alike.
     /// </param>
-    /// <param name="cancellationToken">A token that cancels the read.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The matching typed envelopes in store query order.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     The host registered no outbox query role or no <see cref="IMessageSerializer" />, so staged envelopes
+    ///     cannot be read.
+    /// </exception>
     /// <remarks>
     ///     Envelopes are selected by the contract name registered for <typeparamref name="TEvent" /> when a contract
     ///     reader is registered. Without one, every envelope in the status and tenant slice is deserialized as
@@ -114,12 +110,16 @@ public sealed class OutboxTestHarness
     ///     The per-handler delivery name to match against <see cref="OutboxEnvelope.Handler" />, or
     ///     <see langword="null" /> to read broadcast and targeted envelopes alike.
     /// </param>
-    /// <param name="cancellationToken">A token that cancels the read.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>
     ///     The dead-lettered typed envelopes; each row reports <see cref="OutboxEnvelope.AttemptCount" />,
     ///     <see cref="OutboxEnvelope.LastError" />, and <see cref="OutboxEnvelope.ContractName" /> for exact
     ///     failure assertions.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     The host registered no outbox query role or no <see cref="IMessageSerializer" />, so dead letters
+    ///     cannot be read.
+    /// </exception>
     public Task<IReadOnlyList<OutboxTestEnvelope<TEvent>>> ReadDeadLettersAsync<TEvent>(
         string? tenantId = null,
         string? handler = null,
@@ -133,8 +133,11 @@ public sealed class OutboxTestHarness
     ///     Reads stored outbox envelopes matching the supplied filter, paging until the store reports no more rows.
     /// </summary>
     /// <param name="filter">The optional predicates applied to stored rows; an unrestricted filter when omitted.</param>
-    /// <param name="cancellationToken">A token that cancels the read.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>Every matching envelope in store query order.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     The host registered neither <see cref="IOutboxManager" /> nor <see cref="IOutboxMessageQuery" />.
+    /// </exception>
     public Task<IReadOnlyList<OutboxEnvelope>> ReadEnvelopesAsync(
         OutboxMessageFilter? filter = null,
         CancellationToken cancellationToken = default)
@@ -155,8 +158,13 @@ public sealed class OutboxTestHarness
     ///     <paramref name="ignoreVisibilityDelay" /> is <see langword="false" />, only currently visible envelopes
     ///     are captured.
     /// </param>
-    /// <param name="cancellationToken">A token that cancels delivery.</param>
+    /// <param name="cancellationToken">Cancels delivery.</param>
     /// <returns>The pass result for the one captured hop.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxVisibilityAhead" /> is negative.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Delivery requires an outbox query role and, when visibility delay is ignored, the targeted lease roles
+    ///     in the service provider.
+    /// </exception>
     /// <remarks>
     ///     Envelopes staged by reactions while this hop runs stay pending, which keeps one-hop reaction assertions
     ///     deterministic. The call first waits for tracked background immediate dispatches to finish when the host
@@ -190,8 +198,15 @@ public sealed class OutboxTestHarness
     ///     The furthest future visibility timestamp to capture on each pass, measured from the provider clock.
     /// </param>
     /// <param name="maxPasses">The maximum number of passes before the drain fails.</param>
-    /// <param name="cancellationToken">A token that cancels the drain.</param>
+    /// <param name="cancellationToken">Cancels the drain.</param>
     /// <returns>The aggregate drain result across every executed pass, including the final idle pass.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="maxVisibilityAhead" /> is negative, or <paramref name="maxPasses" /> is less than 1.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Captured envelopes are still pending after <paramref name="maxPasses" /> passes, or delivery requires
+    ///     roles the host did not register.
+    /// </exception>
     /// <remarks>
     ///     Each pass recaptures pending and failed envelopes, so follow-on envelopes staged by one pass are delivered
     ///     by a later pass. With <paramref name="ignoreVisibilityDelay" /> set, failed envelopes are recaptured on
@@ -263,7 +278,7 @@ public sealed class OutboxTestHarness
     ///     Replays one already-published envelope through the registered dispatcher with its exact stored bytes.
     /// </summary>
     /// <param name="messageId">The identifier of the published envelope to replay.</param>
-    /// <param name="cancellationToken">A token that cancels the replay dispatch.</param>
+    /// <param name="cancellationToken">Cancels the replay dispatch.</param>
     /// <returns>A task that completes when subscribers have observed the replayed envelope.</returns>
     /// <remarks>
     ///     The stored row is never mutated: the replay dispatches a copy carrying the same identifier, contract
@@ -304,15 +319,6 @@ public sealed class OutboxTestHarness
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Reads the typed envelopes for one status slice, deserializing each payload with the registered serializer.
-    /// </summary>
-    /// <typeparam name="TEvent">The concrete event type to read.</typeparam>
-    /// <param name="statuses">The envelope statuses to match, or <see langword="null" /> for every status.</param>
-    /// <param name="tenantId">The tenant to match, passed to the store filter unchanged.</param>
-    /// <param name="handler">The per-handler delivery name to match, or <see langword="null" /> for every handler.</param>
-    /// <param name="cancellationToken">A token that cancels the read.</param>
-    /// <returns>The matching typed envelopes in store query order.</returns>
     private async Task<IReadOnlyList<OutboxTestEnvelope<TEvent>>> ReadTypedAsync<TEvent>(
         IReadOnlyList<OutboxStatus>? statuses,
         string? tenantId,
@@ -351,18 +357,6 @@ public sealed class OutboxTestHarness
         return results;
     }
 
-    /// <summary>
-    ///     Deserializes one stored payload as <typeparamref name="TEvent" />.
-    /// </summary>
-    /// <typeparam name="TEvent">The concrete event type to deserialize into.</typeparam>
-    /// <param name="envelope">The stored envelope carrying the payload.</param>
-    /// <param name="serializer">The serializer registered with the test host.</param>
-    /// <param name="skipFailures">
-    ///     When <see langword="true" />, a payload that does not deserialize as <typeparamref name="TEvent" />
-    ///     yields <see langword="null" /> instead of throwing.
-    /// </param>
-    /// <param name="cancellationToken">A token that cancels deserialization.</param>
-    /// <returns>The paired typed envelope, or <see langword="null" /> when skipped.</returns>
     private static async Task<OutboxTestEnvelope<TEvent>?> DeserializeAsync<TEvent>(
         OutboxEnvelope envelope,
         IMessageSerializer serializer,
@@ -410,12 +404,6 @@ public sealed class OutboxTestHarness
         }
     }
 
-    /// <summary>
-    ///     Queries every envelope matching the supplied filter across all store pages.
-    /// </summary>
-    /// <param name="filter">The predicates applied to stored rows.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>Every matching envelope in store query order.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> QueryAllAsync(
         OutboxMessageFilter filter,
         CancellationToken cancellationToken)
@@ -469,13 +457,6 @@ public sealed class OutboxTestHarness
         return results;
     }
 
-    /// <summary>
-    ///     Captures the identifiers of pending and failed envelopes inside the visibility bound.
-    /// </summary>
-    /// <param name="ignoreVisibilityDelay">Whether future visibility timestamps are ignored.</param>
-    /// <param name="maxVisibilityAhead">The furthest future visibility timestamp to capture, or <see langword="null" />.</param>
-    /// <param name="cancellationToken">A token that cancels the capture query.</param>
-    /// <returns>The captured envelope identifiers in store query order.</returns>
     private async Task<IReadOnlyList<Guid>> CaptureAsync(
         bool ignoreVisibilityDelay,
         TimeSpan? maxVisibilityAhead,
@@ -504,14 +485,6 @@ public sealed class OutboxTestHarness
         return messageIds;
     }
 
-    /// <summary>
-    ///     Delivers one captured snapshot through targeted leasing when the host registered those roles,
-    ///     and through processor passes otherwise.
-    /// </summary>
-    /// <param name="messageIds">The captured envelope identifiers.</param>
-    /// <param name="ignoreVisibilityDelay">Whether the capture ignored future visibility timestamps.</param>
-    /// <param name="cancellationToken">A token that cancels delivery.</param>
-    /// <returns>The pass result for the captured snapshot.</returns>
     private async Task<ProcessorPassResult> DeliverCapturedAsync(
         IReadOnlyList<Guid> messageIds,
         bool ignoreVisibilityDelay,
@@ -535,7 +508,7 @@ public sealed class OutboxTestHarness
     /// </summary>
     /// <param name="messageIds">The captured envelope identifiers.</param>
     /// <param name="ignoreVisibilityDelay">Whether the capture ignored future visibility timestamps.</param>
-    /// <param name="cancellationToken">A token that cancels delivery.</param>
+    /// <param name="cancellationToken">Cancels delivery.</param>
     /// <returns>The aggregate pass result across the passes that settled the snapshot.</returns>
     /// <remarks>
     ///     The fallback can only deliver rows the processor leases as visible, so ignored visibility requires the
@@ -611,10 +584,6 @@ public sealed class OutboxTestHarness
         };
     }
 
-    /// <summary>
-    ///     Resolves the serializer the harness deserializes payloads with.
-    /// </summary>
-    /// <returns>The registered <see cref="IMessageSerializer" />.</returns>
     private IMessageSerializer ResolveSerializer()
     {
         return _services.GetService<IMessageSerializer>()
@@ -623,10 +592,6 @@ public sealed class OutboxTestHarness
                 + "Register the messaging serializer the host uses to write envelopes.");
     }
 
-    /// <summary>
-    ///     Resolves the clock the harness compares visibility timestamps against.
-    /// </summary>
-    /// <returns>The registered <see cref="TimeProvider" />, or <see cref="TimeProvider.System" /> when none is registered.</returns>
     private TimeProvider ResolveClock()
     {
         return _services.GetService<TimeProvider>() ?? TimeProvider.System;

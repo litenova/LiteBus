@@ -6,31 +6,61 @@ using System.Reflection;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Captures contract registrations as data for deferred application to a live
-///     <see cref="IMessageContractRegistry" />. Used by module builders that execute
-///     during composite module child declaration before the DI context is available.
+///     Captures contract registrations for deferred application to a live
+///     <see cref="IMessageContractRegistry" />.
 /// </summary>
+/// <remarks>
+///     Module builders capture registrations during configuration, before the live registry exists, and replay
+///     them with <see cref="ApplyTo" /> when it does.
+/// </remarks>
+/// <example>
+///     Capture registrations during builder configuration, then replay them against the live registry:
+///     <code><![CDATA[
+/// var builder = new MessageContractBuilder();
+/// builder.Register<OrderPlaced>("orders.placed", 1);
+/// builder.ApplyTo(registry);
+/// ]]></code>
+/// </example>
 public sealed class MessageContractBuilder : IContractWriter
 {
-    /// <summary>
-    ///     Deferred registrations collected before <see cref="ApplyTo" /> runs.
-    /// </summary>
     private readonly List<PendingRegistration> _pending = [];
 
     /// <summary>
-    ///     Gets a value indicating whether any registrations have been captured.
+    ///     Whether any registrations have been captured.
     /// </summary>
     /// <value><see langword="true" /> when at least one registration was recorded; otherwise <see langword="false" />.</value>
     public bool HasRegistrations => _pending.Count > 0;
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Registers <typeparamref name="TMessage" /> under the given durable contract name and version.
+    /// </summary>
+    /// <typeparam name="TMessage">The concrete message type to register.</typeparam>
+    /// <param name="name">The stable contract name stored in inbox and outbox envelopes.</param>
+    /// <param name="version">The positive contract version stored with the payload.</param>
+    /// <returns>The writer so module builders can chain registrations.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="TMessage" /> contains generic type parameters.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version" /> is less than 1.</exception>
     public IContractWriter Register<TMessage>(string name, int version = 1)
         where TMessage : notnull
     {
         return Register(typeof(TMessage), name, version);
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Registers <paramref name="messageType" /> under the given durable contract name and version. Use this
+    ///     overload when the CLR type is not known at compile time.
+    /// </summary>
+    /// <param name="messageType">The concrete message type to register.</param>
+    /// <param name="name">The stable contract name stored in inbox and outbox envelopes.</param>
+    /// <param name="version">The positive contract version stored with the payload.</param>
+    /// <returns>The writer so module builders can chain registrations.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="messageType" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="name" /> is null, empty, or whitespace, or <paramref name="messageType" /> contains
+    ///     generic type parameters.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version" /> is less than 1.</exception>
     public IContractWriter Register(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
         Type messageType,
@@ -56,7 +86,13 @@ public sealed class MessageContractBuilder : IContractWriter
         return this;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Scans <paramref name="assembly" /> for types decorated with <see cref="MessageContractAttribute" /> and
+    ///     registers each one.
+    /// </summary>
+    /// <param name="assembly">The assembly to scan for <see cref="MessageContractAttribute" />.</param>
+    /// <returns>The writer so module builders can chain registrations.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assembly" /> is <see langword="null" />.</exception>
     [RequiresUnreferencedCode("Scans assemblies for MessageContractAttribute-decorated message types.")]
     public IContractWriter AddFromAssembly(Assembly assembly)
     {
@@ -84,6 +120,7 @@ public sealed class MessageContractBuilder : IContractWriter
     ///     Replays all captured registrations against <paramref name="registry" />.
     /// </summary>
     /// <param name="registry">The live contract registry created during module build.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry" /> is <see langword="null" />.</exception>
     public void ApplyTo(IMessageContractRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);

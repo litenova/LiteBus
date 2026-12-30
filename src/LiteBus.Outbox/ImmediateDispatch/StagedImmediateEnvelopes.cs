@@ -16,24 +16,12 @@ namespace LiteBus.Outbox.ImmediateDispatch;
 /// </remarks>
 internal sealed class StagedImmediateEnvelopes
 {
-    /// <summary>
-    ///     Guards <see cref="_messageIds" /> and <see cref="_seen" />.
-    /// </summary>
     private readonly object _gate = new();
 
-    /// <summary>
-    ///     The staged identifiers, in staging order.
-    /// </summary>
     private readonly List<Guid> _messageIds = [];
 
-    /// <summary>
-    ///     The staged identifiers, for de-duplication of a retried enqueue that resolved to the same envelope.
-    /// </summary>
     private readonly HashSet<Guid> _seen = [];
 
-    /// <summary>
-    ///     Gets a value indicating whether nothing is staged.
-    /// </summary>
     public bool IsEmpty
     {
         get

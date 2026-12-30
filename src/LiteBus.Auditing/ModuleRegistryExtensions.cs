@@ -5,7 +5,7 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Auditing;
 
 /// <summary>
-///     Provides extension methods for registering the auditing module.
+///     Registers the auditing module on a LiteBus builder or module registry.
 /// </summary>
 public static class ModuleRegistryExtensions
 {
@@ -15,6 +15,9 @@ public static class ModuleRegistryExtensions
     /// <param name="builder">The package-neutral LiteBus builder.</param>
     /// <param name="configure">The auditing configuration action.</param>
     /// <returns>The current LiteBus builder.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="configure" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     Calling this twice configures one module instead of registering a second one, so several application
     ///     modules can add to one composition.
@@ -38,6 +41,9 @@ public static class ModuleRegistryExtensions
     /// <param name="moduleRegistry">The module registry.</param>
     /// <param name="configure">The auditing configuration action.</param>
     /// <returns>The current module registry.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="moduleRegistry" /> or <paramref name="configure" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     Calling this twice configures one module instead of registering a second one, so several application
     ///     modules can add to one composition.

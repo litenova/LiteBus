@@ -6,9 +6,9 @@ namespace LiteBus.Storage.EntityFrameworkCore.Exceptions;
 public sealed class EfCoreStorageNotSupportedException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreStorageNotSupportedException" /> class.
+    ///     Creates an exception for an EF Core storage helper that does not support the current database provider.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Message that describes the unsupported provider operation.</param>
     public EfCoreStorageNotSupportedException(string message)
         : base(message)
     {

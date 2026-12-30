@@ -25,43 +25,18 @@ namespace LiteBus.Auditing.Recording;
 /// </remarks>
 internal sealed class AuditRecordWriteGuard
 {
-    /// <summary>
-    ///     The fault code a required record that could not be written ends the mediation with.
-    /// </summary>
     internal const string RecordNotWrittenCode = "audit.record-not-written";
 
-    /// <summary>
-    ///     Gets the logger the failed writes are reported on, or <see langword="null" /> when none is registered.
-    /// </summary>
     private readonly ILogger? _logger;
 
-    /// <summary>
-    ///     Gets a value indicating whether a success whose record cannot be written fails the mediation.
-    /// </summary>
     private readonly bool _requireRecord;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditRecordWriteGuard" /> class.
-    /// </summary>
-    /// <param name="logger">The logger the failed writes are reported on, or <see langword="null" />.</param>
-    /// <param name="requireRecord">Whether a success whose record cannot be written fails the mediation.</param>
     public AuditRecordWriteGuard(ILogger<AuditRecordWriteGuard>? logger, bool requireRecord)
     {
         _logger = logger;
         _requireRecord = requireRecord;
     }
 
-    /// <summary>
-    ///     Writes one record through a trail write and applies the failure policy.
-    /// </summary>
-    /// <param name="record">The record being written.</param>
-    /// <param name="messageType">The type of the message the record describes.</param>
-    /// <param name="write">Writes the record to the trail.</param>
-    /// <param name="cancellationToken">The token that cancels the write.</param>
-    /// <returns>A task that completes when the record is written or its failure is handled.</returns>
-    /// <exception cref="MessageFaultException">
-    ///     The record of a success could not be written and the composition requires every record.
-    /// </exception>
     internal async Task WriteAsync(
         AuditRecord record,
         Type messageType,

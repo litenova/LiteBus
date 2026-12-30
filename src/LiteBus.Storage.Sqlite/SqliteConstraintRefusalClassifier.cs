@@ -11,34 +11,22 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
 {
-    /// <summary>
-    ///     The primary SQLite error code for constraint violations (<c>SQLITE_CONSTRAINT</c>).
-    /// </summary>
     private const int SqliteConstraint = 19;
 
-    /// <summary>
-    ///     The extended SQLite error code for primary-key constraint violations (<c>SQLITE_CONSTRAINT_PRIMARYKEY</c>).
-    /// </summary>
     private const int SqliteConstraintPrimaryKey = 1555;
 
-    /// <summary>
-    ///     The extended SQLite error code for unique constraint violations (<c>SQLITE_CONSTRAINT_UNIQUE</c>).
-    /// </summary>
     private const int SqliteConstraintUnique = 2067;
 
-    /// <summary>
-    ///     Constraint or column-set fragments mapped to refusal codes (ordinal case-insensitive match against
-    ///     SQLite's error message, such as <c>"table_name.column_name"</c> or <c>"ix_unique_name"</c>).
-    /// </summary>
     private readonly Dictionary<string, string> _constraintCodes;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConstraintRefusalClassifier" /> class.
+    ///     Creates a classifier from constraint fragments and their refusal codes.
     /// </summary>
     /// <param name="constraintCodes">
-    ///     The constraint or table-column fragments mapped to the refusal code reported when SQLite raises a unique or
-    ///     primary-key violation matching that fragment.
+    ///     Constraint or table-column fragments mapped to the refusal code reported when SQLite raises a matching
+    ///     unique or primary-key violation.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="constraintCodes" /> is <see langword="null" />.</exception>
     public SqliteConstraintRefusalClassifier(IReadOnlyDictionary<string, string> constraintCodes)
     {
         ArgumentNullException.ThrowIfNull(constraintCodes);
@@ -46,9 +34,10 @@ public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConstraintRefusalClassifier" /> class.
+    ///     Creates a classifier from <see cref="Options" />.
     /// </summary>
-    /// <param name="options">The options carrying the constraint fragments to recognize.</param>
+    /// <param name="options">Constraint fragments and refusal codes to recognize.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteConstraintRefusalClassifier(Options options)
         : this(ResolveConstraintCodes(options))
     {
@@ -83,11 +72,6 @@ public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
         return false;
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when the SQLite exception is a unique or primary-key constraint failure.
-    /// </summary>
-    /// <param name="exception">The SQLite exception.</param>
-    /// <returns><see langword="true" /> for unique/PK constraint failures; otherwise <see langword="false" />.</returns>
     private static bool IsUniqueOrPrimaryKeyViolation(SqliteException exception)
     {
         return exception.SqliteExtendedErrorCode is SqliteConstraintUnique or SqliteConstraintPrimaryKey ||
@@ -96,11 +80,6 @@ public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
                  exception.Message.Contains("PRIMARY KEY constraint failed", StringComparison.OrdinalIgnoreCase)));
     }
 
-    /// <summary>
-    ///     Enumerates an exception, its inner exceptions, and every exception in an <see cref="AggregateException" />.
-    /// </summary>
-    /// <param name="exception">The root exception.</param>
-    /// <returns>All reachable exceptions.</returns>
     private static IEnumerable<Exception> EnumerateExceptions(Exception exception)
     {
         var pending = new Stack<Exception>();
@@ -125,11 +104,6 @@ public sealed class SqliteConstraintRefusalClassifier : IFaultRefusalClassifier
         }
     }
 
-    /// <summary>
-    ///     Extracts the constraint map from <paramref name="options" />.
-    /// </summary>
-    /// <param name="options">The classifier options.</param>
-    /// <returns>The constraint-to-refusal dictionary.</returns>
     private static IReadOnlyDictionary<string, string> ResolveConstraintCodes(Options options)
     {
         ArgumentNullException.ThrowIfNull(options);

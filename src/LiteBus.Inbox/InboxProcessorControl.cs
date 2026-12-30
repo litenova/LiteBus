@@ -11,45 +11,21 @@ namespace LiteBus.Inbox;
 /// </summary>
 public sealed class InboxProcessorControl : IInboxProcessorControl, IProcessorBackgroundControl, IAsyncDisposable
 {
-    /// <summary>
-    ///     Signals that the drain pass has completed and the loop has exited.
-    /// </summary>
     private readonly TaskCompletionSource _drainComplete =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>
-    ///     Cancels the processor polling delay when drain starts.
-    /// </summary>
     private readonly CancellationTokenSource _drainRequested = new();
 
-    /// <summary>
-    ///     Protects processor state and pass lifecycle transitions.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     Completes when the active processing pass finishes.
-    /// </summary>
     private TaskCompletionSource _passComplete = CreateCompletedSignal();
 
-    /// <summary>
-    ///     Completes when a paused loop may resume entering passes.
-    /// </summary>
     private TaskCompletionSource _resume = CreateCompletedSignal();
 
-    /// <summary>
-    ///     Indicates whether a drain operation requested loop termination after one pass.
-    /// </summary>
     private volatile bool _drainSignalled;
 
-    /// <summary>
-    ///     Indicates whether the processor loop currently owns an active pass.
-    /// </summary>
     private bool _passActive;
 
-    /// <summary>
-    ///     The current processor loop state.
-    /// </summary>
     private volatile ProcessorState _state = ProcessorState.Running;
 
     /// <summary>
@@ -227,9 +203,6 @@ public sealed class InboxProcessorControl : IInboxProcessorControl, IProcessorBa
         _drainComplete.TrySetException(exception);
     }
 
-    /// <summary>
-    ///     Rejects pause and resume transitions after drain has started because the loop is terminating.
-    /// </summary>
     private void ThrowIfDraining()
     {
         if (_drainSignalled)
@@ -238,10 +211,6 @@ public sealed class InboxProcessorControl : IInboxProcessorControl, IProcessorBa
         }
     }
 
-    /// <summary>
-    ///     Creates an asynchronously continued signal in the completed state.
-    /// </summary>
-    /// <returns>A completed signal.</returns>
     private static TaskCompletionSource CreateCompletedSignal()
     {
         var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

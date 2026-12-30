@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>RabbitMQ (AMQP) outbound dispatch adapter for leased LiteBus inbox commands.</Description>
+    </PropertyGroup>
+
 
     <ItemGroup>
 

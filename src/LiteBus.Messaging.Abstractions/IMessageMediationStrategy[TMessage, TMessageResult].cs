@@ -4,39 +4,32 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Defines a strategy for mediating messages of a specific type and producing results of a specific type.
+///     Runs the handler pipeline for one message type and produces its result.
 /// </summary>
-/// <typeparam name="TMessage">The type of message to be mediated.</typeparam>
-/// <typeparam name="TMessageResult">The type of result produced by the mediation process.</typeparam>
+/// <typeparam name="TMessage">The message type to mediate.</typeparam>
+/// <typeparam name="TMessageResult">The result type the mediation produces.</typeparam>
 /// <remarks>
-///     Message mediation strategies encapsulate the logic for processing messages through the handling pipeline.
-///     Different strategies can implement different patterns such as single handler execution, broadcast to multiple
-///     handlers,
-///     or more complex orchestration of handlers. The strategy determines how pre-handlers, main handlers, post-handlers,
-///     and error handlers are invoked during the mediation process.
+///     One implementation runs a single main handler; another broadcasts to several handlers. The strategy
+///     decides how pre-handlers, main handlers, post-handlers, and error handlers are invoked.
 /// </remarks>
 public interface IMessageMediationStrategy<in TMessage, out TMessageResult>
     where TMessage : notnull
 {
     /// <summary>
-    ///     Mediates a message by executing the appropriate handlers and producing a result.
+    ///     Mediates <paramref name="message" /> and returns the result of type <typeparamref name="TMessageResult" />.
     /// </summary>
-    /// <param name="message">The message to be mediated.</param>
+    /// <param name="message">The message instance to mediate.</param>
     /// <param name="messageDependencies">
-    ///     The dependencies required for message handling, including handlers, pre-handlers,
-    ///     post-handlers, and error handlers.
+    ///     Handlers for this message type, grouped by pipeline stage.
     /// </param>
     /// <param name="executionContext">
-    ///     The context in which the mediation is executed, providing access to cancellation tokens,
-    ///     shared data, and other execution-related information.
+    ///     Execution context for this mediation: cancellation token, shared items, identity, and cause.
     /// </param>
-    /// <returns>The result of the mediation process, of type <typeparamref name="TMessageResult" />.</returns>
+    /// <returns>The result produced by the strategy, of type <typeparamref name="TMessageResult" />.</returns>
     /// <remarks>
-    ///     The implementation of this method defines the specific pattern for mediating messages, such as
-    ///     executing a single handler, broadcasting to multiple handlers, or implementing more complex orchestration logic.
-    ///     A result that is neither a <see cref="Task" /> nor an <see cref="IAsyncEnumerable{T}" /> is treated as already
-    ///     materialized: its execution and dispatch scopes are disposed before <c>Mediate</c> returns, so do not return a
-    ///     <c>ValueTask{TResult}</c> or any other value that is still in flight.
+    ///     A result that is neither a <see cref="Task" /> nor an <see cref="IAsyncEnumerable{T}" /> counts as
+    ///     materialized: its execution and dispatch scopes are disposed before <c>Mediate</c> returns. Do not
+    ///     return a <c>ValueTask{TResult}</c> or any other value that is still in flight.
     /// </remarks>
     TMessageResult Mediate(TMessage message, IMessageDependencies messageDependencies, IExecutionContext executionContext);
 }

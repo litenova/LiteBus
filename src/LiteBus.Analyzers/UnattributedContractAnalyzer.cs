@@ -29,10 +29,6 @@ public sealed class UnattributedContractAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers declared message types for one compilation that delegates contract registration.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;

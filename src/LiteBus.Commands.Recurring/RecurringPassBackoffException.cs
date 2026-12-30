@@ -13,27 +13,15 @@ namespace LiteBus.Commands.Recurring;
 /// </remarks>
 internal sealed class RecurringPassBackoffException : Exception
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringPassBackoffException" /> class.
-    /// </summary>
     public RecurringPassBackoffException()
     {
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringPassBackoffException" /> class.
-    /// </summary>
-    /// <param name="message">The reason the pass backed off.</param>
     public RecurringPassBackoffException(string message)
         : base(message)
     {
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringPassBackoffException" /> class.
-    /// </summary>
-    /// <param name="message">The reason the pass backed off.</param>
-    /// <param name="innerException">The exception that ended the pass.</param>
     public RecurringPassBackoffException(string message, Exception innerException)
         : base(message, innerException)
     {

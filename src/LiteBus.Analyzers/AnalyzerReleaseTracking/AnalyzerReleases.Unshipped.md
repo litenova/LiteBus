@@ -35,3 +35,4 @@
 | LB1033  | LiteBus.Handlers      | Warning  | Missing context loader
 | LB1034  | LiteBus.Handlers      | Warning  | Duplicate context loader
 | LB1035  | LiteBus.Handlers      | Warning  | Avoid service locator resolution of LiteBus mediators
+| LB1036  | LiteBus.Handlers      | Warning  | Avoid dispatching multiple commands in one message handler

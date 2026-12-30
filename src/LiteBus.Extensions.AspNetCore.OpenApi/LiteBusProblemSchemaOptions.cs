@@ -15,20 +15,19 @@ namespace LiteBus.Extensions.AspNetCore.OpenApi;
 public sealed class LiteBusProblemSchemaOptions
 {
     /// <summary>
-    ///     Gets the component schema names the transformer enriches with the LiteBus problem members.
+    ///     Component schema names the transformer enriches with the LiteBus problem members.
     /// </summary>
     /// <value>The default names are <c>ProblemDetails</c> and <c>HttpValidationProblemDetails</c>.</value>
     public IList<string> ProblemSchemaNames { get; } = ["ProblemDetails", "HttpValidationProblemDetails"];
 
     /// <summary>
-    ///     Gets or sets a value indicating whether problem responses carry the refusal codes answered at their
-    ///     status code.
+    ///     Whether problem responses carry the refusal codes answered at their status code.
     /// </summary>
     /// <value>The default is <see langword="false" />.</value>
     public bool IncludeRefusalCodes { get; set; }
 
     /// <summary>
-    ///     Gets or sets the catalog refusal codes are read from.
+    ///     Catalog the transformer reads refusal codes from.
     /// </summary>
     /// <value>
     ///     The default is <see langword="null" />, which reads the catalog registered in application services, or

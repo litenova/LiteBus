@@ -3,7 +3,8 @@ using System;
 namespace LiteBus.Auditing.Abstractions;
 
 /// <summary>
-///     A named combination of canonical form, link rule and hasher that an audit chain hashes documents with.
+///     Combines a canonical form, link rule, and hasher under one stored name so an audit chain hashes
+///     documents with a single scheme.
 /// </summary>
 /// <typeparam name="TDocument">The stored audit document type.</typeparam>
 /// <remarks>
@@ -14,12 +15,18 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed class AuditHashScheme<TDocument>
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditHashScheme{TDocument}" /> class.
+    ///     Creates a hash scheme that combines <paramref name="canonicalizer" />, <paramref name="linkRule" />, and
+    ///     <paramref name="hasher" /> under the stored name <paramref name="name" />.
     /// </summary>
     /// <param name="name">The stable scheme name stored on every document, such as <c>sha256-v1</c>.</param>
     /// <param name="canonicalizer">The canonical form of a document.</param>
     /// <param name="linkRule">The rule that includes the predecessor in the hashed bytes.</param>
     /// <param name="hasher">The hash algorithm and key.</param>
+    /// <exception cref="ArgumentException"><paramref name="name" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="canonicalizer" />, <paramref name="linkRule" />, or <paramref name="hasher" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public AuditHashScheme(
         string name,
         IAuditCanonicalizer<TDocument> canonicalizer,

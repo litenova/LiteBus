@@ -15,13 +15,6 @@ namespace LiteBus.Storage.EntityFrameworkCore.Stores;
 /// </remarks>
 internal static class EfCoreCollectionParameters
 {
-    /// <summary>
-    ///     Gets a value indicating whether identifier lists should be sent as a single collection parameter.
-    /// </summary>
-    /// <param name="context">The database context that runs the query.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the context runs on SQL Server; otherwise, <see langword="false" />.
-    /// </returns>
     internal static bool UseSingleParameter(object context)
     {
         return context is DbContext dbContext

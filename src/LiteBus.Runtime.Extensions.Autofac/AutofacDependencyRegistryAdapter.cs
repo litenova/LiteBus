@@ -16,21 +16,10 @@ namespace LiteBus.Runtime.Extensions.Autofac;
 /// </summary>
 internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
 {
-    /// <summary>
-    ///     The Autofac container builder receiving LiteBus dependency registrations.
-    /// </summary>
     private readonly ContainerBuilder _builder;
 
-    /// <summary>
-    ///     Shared registration policy used to track descriptors and detect conflicts.
-    /// </summary>
     private readonly DependencyRegistrationTracker _tracker = new();
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AutofacDependencyRegistryAdapter" /> class.
-    /// </summary>
-    /// <param name="builder">The Autofac container builder to register services with.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder" /> is <see langword="null" />.</exception>
     public AutofacDependencyRegistryAdapter(ContainerBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -38,10 +27,6 @@ internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
         _builder = builder;
     }
 
-    /// <summary>
-    ///     Gets the number of unique dependency descriptors that have been registered.
-    /// </summary>
-    /// <value>The count of tracked dependency descriptors.</value>
     public int Count => _tracker.Count;
 
     /// <summary>
@@ -130,14 +115,6 @@ internal sealed class AutofacDependencyRegistryAdapter : IDependencyRegistry
         return GetEnumerator();
     }
 
-    /// <summary>
-    ///     Applies shared registration policy and translates accepted descriptors into Autofac registrations.
-    /// </summary>
-    /// <param name="descriptor">The dependency descriptor to register.</param>
-    /// <param name="enforceSingleRegistration">
-    ///     When <see langword="true" />, rejects a second binding for the same
-    ///     <see cref="DependencyDescriptor.DependencyType" />.
-    /// </param>
     private void RegisterCore(DependencyDescriptor descriptor, bool enforceSingleRegistration)
     {
         if (!_tracker.TryTrack(descriptor, enforceSingleRegistration))

@@ -1,8 +1,8 @@
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Represents the envelope and insertion outcome returned by an outbox append store.
+///     Carries the stored envelope and whether the append inserted it.
 /// </summary>
-/// <param name="Envelope">The envelope that remains the stored source of truth.</param>
-/// <param name="Outcome">Whether this append inserted the envelope or resolved an existing envelope.</param>
+/// <param name="Envelope">The stored envelope, or the existing envelope the append resolved to.</param>
+/// <param name="Outcome">Whether the append inserted the envelope or resolved an existing envelope.</param>
 public sealed record OutboxAppendResult(OutboxEnvelope Envelope, OutboxEnqueueOutcome Outcome);

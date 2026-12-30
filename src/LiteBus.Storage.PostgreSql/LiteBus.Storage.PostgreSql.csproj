@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Shared PostgreSQL connection ownership, advisory-lock holds, ambient transaction provider, and constraint refusal helpers for LiteBus.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Npgsql"/>
     </ItemGroup>

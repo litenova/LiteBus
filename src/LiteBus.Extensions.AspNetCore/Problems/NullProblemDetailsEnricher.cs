@@ -4,19 +4,19 @@ using Microsoft.AspNetCore.Mvc;
 namespace LiteBus.Extensions.AspNetCore;
 
 /// <summary>
-///     The enricher that leaves every problem response unchanged.
+///     Enricher that leaves every problem response unchanged.
 /// </summary>
 public sealed class NullProblemDetailsEnricher : IProblemDetailsEnricher
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="NullProblemDetailsEnricher" /> class.
+    ///     Creates an enricher that leaves every problem response unchanged.
     /// </summary>
     public NullProblemDetailsEnricher()
     {
     }
 
     /// <summary>
-    ///     Gets the shared enricher used unless the application configures another one.
+    ///     Shared enricher used unless the application configures another one.
     /// </summary>
     public static NullProblemDetailsEnricher Default { get; } = new();
 

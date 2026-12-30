@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Generic Host orchestration bridge for LiteBus startup tasks and background services registered through Autofac.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Autofac"/>
         <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions"/>

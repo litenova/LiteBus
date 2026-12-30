@@ -8,22 +8,20 @@ using LiteBus.Transport.Amqp;
 namespace LiteBus.Inbox.Ingress.Amqp;
 
 /// <summary>
-///     Module that registers AMQP inbox ingress services.
+///     Registers AMQP inbox ingress services. Requires <see cref="InboxModule" /> and <see cref="AmqpTransportModule" />.
 /// </summary>
 public sealed class AmqpInboxIngressModule :
     IInboxIngressModule,
     IRequires<InboxModule>,
     IRequires<AmqpTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly AmqpInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpInboxIngressModule" /> class.
+    ///     Creates a module that registers AMQP inbox ingress services from <paramref name="builder" />.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The AMQP ingress configuration action applied to the module builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public AmqpInboxIngressModule(Action<AmqpInboxIngressModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

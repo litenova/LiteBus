@@ -22,14 +22,6 @@ namespace LiteBus.Messaging.Holds;
 /// </remarks>
 internal static class HoldKeyOrdering
 {
-    /// <summary>
-    ///     Orders hold keys canonically by key and mode, collapsing repeated entries for one key.
-    /// </summary>
-    /// <param name="keys">The hold keys the declaration computed for the message being mediated.</param>
-    /// <returns>The deduplicated keys in canonical acquisition order.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="keys" /> is <see langword="null" /> or holds a <see langword="null" /> entry.
-    /// </exception>
     internal static IReadOnlyList<HoldKey> Order(IReadOnlyList<HoldKey> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
@@ -64,12 +56,6 @@ internal static class HoldKeyOrdering
         return ordered;
     }
 
-    /// <summary>
-    ///     Compares two hold keys by ascending ordinal key, breaking ties with exclusive before shared.
-    /// </summary>
-    /// <param name="left">The first hold key.</param>
-    /// <param name="right">The second hold key.</param>
-    /// <returns>A negative value when <paramref name="left" /> acquires first.</returns>
     private static int CompareHoldKeys(HoldKey left, HoldKey right)
     {
         var byKey = string.CompareOrdinal(left.Key, right.Key);

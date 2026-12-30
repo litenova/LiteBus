@@ -11,19 +11,17 @@ using Npgsql;
 namespace LiteBus.Inbox.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL inbox store.
+///     Registers the PostgreSQL inbox store as a child of the inbox module.
 /// </summary>
 public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<InboxModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlInboxModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlInboxModule" /> class.
+    ///     Creates the module. The configuration action runs during composition and sets the data source and options.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configures the data source, options, schema initialization, and write mode for this module.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlInboxModule(Action<PostgreSqlInboxModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -70,12 +68,6 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
         });
     }
 
-    /// <summary>
-    ///     Builds the inbox store from the shared PostgreSQL defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
-    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         PostgreSqlInboxModuleBuilder moduleBuilder,
@@ -94,18 +86,6 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
                 : sharedDefaults.AmbientTransactionMode);
     }
 
-    /// <summary>
-    ///     Registers the PostgreSQL inbox store and its hosting entries from a resolved data source.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
-    /// <param name="dataSource">The data source the store uses.</param>
-    /// <param name="ownsDataSource">
-    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlInboxModuleBuilder moduleBuilder,
@@ -194,12 +174,6 @@ public sealed class PostgreSqlInboxModule : IInboxStorageModule, IRequires<Inbox
         }
     }
 
-    /// <summary>
-    ///     Registers scoped transactional inbox services resolved through the ambient PostgreSQL transaction provider.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL inbox module builder.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for scoped transactional writers.</param>
     private static void RegisterAmbientTransactionalInbox(
         IModuleConfiguration configuration,
         PostgreSqlInboxModuleBuilder moduleBuilder,

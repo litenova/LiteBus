@@ -3,17 +3,16 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a pre-handler that skips the reactions to an event this process has already handled.
+///     Skips handler execution when an event of type <typeparamref name="TEvent" /> was already processed.
 /// </summary>
-/// <typeparam name="TEvent">The specific event type this shortcut runs for.</typeparam>
+/// <typeparam name="TEvent">The event type this shortcut runs for.</typeparam>
 /// <remarks>
-///     The constraint is <see langword="notnull" /> rather than <see cref="IEvent" /> so that a domain
-///     event which deliberately carries no LiteBus marker can use the whole pipeline, not only
-///     <see cref="IEventHandler{TEvent}" />. Every role on this axis agrees on that constraint.
+///     <typeparamref name="TEvent" /> is constrained to <see langword="notnull" /> rather than <see cref="IEvent" />,
+///     so an event type without the LiteBus marker can use the full pipeline.
 ///     <para />
-///     Return <see cref="Shortcut.Answer" /> when the event has already been processed, which the mediation reports as
-///     <see cref="MediationOutcome.Answered" /> and an audit trail records as a success. This is the useful shape
-///     on the event axis, because an event is a fact and denying a fact is rarely meaningful.
+///     Return <see cref="Shortcut.Answer" /> when the event was already processed; the mediation reports
+///     <see cref="MediationOutcome.Answered" /> and no handler runs. Shortcuts run after guards and validators, so a
+///     denied or malformed event never reaches this stage.
 /// </remarks>
 public interface IEventShortcut<in TEvent> : IMessageShortcut<TEvent>
     where TEvent : notnull;

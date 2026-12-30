@@ -34,53 +34,20 @@ namespace LiteBus.Auditing.Segments;
 internal sealed class AuditSegmentManager<TDocument> : IAuditSegmentManager
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Gets the store the segment reads, expiry, and erasure run against.
-    /// </summary>
     private readonly IAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     Gets the lifecycle that cuts the final checkpoint expiry anchors.
-    /// </summary>
     private readonly ICheckpointLifecycle _checkpoints;
 
-    /// <summary>
-    ///     Gets the chain configuration, which decides whether erasure publishes notices.
-    /// </summary>
     private readonly AuditHashChainOptions _chainOptions;
 
-    /// <summary>
-    ///     Gets the clock that stamps erasure notices.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Gets the provider that resolves erasure notice publishers, or <see langword="null" /> when erasure
-    ///     notices are off and no publisher is needed.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
-    /// <summary>
-    ///     Gets the service type erasure notice publishers are resolved as: every registered publisher.
-    /// </summary>
     private static readonly Type NoticePublisherSequenceType = typeof(IEnumerable<IErasureNoticePublisher>);
 
-    /// <summary>
-    ///     The most times expiry cuts and publishes a final checkpoint when records keep arriving during
-    ///     publication, before expiry fails without deleting any record.
-    /// </summary>
     private const int MaxFinalCheckpointAttempts = 3;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditSegmentManager{TDocument}" /> class.
-    /// </summary>
-    /// <param name="store">The store the segment reads, expiry, and erasure run against.</param>
-    /// <param name="checkpoints">The lifecycle that cuts the final checkpoint expiry anchors.</param>
-    /// <param name="chainOptions">The chain configuration, which decides whether erasure publishes notices.</param>
-    /// <param name="timeProvider">The clock that stamps erasure notices.</param>
-    /// <param name="serviceProvider">
-    ///     Resolves erasure notice publishers when notices are on, or <see langword="null" /> when notices are off.
-    /// </param>
     internal AuditSegmentManager(
         IAuditChainStore<TDocument> store,
         ICheckpointLifecycle checkpoints,
@@ -212,14 +179,6 @@ internal sealed class AuditSegmentManager<TDocument> : IAuditSegmentManager
         return checkpoint;
     }
 
-    /// <summary>
-    ///     Tells whether a checkpoint covers the current head position.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint to compare.</param>
-    /// <param name="head">The head to compare against.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the checkpoint sequence and hash equal the head last sequence and hash.
-    /// </returns>
     private static bool MatchesHead(AuditCheckpoint checkpoint, AuditSegmentHead head)
     {
         return checkpoint.Sequence == head.LastSequence

@@ -4,7 +4,7 @@ using LiteBus.Storage.PostgreSql;
 namespace LiteBus.Auditing.Storage.PostgreSql;
 
 /// <summary>
-///     Defines PostgreSQL audit store and schema bootstrap options.
+///     PostgreSQL audit store options: schema and table names, plus startup schema behavior.
 /// </summary>
 /// <remarks>
 ///     The audit store keeps three tables in one schema: the records table holds staged and linked documents, the
@@ -15,41 +15,45 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 public sealed record PostgreSqlAuditStoreOptions : PostgreSqlSchemaStoreOptions, IPostgreSqlStoreTableOptions
 {
     /// <summary>
-    ///     Gets the PostgreSQL schema name that stores audit records, heads, and checkpoints.
+    ///     PostgreSQL schema that stores audit records, heads, and checkpoints.
     /// </summary>
+    /// <value>Default is <c>public</c>.</value>
     public string SchemaName { get; init; } = "public";
 
     /// <summary>
-    ///     Gets the PostgreSQL table name that stores staged and linked audit documents.
+    ///     PostgreSQL table that stores staged and linked audit documents.
     /// </summary>
+    /// <value>Default is <c>litebus_audit_records</c>.</value>
     public string TableName { get; init; } = "litebus_audit_records";
 
     /// <summary>
-    ///     Gets the PostgreSQL table name that stores one head row per chain segment.
+    ///     PostgreSQL table that stores one head row per chain segment.
     /// </summary>
+    /// <value>Default is <c>litebus_audit_heads</c>.</value>
     public string HeadsTableName { get; init; } = "litebus_audit_heads";
 
     /// <summary>
-    ///     Gets the PostgreSQL table name that stores checkpoints with their publish state.
+    ///     PostgreSQL table that stores checkpoints with their publish state.
     /// </summary>
+    /// <value>Default is <c>litebus_audit_checkpoints</c>.</value>
     public string CheckpointsTableName { get; init; } = "litebus_audit_checkpoints";
 
     /// <summary>
-    ///     Gets a value indicating whether the application host should create the audit schema on startup.
+    ///     Whether the host creates the audit schema on startup.
     /// </summary>
+    /// <value>Default is <see langword="true" />.</value>
     /// <remarks>
     ///     When <see langword="true" />, <see cref="PostgreSqlAuditSchemaInitializer" /> creates the schema on host
-    ///     startup, so schema creation runs before auditing starts. Production systems that use Flyway, Liquibase, or
-    ///     DBA-owned migrations should set this to <see langword="false" /> and apply the canonical SQL files from
-    ///     <see cref="PostgreSqlAuditSchema.SqlFiles" /> or the script from
+    ///     startup, before auditing starts. Set <see langword="false" /> when migrations are managed externally, and
+    ///     apply the canonical SQL files from <see cref="PostgreSqlAuditSchema.SqlFiles" /> or the script from
     ///     <see cref="PostgreSqlAuditSchema.GetCreateScript(PostgreSqlAuditStoreOptions?)" />.
     /// </remarks>
     public bool EnsureSchemaCreationOnStartup { get; init; } = true;
 
     /// <summary>
-    ///     Gets a value indicating whether startup should fail when the audit tables do not match
-    ///     <see cref="PostgreSqlAuditSchema.CurrentSchemaVersion" />.
+    ///     Whether startup fails when the audit tables do not match <see cref="PostgreSqlAuditSchema.CurrentSchemaVersion" />.
     /// </summary>
+    /// <value>Default is <see langword="true" />.</value>
     /// <remarks>
     ///     When <see langword="true" />, <see cref="PostgreSqlAuditSchemaInitializer" /> validates the schema during
     ///     host startup even if <see cref="EnsureSchemaCreationOnStartup" /> is <see langword="false" />. Validation

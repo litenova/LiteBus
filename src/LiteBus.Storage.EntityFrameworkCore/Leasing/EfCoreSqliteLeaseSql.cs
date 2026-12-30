@@ -160,12 +160,6 @@ internal static class EfCoreSqliteLeaseSql
             .Replace("__RETURNING__", returningProjection, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Builds a positional parameter placeholder list for an <c>IN</c> clause.
-    /// </summary>
-    /// <param name="count">The number of placeholders.</param>
-    /// <param name="startingIndex">The zero-based parameter slot of the first placeholder.</param>
-    /// <returns>The comma-separated placeholder list.</returns>
     private static string BuildInClause(int count, int startingIndex)
     {
         var placeholders = new string[count];
@@ -178,11 +172,6 @@ internal static class EfCoreSqliteLeaseSql
         return string.Join(", ", placeholders);
     }
 
-    /// <summary>
-    ///     Builds the <c>RETURNING</c> column list matching the mapped EF Core entity columns for one component.
-    /// </summary>
-    /// <param name="component">The lease component.</param>
-    /// <returns>The comma-separated column projection.</returns>
     private static string BuildReturningProjection(EfCoreLeaseComponent component)
     {
         return component == EfCoreLeaseComponent.Inbox

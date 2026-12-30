@@ -18,10 +18,6 @@ namespace LiteBus.Testing;
 /// </summary>
 public sealed class InboxOutboxTestHost : IAsyncDisposable
 {
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxOutboxTestHost" /> class.
-    /// </summary>
-    /// <param name="services">The configured service provider.</param>
     private InboxOutboxTestHost(ServiceProvider services)
     {
         Services = services;

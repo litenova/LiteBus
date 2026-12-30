@@ -4,26 +4,25 @@ using System.ComponentModel;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a descriptor for a completion handler, providing metadata about the handler such as the message type it
-///     observes, its execution order, and any associated tags.
+///     Registration metadata for a completion handler that observes how a mediation ended.
 /// </summary>
 public interface ICompletionHandlerDescriptor : IHandlerDescriptor
 {
     /// <summary>
-    ///     Gets the result type the completion handler expects, when it was registered under a contract that names one.
+    ///     Result type named by the contract this handler was registered under.
     /// </summary>
-    /// <remarks>
-    ///     A completion handler may observe a message without caring about its result, in which case this is
-    ///     <see langword="null" />.
-    /// </remarks>
+    /// <value>
+    ///     The result type, or <see langword="null" /> when the contract names none and the handler
+    ///     observes the message without its result.
+    /// </value>
     Type? MessageResultType { get; }
 
     /// <summary>
-    ///     Gets the dispatch bound to <see cref="IHandlerDescriptor.ContractType" /> during registration.
+    ///     Dispatch bound to <see cref="IHandlerDescriptor.ContractType" /> at registration. Framework hook.
     /// </summary>
     /// <remarks>
-    ///     This is a framework hook. It is <see langword="null" /> when the contract was still open at registration,
-    ///     which happens for a handler registered for a generic message; the pipeline binds those on first dispatch.
+    ///     <see langword="null" /> when the contract was still open at registration, as for a handler
+    ///     registered for a generic message. The pipeline binds those on first dispatch.
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     PipelineDispatch? Dispatch { get; }

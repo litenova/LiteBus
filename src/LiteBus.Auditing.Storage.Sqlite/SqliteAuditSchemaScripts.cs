@@ -12,14 +12,8 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 /// </summary>
 internal static class SqliteAuditSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds audit schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteAuditSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by audit schema version 1 on the records table.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1RecordsColumns =
     [
         "staged_order",
@@ -34,9 +28,6 @@ internal static class SqliteAuditSchemaScripts
         "staged_at"
     ];
 
-    /// <summary>
-    ///     The column names required by audit schema version 1 on the heads table.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1HeadsColumns =
     [
         "segment",
@@ -52,9 +43,6 @@ internal static class SqliteAuditSchemaScripts
         "version"
     ];
 
-    /// <summary>
-    ///     The column names required by audit schema version 1 on the checkpoints table.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1CheckpointsColumns =
     [
         "id",
@@ -74,9 +62,6 @@ internal static class SqliteAuditSchemaScripts
         "signatures"
     ];
 
-    /// <summary>
-    ///     The SQLite declared column types required on the records table.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RecordsRequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -87,9 +72,6 @@ internal static class SqliteAuditSchemaScripts
             ["staged_at"] = "INTEGER"
         };
 
-    /// <summary>
-    ///     The SQLite declared column types required on the heads table.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> HeadsRequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -101,9 +83,6 @@ internal static class SqliteAuditSchemaScripts
             ["version"] = "INTEGER"
         };
 
-    /// <summary>
-    ///     The SQLite declared column types required on the checkpoints table.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> CheckpointsRequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -117,9 +96,6 @@ internal static class SqliteAuditSchemaScripts
             ["signatures"] = "TEXT"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the audit SQLite package.
-    /// </summary>
     internal static IReadOnlyList<SqliteSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -130,9 +106,6 @@ internal static class SqliteAuditSchemaScripts
             "Ensures the current audit indexes exist.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition for the audit records table.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition RecordsDefinition { get; } = new()
     {
         Component = SqliteSchemaComponents.AuditRecords,
@@ -146,9 +119,6 @@ internal static class SqliteAuditSchemaScripts
         GetRequiredIndexNames = static options => GetRecordsRequiredIndexNames(UnwrapOptions(options))
     };
 
-    /// <summary>
-    ///     Gets the schema definition for the audit segment heads table.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition HeadsDefinition { get; } = new()
     {
         Component = SqliteSchemaComponents.AuditHeads,
@@ -162,9 +132,6 @@ internal static class SqliteAuditSchemaScripts
         GetRequiredIndexNames = static options => GetHeadsRequiredIndexNames(UnwrapOptions(options))
     };
 
-    /// <summary>
-    ///     Gets the schema definition for the audit checkpoints table.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition CheckpointsDefinition { get; } = new()
     {
         Component = SqliteSchemaComponents.AuditCheckpoints,
@@ -178,13 +145,6 @@ internal static class SqliteAuditSchemaScripts
         GetRequiredIndexNames = static options => GetCheckpointsRequiredIndexNames(UnwrapOptions(options))
     };
 
-    /// <summary>
-    ///     Creates an <see cref="ISqliteStoreTableOptions" /> wrapper pointing at one physical audit table while
-    ///     preserving metadata and validation settings from <paramref name="options" />.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <param name="targetTableName">The physical table name to inspect or version.</param>
-    /// <returns>A table options adapter bound to <paramref name="targetTableName" />.</returns>
     internal static ISqliteStoreTableOptions CreateTargetOptions(
         SqliteAuditStoreOptions options,
         string targetTableName)
@@ -201,11 +161,6 @@ internal static class SqliteAuditSchemaScripts
         };
     }
 
-    /// <summary>
-    ///     Builds the full create script for the current audit schema, including metadata DDL and optional triggers.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -223,11 +178,6 @@ internal static class SqliteAuditSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Returns the rendered create script for the current audit schema.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The create script.</returns>
     internal static string GetCreateScript(SqliteAuditStoreOptions? options = null)
     {
         options ??= new SqliteAuditStoreOptions();
@@ -235,11 +185,6 @@ internal static class SqliteAuditSchemaScripts
         return BuildCreateScript(options);
     }
 
-    /// <summary>
-    ///     Builds the baseline audit create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -250,11 +195,6 @@ internal static class SqliteAuditSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current audit indexes exist.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -265,12 +205,6 @@ internal static class SqliteAuditSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the SQLite script that creates append-only <c>BEFORE UPDATE</c> and <c>BEFORE DELETE</c> triggers
-    ///     on the audit records table.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The rendered trigger creation SQL batch.</returns>
     internal static string BuildAppendOnlyTriggersScript(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -297,11 +231,6 @@ internal static class SqliteAuditSchemaScripts
                 """;
     }
 
-    /// <summary>
-    ///     Returns the unquoted trigger names installed when append-only triggers are enabled.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The required trigger names on the audit records table.</returns>
     internal static IReadOnlyList<string> GetRequiredTriggerNames(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -313,11 +242,6 @@ internal static class SqliteAuditSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Returns the required index names on the records table.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The unquoted index names.</returns>
     internal static IReadOnlyList<string> GetRecordsRequiredIndexNames(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -330,11 +254,6 @@ internal static class SqliteAuditSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Returns the required index names on the heads table.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The unquoted index names.</returns>
     internal static IReadOnlyList<string> GetHeadsRequiredIndexNames(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -346,11 +265,6 @@ internal static class SqliteAuditSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Returns the required index names on the checkpoints table.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The unquoted index names.</returns>
     internal static IReadOnlyList<string> GetCheckpointsRequiredIndexNames(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -362,11 +276,6 @@ internal static class SqliteAuditSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by audit SQL templates.
-    /// </summary>
-    /// <param name="options">The audit store options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     internal static Dictionary<string, string> CreateStoreTokens(SqliteAuditStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -390,11 +299,6 @@ internal static class SqliteAuditSchemaScripts
         };
     }
 
-    /// <summary>
-    ///     Recovers the full <see cref="SqliteAuditStoreOptions" /> from a target-table wrapper or direct options.
-    /// </summary>
-    /// <param name="options">The table options passed by <see cref="SqliteSchemaManager" />.</param>
-    /// <returns>The underlying <see cref="SqliteAuditStoreOptions" />.</returns>
     private static SqliteAuditStoreOptions UnwrapOptions(ISqliteStoreTableOptions options)
     {
         return options switch
@@ -406,29 +310,15 @@ internal static class SqliteAuditSchemaScripts
         };
     }
 
-    /// <summary>
-    ///     Carries one physical audit table name for <see cref="SqliteSchemaManager" /> while retaining the parent
-    ///     <see cref="SqliteAuditStoreOptions" />.
-    /// </summary>
     private sealed record AuditTargetTableOptions : SqliteSchemaStoreOptions, ISqliteStoreTableOptions
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="AuditTargetTableOptions" /> class.
-        /// </summary>
-        /// <param name="auditOptions">The parent audit store options.</param>
         public AuditTargetTableOptions(SqliteAuditStoreOptions auditOptions)
         {
             AuditOptions = auditOptions;
         }
 
-        /// <summary>
-        ///     Gets the parent audit store options.
-        /// </summary>
         public SqliteAuditStoreOptions AuditOptions { get; }
 
-        /// <summary>
-        ///     Gets the physical SQLite table name targeted by this schema check.
-        /// </summary>
         public required string TableName { get; init; }
     }
 }

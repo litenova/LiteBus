@@ -7,11 +7,15 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// <summary>
 ///     Configures the SQLite idempotency storage module.
 /// </summary>
+/// <example>
+///     Claim command idempotency keys in an orders database:
+///     <code>
+///         var builder = new SqliteIdempotencyModuleBuilder();
+///         builder.UseConnectionString("Data Source=orders.db");
+///     </code>
+/// </example>
 public sealed class SqliteIdempotencyModuleBuilder
 {
-    /// <summary>
-    ///     Holds the configured connection factory and ownership metadata.
-    /// </summary>
     private readonly SqliteConnectionFactorySettings _connectionSettings = new();
 
     /// <summary>
@@ -25,8 +29,11 @@ public sealed class SqliteIdempotencyModuleBuilder
     internal bool OwnsConnectionFactory => _connectionSettings.OwnsConnectionFactory;
 
     /// <summary>
-    ///     Gets the idempotency store options.
+    ///     Gets the idempotency table name and claim timeout options.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="SqliteIdempotencyStoreOptions" /> instance.
+    /// </value>
     public SqliteIdempotencyStoreOptions Options { get; private set; } = new();
 
     /// <summary>
@@ -54,8 +61,9 @@ public sealed class SqliteIdempotencyModuleBuilder
     /// <summary>
     ///     Uses an existing application-owned <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="connectionFactory">The application-owned SQLite connection factory.</param>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteIdempotencyModuleBuilder UseConnectionFactory(SqliteConnectionFactory connectionFactory)
     {
         _connectionSettings.UseConnectionFactory(connectionFactory);
@@ -65,9 +73,10 @@ public sealed class SqliteIdempotencyModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from a SQLite connection string.
     /// </summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="connectionString">The SQLite connection string for the idempotency table.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentException"><paramref name="connectionString" /> is null, empty, or whitespace.</exception>
     public SqliteIdempotencyModuleBuilder UseConnectionString(
         string connectionString,
         SqlitePragmaOptions? pragmaOptions = null)
@@ -79,8 +88,9 @@ public sealed class SqliteIdempotencyModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from explicit connection options.
     /// </summary>
-    /// <param name="options">The SQLite connection and pragma options.</param>
-    /// <returns>The current builder.</returns>
+    /// <param name="options">The SQLite connection and pragma options for the idempotency table.</param>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteIdempotencyModuleBuilder UseConnectionOptions(SqliteConnectionOptions options)
     {
         _connectionSettings.UseConnectionOptions(options);
@@ -90,9 +100,14 @@ public sealed class SqliteIdempotencyModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> around an existing open SQLite connection.
     /// </summary>
+    /// <remarks>
+    ///     The module owns the factory created around the connection and disposes that factory when the module is
+    ///     disposed. Disposing the factory does not dispose the supplied connection, which remains owned by the caller.
+    /// </remarks>
     /// <param name="connection">The open SQLite connection borrowed without taking ownership.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>
     public SqliteIdempotencyModuleBuilder UseExistingConnection(
         SqliteConnection connection,
         SqlitePragmaOptions? pragmaOptions = null)
@@ -105,7 +120,8 @@ public sealed class SqliteIdempotencyModuleBuilder
     ///     Replaces the default idempotency store options.
     /// </summary>
     /// <param name="options">The idempotency store options.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteIdempotencyModuleBuilder UseOptions(SqliteIdempotencyStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -116,7 +132,7 @@ public sealed class SqliteIdempotencyModuleBuilder
     /// <summary>
     ///     Disables automatic schema initialization on host startup.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     public SqliteIdempotencyModuleBuilder DisableSchemaInitialization()
     {
         IsSchemaInitializationEnabled = false;
@@ -128,7 +144,7 @@ public sealed class SqliteIdempotencyModuleBuilder
     ///     scoped <see cref="SqliteTransactionalIdempotencyStore" /> without
     ///     <see cref="LiteBus.Messaging.Abstractions.ISeparatelyCommittedIdempotencyStore" />.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     /// <remarks>
     ///     The ambient transaction mode follows the shared SQLite defaults. Call
     ///     <see cref="EnableAmbientTransactionProvider(SqliteTransactionalWriteMode)" /> to name an explicit mode
@@ -149,7 +165,7 @@ public sealed class SqliteIdempotencyModuleBuilder
     ///     Controls behavior when no ambient SQLite transaction is active. An explicitly named mode wins over the
     ///     shared SQLite defaults. Defaults to <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" />.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The current builder, so registrations can be chained.</returns>
     public SqliteIdempotencyModuleBuilder EnableAmbientTransactionProvider(
         SqliteTransactionalWriteMode mode = SqliteTransactionalWriteMode.RequireActiveTransaction)
     {

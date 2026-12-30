@@ -10,15 +10,14 @@ namespace LiteBus.Saga.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlSagaSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered saga store configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlSagaStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlSagaSchemaInitializer" /> class.
+    ///     Creates a <see cref="PostgreSqlSagaSchemaInitializer" /> that ensures and validates the saga schema named
+    ///     by <paramref name="registration" /> during host startup.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL saga store configuration.</param>
+    /// <param name="registration">The registered PostgreSQL saga store configuration that carries the data source and options to apply.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public PostgreSqlSagaSchemaInitializer(PostgreSqlSagaStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

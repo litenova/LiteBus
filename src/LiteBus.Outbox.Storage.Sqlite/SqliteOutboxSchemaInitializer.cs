@@ -10,15 +10,13 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteOutboxSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered outbox store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteOutboxStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxSchemaInitializer" /> class.
+    ///     Creates a startup task that creates or validates the outbox schema when startup options enable it.
     /// </summary>
-    /// <param name="registration">The registered SQLite outbox store configuration.</param>
+    /// <param name="registration">The registered outbox connection factory and store options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteOutboxSchemaInitializer(SqliteOutboxStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

@@ -19,19 +19,17 @@ namespace LiteBus.Messaging.Idempotency;
 public sealed class IdempotencyStoreDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     The name reported by this probe.
+    ///     Probe name reported in diagnostic results.
     /// </summary>
     public const string CheckName = "litebus.idempotency.store";
 
-    /// <summary>
-    ///     Resolves the store without requiring it, so a missing registration is reported rather than thrown.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyStoreDiagnosticCheck" /> class.
+    ///     Creates a probe reporting whether an idempotency store is registered.
     /// </summary>
-    /// <param name="serviceProvider">The provider used to look for a registered store.</param>
+    /// <param name="serviceProvider">Provider used to look for a registered store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public IdempotencyStoreDiagnosticCheck(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

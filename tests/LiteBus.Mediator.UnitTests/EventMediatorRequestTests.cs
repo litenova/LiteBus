@@ -97,7 +97,6 @@ public sealed class EventMediatorRequestTests
             CancellationToken = cancellationToken;
             return (TMessageResult) (object) Task.CompletedTask;
         }
-
     }
 
     private sealed class TestEvent : IEvent;

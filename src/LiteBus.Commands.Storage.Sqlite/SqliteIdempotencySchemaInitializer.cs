@@ -6,19 +6,17 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Commands.Storage.Sqlite;
 
 /// <summary>
-///     Ensures the SQLite idempotency schema exists during host startup when configured to do so.
+///     Creates and validates the idempotency schema during host startup when the registration options enable it.
 /// </summary>
 public sealed class SqliteIdempotencySchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered idempotency store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteIdempotencyStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteIdempotencySchemaInitializer" /> class.
+    ///     Creates a startup task that ensures and validates the idempotency schema from the supplied registration.
     /// </summary>
-    /// <param name="registration">The registered SQLite idempotency store configuration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and idempotency options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteIdempotencySchemaInitializer(SqliteIdempotencyStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

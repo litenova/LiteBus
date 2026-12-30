@@ -25,38 +25,16 @@ namespace LiteBus.Saga.OutboxIntegration;
 /// </remarks>
 internal sealed class SagaOutboxEventScopePreHandler : IEventPreHandler, IProcessorEnvelopeHook
 {
-    /// <summary>
-    ///     Tracks durable messages whose scheduled wakeup was suppressed so the dispatcher is not invoked again.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, byte> _suppressedDispatches = new();
 
-    /// <summary>
-    ///     Gets the ambient saga context exposed to handlers.
-    /// </summary>
     private readonly SagaExecutionContext _context;
 
-    /// <summary>
-    ///     Gets the durable saga store read to decide wakeup suppression.
-    /// </summary>
     private readonly ISagaStore _sagaStore;
 
-    /// <summary>
-    ///     Gets the registry that maps saga definition identifiers to state types.
-    /// </summary>
     private readonly ISagaStateTypeRegistry _stateTypeRegistry;
 
-    /// <summary>
-    ///     Gets the serializer used to read the wakeup payload that names the saga instance.
-    /// </summary>
     private readonly IMessageSerializer _serializer;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaOutboxEventScopePreHandler" /> class.
-    /// </summary>
-    /// <param name="context">The ambient saga context exposed to handlers.</param>
-    /// <param name="sagaStore">The durable saga store read to decide wakeup suppression.</param>
-    /// <param name="stateTypeRegistry">The registry that maps saga definition identifiers to state types.</param>
-    /// <param name="serializer">The serializer used to read the wakeup payload.</param>
     public SagaOutboxEventScopePreHandler(
         SagaExecutionContext context,
         ISagaStore sagaStore,

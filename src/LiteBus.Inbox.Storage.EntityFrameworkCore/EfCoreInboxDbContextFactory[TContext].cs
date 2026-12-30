@@ -12,15 +12,8 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 internal sealed class EfCoreInboxDbContextFactory<TContext> : IEfCoreInboxDbContextFactory
     where TContext : DbContext, IInboxDbContext
 {
-    /// <summary>
-    ///     The Entity Framework factory that owns context construction.
-    /// </summary>
     private readonly IDbContextFactory<TContext> _dbContextFactory;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxDbContextFactory{TContext}" /> class.
-    /// </summary>
-    /// <param name="dbContextFactory">The Entity Framework context factory.</param>
     public EfCoreInboxDbContextFactory(IDbContextFactory<TContext> dbContextFactory)
     {
         ArgumentNullException.ThrowIfNull(dbContextFactory);

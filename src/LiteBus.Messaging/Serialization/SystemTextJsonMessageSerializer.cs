@@ -11,20 +11,14 @@ namespace LiteBus.Messaging;
 /// </summary>
 public sealed class SystemTextJsonMessageSerializer : IMessageSerializer
 {
-    /// <summary>
-    ///     The default serializer options used when no custom options are supplied.
-    /// </summary>
     private static readonly JsonSerializerOptions DefaultOptions = new(JsonSerializerDefaults.Web);
 
-    /// <summary>
-    ///     The serializer options used for message serialization and deserialization.
-    /// </summary>
     private readonly JsonSerializerOptions _jsonSerializerOptions;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SystemTextJsonMessageSerializer" /> class.
+    ///     Creates a serializer using the options supplied, or web defaults when none are supplied.
     /// </summary>
-    /// <param name="jsonSerializerOptions">The serializer options. When omitted, web defaults are used.</param>
+    /// <param name="jsonSerializerOptions">Serializer options, or <see langword="null" /> for web defaults.</param>
     public SystemTextJsonMessageSerializer(JsonSerializerOptions? jsonSerializerOptions = null)
     {
         _jsonSerializerOptions = jsonSerializerOptions ?? DefaultOptions;

@@ -30,34 +30,16 @@ namespace LiteBus.Runtime.Extensions.Microsoft.Hosting;
 /// </remarks>
 internal static class DurableEventConsistencyCheck
 {
-    /// <summary>
-    ///     The composition section reporting the per-type domain event decisions.
-    /// </summary>
     private const string DecisionsSectionName = "outbox-domain-events";
 
-    /// <summary>
-    ///     The decision kind staging an event unchanged.
-    /// </summary>
     private const string StageDecisionKind = "Stage";
 
-    /// <summary>
-    ///     The decision kind translating an event into the messages to stage.
-    /// </summary>
     private const string TranslateDecisionKind = "Translate";
 
-    /// <summary>
-    ///     The decision kind publishing an event in process after the commit.
-    /// </summary>
     private const string PublishInProcessDecisionKind = "PublishInProcess";
 
-    /// <summary>
-    ///     The decision kind dropping an event without staging it.
-    /// </summary>
     private const string IgnoreDecisionKind = "Ignore";
 
-    /// <summary>
-    ///     The handler stage running the subscribed main handler of an event.
-    /// </summary>
     private const string MainHandlerStage = "handler";
 
     /// <summary>
@@ -153,11 +135,6 @@ internal static class DurableEventConsistencyCheck
         return decisions;
     }
 
-    /// <summary>
-    ///     Reads the event type names the outbox stages unchanged.
-    /// </summary>
-    /// <param name="decisions">The decided event type full names with their kinds, in section order.</param>
-    /// <returns>The staged event type full names, in section order.</returns>
     private static List<string> StagedEvents(List<(string EventType, string Kind)> decisions)
     {
         List<string> staged = [];
@@ -206,11 +183,6 @@ internal static class DurableEventConsistencyCheck
         }
     }
 
-    /// <summary>
-    ///     Determines whether a decision kind is one of the kinds the outbox declares.
-    /// </summary>
-    /// <param name="kind">The decision kind reported by the composition section.</param>
-    /// <returns><see langword="true" /> when the kind stages, translates, publishes in process, or ignores.</returns>
     private static bool IsKnownDecisionKind(string kind)
     {
         return string.Equals(kind, StageDecisionKind, StringComparison.Ordinal)
@@ -310,11 +282,6 @@ internal static class DurableEventConsistencyCheck
         }
     }
 
-    /// <summary>
-    ///     Answers how a decision kind reaches a handler, for the persisted handler check.
-    /// </summary>
-    /// <param name="kind">The decision kind reported by the composition section.</param>
-    /// <returns>The verb for a translated or published event, or <see langword="null" /> for any other kind.</returns>
     private static string? HandlerVerbFor(string kind)
     {
         if (string.Equals(kind, TranslateDecisionKind, StringComparison.Ordinal))
@@ -330,12 +297,6 @@ internal static class DurableEventConsistencyCheck
         return null;
     }
 
-    /// <summary>
-    ///     Determines whether a message contract is registered for one event type name.
-    /// </summary>
-    /// <param name="model">The composition model.</param>
-    /// <param name="eventTypeName">The event type full name.</param>
-    /// <returns><see langword="true" /> when a contract names the event type.</returns>
     private static bool HasContract(ICompositionModel model, string eventTypeName)
     {
         foreach (var contract in model.Contracts)
@@ -349,15 +310,6 @@ internal static class DurableEventConsistencyCheck
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether a main handler subscribes to one event type name.
-    /// </summary>
-    /// <param name="model">The composition model.</param>
-    /// <param name="eventTypeName">The event type full name.</param>
-    /// <returns>
-    ///     <see langword="true" /> when a main handler entry names the event type, directly or through a base type
-    ///     or interface the handler is registered for.
-    /// </returns>
     private static bool HasMainHandler(ICompositionModel model, string eventTypeName)
     {
         foreach (var handler in model.Handlers)

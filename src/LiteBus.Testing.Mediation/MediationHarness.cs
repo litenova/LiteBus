@@ -19,9 +19,8 @@ namespace LiteBus.Testing;
 /// <typeparam name="TMessage">The message type under test.</typeparam>
 /// <remarks>
 ///     <para>
-///         Without this harness, asserting that a guard denies means booting the whole host, which for an
-///         application with a relational store means a database container for a test about one authorization
-///         decision.
+///         No host, container, or database is involved, so one guard or validator decision can be tested on
+///         its own.
 ///     </para>
 ///     <para>
 ///         It runs the shipped strategies through the shipped stage runner, so what it proves is what the pipeline
@@ -30,8 +29,8 @@ namespace LiteBus.Testing;
 ///         registration a host would reject; assert that against a host.
 ///     </para>
 ///     <para>
-///         Handlers are supplied as instances rather than resolved, which is the point: a test builds the one guard
-///         it is testing with the doubles it wants and hands it over.
+///         Handlers are supplied as instances and registered by concrete type; nothing is resolved from a
+///         container.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -48,23 +47,14 @@ namespace LiteBus.Testing;
 public sealed class MediationHarness<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The handler instances the pipeline resolves, keyed by their concrete type.
-    /// </summary>
     private readonly Dictionary<Type, object> _handlers = [];
 
-    /// <summary>
-    ///     The registry the pipeline reads, one per harness so nothing leaks between tests.
-    /// </summary>
     private readonly IMessageRegistry _registry = MessageRegistryFactory.Create();
 
-    /// <summary>
-    ///     The tags the mediation runs under.
-    /// </summary>
     private readonly List<string> _tags = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MediationHarness{TMessage}" /> class.
+    ///     Creates a harness with <typeparamref name="TMessage" /> registered and no handlers.
     /// </summary>
     internal MediationHarness()
     {
@@ -127,7 +117,7 @@ public sealed class MediationHarness<TMessage>
     ///     Runs the pipeline for a message that produces no result.
     /// </summary>
     /// <param name="message">The message to mediate.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the mediation.</param>
+    /// <param name="cancellationToken">Cancels the mediation before the handler completes.</param>
     /// <returns>How the mediation ended and which stages ran.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     /// <remarks>
@@ -169,7 +159,7 @@ public sealed class MediationHarness<TMessage>
     /// </summary>
     /// <typeparam name="TMessageResult">The result type the message declares.</typeparam>
     /// <param name="message">The message to mediate.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the mediation.</param>
+    /// <param name="cancellationToken">Cancels the mediation before the handler completes.</param>
     /// <returns>How the mediation ended, which stages ran, and the value it produced.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public async Task<MediationHarnessResult> RunAsync<TMessageResult>(
@@ -205,7 +195,7 @@ public sealed class MediationHarness<TMessage>
     ///     Asks the decision stages what they would say, without performing the message.
     /// </summary>
     /// <param name="message">The message to evaluate.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the evaluation.</param>
+    /// <param name="cancellationToken">Cancels decision evaluation before all stages complete.</param>
     /// <returns>The decision the guard and validator stages reached.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public Task<MediationDecision> EvaluateAsync(
@@ -249,10 +239,6 @@ public sealed class MediationHarness<TMessage>
         };
     }
 
-    /// <summary>
-    ///     Builds the mediator over this harness's registry and handler instances.
-    /// </summary>
-    /// <returns>The mediator that runs the shipped pipeline.</returns>
     private IMessageMediator CreateMediator()
     {
         var provider = new HarnessServiceProvider(_handlers);
@@ -270,13 +256,10 @@ public sealed class MediationHarness<TMessage>
     /// </remarks>
     private sealed class HarnessServiceProvider : IServiceProvider
     {
-        /// <summary>
-        ///     The instances the harness was given, keyed by concrete type.
-        /// </summary>
         private readonly Dictionary<Type, object> _handlers;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="HarnessServiceProvider" /> class.
+        ///     Creates a provider that resolves only the handler instances the harness was given.
         /// </summary>
         /// <param name="handlers">The instances the harness was given.</param>
         public HarnessServiceProvider(Dictionary<Type, object> handlers)

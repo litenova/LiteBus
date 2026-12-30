@@ -8,27 +8,27 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class RecurringOccurrenceEntity
 {
     /// <summary>
-    ///     Gets or sets the unique occurrence key deduplicating scheduled executions across replicas.
+    ///     Unique occurrence key that deduplicates scheduled executions across replicas.
     /// </summary>
     public string OccurrenceKey { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the recurring loop name.
+    ///     Recurring loop name that produced the occurrence.
     /// </summary>
     public string LoopName { get; set; } = string.Empty;
 
     /// <summary>
-    ///     Gets or sets the optional tenant identifier for tenant-scoped occurrences.
+    ///     Tenant identifier for tenant-scoped occurrences; <see langword="null" /> when unscoped.
     /// </summary>
     public string? TenantId { get; set; }
 
     /// <summary>
-    ///     Gets or sets the scheduled UTC instant of the occurrence.
+    ///     Scheduled UTC instant of the occurrence.
     /// </summary>
     public DateTimeOffset ScheduledAt { get; set; }
 
     /// <summary>
-    ///     Gets or sets the UTC instant when the occurrence was recorded.
+    ///     UTC instant when the occurrence was recorded.
     /// </summary>
     public DateTimeOffset RecordedAt { get; set; }
 }

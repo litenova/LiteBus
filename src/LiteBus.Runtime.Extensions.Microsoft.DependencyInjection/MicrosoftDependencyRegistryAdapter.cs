@@ -15,14 +15,8 @@ namespace LiteBus.Runtime.Extensions.Microsoft.DependencyInjection;
 /// </summary>
 internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
 {
-    /// <summary>
-    ///     Shared registration policy used to track descriptors and detect conflicts.
-    /// </summary>
     private readonly DependencyRegistrationTracker _tracker = new();
 
-    /// <summary>
-    ///     The service collection receiving LiteBus dependency registrations.
-    /// </summary>
     private readonly IServiceCollection _services;
 
     /// <summary>
@@ -35,11 +29,6 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
     /// </remarks>
     private readonly Dictionary<Type, ServiceDescriptor> _trackedServiceDescriptors = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MicrosoftDependencyRegistryAdapter" /> class.
-    /// </summary>
-    /// <param name="services">The service collection to register services with.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="services" /> is <see langword="null" />.</exception>
     public MicrosoftDependencyRegistryAdapter(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -47,10 +36,6 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
         _services = services;
     }
 
-    /// <summary>
-    ///     Gets the number of unique dependency descriptors that have been registered.
-    /// </summary>
-    /// <value>The count of tracked dependency descriptors.</value>
     public int Count => _tracker.Count;
 
     /// <summary>
@@ -189,14 +174,6 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
         return GetEnumerator();
     }
 
-    /// <summary>
-    ///     Applies shared registration policy and translates accepted descriptors into Microsoft DI registrations.
-    /// </summary>
-    /// <param name="descriptor">The dependency descriptor to register.</param>
-    /// <param name="enforceSingleRegistration">
-    ///     When <see langword="true" />, rejects a second binding for the same
-    ///     <see cref="DependencyDescriptor.DependencyType" />.
-    /// </param>
     private void RegisterCore(DependencyDescriptor descriptor, bool enforceSingleRegistration)
     {
         if (!_tracker.TryTrack(descriptor, enforceSingleRegistration))
@@ -218,14 +195,6 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
         }
     }
 
-    /// <summary>
-    ///     Converts a LiteBus dependency descriptor to a Microsoft DI service descriptor.
-    /// </summary>
-    /// <param name="descriptor">The dependency descriptor to convert.</param>
-    /// <returns>A Microsoft DI service descriptor.</returns>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when the descriptor is invalid (missing Instance, Factory, or ImplementationType).
-    /// </exception>
     private static ServiceDescriptor ConvertToServiceDescriptor(DependencyDescriptor descriptor)
     {
         var serviceLifetime = ConvertLifetime(descriptor.Lifetime);
@@ -250,14 +219,6 @@ internal sealed class MicrosoftDependencyRegistryAdapter : IDependencyRegistry
             nameof(descriptor));
     }
 
-    /// <summary>
-    ///     Converts a LiteBus instance lifetime to a Microsoft DI service lifetime.
-    /// </summary>
-    /// <param name="lifetime">The LiteBus instance lifetime.</param>
-    /// <returns>The corresponding Microsoft DI service lifetime.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when an unknown instance lifetime is provided.
-    /// </exception>
     private static ServiceLifetime ConvertLifetime(InstanceLifetime lifetime)
     {
         return lifetime switch

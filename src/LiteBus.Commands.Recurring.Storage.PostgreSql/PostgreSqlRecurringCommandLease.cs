@@ -35,41 +35,27 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 /// </remarks>
 public sealed class PostgreSqlRecurringCommandLease : IRecurringCommandLease
 {
-    /// <summary>
-    ///     The PostgreSQL data source used to open one connection per lease statement.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The quoted qualified leases table name built from lease options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     How long one acquisition holds the lease before it must be renewed.
-    /// </summary>
     private readonly TimeSpan _leaseDuration;
 
-    /// <summary>
-    ///     How often a held lease is renewed while its handle is alive.
-    /// </summary>
     private readonly TimeSpan _renewInterval;
 
-    /// <summary>
-    ///     The holder identity recorded on rows this instance acquires.
-    /// </summary>
     private readonly string _holder;
 
-    /// <summary>
-    ///     Records renewal failures and stolen leases.
-    /// </summary>
     private readonly ILogger<PostgreSqlRecurringCommandLease> _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringCommandLease" /> class.
+    ///     Creates a lease provider over the supplied data source that acquires renewable rows in the configured
+    ///     leases table.
     /// </summary>
     /// <param name="dataSource">The PostgreSQL data source used to open one connection per lease statement.</param>
-    /// <param name="options">The lease table, schema bootstrap, and timing options.</param>
+    /// <param name="options">
+    ///     The lease table, schema bootstrap, and timing options. When <see langword="null" />, default options
+    ///     apply.
+    /// </param>
     /// <param name="logger">Records renewal failures and stolen leases, or <see langword="null" /> to discard them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -145,68 +131,32 @@ public sealed class PostgreSqlRecurringCommandLease : IRecurringCommandLease
     /// </summary>
     private sealed class LeaseHandle : IRecurringCommandLeaseHandle
     {
-        /// <summary>
-        ///     The PostgreSQL data source used to open one connection per lease statement.
-        /// </summary>
         private readonly NpgsqlDataSource _dataSource;
 
-        /// <summary>
-        ///     The quoted qualified leases table name.
-        /// </summary>
         private readonly string _tableName;
 
-        /// <summary>
-        ///     The lease name this handle holds.
-        /// </summary>
         private readonly string _leaseName;
 
-        /// <summary>
-        ///     The holder identity recorded on the row.
-        /// </summary>
         private readonly string _holder;
 
-        /// <summary>
-        ///     How long one acquisition holds the lease before it must be renewed.
-        /// </summary>
         private readonly TimeSpan _leaseDuration;
 
-        /// <summary>
-        ///     How often the row is renewed while the handle is alive.
-        /// </summary>
         private readonly TimeSpan _renewInterval;
 
-        /// <summary>
-        ///     Records renewal failures and stolen leases.
-        /// </summary>
         private readonly ILogger<PostgreSqlRecurringCommandLease> _logger;
 
-        /// <summary>
-        ///     Stops the background renewal loop when the handle is disposed.
-        /// </summary>
         private readonly CancellationTokenSource _renewalLifetime = new();
 
-        /// <summary>
-        ///     Signals the handle's loss token when a renewal finds the lease taken or fails.
-        /// </summary>
         private readonly CancellationTokenSource _leaseLostLifetime = new();
 
-        /// <summary>
-        ///     The cached loss token handed out by <see cref="LeaseLost" />, still pollable after dispose.
-        /// </summary>
         private readonly CancellationToken _leaseLost;
 
-        /// <summary>
-        ///     The background renewal loop, awaited on dispose so no renewal races the release delete.
-        /// </summary>
         private readonly Task _renewal;
 
-        /// <summary>
-        ///     Whether the handle already released its row; disposing twice releases once.
-        /// </summary>
         private int _disposed;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="LeaseHandle" /> class and starts its renewal loop.
+        ///     Creates a handle for one acquired lease row and starts its renewal loop.
         /// </summary>
         /// <param name="dataSource">The PostgreSQL data source used to open one connection per lease statement.</param>
         /// <param name="tableName">The quoted qualified leases table name.</param>
@@ -285,12 +235,6 @@ public sealed class PostgreSqlRecurringCommandLease : IRecurringCommandLease
             await command.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
 
-        /// <summary>
-        ///     Renews the row until the handle is disposed, the renewal fails, or the lease is taken, signalling loss
-        ///     on every stop but dispose.
-        /// </summary>
-        /// <param name="cancellationToken">A token that stops the loop when the handle is disposed.</param>
-        /// <returns>A task that completes when the loop stops.</returns>
         private async Task RenewLoopAsync(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -332,9 +276,6 @@ public sealed class PostgreSqlRecurringCommandLease : IRecurringCommandLease
             }
         }
 
-        /// <summary>
-        ///     Cancels the handle's loss token so the pass holding the lease ends its busy period.
-        /// </summary>
         private void SignalLeaseLost()
         {
             try

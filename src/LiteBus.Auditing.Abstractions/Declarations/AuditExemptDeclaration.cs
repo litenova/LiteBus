@@ -14,7 +14,8 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed record AuditExemptDeclaration : AuditDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditExemptDeclaration" /> class.
+    ///     Creates an exemption declaration with <paramref name="rationale" /> as the recorded reason the message
+    ///     is not audited.
     /// </summary>
     /// <param name="rationale">The recorded reason the message is exempt from auditing.</param>
     /// <exception cref="ArgumentException">Thrown when <paramref name="rationale" /> is null or whitespace.</exception>

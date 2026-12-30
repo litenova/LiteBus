@@ -25,33 +25,12 @@ namespace LiteBus.Auditing.Recording;
 /// </remarks>
 internal sealed class CommandBatchAuditParticipant : ICommandBatchParticipant
 {
-    /// <summary>
-    ///     The buffer the batch's commands add their records to, created when the batch starts and
-    ///     <see langword="null" /> before that.
-    /// </summary>
     private AuditRecordBuffer? _buffer;
 
-    /// <summary>
-    ///     Receives the flushed records, or null when the application registered no trail.
-    /// </summary>
     private readonly IAuditTrail? _trail;
 
-    /// <summary>
-    ///     Applies the composition's policy when a flushed record cannot be written, or <see langword="null" /> to let a
-    ///     failed write propagate.
-    /// </summary>
     private readonly AuditRecordWriteGuard? _guard;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandBatchAuditParticipant" /> class.
-    /// </summary>
-    /// <param name="trail">
-    ///     The trail that receives the flushed records, or <see langword="null" /> when auditing is not enabled.
-    /// </param>
-    /// <param name="guard">
-    ///     Applies the composition's policy when a flushed record cannot be written, or <see langword="null" /> to let a
-    ///     failed write propagate.
-    /// </param>
     public CommandBatchAuditParticipant(IAuditTrail? trail = null, AuditRecordWriteGuard? guard = null)
     {
         _trail = trail;
@@ -141,14 +120,6 @@ internal sealed class CommandBatchAuditParticipant : ICommandBatchParticipant
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Writes one buffered record in the mapping context of the command that produced it.
-    /// </summary>
-    /// <param name="trail">The trail that receives the record.</param>
-    /// <param name="buffer">The buffer holding the record's mapping context.</param>
-    /// <param name="record">The record to write.</param>
-    /// <param name="cancellationToken">The token used to cancel the write.</param>
-    /// <returns>A task that completes when the trail has written the record.</returns>
     private static async Task WriteAsync(
         IAuditTrail trail,
         AuditRecordBuffer buffer,

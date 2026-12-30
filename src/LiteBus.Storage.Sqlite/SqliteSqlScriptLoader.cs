@@ -11,13 +11,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteSqlScriptLoader
 {
-    /// <summary>
-    ///     Loads one embedded SQL template and replaces <c>{{TokenName}}</c> placeholders.
-    /// </summary>
-    /// <param name="assembly">The assembly that embeds the SQL file.</param>
-    /// <param name="relativePath">The path relative to the package <c>Sql</c> folder.</param>
-    /// <param name="tokens">Placeholder values such as <c>QualifiedTableName</c>.</param>
-    /// <returns>The rendered SQL batch.</returns>
     internal static string LoadAndRender(Assembly assembly, string relativePath, IReadOnlyDictionary<string, string> tokens)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -28,12 +21,6 @@ internal static class SqliteSqlScriptLoader
         return SqliteSchemaScriptRenderer.Render(template, tokens);
     }
 
-    /// <summary>
-    ///     Loads one embedded SQL template without token replacement.
-    /// </summary>
-    /// <param name="assembly">The assembly that embeds the SQL file.</param>
-    /// <param name="relativePath">The path relative to the package <c>Sql</c> folder.</param>
-    /// <returns>The raw SQL template text.</returns>
     internal static string Load(Assembly assembly, string relativePath)
     {
         ArgumentNullException.ThrowIfNull(assembly);

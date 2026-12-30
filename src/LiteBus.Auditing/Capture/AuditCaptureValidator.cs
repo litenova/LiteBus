@@ -95,14 +95,6 @@ internal static class AuditCaptureValidator
             + "Use WithChange, AfterCommitThroughOutbox, or BeforeAndOutcome.");
     }
 
-    /// <summary>
-    ///     Validates the linking mode carried by a WithChange capture mode.
-    /// </summary>
-    /// <param name="link">The linking mode to validate.</param>
-    /// <param name="source">Where the capture mode was configured, named in the error when it is invalid.</param>
-    /// <exception cref="AuditConfigurationException">
-    ///     The linking mode is not one composition accepts with WithChange.
-    /// </exception>
     private static void ValidateLink(AuditLink link, string source)
     {
         if (link is AuditLink.AfterCommit or AuditLink.InTransaction)

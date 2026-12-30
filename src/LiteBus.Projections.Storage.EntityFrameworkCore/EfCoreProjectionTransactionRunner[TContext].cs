@@ -12,44 +12,35 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Entity Framework Core <see cref="IProjectionTransactionRunner" /> that applies each projection in its own database transaction.
+///     Runs projections against Entity Framework Core, one database transaction per projection attempt.
 /// </summary>
 /// <typeparam name="TContext">The application database context type implementing <see cref="IProjectionDbContext" />.</typeparam>
 /// <remarks>
-///     Each projection runs in its own transaction with per-event deduplication. Optimistic concurrency
-///     conflicts and unique violations from a concurrent first write retry with a fresh context up to
-///     <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries.
+///     The deduplication marker and the read-model writes commit in one transaction per attempt.
+///     Optimistic concurrency conflicts and unique violations from a concurrent first write retry
+///     with a fresh context, up to <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries.
 /// </remarks>
 public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTransactionRunner
     where TContext : DbContext, IProjectionDbContext
 {
-    /// <summary>
-    ///     Creates one database context per projection attempt so a conflicted attempt never poisons its retry.
-    /// </summary>
     private readonly Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> _leaseFactory;
 
-    /// <summary>
-    ///     The validated store options carrying the provider override.
-    /// </summary>
     private readonly EntityFrameworkCoreProjectionStoreOptions _storeOptions;
 
-    /// <summary>
-    ///     The validated execution behavior such as optimistic concurrency retry limits.
-    /// </summary>
     private readonly ProjectionOptions _options;
 
-    /// <summary>
-    ///     The clock used to stamp processed-event markers.
-    /// </summary>
     private readonly TimeProvider _clock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionTransactionRunner{TContext}" /> class using an EF Core context factory.
+    ///     Creates a runner that opens one context per attempt through <paramref name="dbContextFactory" />.
     /// </summary>
     /// <param name="dbContextFactory">The factory that creates one context per projection attempt.</param>
-    /// <param name="storeOptions">Optional projection store options.</param>
-    /// <param name="options">Optional projection execution options.</param>
-    /// <param name="clock">Optional clock used to stamp processed-event markers.</param>
+    /// <param name="storeOptions">Projection store options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="options">Projection execution options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="clock">Clock used to stamp processed-event markers, or <see langword="null" /> for the system clock.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><c>TableName</c> in <paramref name="storeOptions" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>MaxConcurrencyRetries</c> in <paramref name="options" /> is negative.</exception>
     public EfCoreProjectionTransactionRunner(IDbContextFactory<TContext> dbContextFactory,
         EntityFrameworkCoreProjectionStoreOptions? storeOptions = null, ProjectionOptions? options = null, TimeProvider? clock = null)
         : this(EfCoreProjectionContextLease<TContext>.FromFactory(dbContextFactory), storeOptions, options, clock)
@@ -57,12 +48,15 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionTransactionRunner{TContext}" /> class using the host scope factory.
+    ///     Creates a runner that opens one scope per attempt through <paramref name="scopeFactory" />.
     /// </summary>
     /// <param name="scopeFactory">The host scope factory that opens one scope per projection attempt.</param>
-    /// <param name="storeOptions">Optional projection store options.</param>
-    /// <param name="options">Optional projection execution options.</param>
-    /// <param name="clock">Optional clock used to stamp processed-event markers.</param>
+    /// <param name="storeOptions">Projection store options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="options">Projection execution options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="clock">Clock used to stamp processed-event markers, or <see langword="null" /> for the system clock.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="scopeFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><c>TableName</c> in <paramref name="storeOptions" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>MaxConcurrencyRetries</c> in <paramref name="options" /> is negative.</exception>
     public EfCoreProjectionTransactionRunner(IServiceScopeFactory scopeFactory,
         EntityFrameworkCoreProjectionStoreOptions? storeOptions = null, ProjectionOptions? options = null, TimeProvider? clock = null)
         : this(EfCoreProjectionContextLease<TContext>.FromScopeFactory(scopeFactory), storeOptions, options, clock)
@@ -70,25 +64,21 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionTransactionRunner{TContext}" /> class using a custom context factory delegate.
+    ///     Creates a runner that opens one context per attempt through <paramref name="contextFactory" />.
     /// </summary>
     /// <param name="contextFactory">The delegate that creates one context per projection attempt.</param>
-    /// <param name="storeOptions">Optional projection store options.</param>
-    /// <param name="options">Optional projection execution options.</param>
-    /// <param name="clock">Optional clock used to stamp processed-event markers.</param>
+    /// <param name="storeOptions">Projection store options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="options">Projection execution options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <param name="clock">Clock used to stamp processed-event markers, or <see langword="null" /> for the system clock.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><c>TableName</c> in <paramref name="storeOptions" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>MaxConcurrencyRetries</c> in <paramref name="options" /> is negative.</exception>
     public EfCoreProjectionTransactionRunner(Func<CancellationToken, Task<TContext>> contextFactory,
         EntityFrameworkCoreProjectionStoreOptions? storeOptions = null, ProjectionOptions? options = null, TimeProvider? clock = null)
         : this(EfCoreProjectionContextLease<TContext>.FromDelegate(contextFactory), storeOptions, options, clock)
     {
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionTransactionRunner{TContext}" /> class.
-    /// </summary>
-    /// <param name="leaseFactory">The delegate that leases one context per projection attempt.</param>
-    /// <param name="storeOptions">Optional projection store options.</param>
-    /// <param name="options">Optional projection execution options.</param>
-    /// <param name="clock">Optional clock used to stamp processed-event markers.</param>
     private EfCoreProjectionTransactionRunner(
         Func<CancellationToken, Task<EfCoreProjectionContextLease<TContext>>> leaseFactory,
         EntityFrameworkCoreProjectionStoreOptions? storeOptions,
@@ -144,14 +134,6 @@ public sealed class EfCoreProjectionTransactionRunner<TContext> : IProjectionTra
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Runs one projection to completion, retrying optimistic concurrency conflicts with a fresh context per retry.
-    /// </summary>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="applyAsync">The callback that stages the read-model writes for one attempt.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that completes when the projection commits or proves to be a redelivery.</returns>
     private async Task ExecuteWithRetryAsync(string projectionName, string eventId,
         Func<TContext, CancellationToken, Task> applyAsync, CancellationToken cancellationToken)
     {

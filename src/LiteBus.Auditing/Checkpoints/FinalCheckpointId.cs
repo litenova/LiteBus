@@ -15,16 +15,8 @@ namespace LiteBus.Auditing.Checkpoints;
 /// </remarks>
 internal static class FinalCheckpointId
 {
-    /// <summary>
-    ///     The prefix hashed with the segment name, so the identifier space is LiteBus's own.
-    /// </summary>
     private const string Namespace = "litebus.audit.final-checkpoint\n";
 
-    /// <summary>
-    ///     Gets the identifier of a segment's final checkpoint.
-    /// </summary>
-    /// <param name="segment">The segment.</param>
-    /// <returns>The identifier, the same for the same segment on every call.</returns>
     public static Guid For(string segment)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);

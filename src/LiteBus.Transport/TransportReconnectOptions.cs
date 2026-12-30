@@ -8,12 +8,18 @@ namespace LiteBus.Transport;
 public sealed record TransportReconnectOptions
 {
     /// <summary>
-    ///     Gets a value indicating whether the client should automatically recover dropped connections.
+    ///     Whether the client automatically recovers dropped connections.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool AutomaticRecoveryEnabled { get; init; } = true;
 
     /// <summary>
-    ///     Gets the interval between network recovery attempts.
+    ///     Interval between network recovery attempts.
     /// </summary>
+    /// <value>
+    ///     Default is 5 seconds.
+    /// </value>
     public TimeSpan RecoveryInterval { get; init; } = TimeSpan.FromSeconds(5);
 }

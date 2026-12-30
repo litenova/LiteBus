@@ -20,24 +20,10 @@ namespace LiteBus.Saga.OutboxIntegration;
 /// </remarks>
 internal static class SagaInstanceLoader
 {
-    /// <summary>
-    ///     Cached invokers that close the generic load call over runtime saga state types.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<ISagaStore, SagaCorrelation, CancellationToken, Task<bool>>> Invokers = new();
 
-    /// <summary>
-    ///     Cached terminal-state invokers that close the generic load call over runtime saga state types.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<ISagaStore, SagaCorrelation, CancellationToken, Task<bool>>> TerminalInvokers = new();
 
-    /// <summary>
-    ///     Loads one saga instance and reports whether it completed.
-    /// </summary>
-    /// <param name="store">The durable saga store.</param>
-    /// <param name="stateType">The saga state type that closes the generic store call.</param>
-    /// <param name="correlation">The correlation that identifies the saga instance.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns><see langword="true" /> when a row exists and is completed; otherwise, <see langword="false" />.</returns>
     internal static Task<bool> IsCompletedAsync(
         ISagaStore store,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
@@ -53,14 +39,6 @@ internal static class SagaInstanceLoader
         return invoker(store, correlation, cancellationToken);
     }
 
-    /// <summary>
-    ///     Loads one saga instance and reports whether it ended terminally, completed or faulted.
-    /// </summary>
-    /// <param name="store">The durable saga store.</param>
-    /// <param name="stateType">The saga state type that closes the generic store call.</param>
-    /// <param name="correlation">The correlation that identifies the saga instance.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns><see langword="true" /> when a row exists and is completed or faulted; otherwise, <see langword="false" />.</returns>
     internal static Task<bool> IsTerminalAsync(
         ISagaStore store,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]
@@ -76,11 +54,6 @@ internal static class SagaInstanceLoader
         return invoker(store, correlation, cancellationToken);
     }
 
-    /// <summary>
-    ///     Creates a cached completion invoker for one saga state type.
-    /// </summary>
-    /// <param name="stateType">The saga state type.</param>
-    /// <returns>The completion invoker delegate.</returns>
     private static Func<ISagaStore, SagaCorrelation, CancellationToken, Task<bool>> CreateIsCompletedInvoker(Type stateType)
     {
         var method = typeof(ISagaStore)
@@ -101,11 +74,6 @@ internal static class SagaInstanceLoader
         };
     }
 
-    /// <summary>
-    ///     Creates a cached terminal-state invoker for one saga state type.
-    /// </summary>
-    /// <param name="stateType">The saga state type.</param>
-    /// <returns>The completion invoker delegate.</returns>
     private static Func<ISagaStore, SagaCorrelation, CancellationToken, Task<bool>> CreateIsTerminalInvoker(Type stateType)
     {
         var method = typeof(ISagaStore)

@@ -12,15 +12,8 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 internal sealed class EfCoreOutboxDbContextFactory<TContext> : IEfCoreOutboxDbContextFactory
     where TContext : DbContext, IOutboxDbContext
 {
-    /// <summary>
-    ///     The Entity Framework factory that owns context construction.
-    /// </summary>
     private readonly IDbContextFactory<TContext> _dbContextFactory;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxDbContextFactory{TContext}" /> class.
-    /// </summary>
-    /// <param name="dbContextFactory">The Entity Framework context factory.</param>
     public EfCoreOutboxDbContextFactory(IDbContextFactory<TContext> dbContextFactory)
     {
         ArgumentNullException.ThrowIfNull(dbContextFactory);

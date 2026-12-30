@@ -11,20 +11,10 @@ namespace LiteBus.Analyzers.Analysis;
 /// </summary>
 internal sealed class HandlerLookupIndex
 {
-    /// <summary>
-    ///     The concrete handlers indexed by exact declared message type, preserving first handler in discovery order.
-    /// </summary>
     private readonly Dictionary<ITypeSymbol, HandlerRegistration> _byMessageType;
 
-    /// <summary>
-    ///     Handlers whose declared message type is a non-sealed class or interface and may match derived messages.
-    /// </summary>
     private readonly List<HandlerRegistration> _polymorphicHandlers;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="HandlerLookupIndex" /> class.
-    /// </summary>
-    /// <param name="handlers">The concrete main handler registrations in discovery order.</param>
     internal HandlerLookupIndex(ImmutableArray<HandlerRegistration> handlers)
     {
         _byMessageType = new Dictionary<ITypeSymbol, HandlerRegistration>(SymbolEqualityComparer.Default);
@@ -53,24 +43,11 @@ internal sealed class HandlerLookupIndex
         }
     }
 
-    /// <summary>
-    ///     Determines whether any concrete handler in this index covers <paramref name="messageType" />.
-    /// </summary>
-    /// <param name="messageType">The concrete message type to check.</param>
-    /// <param name="compilation">The compilation being analyzed, used only as a fallback for exotic conversions.</param>
-    /// <returns><see langword="true" /> when a concrete handler covers the message; otherwise, <see langword="false" />.</returns>
     internal bool Covers(INamedTypeSymbol messageType, Compilation compilation)
     {
         return TryFindCoveringHandler(messageType, compilation, out _);
     }
 
-    /// <summary>
-    ///     Finds the first concrete handler covering <paramref name="messageType" /> in discovery order.
-    /// </summary>
-    /// <param name="messageType">The concrete message type to match.</param>
-    /// <param name="compilation">The compilation being analyzed, used only as a fallback for exotic conversions.</param>
-    /// <param name="handler">When this method returns <see langword="true" />, the covering handler.</param>
-    /// <returns><see langword="true" /> when a concrete handler covers the message; otherwise, <see langword="false" />.</returns>
     internal bool TryFindCoveringHandler(
         INamedTypeSymbol messageType,
         Compilation compilation,

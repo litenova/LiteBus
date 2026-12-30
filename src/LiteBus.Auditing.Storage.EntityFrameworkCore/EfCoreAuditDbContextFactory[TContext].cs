@@ -15,15 +15,13 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 public sealed class EfCoreAuditDbContextFactory<TContext> : IAuditDbContextFactory
     where TContext : DbContext, IAuditDbContext
 {
-    /// <summary>
-    ///     The Entity Framework factory that owns context construction.
-    /// </summary>
     private readonly IDbContextFactory<TContext> _dbContextFactory;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreAuditDbContextFactory{TContext}" /> class.
+    ///     Creates an adapter that exposes the Entity Framework context factory through the audit operation-context contract.
     /// </summary>
     /// <param name="dbContextFactory">The Entity Framework context factory.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
     public EfCoreAuditDbContextFactory(IDbContextFactory<TContext> dbContextFactory)
     {
         ArgumentNullException.ThrowIfNull(dbContextFactory);

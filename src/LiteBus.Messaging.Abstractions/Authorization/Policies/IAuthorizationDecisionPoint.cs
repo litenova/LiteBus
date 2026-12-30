@@ -45,7 +45,7 @@ public interface IAuthorizationDecisionPoint
     ///     Decides whether the requested action is permitted for the message being mediated.
     /// </summary>
     /// <param name="request">The subject, action, message, resource description, and handled instant the decision reads.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the authorization decision before it completes.</param>
     /// <returns>The decision: allow, deny, or fault when the decision cannot be made.</returns>
     ValueTask<PolicyResult> DecideAsync(AuthorizationDecisionRequest request, CancellationToken cancellationToken);
 }

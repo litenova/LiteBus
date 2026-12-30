@@ -178,13 +178,6 @@ public static class SqliteAuditSchema
         }
     }
 
-    /// <summary>
-    ///     Verifies that the configured append-only triggers exist on the audit records table.
-    /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The audit store options.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>A task that completes when both triggers exist.</returns>
     private static async Task ValidateAppendOnlyTriggersAsync(
         SqliteConnectionFactory connectionFactory,
         SqliteAuditStoreOptions options,

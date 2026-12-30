@@ -10,61 +10,44 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Inbox;
 
 /// <summary>
-///     Default implementation of <see cref="IInboxEnvelopeFactory" />.
+///     Creates inbox envelopes from acceptance items through contract lookup, serialization, and optional payload protection.
 /// </summary>
 public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
 {
-    /// <summary>
-    ///     Gets the time provider used to stamp acceptance time and resolve relative visibility.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the registry used to map the runtime message type to a stable contract.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the optional resolver that selects the CLR type used for contract lookup.
-    /// </summary>
     private readonly IMessageContractResolver? _contractTypeResolver;
 
-    /// <summary>
-    ///     Gets the serializer used to create the serialized payload.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
-    /// <summary>
-    ///     Gets the optional inbox protector applied before payloads are written to storage.
-    /// </summary>
     private readonly IInboxPayloadProtector? _payloadProtector;
 
-    /// <summary>
-    ///     Gets a value indicating whether untraced accepts inherit the ambient trace.
-    /// </summary>
     private readonly bool _useAmbientTrace;
 
-    /// <summary>
-    ///     Gets a value indicating whether unscoped accepts inherit the ambient tenant.
-    /// </summary>
     private readonly bool _useAmbientTenant;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxEnvelopeFactory" /> class.
+    ///     Creates an envelope factory from contract, serializer, clock, and optional protection settings.
     /// </summary>
-    /// <param name="contractRegistry">The registry used to map message types to stable contracts.</param>
-    /// <param name="messageSerializer">The serializer used to create the serialized payload.</param>
-    /// <param name="clock">The time provider used to stamp acceptance time.</param>
-    /// <param name="payloadProtector">The optional inbox protector applied before payloads are written to storage.</param>
+    /// <param name="contractRegistry">Registry that maps message types to stable contracts.</param>
+    /// <param name="messageSerializer">Serializer that creates the serialized payload.</param>
+    /// <param name="clock">Clock that stamps acceptance time.</param>
+    /// <param name="payloadProtector">Optional inbox protector applied before payloads are written to storage.</param>
     /// <param name="contractTypeResolver">
-    ///     The optional resolver that overrides contract lookup type selection. When omitted, the declared message type
-    ///     is used, which is the item <c>MessageType</c> when supplied and otherwise the runtime message type.
+    ///     Resolver that overrides contract lookup type selection. When omitted, the declared message type is used:
+    ///     the item <c>MessageType</c> when supplied, otherwise the runtime message type.
     /// </param>
     /// <param name="envelopeOptions">
-    ///     The optional envelope options. When <see cref="InboxEnvelopeOptions.UseAmbientTrace" /> is set, untraced
+    ///     Envelope options. When <see cref="InboxEnvelopeOptions.UseAmbientTrace" /> is set, untraced
     ///     accepts inherit the ambient trace. When <see cref="InboxEnvelopeOptions.UseAmbientTenant" /> is set, unscoped
     ///     accepts inherit the ambient tenant. When omitted, accepts keep the trace and tenant their item carries.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contractRegistry" />, <paramref name="messageSerializer" />, or <paramref name="clock" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public InboxEnvelopeFactory(
         IContractReader contractRegistry,
         IMessageSerializer messageSerializer,
@@ -121,14 +104,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
         return await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Creates one inbox envelope from a message instance and acceptance metadata.
-    /// </summary>
-    /// <param name="message">The message instance to serialize.</param>
-    /// <param name="messageType">The runtime message type used for contract lookup.</param>
-    /// <param name="metadata">The acceptance metadata applied outside the payload.</param>
-    /// <param name="cancellationToken">A token used to cancel serialization.</param>
-    /// <returns>The inbox envelope ready for store persistence or staging.</returns>
     private async Task<InboxEnvelope> CreateCoreAsync(
         object message,
         Type messageType,
@@ -187,14 +162,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
         };
     }
 
-    /// <summary>
-    ///     Resolves the trace metadata persisted with an envelope, propagating ambient state when opted in.
-    /// </summary>
-    /// <param name="trace">The trace metadata supplied by the caller.</param>
-    /// <returns>
-    ///     The caller trace when the opt-in is off or the trace is explicit; otherwise, the ambient trace, or
-    ///     <see cref="MessageTrace.None" /> outside a mediation.
-    /// </returns>
     private MessageTrace ResolveTrace(MessageTrace trace)
     {
         if (!_useAmbientTrace || trace is not MessageTrace.None)
@@ -205,14 +172,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
         return MessageTrace.FromAmbient();
     }
 
-    /// <summary>
-    ///     Resolves the tenant metadata persisted with an envelope, propagating ambient state when opted in.
-    /// </summary>
-    /// <param name="tenant">The tenant metadata supplied by the caller.</param>
-    /// <returns>
-    ///     The caller tenant when the opt-in is off or the tenant is explicit; otherwise, the ambient tenant, or
-    ///     <see cref="TenantScope.Unscoped" /> outside a mediation or when the ambient identity carries no tenant.
-    /// </returns>
     private TenantScope ResolveTenant(TenantScope tenant)
     {
         if (!_useAmbientTenant || tenant is not TenantScope.Unscoped)
@@ -227,12 +186,6 @@ public sealed class InboxEnvelopeFactory : IInboxEnvelopeFactory
             : new TenantScope.Isolated(ambientTenantId);
     }
 
-    /// <summary>
-    ///     Resolves the CLR type passed to <see cref="IContractReader.GetContract" /> for one acceptance call.
-    /// </summary>
-    /// <param name="declaredType">The declared message type supplied by the caller.</param>
-    /// <param name="message">The message instance being accepted.</param>
-    /// <returns>The CLR type used for contract lookup.</returns>
     private Type ResolveContractType(Type declaredType, object message)
     {
         return _contractTypeResolver?.ResolveContractType(declaredType, message) ?? declaredType;

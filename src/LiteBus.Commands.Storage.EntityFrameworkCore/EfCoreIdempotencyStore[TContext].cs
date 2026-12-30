@@ -15,50 +15,35 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace LiteBus.Commands.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Entity Framework Core command idempotency store supporting both ambient <see cref="DbContext" /> transactions
-///     and standalone factory-per-operation execution.
+///     Stores command idempotency claims over Entity Framework Core, joining an ambient transaction or using one
+///     context per standalone operation.
 /// </summary>
 /// <typeparam name="TContext">The application database context type implementing <see cref="IIdempotencyDbContext" />.</typeparam>
 public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     where TContext : DbContext, IIdempotencyDbContext
 {
-    /// <summary>
-    ///     Serializes in-memory idempotency operations across all store instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryLock = new(1, 1);
 
-    /// <summary>
-    ///     The optional scoped database context used to participate in ambient transactions.
-    /// </summary>
     private readonly TContext? _dbContext;
 
-    /// <summary>
-    ///     The optional database context factory used for standalone operations outside an active transaction.
-    /// </summary>
     private readonly IDbContextFactory<TContext>? _dbContextFactory;
 
-    /// <summary>
-    ///     The validated store options.
-    /// </summary>
     private readonly EntityFrameworkCoreIdempotencyStoreOptions _options;
 
-    /// <summary>
-    ///     The clock used to stamp claims and evaluate claim timeouts.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Tracks granted claim tokens whose initial claim row was committed outside any ambient transaction.
-    /// </summary>
     private readonly ConcurrentDictionary<string, byte> _claimsOutsideTransaction = new(StringComparer.Ordinal);
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyStore{TContext}" /> class bound to a scoped
-    ///     <typeparamref name="TContext" /> for ambient transaction participation.
+    ///     Creates the store bound to a scoped <typeparamref name="TContext" /> so claims join the ambient transaction
+    ///     when one is active on that context.
     /// </summary>
-    /// <param name="dbContext">The scoped database context.</param>
-    /// <param name="options">Optional store options.</param>
-    /// <param name="timeProvider">Optional clock used for claim timestamps and timeouts.</param>
+    /// <param name="dbContext">Scoped database context shared with the ambient transaction.</param>
+    /// <param name="options">Store table and claim timeout options; a new default instance when <see langword="null" />.</param>
+    /// <param name="timeProvider">Clock for claim timestamps and timeouts; <see cref="TimeProvider.System" /> when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContext" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.TableName" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.ClaimTimeout" /> is zero or negative.</exception>
     public EfCoreIdempotencyStore(
         TContext dbContext,
         EntityFrameworkCoreIdempotencyStoreOptions? options = null,
@@ -69,12 +54,14 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyStore{TContext}" /> class using a context
-    ///     factory for standalone operations.
+    ///     Creates the store with a context factory that supplies one context per standalone store operation.
     /// </summary>
-    /// <param name="dbContextFactory">The factory that creates one context per store operation.</param>
-    /// <param name="options">Optional store options.</param>
-    /// <param name="timeProvider">Optional clock used for claim timestamps and timeouts.</param>
+    /// <param name="dbContextFactory">Factory that creates one context per store operation.</param>
+    /// <param name="options">Store table and claim timeout options; a new default instance when <see langword="null" />.</param>
+    /// <param name="timeProvider">Clock for claim timestamps and timeouts; <see cref="TimeProvider.System" /> when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.TableName" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EntityFrameworkCoreIdempotencyStoreOptions.ClaimTimeout" /> is zero or negative.</exception>
     public EfCoreIdempotencyStore(
         IDbContextFactory<TContext> dbContextFactory,
         EntityFrameworkCoreIdempotencyStoreOptions? options = null,
@@ -85,13 +72,13 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreIdempotencyStore{TContext}" /> class with an optional
-    ///     scoped context and optional factory.
+    ///     Creates the store from an optional scoped context, an optional context factory, or both.
     /// </summary>
-    /// <param name="dbContext">The optional scoped database context.</param>
-    /// <param name="dbContextFactory">The optional database context factory.</param>
-    /// <param name="options">Optional store options.</param>
-    /// <param name="timeProvider">Optional clock used for claim timestamps and timeouts.</param>
+    /// <param name="dbContext">Scoped database context, or <see langword="null" /> when every operation uses the factory.</param>
+    /// <param name="dbContextFactory">Factory for standalone operations, or <see langword="null" /> when every operation uses the scoped context.</param>
+    /// <param name="options">Store table and claim timeout options; a new default instance when <see langword="null" />.</param>
+    /// <param name="timeProvider">Clock for claim timestamps and timeouts; <see cref="TimeProvider.System" /> when <see langword="null" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContext" /> and <paramref name="dbContextFactory" /> are both <see langword="null" />.</exception>
     internal EfCoreIdempotencyStore(
         TContext? dbContext,
         IDbContextFactory<TContext>? dbContextFactory,
@@ -301,14 +288,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         }
     }
 
-    /// <summary>
-    ///     Claims a key on SQLite using <c>BEGIN IMMEDIATE</c>, <c>INSERT ... ON CONFLICT DO NOTHING</c>, and CAS stale takeover.
-    /// </summary>
-    /// <param name="dbContext">The SQLite database context.</param>
-    /// <param name="key">The scoped idempotency key.</param>
-    /// <param name="fingerprint">The optional content fingerprint.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The claim outcome.</returns>
     private async Task<IdempotencyClaim> TryClaimSqliteAsync(
         DbContext dbContext,
         string key,
@@ -470,7 +449,7 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
     /// <param name="dbContext">The database context.</param>
     /// <param name="key">The scoped idempotency key.</param>
     /// <param name="fingerprint">The optional content fingerprint.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the claim attempt before it completes.</param>
     /// <returns>The claim outcome.</returns>
     /// <remarks>
     ///     When the insert runs inside an ambient transaction, the attempt runs under a savepoint that is rolled back
@@ -577,14 +556,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         }
     }
 
-    /// <summary>
-    ///     Claims a key on the non-relational in-memory provider under a process-wide lock.
-    /// </summary>
-    /// <param name="dbContext">The in-memory database context.</param>
-    /// <param name="key">The scoped idempotency key.</param>
-    /// <param name="fingerprint">The optional content fingerprint.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The claim outcome.</returns>
     private async Task<IdempotencyClaim> TryClaimInMemoryAsync(
         DbContext dbContext,
         string key,
@@ -645,16 +616,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         }
     }
 
-    /// <summary>
-    ///     Resolves the outcome for a completed idempotency record, checking optional fingerprints.
-    /// </summary>
-    /// <param name="storedFingerprint">The fingerprint stored with the original claim.</param>
-    /// <param name="incomingFingerprint">The fingerprint supplied by the repeat request.</param>
-    /// <param name="payload">The stored serialized result payload.</param>
-    /// <returns>
-    ///     <see cref="IdempotencyClaim.FingerprintMismatch" /> when both fingerprints are non-null and differ;
-    ///     otherwise, <see cref="IdempotencyClaim.AlreadyCompleted(string?)" />.
-    /// </returns>
     private static IdempotencyClaim ResolveCompletedClaim(
         string? storedFingerprint,
         string? incomingFingerprint,
@@ -670,12 +631,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         return IdempotencyClaim.AlreadyCompleted(payload);
     }
 
-    /// <summary>
-    ///     Commits the SQLite transaction when this operation opened it.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="startedTransaction">Whether this call executed <c>BEGIN IMMEDIATE</c>.</param>
-    /// <returns>A task representing the asynchronous commit operation.</returns>
     private static async Task CommitIfStartedAsync(DbConnection connection, bool startedTransaction)
     {
         if (!startedTransaction)
@@ -688,11 +643,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         await commitCommand.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Resolves quoted table and column names and timestamp encoding for SQLite commands.
-    /// </summary>
-    /// <param name="dbContext">The database context whose model describes <see cref="IdempotencyRecordEntity" />.</param>
-    /// <returns>The resolved SQLite table metadata.</returns>
     private SqliteTableMetadata ResolveSqliteMetadata(DbContext dbContext)
     {
         var entityType = dbContext.Model.FindEntityType(typeof(IdempotencyRecordEntity));
@@ -713,22 +663,11 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
             usesTicks);
     }
 
-    /// <summary>
-    ///     Quotes one SQLite identifier safely.
-    /// </summary>
-    /// <param name="identifier">The unquoted column identifier.</param>
-    /// <returns>The double-quoted SQLite identifier.</returns>
     private static string QuoteSqliteIdentifier(string identifier)
     {
         return $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 
-    /// <summary>
-    ///     Adds a named parameter to an ADO.NET command.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The parameter value.</param>
     private static void AddParameter(DbCommand command, string name, object value)
     {
         var parameter = command.CreateParameter();
@@ -737,12 +676,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         command.Parameters.Add(parameter);
     }
 
-    /// <summary>
-    ///     Converts a raw SQLite column value into a UTC <see cref="DateTimeOffset" />.
-    /// </summary>
-    /// <param name="value">The scalar column value.</param>
-    /// <param name="usesTicks">Whether the column stores UTC ticks as an integer.</param>
-    /// <returns>The UTC timestamp.</returns>
     private static DateTimeOffset ConvertToUtc(object value, bool usesTicks)
     {
         if (usesTicks && value is long ticks)
@@ -777,12 +710,6 @@ public sealed class EfCoreIdempotencyStore<TContext> : IIdempotencyStore
         throw new InvalidOperationException($"Unsupported SQLite timestamp value of type '{value.GetType().FullName}'.");
     }
 
-    /// <summary>
-    ///     Builds a composite tracking key for claims committed outside any ambient transaction.
-    /// </summary>
-    /// <param name="key">The idempotency key.</param>
-    /// <param name="claimToken">The fencing claim token.</param>
-    /// <returns>The combined dictionary key.</returns>
     private static string CreateClaimScopeKey(string key, string claimToken)
     {
         return string.Concat(key, "\0", claimToken);

@@ -10,15 +10,13 @@ namespace LiteBus.Saga.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteSagaSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The registered saga store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteSagaStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSagaSchemaInitializer" /> class.
+    ///     Creates a startup task that creates or validates the saga schema when startup options enable it.
     /// </summary>
-    /// <param name="registration">The registered SQLite saga store configuration.</param>
+    /// <param name="registration">The registered saga connection factory and store options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteSagaSchemaInitializer(SqliteSagaStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

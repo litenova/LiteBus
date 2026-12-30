@@ -30,10 +30,6 @@ public sealed class TransactionalStorageWithoutInterceptorAnalyzer : DiagnosticA
         context.RegisterCompilationStartAction(RegisterTransactionalStorageAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-invocation analysis when the compilation references an EF Core storage module builder.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterTransactionalStorageAnalysis(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -48,11 +44,6 @@ public sealed class TransactionalStorageWithoutInterceptorAnalyzer : DiagnosticA
             SyntaxKind.InvocationExpression);
     }
 
-    /// <summary>
-    ///     Reports transactional EF storage configuration that omits the save-changes interceptor.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, LiteBusKnownSymbols symbols)
     {
         if (context.Node is not InvocationExpressionSyntax invocation)

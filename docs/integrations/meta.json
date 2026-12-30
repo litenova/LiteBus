@@ -1,0 +1,10 @@
+{
+    "title": "Integrations",
+    "pages": [
+        "README",
+        "storage",
+        "transports",
+        "aspnetcore",
+        "hosting-and-di"
+    ]
+}

@@ -132,11 +132,6 @@ public static class StoreSchemaContract
         AssertCompatible(actual, expected);
     }
 
-    /// <summary>
-    ///     Formats an optional schema or table name for a difference entry.
-    /// </summary>
-    /// <param name="name">The reported name, if any.</param>
-    /// <returns>The name, or a null marker when the store reported no name.</returns>
     private static string FormatName(string? name)
     {
         return name ?? "<null>";

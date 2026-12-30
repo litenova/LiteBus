@@ -11,34 +11,35 @@ using Microsoft.Extensions.Logging;
 namespace LiteBus.Saga;
 
 /// <summary>
-///     Configures saga state type registrations for inbox saga support.
+///     Registers saga state types, message correlations, step orchestrators, and the saga store for one saga composition.
 /// </summary>
+/// <example>
+///     <code>
+///         <![CDATA[
+///         builder
+///             .DefineState<OrderSagaState>("order-saga")
+///             .StartsWith<OrderPlaced>("order-saga", message => message.OrderId.ToString())
+///             .ContinuesWith<PaymentReceived>("order-saga", message => message.OrderId.ToString())
+///             .UseInMemoryStorage();
+///         ]]>
+///     </code>
+/// </example>
 public sealed class SagaModuleBuilder
 {
-    /// <summary>
-    ///     The saga state type registry populated by configuration callbacks.
-    /// </summary>
     private readonly SagaStateTypeRegistry _registry = new();
 
-    /// <summary>
-    ///     The message business-key registrations populated by configuration callbacks.
-    /// </summary>
     private readonly SagaCorrelationRegistry _correlations = new();
 
-    /// <summary>
-    ///     The single storage module owned by this saga composition.
-    /// </summary>
     private ISagaStorageModule? _storageModule;
 
-    /// <summary>
-    ///     The orchestrator registrations in the order their <c>AddOrchestrator</c> calls ran.
-    /// </summary>
     private readonly List<SagaOrchestratorRegistration> _orchestrators = [];
 
     /// <summary>
-    ///     Gets a value indicating whether a saga store was selected explicitly.
+    ///     <see langword="true" /> when a saga store was selected explicitly.
     /// </summary>
-    /// <value><see langword="true" /> when one storage module was registered.</value>
+    /// <value>
+    ///     <see langword="true" /> when one storage module was registered.
+    /// </value>
     public bool IsStorageConfigured => _storageModule is not null;
 
     /// <summary>
@@ -47,6 +48,12 @@ public sealed class SagaModuleBuilder
     /// <typeparam name="TState">The saga state type.</typeparam>
     /// <param name="sagaDefinitionId">The saga definition identifier stored in durable saga rows.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="sagaDefinitionId" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A different state type is already registered for <paramref name="sagaDefinitionId" />.
+    /// </exception>
     public SagaModuleBuilder RegisterState<TState>(string sagaDefinitionId)
         where TState : class, new()
     {
@@ -59,6 +66,12 @@ public sealed class SagaModuleBuilder
     /// <typeparam name="TState">The saga state type.</typeparam>
     /// <param name="sagaDefinitionId">The saga definition identifier stored in durable saga rows.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="sagaDefinitionId" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A different state type is already registered for <paramref name="sagaDefinitionId" />.
+    /// </exception>
     public SagaModuleBuilder DefineState<TState>(string sagaDefinitionId)
         where TState : class, new()
     {
@@ -73,6 +86,13 @@ public sealed class SagaModuleBuilder
     /// <param name="contractName">The durable message contract name.</param>
     /// <param name="sagaDefinitionId">The saga definition identifier that owns state for the contract.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="contractName" /> or <paramref name="sagaDefinitionId" /> is <see langword="null" />,
+    ///     empty, or whitespace.
+    /// </exception>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A different saga definition is already mapped for <paramref name="contractName" />.
+    /// </exception>
     /// <remarks>
     ///     Module build fails when <paramref name="sagaDefinitionId" /> has no registered state type, so a misspelled
     ///     definition identifier cannot leave the saga silently inactive.
@@ -92,6 +112,12 @@ public sealed class SagaModuleBuilder
     /// <remarks>
     ///     Equivalent to <c>DefineState&lt;TState&gt;(contractName)</c> for single-contract workflows.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="contractName" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
+    /// <exception cref="DurableStorageConfigurationException">
+    ///     A different state type is already registered for <paramref name="contractName" />.
+    /// </exception>
     public SagaModuleBuilder MapState<TState>(string contractName)
         where TState : class, new()
     {
@@ -112,6 +138,12 @@ public sealed class SagaModuleBuilder
     ///     saga row. The envelope correlation stays the fallback only for a contract with no business-key
     ///     registration.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="sagaDefinitionId" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="correlationKey" /> is <see langword="null" />.
+    /// </exception>
     /// <exception cref="DurableStorageConfigurationException">
     ///     A conflicting business-key registration already exists for <typeparamref name="TMessage" />.
     /// </exception>
@@ -139,6 +171,12 @@ public sealed class SagaModuleBuilder
     ///     A continuing message with no saga instance is skipped and logged at debug level instead of creating one.
     ///     The envelope correlation stays the fallback only for a contract with no business-key registration.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="sagaDefinitionId" /> is <see langword="null" />, empty, or whitespace.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="correlationKey" /> is <see langword="null" />.
+    /// </exception>
     /// <exception cref="DurableStorageConfigurationException">
     ///     A conflicting business-key registration already exists for <typeparamref name="TMessage" />.
     /// </exception>
@@ -169,6 +207,7 @@ public sealed class SagaModuleBuilder
     ///     definition identifier is a no-op; a different orchestrator type for an owned definition fails composition
     ///     and names both sources.
     /// </remarks>
+    /// <exception cref="ArgumentException">The orchestrator saga definition identifier is blank.</exception>
     /// <exception cref="DurableStorageConfigurationException">
     ///     Another orchestrator already owns the saga definition, the orchestrator defines no steps, or its step
     ///     ordering repeats a key, names a missing step, or forms a cycle.
@@ -232,6 +271,7 @@ public sealed class SagaModuleBuilder
     ///     Selects the in-memory saga store for tests and local hosts.
     /// </summary>
     /// <returns>The current builder.</returns>
+    /// <exception cref="DurableStorageConfigurationException">Storage was already selected.</exception>
     public SagaModuleBuilder UseInMemoryStorage()
     {
         return RegisterStorage(new InMemorySagaStorageModule());
@@ -242,7 +282,10 @@ public sealed class SagaModuleBuilder
     /// </summary>
     /// <param name="storageModule">The saga storage module.</param>
     /// <returns>The current builder.</returns>
-    /// <exception cref="DurableStorageConfigurationException">Thrown when storage was already selected.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="storageModule" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="DurableStorageConfigurationException">Storage was already selected.</exception>
     public SagaModuleBuilder RegisterStorage(ISagaStorageModule storageModule)
     {
         ArgumentNullException.ThrowIfNull(storageModule);
@@ -272,15 +315,19 @@ public sealed class SagaModuleBuilder
     }
 
     /// <summary>
-    ///     Gets a value indicating whether a message business-key registration exists.
+    ///     <see langword="true" /> when a message business-key registration exists.
     /// </summary>
-    /// <value><see langword="true" /> when a starter or continuer was registered.</value>
+    /// <value>
+    ///     <see langword="true" /> when a starter or continuer was registered.
+    /// </value>
     internal bool HasCorrelationRegistrations => _correlations.HasRegistrations;
 
     /// <summary>
-    ///     Gets a value indicating whether a step orchestrator was registered.
+    ///     <see langword="true" /> when a step orchestrator was registered.
     /// </summary>
-    /// <value><see langword="true" /> when <c>AddOrchestrator</c> ran at least once.</value>
+    /// <value>
+    ///     <see langword="true" /> when <c>AddOrchestrator</c> ran at least once.
+    /// </value>
     internal bool HasOrchestrators => _orchestrators.Count > 0;
 
     /// <summary>
@@ -310,19 +357,6 @@ public sealed class SagaModuleBuilder
         return _orchestrators;
     }
 
-    /// <summary>
-    ///     Builds one closed orchestrator runner from the composed container.
-    /// </summary>
-    /// <typeparam name="TOrchestrator">The orchestrator type that defines the workflow.</typeparam>
-    /// <typeparam name="TState">The orchestrator state type.</typeparam>
-    /// <typeparam name="TTrigger">The message type that starts or resumes the orchestrated workflow.</typeparam>
-    /// <param name="orchestrator">The orchestrator instance built at composition time.</param>
-    /// <param name="services">The composed service provider.</param>
-    /// <param name="sagaDefinitionId">The saga definition identifier that owns the orchestration rows.</param>
-    /// <returns>The closed runner for application injection.</returns>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     The saga store, the saga scheduler, or the command mediator is not registered.
-    /// </exception>
     private static SagaOrchestratorRunner<TState, TTrigger> CreateRunner<TOrchestrator, TState, TTrigger>(
         TOrchestrator orchestrator,
         IServiceProvider services,
@@ -347,12 +381,6 @@ public sealed class SagaModuleBuilder
         return new SagaOrchestratorRunner<TState, TTrigger>(orchestrator, store, scheduler, commands, clock, logger);
     }
 
-    /// <summary>
-    ///     Throws when a business-key registration names a saga definition with no registered state type.
-    /// </summary>
-    /// <exception cref="DurableStorageConfigurationException">
-    ///     A business-key registration names a saga definition identifier with no registered state type.
-    /// </exception>
     private void ValidateCorrelationRegistrations()
     {
         var missing = _correlations.CollectRegistrations()
@@ -373,7 +401,7 @@ public sealed class SagaModuleBuilder
     ///     Collects the explicitly selected saga storage module.
     /// </summary>
     /// <returns>The selected storage module.</returns>
-    /// <exception cref="DurableStorageConfigurationException">Thrown when no saga storage was selected.</exception>
+    /// <exception cref="DurableStorageConfigurationException">No saga storage was selected.</exception>
     internal ISagaStorageModule CollectStorageModule()
     {
         return _storageModule ?? throw new DurableStorageConfigurationException(

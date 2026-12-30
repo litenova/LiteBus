@@ -969,6 +969,84 @@ public sealed class NestedMediationInCommandHandlerAnalyzerTests
     }
 
     /// <summary>
+    ///     Verifies that mediating a read-only custom message through <c>IMessageMediator.MediateAsync</c> or
+    ///     <c>TryMediateAsync</c> inside a command handler produces no diagnostic.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task CommandHandlerMediatingReadOnlyMessage_ProducesNoDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              public sealed record CreateUserCommand(string Name) : ICommand;
+                              public sealed record ReadQuotaMessage(string Name) : IReadOnlyMessage, IProducesResult<int>;
+
+                              public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+                              {
+                                  private readonly IMessageMediator _messageMediator;
+
+                                  public CreateUserCommandHandler(IMessageMediator messageMediator)
+                                  {
+                                      _messageMediator = messageMediator;
+                                  }
+
+                                  public async Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                                  {
+                                      _ = await _messageMediator.MediateAsync(new ReadQuotaMessage(command.Name), cancellationToken);
+                                      _ = await _messageMediator.TryMediateAsync(new ReadQuotaMessage(command.Name), cancellationToken);
+                                  }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<NestedMediationInCommandHandlerAnalyzer>(source, ForbidNestedCommandsEnabled);
+    }
+
+    /// <summary>
+    ///     Verifies that mediating a non-read-only message through <c>IMessageMediator.MediateAsync</c> or
+    ///     <c>TryMediateAsync</c> inside a command handler produces LB1023.
+    /// </summary>
+    /// <returns>A task that completes when verification finishes.</returns>
+    [Fact]
+    public Task CommandHandlerMediatingNonReadOnlyMessage_ProducesDiagnostic()
+    {
+        const string source = """
+                              using System.Threading;
+                              using System.Threading.Tasks;
+                              using LiteBus.Commands.Abstractions;
+                              using LiteBus.Messaging.Abstractions;
+
+                              public sealed record CreateUserCommand(string Name) : ICommand;
+                              public sealed record RecordUsageBoundary(string Name) : IProducesResult<int>;
+
+                              public sealed class CreateUserCommandHandler : ICommandHandler<CreateUserCommand>
+                              {
+                                  private readonly IMessageMediator _messageMediator;
+
+                                  public CreateUserCommandHandler(IMessageMediator messageMediator)
+                                  {
+                                      _messageMediator = messageMediator;
+                                  }
+
+                                  public async Task HandleAsync(CreateUserCommand command, CancellationToken cancellationToken = default)
+                                  {
+                                      _ = await {|#0:_messageMediator.MediateAsync(new RecordUsageBoundary(command.Name), cancellationToken)|};
+                                      _ = await {|#1:_messageMediator.TryMediateAsync(new RecordUsageBoundary(command.Name), cancellationToken)|};
+                                  }
+                              }
+                              """;
+
+        return AnalyzerTest.VerifyWithEditorConfigAsync<NestedMediationInCommandHandlerAnalyzer>(
+            source,
+            ForbidNestedCommandsEnabled,
+            (DiagnosticDescriptors.NestedMediationInCommandHandler, 0, ["CreateUserCommandHandler", "LiteBus.Messaging.Abstractions.IMessageMediator.MediateAsync"]),
+            (DiagnosticDescriptors.NestedMediationInCommandHandler, 1, ["CreateUserCommandHandler", "LiteBus.Messaging.Abstractions.IMessageMediator.TryMediateAsync"]));
+    }
+
+    /// <summary>
     ///     Verifies that the rule is a warning in <c>LiteBus.Handlers</c> that stays enabled by default.
     /// </summary>
     [Fact]

@@ -10,41 +10,31 @@ namespace LiteBus.Commands.Storage.Marten;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The factory reads the ambient execution identity and opens a lightweight session for its tenant, so
-///         handlers work on tenant-filtered documents without resolving the tenant themselves. Without an ambient
-///         mediation, or when the mediation runs outside any tenant, it opens a default session instead.
+///         The factory reads the ambient execution identity and opens a lightweight session for its tenant.
+///         Without an ambient mediation, or when the mediation runs outside any tenant, it opens a default
+///         session instead. The caller owns the returned session and disposes it when done.
 ///     </para>
 ///     <para>
 ///         The application must configure Marten for conjoined tenancy, with
-///         <c>options.Policies.AllDocumentsAreMultiTenanted()</c> and no separate-database tenancy source. A source
-///         such as <c>options.MultiTenantedWithSingleServer(...)</c> keeps each tenant in its own database and
-///         disables the default tenant, so the default session this factory opens outside any tenant would fail. On
-///         a store without tenancy, opening a tenant session fails in Marten rather than filtering silently.
+///         <c>options.Policies.AllDocumentsAreMultiTenanted()</c> and no separate-database tenancy source. On a
+///         store without tenancy, opening a tenant session fails in Marten rather than filtering silently.
 ///     </para>
 ///     <para>
-///         The factory holds no mutable state and opens a new session per call, so one singleton instance serves
-///         every mediation. The caller owns the returned session and disposes it when done. Registered through
+///         Returned sessions sit outside the mediation unit of work, so handlers use the factory for
+///         tenant-filtered reads and keep writing through the scoped session the unit of work commits. The
+///         factory holds no mutable state, so one singleton instance serves every mediation. Registered through
 ///         <see cref="CommandModuleBuilderMartenExtensions.UseMartenTenantSessions(CommandModuleBuilder)" />.
-///     </para>
-///     <para>
-///         The returned sessions sit outside the mediation unit of work: each call opens a new lightweight session the
-///         caller owns and disposes, while command handlers commit through the scoped session the unit of work saves.
-///         A handler that writes through a tenant session would commit outside the mediation transaction and split the
-///         unit of work. Handlers keep writing through the scoped session and use the factory only for
-///         tenant-filtered reads.
 ///     </para>
 /// </remarks>
 public sealed class MartenTenantSessionFactory
 {
-    /// <summary>
-    ///     Gets the document store each call opens its session from.
-    /// </summary>
     private readonly IDocumentStore _documentStore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenTenantSessionFactory" /> class.
+    ///     Creates the factory over the application-owned document store that opens the tenant sessions.
     /// </summary>
-    /// <param name="documentStore">The application-owned Marten document store.</param>
+    /// <param name="documentStore">Application-owned Marten document store that opens the sessions.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documentStore" /> is <see langword="null" />.</exception>
     public MartenTenantSessionFactory(IDocumentStore documentStore)
     {
         ArgumentNullException.ThrowIfNull(documentStore);

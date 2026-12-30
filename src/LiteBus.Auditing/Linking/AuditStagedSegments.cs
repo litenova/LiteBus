@@ -15,19 +15,10 @@ namespace LiteBus.Auditing.Linking;
 /// </remarks>
 internal sealed class AuditStagedSegments
 {
-    /// <summary>
-    ///     Guards <see cref="_segments" />.
-    /// </summary>
     private readonly object _gate = new();
 
-    /// <summary>
-    ///     The recorded segments, with repeats collapsed to one entry.
-    /// </summary>
     private readonly HashSet<string> _segments = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets a value indicating whether nothing is recorded.
-    /// </summary>
     public bool IsEmpty
     {
         get

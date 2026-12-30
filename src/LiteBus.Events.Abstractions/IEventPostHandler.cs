@@ -3,12 +3,12 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a post-handler that executes after any event is processed.
+///     Runs after the handlers for an event have completed.
 /// </summary>
 /// <remarks>
-///     Event post-handlers run after all event handlers for an event have completed execution.
-///     They can be used for cross-cutting concerns such as logging, cleanup operations, or monitoring
-///     that should occur after every event is handled. Multiple post-handlers can be registered
-///     in the application and they will all execute after each event is processed.
+///     Runs on the success path, after every handler for the event completes; it does not run when the broadcast is
+///     denied, invalid, or faulted. Several post-handlers can be registered for the same event and all of them run.
+///     Use it for logging, cleanup, or monitoring that must follow each handled event. To observe denied or failed
+///     endings, use a completion handler.
 /// </remarks>
 public interface IEventPostHandler : IMessagePostHandler<IEvent, object>;

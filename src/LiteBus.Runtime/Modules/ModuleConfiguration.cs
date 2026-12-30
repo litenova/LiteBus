@@ -12,59 +12,24 @@ namespace LiteBus.Runtime.Modules;
 /// </summary>
 internal sealed class ModuleConfiguration : IModuleConfiguration
 {
-    /// <summary>
-    ///     Background service implementation types registered for host execution in first-registration order.
-    /// </summary>
     private readonly List<Type> _backgroundServices = [];
 
-    /// <summary>
-    ///     Tracks background service types already registered so duplicates are ignored without reordering.
-    /// </summary>
     private readonly HashSet<Type> _backgroundServiceTypes = [];
 
-    /// <summary>
-    ///     Validations registered by modules to run once every module has been built, in registration order.
-    /// </summary>
     private readonly List<Action> _compositionValidations = [];
 
-    /// <summary>
-    ///     Shared contexts published by modules during initialization.
-    /// </summary>
     private readonly Dictionary<Type, object> _contexts = [];
 
-    /// <summary>
-    ///     Diagnostic probe descriptors registered for host execution in first-registration order.
-    /// </summary>
     private readonly List<DiagnosticCheckDescriptor> _diagnosticChecks = [];
 
-    /// <summary>
-    ///     Tracks diagnostic probe names by implementation type so conflicting registrations fail during composition.
-    /// </summary>
     private readonly Dictionary<Type, string> _diagnosticCheckNamesByType = [];
 
-    /// <summary>
-    ///     Tracks diagnostic probe implementation types by name so a name taken by another probe type fails composition.
-    /// </summary>
     private readonly Dictionary<string, Type> _diagnosticCheckTypesByName = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Startup task implementation types registered for host execution in first-registration order.
-    /// </summary>
     private readonly List<Type> _startupTasks = [];
 
-    /// <summary>
-    ///     Tracks startup task types already registered so duplicates are ignored without reordering.
-    /// </summary>
     private readonly HashSet<Type> _startupTaskTypes = [];
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ModuleConfiguration" /> class.
-    /// </summary>
-    /// <param name="dependencyRegistry">The dependency registry for service registration.</param>
-    /// <exception cref="System.ArgumentNullException">
-    ///     Thrown when <paramref name="dependencyRegistry" /> is
-    ///     <see langword="null" />.
-    /// </exception>
     public ModuleConfiguration(IDependencyRegistry dependencyRegistry)
     {
         ArgumentNullException.ThrowIfNull(dependencyRegistry);
@@ -242,11 +207,6 @@ internal sealed class ModuleConfiguration : IModuleConfiguration
         return newContext;
     }
 
-    /// <summary>
-    ///     Validates a host manifest implementation type before registration.
-    /// </summary>
-    /// <param name="implementationType">The candidate implementation type.</param>
-    /// <param name="contractType">The host manifest contract the implementation must satisfy.</param>
     private static void ValidateHostImplementationType(Type implementationType, Type contractType)
     {
         if (!contractType.IsAssignableFrom(implementationType))

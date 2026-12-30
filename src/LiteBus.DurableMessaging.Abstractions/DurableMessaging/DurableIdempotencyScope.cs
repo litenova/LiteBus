@@ -7,9 +7,6 @@ namespace LiteBus.Messaging.Abstractions.DurableMessaging;
 /// </summary>
 public static class DurableIdempotencyScope
 {
-    /// <summary>
-    ///     The separator between normalized tenant and idempotency key segments.
-    /// </summary>
     private const char ScopeSeparator = '\u001f';
 
     /// <summary>

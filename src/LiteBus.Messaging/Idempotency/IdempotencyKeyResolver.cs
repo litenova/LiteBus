@@ -7,23 +7,20 @@ namespace LiteBus.Messaging.Idempotency;
 ///     Turns a message into the scoped key its idempotency declaration asks for.
 /// </summary>
 /// <remarks>
-///     The seam the shipped shortcuts share, so every arity derives the same key for one mediation. A projected key is
-///     a pure function of the message. A key that needed services to derive is computed once by an earlier stage and
-///     read back from the execution context, which keeps the derivation cost at once per mediation. The shortcut
-///     records the granted claim, and the completion handler settles from that record without resolving again, so a
-///     handler that mutates the message cannot turn a success into a resolution failure.
+///     Every shipped shortcut derives the key through this resolver, so one mediation resolves one key. A projected
+///     key is a pure function of the message. A key that needs services is computed once by an earlier stage and read
+///     back from the execution context. The completion handler settles from the granted claim record without resolving
+///     again.
 /// </remarks>
 public sealed class IdempotencyKeyResolver
 {
-    /// <summary>
-    ///     Reads the declaration from the message type's metadata.
-    /// </summary>
     private readonly IMessageMetadataAccessor _metadata;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyKeyResolver" /> class.
+    ///     Creates a resolver reading idempotency declarations from message metadata.
     /// </summary>
-    /// <param name="metadata">Reads the declaration from the message type's metadata.</param>
+    /// <param name="metadata">Reads the declaration from the message type metadata.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="metadata" /> is <see langword="null" />.</exception>
     public IdempotencyKeyResolver(IMessageMetadataAccessor metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
@@ -44,14 +41,15 @@ public sealed class IdempotencyKeyResolver
     ///     The declaration with its resolved key and fingerprint, or <see langword="null" /> when the message declares
     ///     none or declares an <see cref="IdempotencyExemptDeclaration" />. The fingerprint is <see langword="null" /> when the declaration selects none.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     /// <exception cref="IdempotencyConfigurationException">
     ///     The selector produced a blank key, the declaration sets a blank scope, or the message declares a
     ///     context-supplied key and no stage supplied one.
     /// </exception>
     /// <remarks>
-    ///     A blank key is reported rather than used. Every message with a blank key collides with every other one, so
-    ///     the first would answer all the rest, which is a data-loss bug wearing the costume of a working feature. A
-    ///     blank explicit scope is reported for the same reason; <see langword="null" /> keeps meaning the default.
+    ///     A blank key or blank explicit scope throws instead of being used: every message with a blank key would
+    ///     share one key space and the first would answer all the rest. <see langword="null" /> scope keeps meaning the
+    ///     default scope.
     /// </remarks>
     public ResolvedIdempotencyKey? Resolve(object message, IExecutionContext? executionContext = null)
     {

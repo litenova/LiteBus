@@ -20,9 +20,6 @@ public abstract record MessageVisibility
     /// </summary>
     public sealed record Immediate : MessageVisibility
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="MessageVisibility.Immediate" /> class.
-        /// </summary>
         private Immediate()
         {
         }

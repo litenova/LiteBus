@@ -13,9 +13,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteSchemaInspector
 {
-    /// <summary>
-    ///     The assembly that embeds shared SQLite schema inspection SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteSchemaInspector).Assembly;
 
     /// <summary>
@@ -115,14 +112,6 @@ internal static class SqliteSchemaInspector
         return new HashSet<string>(dataTypes.Keys, StringComparer.Ordinal);
     }
 
-    /// <summary>
-    ///     Returns the declared SQLite column type for each column defined on the table.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional enclosing SQLite transaction.</param>
-    /// <param name="table">The table reference to inspect.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The declared column types keyed by column name.</returns>
     internal static async Task<IReadOnlyDictionary<string, string>> GetColumnDataTypesAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,
@@ -208,12 +197,6 @@ internal static class SqliteSchemaInspector
         missingColumns = missing;
     }
 
-    /// <summary>
-    ///     Finds required columns whose declared type does not match the current schema contract.
-    /// </summary>
-    /// <param name="actualDataTypes">The actual column types keyed by column name.</param>
-    /// <param name="requiredDataTypes">The required column types keyed by column name.</param>
-    /// <returns>Descriptions of each missing or mismatched required column type.</returns>
     internal static IReadOnlyList<string> GetColumnDataTypeMismatches(
         IReadOnlyDictionary<string, string> actualDataTypes,
         IReadOnlyDictionary<string, string> requiredDataTypes)
@@ -240,12 +223,6 @@ internal static class SqliteSchemaInspector
         return mismatches;
     }
 
-    /// <summary>
-    ///     Returns the cumulative column set required through the requested schema version.
-    /// </summary>
-    /// <param name="versionColumnSets">The ordered column groups introduced by each schema version.</param>
-    /// <param name="version">The target schema version.</param>
-    /// <returns>The required column names for versions 1 through <paramref name="version" />.</returns>
     internal static IReadOnlyList<string> GetRequiredColumns(
         IReadOnlyList<IReadOnlyList<string>> versionColumnSets,
         int version)
@@ -264,12 +241,6 @@ internal static class SqliteSchemaInspector
         return columns;
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when the column name exists in the supplied collection.
-    /// </summary>
-    /// <param name="columns">The column names present on the table.</param>
-    /// <param name="requiredColumn">The column name to locate.</param>
-    /// <returns><see langword="true" /> when present; otherwise <see langword="false" />.</returns>
     private static bool ContainsColumn(IReadOnlyCollection<string> columns, string requiredColumn)
     {
         foreach (var column in columns)

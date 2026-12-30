@@ -11,10 +11,9 @@ namespace LiteBus.Messaging.Abstractions;
 /// <typeparam name="TValue">The metadata value type this guard reads, which is also its metadata key.</typeparam>
 /// <remarks>
 ///     <para>
-///         Every application with a declaration such as a required permission writes the same guard: look the declaration
-///         up through <see cref="IMessageMetadataAccessor" />, decide when it is missing, call the real check. This class
-///         is that guard, so a subclass implements only the check itself in
-///         <see cref="DecideAsync(TValue, TMessage, CancellationToken)" />.
+///         A subclass implements only the check itself in
+///         <see cref="DecideAsync(TValue, TMessage, CancellationToken)" />. The base class reads the declaration
+///         through <see cref="IMessageMetadataAccessor" /> and decides when it is missing.
 ///     </para>
 ///     <para>
 ///         The lookup reads the runtime type of the message, not <typeparamref name="TMessage" />, so an open generic
@@ -68,15 +67,13 @@ public abstract class DeclarationGuard<TMessage, TValue> : IMessageGuard<TMessag
     /// </summary>
     public const string UndeclaredCode = "declaration.missing";
 
-    /// <summary>
-    ///     Reads the declared metadata value for the message being mediated.
-    /// </summary>
     private readonly IMessageMetadataAccessor _metadataAccessor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DeclarationGuard{TMessage, TValue}" /> class.
+    ///     Creates a declaration guard over a metadata accessor.
     /// </summary>
     /// <param name="metadataAccessor">Reads the declared metadata value for the message being mediated.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="metadataAccessor" /> is <see langword="null" />.</exception>
     public DeclarationGuard(IMessageMetadataAccessor metadataAccessor)
     {
         ArgumentNullException.ThrowIfNull(metadataAccessor);
@@ -88,8 +85,9 @@ public abstract class DeclarationGuard<TMessage, TValue> : IMessageGuard<TMessag
     ///     Decides whether the message is permitted to proceed by reading its declared value.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the guard decision before completion.</param>
     /// <returns>The verdict that allows or denies the message.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     A declared value is passed to <see cref="DecideAsync(TValue, TMessage, CancellationToken)" />. A recorded
     ///     exemption for <typeparamref name="TValue" /> allows without calling it. Anything else reaches
@@ -120,7 +118,7 @@ public abstract class DeclarationGuard<TMessage, TValue> : IMessageGuard<TMessag
     /// </summary>
     /// <param name="declaration">The declared value read from the message.</param>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the guard decision before completion.</param>
     /// <returns>The verdict that allows or denies the message.</returns>
     protected abstract Task<Verdict> DecideAsync(TValue declaration, TMessage message, CancellationToken cancellationToken);
 
@@ -128,8 +126,9 @@ public abstract class DeclarationGuard<TMessage, TValue> : IMessageGuard<TMessag
     ///     Decides whether a message declaring no value is permitted to proceed.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the guard decision before completion.</param>
     /// <returns>The verdict that allows or denies the message.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The default denies with <see cref="UndeclaredCode" />, because a message nobody considered must not pass a
     ///     check nobody wrote it for. Override to allow while a declaration is still being rolled out across an existing

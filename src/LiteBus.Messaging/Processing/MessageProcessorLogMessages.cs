@@ -8,45 +8,30 @@ namespace LiteBus.Messaging.Processing;
 /// </summary>
 internal static class MessageProcessorLogMessages
 {
-    /// <summary>
-    ///     Writes the batch lease debug event.
-    /// </summary>
     private static readonly Action<ILogger, string, int, string, Exception?> LeasedBatchMessage =
         LoggerMessage.Define<string, int, string>(
             LogLevel.Debug,
             new EventId(3001, nameof(LeasedBatch)),
             "The {ProcessorName} processor leased {LeasedCount} message(s) as owner {LeaseOwner}.");
 
-    /// <summary>
-    ///     Writes the lease renewal failure event.
-    /// </summary>
     private static readonly Action<ILogger, string, Guid, string, Exception?> LeaseRenewalFailedMessage =
         LoggerMessage.Define<string, Guid, string>(
             LogLevel.Warning,
             new EventId(3002, nameof(LeaseRenewalFailed)),
             "The {ProcessorName} processor failed to renew the lease for message {MessageId} owned by {LeaseOwner}; canceling dispatch.");
 
-    /// <summary>
-    ///     Writes the terminal persistence failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, Exception?> TerminalPersistenceFailedMessage =
         LoggerMessage.Define<Guid>(
             LogLevel.Error,
             new EventId(3003, nameof(TerminalPersistenceFailed)),
             "Terminal persistence failed for message {MessageId}. Continuing the pass with remaining messages.");
 
-    /// <summary>
-    ///     Writes the lease release debug event.
-    /// </summary>
     private static readonly Action<ILogger, string, Guid, bool, Exception?> LeaseReleasedMessage =
         LoggerMessage.Define<string, Guid, bool>(
             LogLevel.Debug,
             new EventId(3011, nameof(LeaseReleased)),
             "The {ProcessorName} processor released the lease for cancelled message {MessageId} (released: {Released}).");
 
-    /// <summary>
-    ///     Writes the lease release failure event.
-    /// </summary>
     private static readonly Action<ILogger, string, Guid, Exception?> LeaseReleaseFailedMessage =
         LoggerMessage.Define<string, Guid>(
             LogLevel.Warning,

@@ -13,48 +13,42 @@ namespace LiteBus.Saga;
 /// </remarks>
 public sealed class SagaExecutionContext : ISagaContext
 {
-    /// <summary>
-    ///     The active dispatch scopes keyed by durable message identifier.
-    /// </summary>
     private readonly ConcurrentDictionary<Guid, Scope> _scopes = new();
 
-    /// <summary>
-    ///     The durable message identifier for the active scope on the current asynchronous execution flow.
-    /// </summary>
     private readonly AsyncLocal<Guid?> _ambientDispatchId = new();
 
     /// <summary>
-    ///     Gets a value indicating whether the saga should be marked completed after dispatch.
+    ///     <see langword="true" /> when the saga should be marked completed after dispatch.
     /// </summary>
     internal bool ShouldComplete => GetActiveScope()?.ShouldComplete ?? false;
 
     /// <summary>
-    ///     Gets a value indicating whether <see cref="SetState" /> replaced state during dispatch.
+    ///     <see langword="true" /> when <see cref="SetState" /> replaced state during dispatch.
     /// </summary>
     internal bool IsDirty => GetActiveScope()?.IsDirty ?? false;
 
     /// <summary>
-    ///     Gets a value indicating whether state was observed during dispatch.
+    ///     <see langword="true" /> when state was observed during dispatch.
     /// </summary>
     internal bool StateObserved => GetActiveScope()?.StateObserved ?? false;
 
     /// <summary>
-    ///     Gets the optimistic lock version observed when the saga was loaded.
+    ///     Optimistic lock version observed when the saga was loaded.
     /// </summary>
     internal int Version => GetActiveScope()?.Version ?? 0;
 
     /// <summary>
-    ///     Gets the lifecycle state that the active scope will persist on the next store write.
+    ///     Lifecycle state that the active scope will persist on the next store write.
     /// </summary>
     internal SagaStatus Status => GetActiveScope()?.Status ?? SagaStatus.Running;
 
     /// <summary>
-    ///     Gets the status reason that the active scope will persist on the next store write.
+    ///     Status reason that the active scope will persist on the next store write.
     /// </summary>
     internal string? StatusReason => GetActiveScope()?.StatusReason;
 
     /// <summary>
-    ///     Gets the durable message identifier for the active dispatch.
+    ///     Durable message identifier for the active dispatch.
     /// </summary>
     internal Guid? DispatchId => _ambientDispatchId.Value;
 
@@ -230,7 +224,7 @@ public sealed class SagaExecutionContext : ISagaContext
     }
 
     /// <summary>
-    ///     Gets the active state object without a generic constraint.
+    ///     Active state object for the current dispatch, without a generic constraint.
     /// </summary>
     /// <returns>The active state object.</returns>
     internal object GetActiveState()
@@ -238,10 +232,6 @@ public sealed class SagaExecutionContext : ISagaContext
         return GetRequiredActiveScope().State;
     }
 
-    /// <summary>
-    ///     Gets the active scope for the current asynchronous execution flow.
-    /// </summary>
-    /// <returns>The active scope when one is attached; otherwise, <see langword="null" />.</returns>
     private Scope? GetActiveScope()
     {
         if (_ambientDispatchId.Value is { } dispatchId && _scopes.TryGetValue(dispatchId, out var attachedScope))
@@ -252,21 +242,12 @@ public sealed class SagaExecutionContext : ISagaContext
         return null;
     }
 
-    /// <summary>
-    ///     Gets the active scope or throws when the current execution flow has not attached one.
-    /// </summary>
-    /// <returns>The active dispatch scope.</returns>
     private Scope GetRequiredActiveScope()
     {
         return GetActiveScope()
             ?? throw new InvalidOperationException("No saga scope is active for the current dispatch.");
     }
 
-    /// <summary>
-    ///     Verifies that a saga operation uses the state type registered for the active definition.
-    /// </summary>
-    /// <param name="scope">The active saga scope.</param>
-    /// <param name="stateType">The state type requested by the operation.</param>
     private static void EnsureStateType(Scope scope, Type stateType)
     {
         if (scope.StateType != stateType)
@@ -282,7 +263,7 @@ public sealed class SagaExecutionContext : ISagaContext
     private sealed class Scope
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="Scope" /> class.
+        ///     Creates a dispatch-scoped saga state bag from the supplied correlation, state, and load snapshot.
         /// </summary>
         /// <param name="correlation">The saga correlation.</param>
         /// <param name="state">The current state object.</param>
@@ -310,53 +291,53 @@ public sealed class SagaExecutionContext : ISagaContext
         }
 
         /// <summary>
-        ///     Gets the active correlation for this scope.
+        ///     Active correlation for this scope.
         /// </summary>
         internal SagaCorrelation Correlation { get; }
 
         /// <summary>
-        ///     Gets or sets the active state object for this scope.
+        ///     Active state object for this scope.
         /// </summary>
         internal object State { get; set; }
 
         /// <summary>
-        ///     Gets the registered saga state type that all replacements must preserve.
+        ///     Registered saga state type that all replacements must preserve.
         /// </summary>
         internal Type StateType { get; }
 
         /// <summary>
-        ///     Gets or sets the optimistic lock version observed when the saga was loaded.
+        ///     Optimistic lock version observed when the saga was loaded.
         /// </summary>
         internal int Version { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lifecycle state the scope will persist on the next store write.
+        ///     Lifecycle state the scope will persist on the next store write.
         /// </summary>
         internal SagaStatus Status { get; set; }
 
         /// <summary>
-        ///     Gets or sets the status reason the scope will persist on the next store write.
+        ///     Status reason the scope will persist on the next store write.
         /// </summary>
         internal string? StatusReason { get; set; }
 
         /// <summary>
-        ///     Gets or sets the state serialized when the scope was attached, used for change detection.
+        ///     State serialized when the scope was attached, used for change detection.
         /// </summary>
         internal string StateSnapshotJson { get; set; }
 
         /// <summary>
-        ///     Gets or sets a value indicating whether the saga should be marked completed after dispatch.
+        ///     <see langword="true" /> when the saga should be marked completed after dispatch.
         /// </summary>
         internal bool ShouldComplete { get; set; }
 
         /// <summary>
-        ///     Gets or sets a value indicating whether <see cref="SagaExecutionContext.SetState" /> replaced
+        ///     <see langword="true" /> when <see cref="SagaExecutionContext.SetState" /> replaced
         ///     state during dispatch.
         /// </summary>
         internal bool IsDirty { get; set; }
 
         /// <summary>
-        ///     Gets or sets a value indicating whether state was observed during dispatch.
+        ///     <see langword="true" /> when state was observed during dispatch.
         /// </summary>
         internal bool StateObserved { get; set; }
 

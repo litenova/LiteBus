@@ -7,23 +7,31 @@ namespace LiteBus.Storage.EntityFrameworkCore.Sqlite;
 /// <summary>
 ///     Configures the Entity Framework Core SQLite unit-of-work module.
 /// </summary>
+/// <example>
+///     Configure the EF Core SQLite unit of work from a connection string:
+///     <code>
+///         liteBus.AddCommands(commands =&gt; commands.UseEfCoreSqliteUnitOfWork&lt;OrderingDbContext&gt;(sqlite =&gt;
+///             sqlite.UseConnectionString("Data Source=orders.db")));
+///     </code>
+/// </example>
 public sealed class EfCoreSqliteUnitOfWorkModuleBuilder
 {
     /// <summary>
-    ///     Gets the configured SQLite connection factory, or <see langword="null" /> to resolve from dependency injection.
+    ///     Configured SQLite connection factory, or <see langword="null" /> to resolve from dependency injection.
     /// </summary>
     internal SqliteConnectionFactory? ConnectionFactory { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether this builder created the connection factory and owns disposal.
+    ///     Whether this builder created the connection factory and owns disposal.
     /// </summary>
     internal bool OwnsConnectionFactory { get; private set; }
 
     /// <summary>
     ///     Uses an existing application-owned <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" />.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
+    /// <param name="connectionFactory">The application-owned SQLite connection factory.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public EfCoreSqliteUnitOfWorkModuleBuilder UseConnectionFactory(SqliteConnectionFactory connectionFactory)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -35,9 +43,10 @@ public sealed class EfCoreSqliteUnitOfWorkModuleBuilder
     /// <summary>
     ///     Creates a <see cref="LiteBus.Storage.Sqlite.SqliteConnectionFactory" /> from a SQLite connection string.
     /// </summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
+    /// <param name="connectionString">The SQLite connection string for the database opened per transaction.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentException"><paramref name="connectionString" /> is blank.</exception>
     public EfCoreSqliteUnitOfWorkModuleBuilder UseConnectionString(
         string connectionString,
         SqlitePragmaOptions? pragmaOptions = null)
@@ -53,6 +62,7 @@ public sealed class EfCoreSqliteUnitOfWorkModuleBuilder
     /// </summary>
     /// <param name="options">The SQLite connection and pragma options.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public EfCoreSqliteUnitOfWorkModuleBuilder UseConnectionOptions(SqliteConnectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -68,6 +78,7 @@ public sealed class EfCoreSqliteUnitOfWorkModuleBuilder
     /// <param name="connection">The open SQLite connection borrowed without taking ownership.</param>
     /// <param name="pragmaOptions">Optional SQLite pragma and retry settings.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> is <see langword="null" />.</exception>
     public EfCoreSqliteUnitOfWorkModuleBuilder UseExistingConnection(
         SqliteConnection connection,
         SqlitePragmaOptions? pragmaOptions = null)

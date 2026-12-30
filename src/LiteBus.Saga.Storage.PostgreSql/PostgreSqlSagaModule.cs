@@ -10,19 +10,19 @@ using Npgsql;
 namespace LiteBus.Saga.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL saga store.
+///     Registers the PostgreSQL saga store and, when configured, its schema startup task and ambient
+///     transactional registration.
 /// </summary>
 public sealed class PostgreSqlSagaModule : ISagaStorageModule
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlSagaModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlSagaModule" /> class.
+    ///     Creates a <see cref="PostgreSqlSagaModule" /> that applies <paramref name="builder" /> when the module
+    ///     builds.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The action that configures the PostgreSQL saga store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlSagaModule(Action<PostgreSqlSagaModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -69,12 +69,6 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
         });
     }
 
-    /// <summary>
-    ///     Builds the saga store from the shared PostgreSQL defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL saga module builder.</param>
-    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         PostgreSqlSagaModuleBuilder moduleBuilder,
@@ -93,18 +87,6 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
                 : sharedDefaults.AmbientTransactionMode);
     }
 
-    /// <summary>
-    ///     Registers the PostgreSQL saga store and its hosting entries from a resolved data source.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL saga module builder.</param>
-    /// <param name="dataSource">The data source the store uses.</param>
-    /// <param name="ownsDataSource">
-    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlSagaModuleBuilder moduleBuilder,
@@ -159,16 +141,6 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
         }
     }
 
-    /// <summary>
-    ///     Registers the scoped transactional saga store resolved through the ambient PostgreSQL transaction provider,
-    ///     bound as <see cref="ISagaStore" /> for the resolving scope. The singleton <see cref="PostgreSqlSagaStore" />
-    ///     stays registered under its concrete type and remains the transactional store's internal fallback when no
-    ///     ambient transaction is active and the write mode allows immediate commit.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="dataSource">The data source the fallback store uses.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL saga module builder.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
     private static void RegisterAmbientTransactionalSagaStore(
         IModuleConfiguration configuration,
         NpgsqlDataSource dataSource,
@@ -186,12 +158,6 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
             InstanceLifetime.Scoped));
     }
 
-    /// <summary>
-    ///     Creates the singleton PostgreSQL saga store from the resolved data source owner.
-    /// </summary>
-    /// <param name="services">The provider resolving the store.</param>
-    /// <param name="registration">The store registration carrying the configured options.</param>
-    /// <returns>The saga store.</returns>
     private static PostgreSqlSagaStore CreateSagaStore(
         IServiceProvider services,
         PostgreSqlSagaStoreRegistration registration)
@@ -205,14 +171,6 @@ public sealed class PostgreSqlSagaModule : ISagaStorageModule
             services.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
-    /// <summary>
-    ///     Creates the scoped transactional saga store from the ambient provider in the resolving scope.
-    /// </summary>
-    /// <param name="services">The provider resolving the store.</param>
-    /// <param name="dataSource">The data source the fallback store uses.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL saga module builder.</param>
-    /// <param name="ambientTransactionMode">The ambient transaction mode for the scoped transactional saga store.</param>
-    /// <returns>The transactional saga store.</returns>
     private static PostgreSqlTransactionalSagaStore CreateTransactionalSagaStore(
         IServiceProvider services,
         NpgsqlDataSource dataSource,

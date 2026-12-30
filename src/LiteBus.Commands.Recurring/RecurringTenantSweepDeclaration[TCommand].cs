@@ -14,8 +14,7 @@ public sealed class RecurringTenantSweepDeclaration<TCommand>
     where TCommand : notnull
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringTenantSweepDeclaration{TCommand}" /> class, with the
-    ///     tenant source resolved from the dependency registry.
+    ///     Declares a sweep whose tenant source the dependency registry resolves.
     /// </summary>
     /// <param name="commandFactory">Builds the command sent for one tenant.</param>
     /// <param name="hostOptions">The lifecycle and timing settings for the loop.</param>
@@ -32,13 +31,15 @@ public sealed class RecurringTenantSweepDeclaration<TCommand>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringTenantSweepDeclaration{TCommand}" /> class, with a
-    ///     tenant source instance.
+    ///     Declares a sweep with an explicit tenant source instance.
     /// </summary>
     /// <param name="commandFactory">Builds the command sent for one tenant.</param>
     /// <param name="hostOptions">The lifecycle and timing settings for the loop.</param>
     /// <param name="tenantSource">The tenant source each pass enumerates.</param>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="commandFactory" />, <paramref name="hostOptions" />, or <paramref name="tenantSource" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public RecurringTenantSweepDeclaration(
         Func<string, TCommand> commandFactory,
         RecurringCommandHostOptions hostOptions,
@@ -54,13 +55,15 @@ public sealed class RecurringTenantSweepDeclaration<TCommand>
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringTenantSweepDeclaration{TCommand}" /> class, with a
-    ///     tenant source type resolved from a dispatch scope.
+    ///     Declares a sweep whose tenant source type each pass resolves from a dispatch scope.
     /// </summary>
     /// <param name="commandFactory">Builds the command sent for one tenant.</param>
     /// <param name="hostOptions">The lifecycle and timing settings for the loop.</param>
     /// <param name="tenantSourceType">The tenant source implementation each pass resolves.</param>
-    /// <exception cref="ArgumentNullException">An argument is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="commandFactory" />, <paramref name="hostOptions" />, or <paramref name="tenantSourceType" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="tenantSourceType" /> does not implement <see cref="IRecurringTenantSource" />.
     /// </exception>
@@ -86,7 +89,7 @@ public sealed class RecurringTenantSweepDeclaration<TCommand>
     }
 
     /// <summary>
-    ///     Gets the factory that builds the command sent for one tenant.
+    ///     Factory that builds the command sent for one tenant.
     /// </summary>
     /// <value>
     ///     Called once per tenant on every pass rather than once at registration, so a command carrying a timestamp or
@@ -95,12 +98,13 @@ public sealed class RecurringTenantSweepDeclaration<TCommand>
     public Func<string, TCommand> CommandFactory { get; }
 
     /// <summary>
-    ///     Gets the lifecycle and timing settings for the loop.
+    ///     Lifecycle and timing settings for the loop.
     /// </summary>
+    /// <value>The host options supplied for this sweep at registration.</value>
     public RecurringCommandHostOptions HostOptions { get; }
 
     /// <summary>
-    ///     Gets the tenant source each pass enumerates.
+    ///     Tenant source each pass enumerates.
     /// </summary>
     /// <value>
     ///     The instance, or <see langword="null" /> when the loop resolves the source from a dispatch scope instead.
@@ -108,7 +112,7 @@ public sealed class RecurringTenantSweepDeclaration<TCommand>
     public IRecurringTenantSource? TenantSource { get; }
 
     /// <summary>
-    ///     Gets the tenant source type each pass resolves from a dispatch scope.
+    ///     Tenant source type each pass resolves from a dispatch scope.
     /// </summary>
     /// <value>
     ///     The implementation type, or <see langword="null" /> when <see cref="TenantSource" /> carries an instance or

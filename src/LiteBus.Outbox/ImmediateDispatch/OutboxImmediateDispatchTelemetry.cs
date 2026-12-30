@@ -12,46 +12,22 @@ namespace LiteBus.Outbox.ImmediateDispatch;
 /// </remarks>
 internal static class OutboxImmediateDispatchTelemetry
 {
-    /// <summary>
-    ///     Gets the outcome value recorded when immediate dispatch publishes an envelope.
-    /// </summary>
     private const string PublishedOutcome = "published";
 
-    /// <summary>
-    ///     Gets the outcome value recorded when immediate dispatch fails an envelope, including dead-lettering.
-    /// </summary>
     private const string FailedOutcome = "failed";
 
-    /// <summary>
-    ///     Gets the outcome value recorded when an envelope staged for immediate dispatch cannot be claimed.
-    /// </summary>
     private const string SkippedOutcome = "skipped";
 
-    /// <summary>
-    ///     Gets the outcome value recorded when an envelope is released because the timeout expired.
-    /// </summary>
     private const string TimedOutOutcome = "timed_out";
 
-    /// <summary>
-    ///     Gets the meter used for immediate dispatch counters.
-    /// </summary>
     private static readonly Meter Meter = new(LiteBusOutboxTelemetry.MeterName);
 
-    /// <summary>
-    ///     Gets the counter for envelopes handled by immediate dispatch, tagged by outcome.
-    /// </summary>
     private static readonly Counter<long> CountCounter =
         Meter.CreateCounter<long>(LiteBusOutboxTelemetry.ImmediateDispatchCountInstrumentName);
 
-    /// <summary>
-    ///     Gets the histogram for the time immediate dispatch took after one commit, in seconds.
-    /// </summary>
     private static readonly Histogram<double> DurationHistogram =
         Meter.CreateHistogram<double>(LiteBusOutboxTelemetry.ImmediateDispatchDurationInstrumentName, "s");
 
-    /// <summary>
-    ///     Gets the counter for immediate-addressed envelopes staged with scheduled visibility, tagged by contract.
-    /// </summary>
     private static readonly Counter<long> ScheduledSkippedCounter =
         Meter.CreateCounter<long>(LiteBusOutboxTelemetry.ImmediateDispatchSkippedScheduledInstrumentName);
 

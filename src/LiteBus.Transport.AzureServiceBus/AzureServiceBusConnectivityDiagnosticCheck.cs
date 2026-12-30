@@ -11,21 +11,18 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticCheck
 {
-    /// <summary>
-    ///     Gets the shared Service Bus client used to create a diagnostic receiver.
-    /// </summary>
     private readonly ServiceBusClient _client;
 
-    /// <summary>
-    ///     Gets the transport settings containing the diagnostic target.
-    /// </summary>
     private readonly AzureServiceBusTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureServiceBusConnectivityDiagnosticCheck" /> class.
+    ///     Creates a Service Bus connectivity check from the shared client and transport options.
     /// </summary>
-    /// <param name="client">The shared Service Bus client used to create a diagnostic receiver.</param>
-    /// <param name="options">The transport settings containing the diagnostic target.</param>
+    /// <param name="client">Shared Service Bus client used to create a diagnostic receiver.</param>
+    /// <param name="options">Transport settings containing the diagnostic target.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public AzureServiceBusConnectivityDiagnosticCheck(
         ServiceBusClient client,
         AzureServiceBusTransportOptions options)
@@ -41,8 +38,8 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Peeking does not lock or settle a message. The final <see cref="Exception" /> handler prevents an adapter
-    ///     diagnostic from escaping into sibling probes.
+    ///     Peeking does not lock or settle a message. Reports degraded when no diagnostic target is configured.
+    ///     Failures map to unhealthy results. Cancellation requested by the caller propagates.
     /// </remarks>
     public async Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken = default)
     {
@@ -85,11 +82,6 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
         }
     }
 
-    /// <summary>
-    ///     Creates a receiver for the configured queue or subscription target.
-    /// </summary>
-    /// <param name="target">The diagnostic target.</param>
-    /// <returns>The receiver used for one non-destructive peek.</returns>
     private ServiceBusReceiver CreateReceiver(AzureServiceBusDiagnosticTarget target)
     {
         return target switch
@@ -101,10 +93,6 @@ public sealed class AzureServiceBusConnectivityDiagnosticCheck : IDiagnosticChec
         };
     }
 
-    /// <summary>
-    ///     Creates an unhealthy result without exposing SDK exception text.
-    /// </summary>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult()
     {
         return new DiagnosticResult(

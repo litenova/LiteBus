@@ -3,15 +3,13 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a handler that processes a command of type <typeparamref name="TCommand" /> and returns a result of type
-///     <typeparamref name="TCommandResult" />.
+///     Handles <typeparamref name="TCommand" /> and returns <typeparamref name="TCommandResult" />.
 /// </summary>
-/// <typeparam name="TCommand">The type of command to handle.</typeparam>
-/// <typeparam name="TCommandResult">The type of result to return after handling the command.</typeparam>
+/// <typeparam name="TCommand">The command type this handler handles.</typeparam>
+/// <typeparam name="TCommandResult">The result type this handler returns.</typeparam>
 /// <remarks>
-///     Command handlers are responsible for executing business logic in response to a specific command.
-///     When implementing this interface, the handler should process the given command and return
-///     the expected result. Each command of type <typeparamref name="TCommand" /> should have exactly
-///     one handler within the application.
+///     Register exactly one handler per command type. The handler runs business logic for the command and returns
+///     the value the caller receives. Guards, validators, and shortcuts run before the handler; post-handlers and
+///     completion handlers run after it.
 /// </remarks>
 public interface ICommandHandler<in TCommand, TCommandResult> : IAsyncMessageHandler<TCommand, TCommandResult> where TCommand : ICommand<TCommandResult>;

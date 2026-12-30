@@ -30,21 +30,10 @@ namespace LiteBus.Messaging.Abstractions.Tenancy;
 /// </example>
 public sealed class TenancyOptions
 {
-    /// <summary>
-    ///     The validation predicate, or <see langword="null" /> when validation was configured another way or not at all.
-    /// </summary>
     private Func<string, bool>? _predicate;
 
-    /// <summary>
-    ///     The validator implementation type, or <see langword="null" /> when validation was configured another way or
-    ///     not at all.
-    /// </summary>
     private Type? _validatorType;
 
-    /// <summary>
-    ///     The pre-created validator, or <see langword="null" /> when validation was configured another way or not at
-    ///     all.
-    /// </summary>
     private ITenantIdentifierValidator? _validatorInstance;
 
     /// <summary>
@@ -163,11 +152,6 @@ public sealed class TenancyOptions
         return this;
     }
 
-    /// <summary>
-    ///     Fails configuration when a validator is already configured from another source.
-    /// </summary>
-    /// <param name="incoming">Describes the validator being configured, in the words the error uses.</param>
-    /// <exception cref="LiteBusConfigurationException">A validator is already configured.</exception>
     private void ThrowIfValidatorConfigured(string incoming)
     {
         var existing = DescribeConfiguredValidator();
@@ -180,10 +164,6 @@ public sealed class TenancyOptions
         }
     }
 
-    /// <summary>
-    ///     Describes the configured validator for a conflict message.
-    /// </summary>
-    /// <returns>The description, or <see langword="null" /> when no validator is configured.</returns>
     private string? DescribeConfiguredValidator()
     {
         if (_predicate is not null)

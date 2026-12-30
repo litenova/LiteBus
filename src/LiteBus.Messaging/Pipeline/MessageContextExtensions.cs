@@ -12,12 +12,11 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Provides extension methods for running the decision, pre-handler, post-handler, error, and completion stages of
-///     the message handling pipeline.
+///     Runs pipeline decision, pre-handler, post-handler, error, and completion stages for mediation strategies.
 /// </summary>
 /// <remarks>
-///     Mediation strategies compose the stages through these methods, so a custom strategy gets the same ordering,
-///     answer, suppression, and completion guarantees as the strategies LiteBus ships.
+///     Mediation strategies compose the stages through these methods, with the same ordering, answer, suppression,
+///     and completion guarantees as the shipped strategies.
 /// </remarks>
 public static class MessageContextExtensions
 {
@@ -25,21 +24,18 @@ public static class MessageContextExtensions
     ///     Runs the stages that precede the main handler, in the order the framework fixes: guards, then validators,
     ///     then shortcuts, then pre-handlers.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating pre-handlers.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token passed to each invocation.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the pre-stage handlers.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels stage execution before the pipeline completes.</param>
     /// <returns>
-    ///     The decision from the first guard, validator, or shortcut that ended the mediation, or
+    ///     Decision from the first guard, validator, or shortcut that ended the mediation, or
     ///     <see cref="PipelineDecision.Continue" /> when every stage let it proceed. Nothing after a decision runs.
     /// </returns>
     /// <remarks>
-    ///     The stage order is not configurable and priority cannot reorder it. That is what makes "a shortcut never
-    ///     answers a caller a guard would have denied" a guarantee rather than a convention: a global cache shortcut
-    ///     cannot run ahead of a message-specific authorization guard, which the single pre-handler stage of earlier
-    ///     versions could not express.
+    ///     Stage order is fixed as guards, validators, shortcuts, then pre-handlers, and priority cannot reorder it.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
     /// </exception>
     public static async Task<PipelineDecision> RunAsyncPreStages(
         this IMessageDependencies messageDependencies,
@@ -97,28 +93,20 @@ public static class MessageContextExtensions
     /// <summary>
     ///     Runs the stages that decide whether a message may proceed, without running the stages that act on it.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating pre-stage handlers.</param>
-    /// <param name="message">The message being evaluated.</param>
-    /// <param name="cancellationToken">The cancellation token passed to each invocation.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the pre-stage handlers.</param>
+    /// <param name="message">Message being evaluated.</param>
+    /// <param name="cancellationToken">Cancels guard and validator evaluation before a decision completes.</param>
     /// <returns>
-    ///     The decision from the first stage that would stop the message, or <see cref="PipelineDecision.Continue" />
-    ///     when nothing objects.
+    ///     Decision from the first stage that would stop the message, or <see cref="PipelineDecision.Continue" /> when
+    ///     nothing objects.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
-    ///     <para>
-    ///         This is what an <c>Evaluate</c> mediator method calls. It runs guards and then validators, in the same
-    ///         fixed order the full pipeline runs them, and stops there.
-    ///     </para>
-    ///     <para>
-    ///         The stages it skips are skipped because they act rather than decide. The shipped idempotency shortcut
-    ///         claims a key, and a pre-handler exists to do work, so running either to answer "may I" would perform
-    ///         part of the message the caller was only asking about.
-    ///     </para>
-    ///     <para>
-    ///         It is a prefix of the fixed order rather than an arbitrary subset, which is what distinguishes it from
-    ///         running one stage without the ones before it. Running a later stage on its own cannot honor the guarantee
-    ///         that a shortcut never answers ahead of a guard.
-    ///     </para>
+    ///     Runs guards then validators, in the same fixed order as the full pipeline, and stops there. Shortcuts and
+    ///     pre-handlers do not run: the idempotency shortcut would claim a key and a pre-handler would do work, so
+    ///     running either would act on a message the caller only asked about.
     /// </remarks>
     public static async Task<PipelineDecision> RunAsyncDecisionStages(
         this IMessageDependencies messageDependencies,
@@ -151,12 +139,12 @@ public static class MessageContextExtensions
     /// <summary>
     ///     Runs every handler of one stage and gathers the failures they reported into a single decision.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating pre-stage handlers.</param>
-    /// <param name="stage">The stage whose handlers should run.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token passed to each invocation.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the pre-stage handlers.</param>
+    /// <param name="stage">Stage whose handlers run and collect failures.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels validator invocation before every failure is collected.</param>
     /// <returns>
-    ///     A decision carrying every failure the stage collected, or <see cref="PipelineDecision.Continue" /> when it found none.
+    ///     Decision carrying every failure the stage collected, or <see cref="PipelineDecision.Continue" /> when it found none.
     /// </returns>
     /// <remarks>
     ///     Validation is the only stage declaring <see cref="StageAggregation.CollectFailures" />, so the decision built
@@ -164,7 +152,7 @@ public static class MessageContextExtensions
     ///     produces before reusing this.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
     /// </exception>
     private static async Task<PipelineDecision> RunAsyncCollectingStage(
         this IMessageDependencies messageDependencies,
@@ -202,28 +190,25 @@ public static class MessageContextExtensions
     ///     Turns a refusal into the result the caller receives, or raises when no mapper covers the message.
     /// </summary>
     /// <typeparam name="TMessageResult">The type of result the message produces.</typeparam>
-    /// <param name="messageDependencies">The message dependencies encapsulating the registered refusal mappers.</param>
-    /// <param name="message">The message that was refused.</param>
-    /// <param name="decision">The refusal produced by a guard, a shortcut, or the validator stage.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the registered refusal mappers.</param>
+    /// <param name="message">Message that was refused.</param>
+    /// <param name="decision">Refusal produced by a guard, a shortcut, or the validator stage.</param>
     /// <returns>The result the caller receives in place of the one the main handler would have produced.</returns>
     /// <exception cref="LiteBusMessageDeniedException">A guard or a shortcut denied and no mapper covers the message.</exception>
     /// <exception cref="LiteBusMessageInvalidException">
     ///     The validator stage reported failures and no mapper covers the message.
     /// </exception>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
     /// </exception>
     /// <exception cref="PipelineContractException">
-    ///     More than one mapper is registered at the same level of specificity, so which one applies would depend on
-    ///     assembly scanning order.
+    ///     More than one mapper is registered at the same level of specificity.
     /// </exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="decision" /> is not a refusal. Only a denial and a validation failure reach a mapper.
     /// </exception>
     /// <remarks>
-    ///     A mapper registered for the concrete message type wins over one registered for a base type or interface,
-    ///     matching how the rest of the pipeline resolves direct against indirect registrations. That is what lets an
-    ///     application register one mapper for a whole axis and override it for a single message.
+    ///     A mapper registered for the concrete message type wins over one registered for a base type or interface.
     /// </remarks>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     public static TMessageResult ResolveRefusalResult<TMessageResult>(
@@ -267,9 +252,9 @@ public static class MessageContextExtensions
     ///     Turns a classified refusal into the result the caller receives, or raises when no mapper covers the message.
     /// </summary>
     /// <typeparam name="TMessageResult">The type of result the message produces.</typeparam>
-    /// <param name="messageDependencies">The message dependencies encapsulating the registered refusal mappers.</param>
-    /// <param name="message">The message that was refused.</param>
-    /// <param name="refusal">The refusal a classifier returned for a fault a stage raised.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the registered refusal mappers.</param>
+    /// <param name="message">Message that was refused.</param>
+    /// <param name="refusal">Refusal a classifier returned for a fault a stage raised.</param>
     /// <param name="cause">The fault the classifier recognized, kept as the inner exception when no mapper applies.</param>
     /// <returns>The result the caller receives in place of the one the main handler would have produced.</returns>
     /// <exception cref="LiteBusMessageDeniedException">A denial was classified and no mapper covers the message.</exception>
@@ -277,16 +262,13 @@ public static class MessageContextExtensions
     ///     An invalid refusal was classified and no mapper covers the message.
     /// </exception>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
     /// </exception>
     /// <exception cref="PipelineContractException">
-    ///     More than one mapper is registered at the same level of specificity, so which one applies would depend on
-    ///     assembly scanning order.
+    ///     More than one mapper is registered at the same level of specificity.
     /// </exception>
     /// <remarks>
-    ///     A mapper registered for the concrete message type wins over one registered for a base type or interface,
-    ///     matching how the rest of the pipeline resolves direct against indirect registrations. That is what lets an
-    ///     application register one mapper for a whole axis and override it for a single message.
+    ///     A mapper registered for the concrete message type wins over one registered for a base type or interface.
     /// </remarks>
     [RequiresUnreferencedCode("Pipeline dispatch closes handler contracts over registered message types.")]
     public static TMessageResult ResolveRefusalResult<TMessageResult>(
@@ -315,14 +297,6 @@ public static class MessageContextExtensions
         return (TMessageResult) mapped!;
     }
 
-    /// <summary>
-    ///     Selects the single refusal mapper in one collection that produces the result the caller expects.
-    /// </summary>
-    /// <typeparam name="TMessageResult">The type of result the message produces.</typeparam>
-    /// <param name="mappers">The direct or indirect mappers registered for the message.</param>
-    /// <param name="message">The message that was refused.</param>
-    /// <returns>The mapper to invoke, or <see langword="null" /> when this collection holds none that applies.</returns>
-    /// <exception cref="PipelineContractException">The collection holds more than one applicable mapper.</exception>
     private static LazyHandler<IMessageRefusalMapper, IRefusalMapperDescriptor>? SelectRefusalMapper<TMessageResult>(
         ILazyHandlerCollection<IMessageRefusalMapper, IRefusalMapperDescriptor> mappers,
         object message)
@@ -355,7 +329,7 @@ public static class MessageContextExtensions
     /// <summary>
     ///     Offers a fault to the registered error handlers, and rethrows it when none of them recovers.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating error handlers.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the error handlers.</param>
     /// <param name="message">The message being mediated.</param>
     /// <param name="messageResult">Whatever result existed when the fault happened, for handlers to inspect.</param>
     /// <param name="failure">The exception that ended the mediation.</param>
@@ -369,8 +343,8 @@ public static class MessageContextExtensions
     ///     fault is rethrown rather than being swallowed by the stage that observed it.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" />, <paramref name="message" />,
-    ///     <paramref name="failure" /> or <paramref name="executionContext" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" />, <paramref name="message" />, <paramref name="failure" />, or
+    ///     <paramref name="executionContext" /> is <see langword="null" />.
     /// </exception>
     public static async Task<MessageErrorContext> RunAsyncErrorHandlers(
         this IMessageDependencies messageDependencies,
@@ -424,20 +398,19 @@ public static class MessageContextExtensions
     }
 
     /// <summary>
-    ///     Runs post-handlers for a given context, allowing for operations such as logging and further processing to be
-    ///     performed after the primary message handling.
+    ///     Runs registered post-handlers after the main handler, in registration order.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating post-handlers.</param>
-    /// <param name="message">The message that has been handled.</param>
-    /// <param name="messageResult">The result produced by the message handling process.</param>
-    /// <param name="cancellationToken">The cancellation token passed to each post-handler invocation.</param>
-    /// <returns>A Task representing the asynchronous operation.</returns>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the post-handlers.</param>
+    /// <param name="message">Message that was handled.</param>
+    /// <param name="messageResult">Result produced by the main handler, when it ran.</param>
+    /// <param name="cancellationToken">Cancels a post-handler invocation still running.</param>
+    /// <returns>Completes when every post-handler that was not suppressed has run.</returns>
     /// <remarks>
     ///     Suppression is re-checked before each handler, so a post-handler that calls
     ///     <see cref="IExecutionContext.SuppressPostHandlers" /> stops the ones that have not run yet.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
     /// </exception>
     public static async Task RunAsyncPostHandlers(
         this IMessageDependencies messageDependencies,
@@ -478,36 +451,20 @@ public static class MessageContextExtensions
     /// <summary>
     ///     Runs completion handlers for a mediation that has ended, on every outcome path.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating completion handlers.</param>
-    /// <param name="context">The completion context describing how the mediation ended.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the completion handlers.</param>
+    /// <param name="context">Completion context describing how the mediation ended.</param>
+    /// <returns>Completes after every completion handler has run; faults propagate as the remarks describe.</returns>
     /// <remarks>
-    ///     <para>
-    ///         Handlers run in ascending <see cref="HandlerPriorityAttribute" /> order regardless of whether they were
-    ///         registered for the message type or for a base type it implements. The completion stage is the one role
-    ///         that does not split the two, because the order here decides whether an application's unit of work commits
-    ///         before or after LiteBus writes its audit record, and a split collection would put that outside the reach
-    ///         of priority.
-    ///     </para>
-    ///     <para>
-    ///         The stage is not cancellable. It observes an ending, and the ending has already happened, so handing it the
-    ///         token that just fired would prevent it from recording exactly the cancellations and failures it exists to
-    ///         record. Handlers receive <see cref="CancellationToken.None" /> and apply their own deadline if they need one.
-    ///     </para>
-    ///     <para>
-    ///         Every completion handler runs even when an earlier one faults. When no exception ended the mediation,
-    ///         one fault propagates after the stage finishes and every other fault is attached to it under
-    ///         <see cref="MediationExceptionData.SuppressedCompletionFaults" />, appended to any faults already attached
-    ///         to it. A <see cref="MessageFaultException" /> among the faults propagates ahead of earlier faults, so a
-    ///         configuration fault from a later handler is never buried behind a fault that a classifier could rewrite
-    ///         as a refusal. When the fault that propagates carries read-only data and more than one fault was collected,
-    ///         every fault propagates together in an <see cref="AggregateException" /> so that no fault is lost. When an
-    ///         exception already ended the mediation, every completion fault is appended to it under the same key rather
-    ///         than replacing it or any faults already attached to it.
-    ///     </para>
+    ///     Handlers run in ascending <see cref="HandlerPriorityAttribute" /> order across direct and indirect
+    ///     registrations. The stage is not cancellable: handlers receive <see cref="CancellationToken.None" />. Every
+    ///     handler runs even when an earlier one faults. When no exception ended the mediation, a
+    ///     <see cref="MessageFaultException" /> among the faults propagates ahead of earlier faults, other faults attach
+    ///     to the propagating fault under <see cref="MediationExceptionData.SuppressedCompletionFaults" />, and every
+    ///     fault propagates in an <see cref="AggregateException" /> when the propagating fault carries read-only data.
+    ///     When an exception already ended the mediation, completion faults append to it under the same key.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="context" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="context" /> is <see langword="null" />.
     /// </exception>
     public static async Task RunAsyncCompletionHandlers(
         this IMessageDependencies messageDependencies,
@@ -596,8 +553,8 @@ public static class MessageContextExtensions
     /// <summary>
     ///     Reports how a mediation ended to every registered completion handler.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating completion handlers.</param>
-    /// <param name="message">The message that was mediated.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the completion handlers.</param>
+    /// <param name="message">Message that was mediated.</param>
     /// <param name="executionContext">The execution context the mediation ran under.</param>
     /// <param name="outcome">How the mediation ended.</param>
     /// <param name="failure">The exception that ended the mediation, when one did.</param>
@@ -607,25 +564,15 @@ public static class MessageContextExtensions
     /// <param name="duration">How long the mediation took.</param>
     /// <returns>A task that completes once every completion handler has run.</returns>
     /// <remarks>
-    ///     <para>
-    ///         A post-handler may have replaced what the caller receives through
-    ///         <see cref="IExecutionContext.MessageResult" />, and the completion stage should see what the caller actually
-    ///         got. That is resolved here rather than at each call site: getting it wrong reports the handler's own value to
-    ///         an audit trail while the caller received a different one.
-    ///     </para>
-    ///     <para>
-    ///         The first fault that escapes the completion stage is offered to the registered refusal classifiers and
-    ///         then to the registered exception translators before it supersedes the mediation ending. A recognized fault, such
-    ///         as a duplicate key raised by a unit-of-work commit, reaches the caller as the refusal exception instead
-    ///         of the raw fault, and a <c>Try</c> call reports it as a value. Handlers that already ran keep the outcome
-    ///         they observed; only what the caller receives changes. With no classifier or translator registered the
-    ///         fault propagates exactly as before. A message fault always propagates, because a configuration failure
-    ///         is never a refusal.
-    ///     </para>
+    ///     A post-handler may have replaced the result through <see cref="IExecutionContext.MessageResult" />; the
+    ///     completion stage sees the value the caller receives. The first fault escaping the stage is offered to refusal
+    ///     classifiers and then exception translators before it supersedes the ending; a recognized fault reaches the
+    ///     caller as the refusal exception. With no classifier or translator registered the fault propagates unchanged.
+    ///     A <see cref="MessageFaultException" /> always propagates.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" />, <paramref name="message" /> or
-    ///     <paramref name="executionContext" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" />, <paramref name="message" />, or <paramref name="executionContext" />
+    ///     is <see langword="null" />.
     /// </exception>
     public static async Task RunAsyncCompletionHandlers(
         this IMessageDependencies messageDependencies,
@@ -709,10 +656,10 @@ public static class MessageContextExtensions
     /// <summary>
     ///     Runs the handlers of one decision stage, indirect before direct, until one of them stops the pipeline.
     /// </summary>
-    /// <param name="messageDependencies">The message dependencies encapsulating pre-handlers.</param>
-    /// <param name="stage">The stage whose handlers should run.</param>
-    /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token passed to each invocation.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies holding the pre-stage handlers.</param>
+    /// <param name="stage">Stage whose handlers run until one stops the pipeline.</param>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="cancellationToken">Cancels stage execution before a decision completes.</param>
     /// <returns>
     ///     The decision from the first handler that ended the mediation, or <see cref="PipelineDecision.Continue" /> when every
     ///     handler in the stage let it proceed.
@@ -724,7 +671,7 @@ public static class MessageContextExtensions
     ///     this runner, because it collects failures instead of stopping at the first.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
+    ///     <paramref name="messageDependencies" /> or <paramref name="message" /> is <see langword="null" />.
     /// </exception>
     private static async Task<PipelineDecision> RunStage(
         this IMessageDependencies messageDependencies,
@@ -827,13 +774,6 @@ public static class MessageContextExtensions
         target.Data[MediationExceptionData.SuppressedCompletionFaults] = new List<Exception>(faultsToAttach);
     }
 
-    /// <summary>
-    ///     Invokes one completion handler, collecting its fault so the remaining handlers still run.
-    /// </summary>
-    /// <param name="completionHandler">The resolved completion handler and its descriptor.</param>
-    /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="faults">The faults collected so far, or <see langword="null" /> when there are none.</param>
-    /// <returns>The fault list, created on the first fault.</returns>
     private static async Task<List<Exception>?> InvokeCompletionHandlerAsync(
         LazyHandler<IMessageCompletionHandler, ICompletionHandlerDescriptor> completionHandler,
         MessageCompletionContext context,
@@ -866,7 +806,7 @@ public static class MessageContextExtensions
     /// <param name="message">The message being mediated.</param>
     /// <param name="failures">The failures collected so far, or null when nothing has failed yet.</param>
     /// <param name="rejectedBy">The first validator that reported a failure, or null when none has yet.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the validator invocation.</param>
+    /// <param name="cancellationToken">Cancels the validator invocation still running.</param>
     /// <returns>
     ///     The collected failures, still null when the stage has found nothing wrong, and the first validator that
     ///     reported one, which the refusal names as the validator that rejected the message.

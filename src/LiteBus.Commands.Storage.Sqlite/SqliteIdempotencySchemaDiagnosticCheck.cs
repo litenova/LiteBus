@@ -17,15 +17,14 @@ public sealed class SqliteIdempotencySchemaDiagnosticCheck : IDiagnosticCheck
     /// </summary>
     public const string CheckName = "commands.idempotency.sqlite.schema";
 
-    /// <summary>
-    ///     The registered idempotency store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteIdempotencyStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteIdempotencySchemaDiagnosticCheck" /> class.
+    ///     Creates a diagnostic probe that validates the registered idempotency schema against the current schema
+    ///     version.
     /// </summary>
-    /// <param name="registration">The registered SQLite idempotency store configuration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and idempotency options to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteIdempotencySchemaDiagnosticCheck(SqliteIdempotencyStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -33,7 +32,7 @@ public sealed class SqliteIdempotencySchemaDiagnosticCheck : IDiagnosticCheck
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Gets the probe name registered with the host diagnostic manifest.
     /// </summary>
     public string Name => CheckName;
 

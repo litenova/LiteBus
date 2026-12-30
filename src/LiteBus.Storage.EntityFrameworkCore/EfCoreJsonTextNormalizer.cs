@@ -7,11 +7,6 @@ namespace LiteBus.Storage.EntityFrameworkCore;
 /// </summary>
 internal static class EfCoreJsonTextNormalizer
 {
-    /// <summary>
-    ///     Normalizes JSON text to a compact canonical form.
-    /// </summary>
-    /// <param name="json">The JSON text returned by the database provider.</param>
-    /// <returns>The normalized JSON text, or <see langword="null" /> when the input is empty.</returns>
     internal static string? Normalize(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))

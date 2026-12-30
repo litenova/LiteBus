@@ -24,49 +24,38 @@ namespace LiteBus.Outbox.Storage.Marten;
 ///         <see cref="OutboxEnqueueOutcome.Enqueued" /> though the other row was kept.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Enqueue an event inside a handler so it commits with the handler documents:
+///     <code>
+///         await transactionalOutbox.EnqueueAsync(OutboxEnqueueItem&lt;OrderPlaced&gt;.From(new OrderPlaced(orderId)));
+///     </code>
+/// </example>
 public sealed class MartenTransactionalOutbox : ITransactionalOutbox
 {
-    /// <summary>
-    ///     Gets the factory used to create envelopes before session staging.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
-    /// <summary>
-    ///     Gets the document session that carries queued outbox inserts until <c>SaveChangesAsync</c>.
-    /// </summary>
     private readonly IDocumentSession _session;
 
-    /// <summary>
-    ///     Gets the shared enqueue pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly OutboxWriterCore _writerCore;
 
-    /// <summary>
-    ///     Gets the store used for committed-row idempotency lookups on a separate connection.
-    /// </summary>
     private readonly PostgreSqlOutboxStore _lookupStore;
 
-    /// <summary>
-    ///     Gets the outbox store options that select the schema and table of queued inserts.
-    /// </summary>
     private readonly PostgreSqlOutboxStoreOptions _options;
 
-    /// <summary>
-    ///     Gets the envelopes already queued by this instance, keyed by message identifier.
-    /// </summary>
     private readonly Dictionary<Guid, OutboxEnvelope> _queuedByMessageId = new();
 
-    /// <summary>
-    ///     Gets the envelopes already queued by this instance, keyed by tenant-scoped idempotency key.
-    /// </summary>
     private readonly Dictionary<string, OutboxEnvelope> _queuedByIdempotencyScope = new(StringComparer.Ordinal);
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenTransactionalOutbox" /> class.
+    ///     Creates the transactional outbox over a scoped document session with the supplied envelope factory.
     /// </summary>
-    /// <param name="session">The document session that carries queued outbox inserts.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before session staging.</param>
-    /// <param name="registration">The PostgreSQL store registration holding the data source and options.</param>
+    /// <param name="session">Document session that carries queued outbox inserts until it saves.</param>
+    /// <param name="envelopeFactory">Factory that creates envelopes before session staging.</param>
+    /// <param name="registration">PostgreSQL store registration holding the data source used for duplicate lookups and the options used for the insert.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="session" />, <paramref name="envelopeFactory" />, or <paramref name="registration" />
+    ///     is <see langword="null" />.
+    /// </exception>
     public MartenTransactionalOutbox(
         IDocumentSession session,
         IOutboxEnvelopeFactory envelopeFactory,
@@ -122,7 +111,7 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
     ///     Stages one envelope through the document session or returns an existing row for duplicate submissions.
     /// </summary>
     /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
+    /// <param name="cancellationToken">Cancels the duplicate lookup before completion.</param>
     /// <returns>The staged or existing envelope with its enqueue outcome.</returns>
     /// <remarks>
     ///     A duplicate submission discards the newly created envelope immediate mark, and a staging failure discards
@@ -167,12 +156,6 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Stages each batch envelope in order so duplicates within the batch resolve against earlier items.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue batch.</param>
-    /// <param name="cancellationToken">The token used to cancel existing-row lookups.</param>
-    /// <returns>The staged or existing envelope outcome for every batch item.</returns>
     private async Task<IReadOnlyList<OutboxAppendResult>> StageBatchAsync(
         IReadOnlyList<OutboxEnvelope> envelopes,
         CancellationToken cancellationToken)
@@ -187,12 +170,6 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         return staged;
     }
 
-    /// <summary>
-    ///     Finds an envelope already queued by this instance for the attempted message identifier or tenant-scoped
-    ///     idempotency key.
-    /// </summary>
-    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <returns>The queued envelope, or <see langword="null" /> when this instance queued nothing matching.</returns>
     private OutboxEnvelope? FindQueuedEnvelope(OutboxEnvelope envelope)
     {
         if (_queuedByMessageId.TryGetValue(envelope.Id, out var byMessageId))
@@ -211,10 +188,6 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         return null;
     }
 
-    /// <summary>
-    ///     Tracks a queued envelope by message identifier and tenant-scoped idempotency key.
-    /// </summary>
-    /// <param name="envelope">The envelope queued on the document session.</param>
     private void TrackQueuedEnvelope(OutboxEnvelope envelope)
     {
         _queuedByMessageId[envelope.Id] = envelope;
@@ -226,10 +199,6 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Reports one newly staged envelope to the factory so it records it when marked for immediate dispatch.
-    /// </summary>
-    /// <param name="envelopeId">The staged envelope identifier.</param>
     private void RecordStagedImmediateEnvelope(Guid envelopeId)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
@@ -238,10 +207,6 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark recorded for one newly created envelope identifier.
-    /// </summary>
-    /// <param name="envelopeId">The newly created envelope identifier whose mark is discarded.</param>
     private void DiscardImmediateEnvelopeMark(Guid envelopeId)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)
@@ -250,11 +215,6 @@ public sealed class MartenTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Throws when a strict submission differs from the envelope already stored or queued for its identifier.
-    /// </summary>
-    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="existing">The stored or queued envelope that caused the conflict.</param>
     private static void ThrowIfStrictConflict(OutboxEnvelope envelope, OutboxEnvelope existing)
     {
         if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict &&

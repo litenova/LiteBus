@@ -29,14 +29,8 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </remarks>
 internal static class DomainEventInProcessPublisher
 {
-    /// <summary>
-    ///     Caches closed generic publish delegates keyed by event type to avoid repeated reflection overhead.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<IEventMediator, object, EventMediationSettings, CancellationToken, Task>> PublishDelegateCache = new();
 
-    /// <summary>
-    ///     The open generic publish helper resolved once at type initialization.
-    /// </summary>
     private static readonly MethodInfo PublishTypedAsyncMethod = typeof(DomainEventInProcessPublisher)
                                                                     .GetMethod(nameof(PublishTypedAsync), BindingFlags.NonPublic | BindingFlags.Static) ??
                                                                 throw new InvalidOperationException($"Could not resolve {nameof(PublishTypedAsync)}.");
@@ -107,15 +101,6 @@ internal static class DomainEventInProcessPublisher
         }
     }
 
-    /// <summary>
-    ///     Publishes a plain domain event through the generic <see cref="IEventMediator.PublishAsync{TEvent}" /> overload.
-    /// </summary>
-    /// <typeparam name="TEvent">The compile-time event type closed from the recorded runtime type.</typeparam>
-    /// <param name="mediator">The event mediator used as the publication target.</param>
-    /// <param name="domainEvent">The recorded domain event instance.</param>
-    /// <param name="mediationSettings">The mediation settings carrying the recorded cause, tenant, and trace metadata.</param>
-    /// <param name="cancellationToken">The token used to cancel publication.</param>
-    /// <returns>A task that completes when publication finishes.</returns>
     private static Task PublishTypedAsync<TEvent>(
         IEventMediator mediator,
         object domainEvent,

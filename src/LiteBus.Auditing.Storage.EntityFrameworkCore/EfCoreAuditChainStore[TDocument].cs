@@ -59,36 +59,24 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Serializes audit appends, expiry, and erasure on the in-memory provider across all store
-    ///     instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryAppendLock = new(1, 1);
 
-    /// <summary>
-    ///     The clock that stamps staged documents and opened segments.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     The factory that opens the short context each operation runs on.
-    /// </summary>
     private readonly IAuditDbContextFactory _dbContextFactory;
 
-    /// <summary>
-    ///     The readable tenant property of the stored document type, or <see langword="null" /> when the type
-    ///     carries none.
-    /// </summary>
     private readonly PropertyInfo? _tenantProperty;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreAuditChainStore{TDocument}" /> class.
+    ///     Creates a chain store that implements the chain port on short database contexts and stages records on
+    ///     the business context the audit trail passes.
     /// </summary>
     /// <param name="dbContextFactory">The factory that opens the short context each operation runs on.</param>
     /// <param name="timeProvider">
     ///     The clock that stamps staged documents and opened segments, or <see langword="null" /> for
     ///     <see cref="TimeProvider.System" />.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dbContextFactory" /> is <see langword="null" />.</exception>
     public EfCoreAuditChainStore(
         IAuditDbContextFactory dbContextFactory,
         TimeProvider? timeProvider = null)
@@ -141,7 +129,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <inheritdoc />
     /// <remarks>
     ///     <para>
-    ///         Documents that are already tracked, such as staged documents the linker just numbered, flush
+    ///         Documents that are already tracked, such as staged documents the linker numbered, flush
     ///         with the head in one save. Detached documents, such as a genesis document or a record linked
     ///         where it is written, are added first. An empty document list moves the head only, which is how
     ///         the checkpoint lifecycle records a cut.
@@ -154,6 +142,10 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <exception cref="InvalidOperationException">
     ///     The segment expired, a document belongs to another segment or breaks the sequence order, or
     ///     <paramref name="updated" /> targets another segment.
+    /// </exception>
+    /// <exception cref="AuditHeadConflictException">
+    ///     A concurrent writer moved the head between the read and the commit, or a staged document was already
+    ///     linked by another writer.
     /// </exception>
     public async ValueTask AppendAsync(
         string segment,
@@ -216,8 +208,8 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="businessContext">The scoped business context the handler change is written on.</param>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is added.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <remarks>
     ///     <para>
     ///         Staging writes no head. The background sweep discovers the segment from the staged documents,
@@ -235,7 +227,13 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///         The document is added without saving, so it commits or rolls back with the business change.
     ///     </para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="businessContext" /> or <paramref name="document" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The document already carries a chain position, or the document type is not configured for audit storage.
+    /// </exception>
     public async ValueTask StageAsync(
         DbContext businessContext,
         string segment,
@@ -276,8 +274,8 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is saved.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <remarks>
     ///     The unit of work rolls the scoped context back on a denial, failure, cancellation, or invalid
     ///     message, so staging such a record on that context would lose it. This method stages the document
@@ -287,6 +285,8 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     winner, because staging is idempotent; the retry stages nothing new when the winner stored the
     ///     same document.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     public async ValueTask StageOutOfBandAsync(string segment, TDocument document, CancellationToken cancellationToken)
     {
@@ -303,7 +303,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="map">Maps the record with the isolated context.</param>
     /// <param name="segmentOf">Returns the segment of the mapped document.</param>
-    /// <param name="cancellationToken">The token used to cancel the mapping and the staging.</param>
+    /// <param name="cancellationToken">Cancels the mapping and staging before either completes.</param>
     /// <returns>The segment the document was staged in.</returns>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     internal async ValueTask<string> StageOutOfBandCoreAsync(
@@ -362,11 +362,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Opens the short context one store operation runs on.
-    /// </summary>
-    /// <returns>The context; the caller disposes it when the operation ends.</returns>
-    /// <exception cref="InvalidOperationException">The factory returned a context that is not a <see cref="DbContext" />.</exception>
     private DbContext OpenContext()
     {
         return _dbContextFactory.CreateDbContext() as DbContext
@@ -377,7 +372,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <summary>
     ///     Opens a short context and enlists it on the matching ambient SQLite transaction, when one is active.
     /// </summary>
-    /// <param name="cancellationToken">The token used to cancel enlisting the context.</param>
+    /// <param name="cancellationToken">Cancels opening and enlisting the context before it completes.</param>
     /// <returns>The context; the caller disposes it when the operation ends.</returns>
     /// <remarks>
     ///     Enlistment borrows the ambient connection and transaction through <c>SetDbConnection</c> and
@@ -445,11 +440,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return string.Equals(ambientDataSource, contextDataSource, comparison);
     }
 
-    /// <summary>
-    ///     Reads the SQLite data source a context is configured for, without opening its connection.
-    /// </summary>
-    /// <param name="dbContext">The short context about to run.</param>
-    /// <returns>The data source from the connection string, or <see langword="null" /> when none is configured.</returns>
     private static string? ContextDataSource(DbContext dbContext)
     {
         var fromConnectionString = ExtractDataSourceFromConnectionString(dbContext.Database.GetConnectionString());
@@ -472,11 +462,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Extracts the SQLite data source keyword from a connection string without opening a connection.
-    /// </summary>
-    /// <param name="connectionString">The connection string to parse.</param>
-    /// <returns>The raw data source value, or <see langword="null" /> when absent.</returns>
     private static string? ExtractDataSourceFromConnectionString(string? connectionString)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -498,11 +483,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return null;
     }
 
-    /// <summary>
-    ///     Normalizes a SQLite data source for comparison between two connection configurations.
-    /// </summary>
-    /// <param name="dataSource">The data source to normalize.</param>
-    /// <returns>The normalized data source, or <see langword="null" /> when the input carries none.</returns>
     private static string? NormalizeDataSource(string? dataSource)
     {
         if (string.IsNullOrWhiteSpace(dataSource))
@@ -521,7 +501,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     Begins a transaction for one store operation when the context does not already run in one.
     /// </summary>
     /// <param name="dbContext">The database context the operation runs on.</param>
-    /// <param name="cancellationToken">The token used to cancel beginning the transaction.</param>
+    /// <param name="cancellationToken">Cancels beginning the transaction before it completes.</param>
     /// <returns>
     ///     The transaction to commit or roll back with the operation, or <see langword="null" /> when the
     ///     context already runs in an ambient transaction or the provider cannot transact.
@@ -543,11 +523,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return await dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Detaches the audit document and segment head entries a failed save added, so a retry stages them again
-    ///     against the row that won the race, and leaves every other added entry in place.
-    /// </summary>
-    /// <param name="dbContext">The context whose added audit entries are detached.</param>
     private static void DetachAddedAuditEntries(DbContext dbContext)
     {
         foreach (var entry in dbContext.ChangeTracker.Entries()
@@ -708,6 +683,9 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     keeps the same identity. Storing a checkpoint whose identity matches a stored checkpoint with
     ///     different content fails loudly instead of overwriting evidence.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     A stored checkpoint carries the same identity with different evidence.
+    /// </exception>
     public async ValueTask StoreCheckpointAsync(AuditCheckpoint checkpoint, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
@@ -890,13 +868,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         await EraseCoreAsync(dbContext, filter, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Erases the segments matching a filter on one database context.
-    /// </summary>
-    /// <param name="dbContext">The database context the erasure runs on.</param>
-    /// <param name="filter">The segments to erase.</param>
-    /// <param name="cancellationToken">The token used to cancel the erasure.</param>
-    /// <returns>A task representing the asynchronous erasure.</returns>
     private static async ValueTask EraseCoreAsync(
         DbContext dbContext,
         AuditSegmentFilter filter,
@@ -978,7 +949,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="dbContext">The database context the listing runs on.</param>
     /// <param name="filter">The segments to match.</param>
-    /// <param name="cancellationToken">The token used to cancel the listing.</param>
+    /// <param name="cancellationToken">Cancels the listing before it completes.</param>
     /// <returns>Distinct segment keys with no stored head whose staged documents match the filter.</returns>
     /// <remarks>
     ///     In-band staging writes no head, so a segment whose records staged but never linked matches an
@@ -1097,16 +1068,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         await ExpireCoreAsync(dbContext, segment, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Expires one segment on one database context: on a relational provider the document delete and
-    ///     the expired head mark commit in one transaction.
-    /// </summary>
-    /// <param name="dbContext">The database context the expiry runs on.</param>
-    /// <param name="segment">The segment to expire.</param>
-    /// <param name="cancellationToken">The token used to cancel the expiry.</param>
-    /// <returns>A task representing the asynchronous expiry.</returns>
-    /// <exception cref="InvalidOperationException">The segment has no head, holds no records, or has already expired.</exception>
-    /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the mark.</exception>
     private static async ValueTask ExpireCoreAsync(
         DbContext dbContext,
         string segment,
@@ -1178,18 +1139,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         PurgeTrackedScopeEntries(dbContext, [segment]);
     }
 
-    /// <summary>
-    ///     Appends linked documents and moves the head on one database context, asserting the expected head
-    ///     version.
-    /// </summary>
-    /// <param name="dbContext">The database context the append runs on.</param>
-    /// <param name="segment">The segment to append to.</param>
-    /// <param name="expected">The head version the append asserts.</param>
-    /// <param name="documents">The linked documents to append, in ascending sequence order.</param>
-    /// <param name="updated">The head after the append.</param>
-    /// <param name="cancellationToken">The token used to cancel the append.</param>
-    /// <returns>A task representing the asynchronous append.</returns>
-    /// <exception cref="AuditHeadConflictException">The stored head version differs from <paramref name="expected" />.</exception>
     private static async ValueTask AppendCoreAsync(
         DbContext dbContext,
         string segment,
@@ -1237,14 +1186,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Fails an append when the stored head expired or moved past the expected version.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="head">The stored head, or <see langword="null" /> when the segment has none.</param>
-    /// <param name="expected">The head version the append asserts.</param>
-    /// <exception cref="InvalidOperationException">The segment expired and no longer accepts records.</exception>
-    /// <exception cref="AuditHeadConflictException">The stored head version differs from <paramref name="expected" />.</exception>
     private static void ThrowIfHeadConflict(string segment, AuditSegmentHeadEntity? head, AuditSegmentHead expected)
     {
         if (head is null)
@@ -1295,12 +1236,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         head.Version = updated.Version;
     }
 
-    /// <summary>
-    ///     Assigns a document to the segment an operation targets.
-    /// </summary>
-    /// <param name="segment">The segment the operation targets.</param>
-    /// <param name="document">The document to assign.</param>
-    /// <exception cref="InvalidOperationException">The document carries another segment.</exception>
     private static void AssignSegment(string segment, TDocument document)
     {
         if (string.IsNullOrWhiteSpace(document.Segment))
@@ -1316,12 +1251,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -1410,8 +1339,8 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="dbContext">The database context the staging runs on.</param>
     /// <param name="segment">The segment the staged document belongs to.</param>
     /// <param name="tenantId">The tenant of the staged document, or <see langword="null" /> when the document type carries none.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels reading the stored head before it completes.</param>
+    /// <returns>A task that completes when the placeholder head is ensured.</returns>
     /// <remarks>
     ///     Only out-of-band staging writes a placeholder, on its isolated context, where the caller saves
     ///     immediately and retries a creation race against the winner. In-band staging writes no head, so
@@ -1454,7 +1383,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="dbContext">The database context the staging runs on.</param>
     /// <param name="document">The document about to be staged.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
+    /// <param name="cancellationToken">Cancels the stored-document lookup before it completes.</param>
     /// <returns>
     ///     <see langword="true" /> when a row or a tracked instance already carries the key; otherwise,
     ///     <see langword="false" />.
@@ -1476,15 +1405,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return await dbContext.Set<TDocument>().FindAsync(keyValues, cancellationToken).ConfigureAwait(false) is not null;
     }
 
-    /// <summary>
-    ///     Reads the primary key values of a document.
-    /// </summary>
-    /// <param name="dbContext">The database context whose model defines the key.</param>
-    /// <param name="document">The document.</param>
-    /// <returns>
-    ///     The key values in key property order, or <see langword="null" /> when the document type has no primary
-    ///     key or a key property has no value yet.
-    /// </returns>
     private static object?[]? KeyValuesOf(DbContext dbContext, TDocument document)
     {
         var entry = dbContext.Entry(document);
@@ -1512,8 +1432,8 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="dbContext">The short context the append runs on.</param>
     /// <param name="segment">The segment of the append, named in a conflict.</param>
     /// <param name="document">The document carrying its assigned chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the lookup.</param>
-    /// <returns>A task representing the asynchronous tracking.</returns>
+    /// <param name="cancellationToken">Cancels the stored-document lookup before it completes.</param>
+    /// <returns>A task that completes when the document is tracked for the append.</returns>
     /// <remarks>
     ///     The linker reads staged documents on one operation's context and appends them on another, so a staged
     ///     document arrives detached. Its stored row is loaded by primary key and receives the chain fields the
@@ -1562,11 +1482,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         stored.HashScheme = document.HashScheme;
     }
 
-    /// <summary>
-    ///     Returns the tenant a stored document belongs to, when the document type carries one.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The tenant, or <see langword="null" /> when the type carries no tenant.</returns>
     private string? DocumentTenant(TDocument document)
     {
         if (_tenantProperty is null)
@@ -1579,10 +1494,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return string.IsNullOrWhiteSpace(tenant) ? null : tenant;
     }
 
-    /// <summary>
-    ///     Resolves the readable tenant property of the stored document type, when it has one.
-    /// </summary>
-    /// <returns>The string <c>TenantId</c> property, or <see langword="null" /> when the type carries none.</returns>
     private static PropertyInfo? ResolveTenantProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1606,7 +1517,7 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     <see langword="true" /> to exclude expired segments unless the filter includes them;
     ///     <see langword="false" /> to match expired segments the same as open ones.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the listing.</param>
+    /// <param name="cancellationToken">Cancels the listing before it completes.</param>
     /// <returns>The matching head entities.</returns>
     /// <remarks>
     ///     The tenant, opened-before, and expiry predicates run in the database. The attribute predicates run
@@ -1652,12 +1563,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             .ToList();
     }
 
-    /// <summary>
-    ///     Decides whether stored attributes carry every attribute a filter names.
-    /// </summary>
-    /// <param name="stored">The attributes stored on the head.</param>
-    /// <param name="required">The required attributes.</param>
-    /// <returns><see langword="true" /> when the stored attributes carry every required attribute value.</returns>
     private static bool MatchesAttributes(
         Dictionary<string, string> stored,
         IReadOnlyDictionary<string, string> required)
@@ -1674,13 +1579,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return true;
     }
 
-    /// <summary>
-    ///     Reads one stored checkpoint entity by id, without tracking it.
-    /// </summary>
-    /// <param name="dbContext">The database context the read runs on.</param>
-    /// <param name="checkpointId">The checkpoint identifier.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
-    /// <returns>The entity, or <see langword="null" /> when no checkpoint carries that id.</returns>
     private static async ValueTask<AuditCheckpointEntity?> ReadCheckpointEntityAsync(
         DbContext dbContext,
         Guid checkpointId,
@@ -1691,11 +1589,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Reads a stored head entity back as a segment head.
-    /// </summary>
-    /// <param name="entity">The stored head entity.</param>
-    /// <returns>The segment head.</returns>
     private static AuditSegmentHead MapHead(AuditSegmentHeadEntity entity)
     {
         var info = new AuditSegmentInfo(
@@ -1715,11 +1608,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             entity.Version);
     }
 
-    /// <summary>
-    ///     Reads a stored checkpoint entity back as a checkpoint.
-    /// </summary>
-    /// <param name="entity">The stored checkpoint entity.</param>
-    /// <returns>The checkpoint.</returns>
     private static AuditCheckpoint MapCheckpoint(AuditCheckpointEntity entity)
     {
         return new AuditCheckpoint(
@@ -1743,11 +1631,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         };
     }
 
-    /// <summary>
-    ///     Creates a stored checkpoint entity from a checkpoint.
-    /// </summary>
-    /// <param name="checkpoint">The checkpoint that was cut.</param>
-    /// <returns>The stored checkpoint entity.</returns>
     private static AuditCheckpointEntity MapCheckpointEntity(AuditCheckpoint checkpoint)
     {
         return new AuditCheckpointEntity
@@ -1795,12 +1678,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             AuditStoreJson.DeserializeSignatures(entity.SignaturesJson).SequenceEqual(checkpoint.Signatures);
     }
 
-    /// <summary>
-    ///     Decides whether a stored checkpoint entity carries the single signature of a checkpoint.
-    /// </summary>
-    /// <param name="entity">The stored checkpoint entity.</param>
-    /// <param name="checkpoint">The checkpoint stored again under the same identity.</param>
-    /// <returns><see langword="true" /> when both carry no signature or the same scheme and value.</returns>
     private static bool SignatureEqual(AuditCheckpointEntity entity, AuditCheckpoint checkpoint)
     {
         if (checkpoint.Signature is null)
@@ -1812,12 +1689,6 @@ public sealed class EfCoreAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             string.Equals(entity.SignatureValue, checkpoint.Signature.Value, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Detaches the tracked documents, heads, and checkpoints of erased segments from the short
-    ///     operation context, so no later save on that context can write them back before it is disposed.
-    /// </summary>
-    /// <param name="dbContext">The database context the erasure ran on.</param>
-    /// <param name="segments">The erased segments.</param>
     private static void PurgeTrackedScopeEntries(DbContext dbContext, List<string> segments)
     {
         foreach (var entry in dbContext.ChangeTracker.Entries<TDocument>())

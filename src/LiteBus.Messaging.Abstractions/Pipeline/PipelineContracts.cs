@@ -26,9 +26,6 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 internal static class PipelineContracts
 {
-    /// <summary>
-    ///     Every handler contract the framework dispatches, pre-stage rows first and in stage order.
-    /// </summary>
     internal static readonly PipelineContract[] All =
     [
         new(typeof(IMessageGuard<>), PipelineFamily.PreStage, nameof(PipelineDispatch.InvokeGuard), PreStage.Guard),
@@ -66,15 +63,9 @@ internal static class PipelineContracts
     internal static readonly PreStage[] DecisionStagesInOrder =
         StagesInOrder.Where(static stage => stage is PreStage.Guard or PreStage.Validator).ToArray();
 
-    /// <summary>
-    ///     Contracts indexed by their open generic definition, for the lookups on the dispatch path.
-    /// </summary>
     private static readonly Dictionary<Type, PipelineContract> ByContract =
         All.ToDictionary(contract => contract.ContractDefinition);
 
-    /// <summary>
-    ///     Aggregation policy per stage, derived from the rows so the two cannot disagree.
-    /// </summary>
     private static readonly Dictionary<PreStage, StageAggregation> AggregationByStage =
         All.Where(contract => contract.Stage is not null)
            .GroupBy(contract => contract.Stage!.Value)
@@ -95,11 +86,6 @@ internal static class PipelineContracts
                   .Select(contract => contract.ContractDefinition);
     }
 
-    /// <summary>
-    ///     Finds the row for a contract a handler was discovered under.
-    /// </summary>
-    /// <param name="contractType">The closed or open contract discovered on the handler.</param>
-    /// <returns>The matching row, or <see langword="null" /> when the contract is not dispatched by the pipeline.</returns>
     internal static PipelineContract? Find(Type contractType)
     {
         if (!contractType.IsGenericType)
@@ -124,11 +110,6 @@ internal static class PipelineContracts
         return ByContract.ContainsKey(contractDefinition);
     }
 
-    /// <summary>
-    ///     Reads how a stage treats the decisions its handlers return.
-    /// </summary>
-    /// <param name="stage">The stage being run.</param>
-    /// <returns>The aggregation policy declared by that stage's rows.</returns>
     internal static StageAggregation AggregationFor(PreStage stage)
     {
         return AggregationByStage.GetValueOrDefault(stage, StageAggregation.StopAtFirst);

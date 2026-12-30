@@ -34,33 +34,18 @@ namespace LiteBus.Auditing.InMemory;
 public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The segments keyed by segment key, in ordinal order. Guarded by the store lock.
-    /// </summary>
     private readonly Dictionary<string, SegmentState> _segments = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The stored checkpoints keyed by checkpoint identity. Guarded by the store lock.
-    /// </summary>
     private readonly Dictionary<Guid, AuditCheckpoint> _checkpoints = [];
 
-    /// <summary>
-    ///     The lock that serializes every read and mutation.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The clock that stamps staged entries.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The insertion order assigned to the last staged entry. Guarded by the store lock.
-    /// </summary>
     private long _stageOrder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryAuditChainStore{TDocument}" /> class.
+    ///     Creates an in-memory chain store that stamps staged entries with <paramref name="clock" />.
     /// </summary>
     /// <param name="clock">The clock that stamps staged entries, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
     public InMemoryAuditChainStore(TimeProvider? clock = null)
@@ -154,8 +139,8 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is staged.</param>
+    /// <returns>A task that completes when the document is staged.</returns>
     /// <remarks>
     ///     The in-memory store has no business transaction, so its trail stages through this method directly. A
     ///     segment with no head gains a placeholder head carrying no linked documents, so the linker sweep
@@ -163,6 +148,8 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     ///     rather than duplicating it.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The document already carries a chain position, or the segment expired.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     public ValueTask StageAsync(string segment, TDocument document, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -598,12 +585,6 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         }
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -653,13 +634,6 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         }
     }
 
-    /// <summary>
-    ///     Decides whether a stored head matches a segment filter.
-    /// </summary>
-    /// <param name="head">The stored head.</param>
-    /// <param name="filter">The segments to match.</param>
-    /// <param name="honorExpiry">Whether an expired head matches only when the filter includes expired segments.</param>
-    /// <returns><see langword="true" /> when the head matches every predicate the filter names.</returns>
     private static bool MatchesFilter(AuditSegmentHead head, AuditSegmentFilter filter, bool honorExpiry)
     {
         if (filter.TenantId is not null &&
@@ -681,12 +655,6 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
         return MatchesAttributes(head, filter.Attributes);
     }
 
-    /// <summary>
-    ///     Decides whether a stored head carries every attribute a filter names.
-    /// </summary>
-    /// <param name="head">The stored head.</param>
-    /// <param name="attributes">The required attributes, or <see langword="null" /> for any attributes.</param>
-    /// <returns><see langword="true" /> when the head carries every required attribute value.</returns>
     private static bool MatchesAttributes(AuditSegmentHead head, IReadOnlyDictionary<string, string>? attributes)
     {
         if (attributes is null || attributes.Count == 0)
@@ -712,7 +680,7 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     private sealed class SegmentState
     {
         /// <summary>
-        ///     Gets or sets the segment head, or <see langword="null" /> when nothing was ever staged or appended.
+        ///     The segment head, or <see langword="null" /> when nothing was ever staged or appended.
         /// </summary>
         public AuditSegmentHead? Head { get; set; }
 
@@ -741,18 +709,12 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     /// <typeparam name="T">The item type.</typeparam>
     private sealed class SnapshotAsyncEnumerable<T> : IAsyncEnumerable<T>
     {
-        /// <summary>
-        ///     The snapshot to yield. Fixed at construction.
-        /// </summary>
         private readonly IReadOnlyList<T> _items;
 
-        /// <summary>
-        ///     The token the read was called with. Observed between items.
-        /// </summary>
         private readonly CancellationToken _cancellationToken;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SnapshotAsyncEnumerable{T}" /> class.
+        ///     Creates a snapshot sequence over <paramref name="items" /> cancelled by <paramref name="cancellationToken" />.
         /// </summary>
         /// <param name="items">The snapshot to yield.</param>
         /// <param name="cancellationToken">The token the read was called with.</param>
@@ -777,28 +739,16 @@ public sealed class InMemoryAuditChainStore<TDocument> : IAuditChainStore<TDocum
     /// <typeparam name="T">The item type.</typeparam>
     private sealed class SnapshotAsyncEnumerator<T> : IAsyncEnumerator<T>
     {
-        /// <summary>
-        ///     The snapshot to yield. Fixed at construction.
-        /// </summary>
         private readonly IReadOnlyList<T> _items;
 
-        /// <summary>
-        ///     The token the read was called with. Observed between items.
-        /// </summary>
         private readonly CancellationToken _readToken;
 
-        /// <summary>
-        ///     The token the enumeration runs with. Observed between items.
-        /// </summary>
         private readonly CancellationToken _enumerationToken;
 
-        /// <summary>
-        ///     The index of the current item, or -1 before the first move.
-        /// </summary>
         private int _index = -1;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="SnapshotAsyncEnumerator{T}" /> class.
+        ///     Creates a snapshot enumerator over <paramref name="items" />.
         /// </summary>
         /// <param name="items">The snapshot to yield.</param>
         /// <param name="readToken">The token the read was called with.</param>

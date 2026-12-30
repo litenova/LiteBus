@@ -30,14 +30,8 @@ namespace LiteBus.Auditing;
 /// </example>
 public sealed class AuditingModuleBuilder
 {
-    /// <summary>
-    ///     The options this builder writes.
-    /// </summary>
     private readonly AuditingOptions _options = new();
 
-    /// <summary>
-    ///     Child modules declared by storage and anchor packages composing through this builder.
-    /// </summary>
     private readonly List<IModule> _childModules = [];
 
     /// <summary>
@@ -128,9 +122,6 @@ public sealed class AuditingModuleBuilder
     /// </remarks>
     public const string DefaultActionPattern = @"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$";
 
-    /// <summary>
-    ///     The record-production settings this builder writes: axes, trail, writer, actor resolver and outcome mapper.
-    /// </summary>
     private readonly AuditRecordingOptions _recording = new();
 
     /// <summary>

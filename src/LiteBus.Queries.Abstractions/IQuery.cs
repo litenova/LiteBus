@@ -1,3 +1,5 @@
+using LiteBus.Messaging.Abstractions;
+
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
@@ -9,4 +11,4 @@ namespace LiteBus.Queries.Abstractions;
 ///     In practice, developers will typically implement the generic version <see cref="IQuery{TQueryResult}" />
 ///     which specifies the return type of the query.
 /// </remarks>
-public interface IQuery;
+public interface IQuery : IReadOnlyMessage;

@@ -8,47 +8,33 @@ namespace LiteBus.Messaging.Holds;
 /// <summary>
 ///     Acquires the declared pipeline holds for a message before its main handler reads anything.
 /// </summary>
-/// <typeparam name="TMessage">The type of message this pre-handler acquires holds for.</typeparam>
+/// <typeparam name="TMessage">The message type this pre-handler acquires holds for.</typeparam>
 /// <remarks>
-///     <para>
-///         The declaration comes from the message's <see cref="HoldDeclaration" />, read through
-///         <see cref="IMessageMetadataAccessor" /> for the runtime message type, so one open generic registration
-///         covers every message. A message declaring no holds, declaring none explicitly, recording a
-///         <see cref="DeclarationExemptions" /> exemption for holds, or computing an empty key list acquires
-///         nothing and reaches its handler unchanged.
-///     </para>
-///     <para>
-///         Keys are ordered canonically by <see cref="HoldKeyOrdering" /> before acquisition, so two commands sharing
-///         keys acquire them in the same order and can never deadlock waiting on each other. The acquired lease is
-///         stored in the ambient execution context, where the hold release completion handler disposes it after the
-///         unit of work finished.
-///     </para>
-///     <para>
-///         Runs at <see cref="HandlerPriorities.HoldAcquire" />, after validation, authorization, idempotency, audit
-///         setup, and timestamp stamping, and before the command handler reads anything. A timeout raises
-///         <see cref="HoldConflictException" />, which the registered refusal classifier ends as a conflict refusal
-///         carrying the declaration's conflict code; it never surfaces as an unhandled timeout.
-///     </para>
+///     Reads the <see cref="HoldDeclaration" /> through <see cref="IMessageMetadataAccessor" /> for the runtime
+///     message type, so one open generic registration covers every message. A message declaring no holds, recording
+///     a <see cref="DeclarationExemptions" /> exemption for holds, or computing an empty key list acquires nothing.
+///     Keys order canonically by <see cref="HoldKeyOrdering" /> before acquisition. The lease is stored in the ambient
+///     execution context for the release completion handler. Runs at <see cref="HandlerPriorities.HoldAcquire" />,
+///     after validation, authorization, idempotency, audit setup, and timestamp stamping. A timeout raises
+///     <see cref="HoldConflictException" />, which ends the mediation as a conflict refusal carrying the declaration
+///     conflict code.
 /// </remarks>
 [HandlerPriority(HandlerPriorities.HoldAcquire)]
 public sealed class HoldPreHandler<TMessage> : IMessagePreHandler<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     Reads the hold declaration for the message being mediated.
-    /// </summary>
     private readonly IMessageMetadataAccessor _metadataAccessor;
 
-    /// <summary>
-    ///     The dispatch scope the acquisition resolves the hold provider from.
-    /// </summary>
     private readonly IServiceProvider _services;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HoldPreHandler{TMessage}" /> class.
+    ///     Creates a pre-handler reading hold declarations and resolving the hold provider from the dispatch scope.
     /// </summary>
     /// <param name="metadataAccessor">Reads the hold declaration for the message being mediated.</param>
-    /// <param name="services">The dispatch scope the acquisition resolves the hold provider from.</param>
+    /// <param name="services">Dispatch scope the acquisition resolves the hold provider from.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="metadataAccessor" /> or <paramref name="services" /> is <see langword="null" />.
+    /// </exception>
     public HoldPreHandler(IMessageMetadataAccessor metadataAccessor, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(metadataAccessor);

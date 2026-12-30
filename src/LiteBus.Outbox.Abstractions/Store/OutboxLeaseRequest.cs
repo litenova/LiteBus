@@ -3,22 +3,22 @@ using System;
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Defines a request to lease outbox messages.
+///     Carries the parameters for one outbox lease call over pending messages.
 /// </summary>
 public sealed record OutboxLeaseRequest
 {
     /// <summary>
-    ///     Gets the maximum number of messages to lease.
+    ///     Gets the maximum number of messages one lease call returns.
     /// </summary>
     public required int BatchSize { get; init; }
 
     /// <summary>
-    ///     Gets the lease owner identifier.
+    ///     Gets the identifier of the lease owner recorded on leased messages.
     /// </summary>
     public required string LeaseOwner { get; init; }
 
     /// <summary>
-    ///     Gets the UTC timestamp used by the store for lease checks.
+    ///     Gets the UTC timestamp the store uses for lease checks.
     /// </summary>
     public required DateTimeOffset Now { get; init; }
 
@@ -28,14 +28,15 @@ public sealed record OutboxLeaseRequest
     public required TimeSpan LeaseDuration { get; init; }
 
     /// <summary>
-    ///     Gets the optional tenant identifier used to isolate leased messages. A <see langword="null" /> value means
-    ///     no tenant restriction; an empty or blank string leases only unscoped rows. Stored and requested tenants
-    ///     compare through <see cref="LiteBus.Messaging.Abstractions.DurableMessaging.DurableTenantId" /> normalization.
+    ///     Gets the optional tenant identifier restricting leasing to one tenant partition. A <see langword="null" /> value
+    ///     means no tenant restriction; an empty or blank string leases only unscoped rows. Stored and requested
+    ///     tenants compare through
+    ///     <see cref="LiteBus.Messaging.Abstractions.DurableMessaging.DurableTenantId" /> normalization.
     /// </summary>
     public string? TenantId { get; init; }
 
     /// <summary>
-    ///     Gets the most envelopes of one tenant a single lease call returns, or <see langword="null" /> for no cap.
+    ///     Gets the maximum envelopes of one tenant one lease call returns, or <see langword="null" /> for no cap.
     /// </summary>
     /// <remarks>
     ///     Unscoped envelopes count as one tenant. With a cap, one busy tenant cannot fill every batch while other

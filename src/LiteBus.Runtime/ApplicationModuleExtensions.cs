@@ -7,16 +7,24 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Runtime;
 
 /// <summary>
-///     Provides extension methods for <see cref="ILiteBusBuilder" /> to register application modules.
+///     Registers application modules on an <see cref="ILiteBusBuilder" />.
 /// </summary>
+/// <example>
+///     Configure application modules during host composition:
+///     <code>
+///         builder.AddApplicationModule(new OrderApplicationModule());
+///         builder.AddApplicationModulesFromAssembly(typeof(OrderApplicationModule).Assembly);
+///     </code>
+/// </example>
 public static class ApplicationModuleExtensions
 {
     /// <summary>
     ///     Adds an application module to the LiteBus composition.
     /// </summary>
     /// <typeparam name="TModule">The application module type, created with its parameterless constructor.</typeparam>
-    /// <param name="builder">The package-neutral LiteBus builder.</param>
-    /// <returns>The current LiteBus builder.</returns>
+    /// <param name="builder">The builder that receives the module configuration.</param>
+    /// <returns><paramref name="builder" />, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public static ILiteBusBuilder AddApplicationModule<TModule>(this ILiteBusBuilder builder)
         where TModule : IApplicationModule, new()
     {
@@ -30,9 +38,12 @@ public static class ApplicationModuleExtensions
     /// <summary>
     ///     Adds an application module instance to the LiteBus composition.
     /// </summary>
-    /// <param name="builder">The package-neutral LiteBus builder.</param>
-    /// <param name="module">The application module whose configuration is applied.</param>
-    /// <returns>The current LiteBus builder.</returns>
+    /// <param name="builder">The builder that receives the module configuration.</param>
+    /// <param name="module">The module instance to configure on <paramref name="builder" />.</param>
+    /// <returns><paramref name="builder" />, for chaining.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="module" /> is <see langword="null" />.
+    /// </exception>
     public static ILiteBusBuilder AddApplicationModule(this ILiteBusBuilder builder, IApplicationModule module)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -45,9 +56,12 @@ public static class ApplicationModuleExtensions
     /// <summary>
     ///     Discovers and adds every application module in an assembly, in type-name order.
     /// </summary>
-    /// <param name="builder">The package-neutral LiteBus builder.</param>
-    /// <param name="assembly">The assembly to scan for application modules.</param>
-    /// <returns>The current LiteBus builder.</returns>
+    /// <param name="builder">The builder that receives the module configuration.</param>
+    /// <param name="assembly">The assembly to scan for <see cref="IApplicationModule" /> implementations.</param>
+    /// <returns><paramref name="builder" />, for chaining.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="assembly" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
     ///     Every non-abstract public or internal class implementing <see cref="IApplicationModule" /> with a
     ///     parameterless constructor is created and configured, ordered by full type name. Abstract classes, private
@@ -67,11 +81,6 @@ public static class ApplicationModuleExtensions
         return builder;
     }
 
-    /// <summary>
-    ///     Collects the application module types in an assembly, in type-name order.
-    /// </summary>
-    /// <param name="assembly">The assembly to scan.</param>
-    /// <returns>The module types, ordered by full type name.</returns>
     private static List<Type> CollectApplicationModuleTypes(Assembly assembly)
     {
         Type[] candidates;
@@ -91,11 +100,6 @@ public static class ApplicationModuleExtensions
             .ToList();
     }
 
-    /// <summary>
-    ///     Determines whether a type is a creatable application module.
-    /// </summary>
-    /// <param name="type">The candidate type.</param>
-    /// <returns><see langword="true" /> when the type is a non-abstract public or internal class with a parameterless constructor; otherwise, <see langword="false" />.</returns>
     private static bool IsApplicationModuleCandidate(Type type)
     {
         if (!type.IsClass || type.IsAbstract)

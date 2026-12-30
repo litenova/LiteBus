@@ -22,12 +22,6 @@ internal sealed record DomainEventTranslatorRegistration(
     string Description,
     Func<object, DomainEventTranslationContext, CancellationToken, ValueTask<IReadOnlyList<object>>> TranslateAsync)
 {
-    /// <summary>
-    ///     Creates a registration that translates through a pure function.
-    /// </summary>
-    /// <typeparam name="TEvent">The domain event type this registration translates.</typeparam>
-    /// <param name="translate">Maps one domain event to the messages to stage.</param>
-    /// <returns>The registration stored on the decisions.</returns>
     internal static DomainEventTranslatorRegistration ForFunction<TEvent>(Func<TEvent, IReadOnlyList<object>> translate)
         where TEvent : notnull
     {
@@ -43,12 +37,6 @@ internal sealed record DomainEventTranslatorRegistration(
             (domainEvent, _, _) => new ValueTask<IReadOnlyList<object>>(translate((TEvent) domainEvent)));
     }
 
-    /// <summary>
-    ///     Creates a registration that translates through a translator resolved from the dispatch scope.
-    /// </summary>
-    /// <typeparam name="TEvent">The domain event type this registration translates.</typeparam>
-    /// <typeparam name="TTranslator">The translator type resolved from the dispatch scope.</typeparam>
-    /// <returns>The registration stored on the decisions.</returns>
     internal static DomainEventTranslatorRegistration ForTranslator<TEvent, TTranslator>()
         where TEvent : notnull
         where TTranslator : class, IDomainEventTranslator<TEvent>
@@ -71,13 +59,6 @@ internal sealed record DomainEventTranslatorRegistration(
             TranslateWith<TEvent, TTranslator>);
     }
 
-    /// <summary>
-    ///     Creates a registration that translates through a translator resolved from the dispatch scope, for an event
-    ///     type and a translator type known only at run time.
-    /// </summary>
-    /// <param name="eventType">The closed domain event type this registration translates.</param>
-    /// <param name="translatorType">The closed translator type resolved from the dispatch scope.</param>
-    /// <returns>The registration stored on the decisions.</returns>
     internal static DomainEventTranslatorRegistration ForTranslator(Type eventType, Type translatorType)
     {
         ArgumentNullException.ThrowIfNull(eventType);
@@ -114,11 +95,6 @@ internal sealed record DomainEventTranslatorRegistration(
             translate);
     }
 
-    /// <summary>
-    ///     Rejects an open generic domain event type, which can never match a collected instance.
-    /// </summary>
-    /// <param name="eventType">The domain event type one builder call registers.</param>
-    /// <returns>The same event type, for chaining.</returns>
     internal static Type ThrowIfOpenEventType(Type eventType)
     {
         ArgumentNullException.ThrowIfNull(eventType);
@@ -133,22 +109,10 @@ internal sealed record DomainEventTranslatorRegistration(
         return eventType;
     }
 
-    /// <summary>
-    ///     The open generic translation method closed over each run-time translator pair.
-    /// </summary>
     private static readonly MethodInfo TranslateWithMethod = typeof(DomainEventTranslatorRegistration)
         .GetMethod(nameof(TranslateWith), BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException($"Could not resolve {nameof(TranslateWith)}.");
 
-    /// <summary>
-    ///     Resolves the translator from the dispatch scope and translates one domain event.
-    /// </summary>
-    /// <typeparam name="TEvent">The domain event type this registration translates.</typeparam>
-    /// <typeparam name="TTranslator">The translator type resolved from the dispatch scope.</typeparam>
-    /// <param name="domainEvent">The harvested or collected domain event.</param>
-    /// <param name="context">Services and ambient metadata available during translation.</param>
-    /// <param name="cancellationToken">The token used to cancel translation.</param>
-    /// <returns>The messages to stage; an empty list stages nothing.</returns>
     private static async ValueTask<IReadOnlyList<object>> TranslateWith<TEvent, TTranslator>(
         object domainEvent,
         DomainEventTranslationContext context,

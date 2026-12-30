@@ -1,4 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Description>Core mediation contracts: IMessageMediator, pipeline stages, refusals, declarations, policies, tenancy, holds, and execution context.</Description>
+    </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\LiteBus.Runtime.Abstractions\LiteBus.Runtime.Abstractions.csproj"/>
     </ItemGroup>

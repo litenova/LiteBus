@@ -7,14 +7,8 @@ namespace LiteBus.Auditing.Anchors.S3;
 /// </summary>
 internal static class S3CheckpointAnchorOptionsValidator
 {
-    /// <summary>
-    ///     The shortest bucket name S3-compatible stores accept.
-    /// </summary>
     private const int MinBucketNameLength = 3;
 
-    /// <summary>
-    ///     The longest bucket name S3-compatible stores accept.
-    /// </summary>
     private const int MaxBucketNameLength = 63;
 
     /// <summary>
@@ -98,11 +92,6 @@ internal static class S3CheckpointAnchorOptionsValidator
         }
     }
 
-    /// <summary>
-    ///     Determines whether a bucket name follows the S3 naming rules shared by S3-compatible stores.
-    /// </summary>
-    /// <param name="name">The bucket name to check.</param>
-    /// <returns><see langword="true" /> when the name is acceptable; otherwise, <see langword="false" />.</returns>
     private static bool IsValidBucketName(string name)
     {
         if (name.Length is < MinBucketNameLength or > MaxBucketNameLength)
@@ -140,11 +129,6 @@ internal static class S3CheckpointAnchorOptionsValidator
         return true;
     }
 
-    /// <summary>
-    ///     Determines whether a service URL is an absolute HTTP or HTTPS address.
-    /// </summary>
-    /// <param name="serviceUrl">The service URL to check.</param>
-    /// <returns><see langword="true" /> when the address is absolute HTTP or HTTPS; otherwise, <see langword="false" />.</returns>
     private static bool IsHttpUrl(string serviceUrl)
     {
         return Uri.TryCreate(serviceUrl, UriKind.Absolute, out var address) &&

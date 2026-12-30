@@ -22,15 +22,14 @@ public sealed class TransportOutboxDispatchModule<TTransportModule> :
     /// <inheritdoc />
     public bool PublishesFullEventPerEnvelope => true;
 
-    /// <summary>
-    ///     Gets the dispatcher options configured by the application.
-    /// </summary>
     private readonly TransportOutboxDispatcherOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportOutboxDispatchModule{TTransportModule}" /> class.
+    ///     Creates a <see cref="TransportOutboxDispatchModule{TTransportModule}" /> from the supplied dispatcher
+    ///     <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The dispatcher options configured by the application.</param>
+    /// <param name="options">Dispatcher options configured by the application.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public TransportOutboxDispatchModule(TransportOutboxDispatcherOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

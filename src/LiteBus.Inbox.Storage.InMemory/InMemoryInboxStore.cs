@@ -13,7 +13,7 @@ using LiteBus.Runtime.Abstractions.Diagnostics;
 namespace LiteBus.Inbox.Storage.InMemory;
 
 /// <summary>
-///     Thread-safe in-memory inbox store for unit tests and local development.
+///     Holds inbox envelopes in a process-local dictionary for unit tests and local development.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -31,40 +31,28 @@ public sealed class InMemoryInboxStore :
     IInboxProcessingStore,
     IInboxOperationsStore
 {
-    /// <summary>
-    ///     The envelopes keyed by command identifier.
-    /// </summary>
     private readonly Dictionary<Guid, InboxEnvelope> _envelopes = [];
 
-    /// <summary>
-    ///     The idempotency keys mapped to the accepted command identifier.
-    /// </summary>
     private readonly Dictionary<string, Guid> _idempotencyIndex = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The store options applied at construction time.
-    /// </summary>
     private readonly InMemoryInboxStoreOptions _options;
 
-    /// <summary>
-    ///     The lock that serializes mutations and lease scans.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The clock used when lease requests omit an explicit timestamp and for terminal timestamps on envelopes
-    ///     that carry none.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryInboxStore" /> class.
+    ///     Creates an empty store with the supplied capacity and lease options.
     /// </summary>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">Store capacity and lease options, or <see langword="null" /> for the defaults.</param>
     /// <param name="timeProvider">
-    ///     The clock used for lease expiry when a lease request omits
-    ///     <see cref="InboxLeaseRequest.Now" />, and for terminal timestamps on envelopes that carry none.
+    ///     Clock used for lease expiry when a lease request omits <see cref="InboxLeaseRequest.Now" />,
+    ///     and for terminal timestamps on envelopes that carry none. <see langword="null" /> selects
+    ///     <see cref="TimeProvider.System" />.
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="options" /> carries a negative capacity or a default lease duration of zero or less.
+    /// </exception>
     public InMemoryInboxStore(InMemoryInboxStoreOptions? options = null, TimeProvider? timeProvider = null)
     {
         _options = options ?? new InMemoryInboxStoreOptions();
@@ -85,9 +73,11 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets the number of commands currently stored.
+    ///     Counts the envelopes currently stored, read under the store lock.
     /// </summary>
-    /// <returns>The stored command count.</returns>
+    /// <value>
+    ///     The stored envelope count at the time of the call.
+    /// </value>
     public int Count
     {
         get
@@ -294,7 +284,6 @@ public sealed class InMemoryInboxStore :
         var leaseDuration = request.LeaseDuration;
         // Zero is rejected above, so the request value is always the effective lease.
 
-
         lock (_sync)
         {
             var leaseExpiresAt = now.Add(leaseDuration);
@@ -405,10 +394,11 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets the stored envelope for the given message identifier.
+    ///     Returns the stored envelope for a message identifier.
     /// </summary>
-    /// <param name="messageId">The message identifier.</param>
+    /// <param name="messageId">Identifier of the envelope to return.</param>
     /// <returns>The stored envelope.</returns>
+    /// <exception cref="KeyNotFoundException">No envelope with <paramref name="messageId" /> is stored.</exception>
     public InboxEnvelope Get(Guid messageId)
     {
         lock (_sync)
@@ -418,7 +408,7 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of all stored envelopes.
+    ///     Returns a snapshot of all stored envelopes.
     /// </summary>
     /// <returns>All envelopes currently held by the store.</returns>
     public IReadOnlyList<InboxEnvelope> GetAll()
@@ -430,10 +420,10 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of stored envelopes filtered by status.
+    ///     Returns a snapshot of stored envelopes with a given status.
     /// </summary>
-    /// <param name="status">The status value to match.</param>
-    /// <returns>All envelopes with the supplied status.</returns>
+    /// <param name="status">Status an envelope must carry to be included.</param>
+    /// <returns>All envelopes with the given status.</returns>
     public IReadOnlyList<InboxEnvelope> GetAll(InboxStatus status)
     {
         lock (_sync)
@@ -443,10 +433,11 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of stored envelopes filtered by contract name.
+    ///     Returns a snapshot of stored envelopes with a given contract name.
     /// </summary>
-    /// <param name="contractName">The contract name to match.</param>
-    /// <returns>All envelopes with the supplied contract name.</returns>
+    /// <param name="contractName">Contract name an envelope must carry to be included.</param>
+    /// <returns>All envelopes with the given contract name.</returns>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" />, empty, or whitespace.</exception>
     public IReadOnlyList<InboxEnvelope> GetAll(string contractName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -458,11 +449,12 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Gets a snapshot of stored envelopes filtered by status and contract name.
+    ///     Returns a snapshot of stored envelopes matching both a given status and contract name.
     /// </summary>
-    /// <param name="status">The status value to match.</param>
-    /// <param name="contractName">The contract name to match.</param>
-    /// <returns>All envelopes matching both filters.</returns>
+    /// <param name="status">Status an envelope must carry to be included.</param>
+    /// <param name="contractName">Contract name an envelope must carry to be included.</param>
+    /// <returns>All envelopes matching both values.</returns>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" />, empty, or whitespace.</exception>
     public IReadOnlyList<InboxEnvelope> GetAll(InboxStatus status, string contractName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -476,7 +468,7 @@ public sealed class InMemoryInboxStore :
     }
 
     /// <summary>
-    ///     Removes every stored command so a test can start from an empty store.
+    ///     Removes every stored envelope and idempotency entry, so a test can start from an empty store.
     /// </summary>
     public void Clear()
     {
@@ -487,31 +479,16 @@ public sealed class InMemoryInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Resolves the clock used for lease visibility and expiry checks.
-    /// </summary>
-    /// <param name="request">The lease request.</param>
-    /// <returns>The effective UTC timestamp for the lease pass.</returns>
     private DateTimeOffset ResolveLeaseClock(InboxLeaseRequest request)
     {
         return request.Now == default ? _timeProvider.GetUtcNow() : request.Now;
     }
 
-    /// <summary>
-    ///     Returns the envelope for the given identifier or throws when it is missing.
-    /// </summary>
-    /// <param name="messageId">The message identifier.</param>
-    /// <returns>The stored envelope.</returns>
     private InboxEnvelope GetRequired(Guid messageId)
     {
         return _envelopes[messageId];
     }
 
-    /// <summary>
-    ///     Requeues one dead-lettered envelope when it is currently in the dead-letter state.
-    /// </summary>
-    /// <param name="messageId">The message identifier.</param>
-    /// <returns><see langword="true" /> when the row was requeued; otherwise <see langword="false" />.</returns>
     private bool RequeueDeadLetterIfNeeded(Guid messageId)
     {
         if (!_envelopes.TryGetValue(messageId, out var envelope) || envelope.Status != InboxStatus.DeadLettered)
@@ -523,12 +500,6 @@ public sealed class InMemoryInboxStore :
         return true;
     }
 
-    /// <summary>
-    ///     Determines whether one stored row matches the tenant scope on a lease request.
-    /// </summary>
-    /// <param name="requestedTenantId">The tenant filter from the lease request, if any.</param>
-    /// <param name="storedTenantId">The tenant stored on the candidate row.</param>
-    /// <returns><see langword="true" /> when the row is visible to the lease request.</returns>
     private static bool MatchesTenantFilter(string? requestedTenantId, string? storedTenantId)
     {
         return requestedTenantId is null ||
@@ -538,13 +509,6 @@ public sealed class InMemoryInboxStore :
                    StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Determines whether a command can be leased at the supplied timestamp.
-    /// </summary>
-    /// <param name="envelope">The candidate envelope.</param>
-    /// <param name="now">The effective UTC timestamp for the lease pass.</param>
-    /// <param name="staleCutoff">The earliest created timestamp eligible for stale in-flight reclaim.</param>
-    /// <returns><see langword="true" /> when the command is eligible for leasing; otherwise, <see langword="false" />.</returns>
     private static bool IsAvailable(InboxEnvelope envelope, DateTimeOffset now, DateTimeOffset staleCutoff)
     {
         return envelope.Status is InboxStatus.Pending or InboxStatus.Failed &&
@@ -555,12 +519,6 @@ public sealed class InMemoryInboxStore :
                envelope.CreatedAt < staleCutoff;
     }
 
-    /// <summary>
-    ///     Applies optional inbox message filters to an in-memory sequence.
-    /// </summary>
-    /// <param name="source">The envelopes to filter.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
-    /// <returns>The filtered sequence.</returns>
     private static IEnumerable<InboxEnvelope> ApplyFilter(
         IEnumerable<InboxEnvelope> source,
         InboxMessageFilter filter)
@@ -617,12 +575,6 @@ public sealed class InMemoryInboxStore :
         return source;
     }
 
-    /// <summary>
-    ///     Applies keyset pagination to an in-memory sequence.
-    /// </summary>
-    /// <param name="source">The envelopes to page.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
-    /// <returns>The sequence positioned after the supplied cursor.</returns>
     private static IEnumerable<InboxEnvelope> ApplyCursor(IEnumerable<InboxEnvelope> source, string? cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor))
@@ -640,12 +592,6 @@ public sealed class InMemoryInboxStore :
             envelope.CreatedAt == cursorCreatedAt && envelope.Id.CompareTo(cursorMessageId) > 0);
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="ordered">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static InboxMessagePage BuildPage(List<InboxEnvelope> ordered, int pageSize)
     {
         var hasMore = ordered.Count > pageSize;
@@ -658,10 +604,6 @@ public sealed class InMemoryInboxStore :
         return new InboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is within the supported range.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0 || pageSize > InboxMessagePageRequest.MaxPageSize)
@@ -673,11 +615,6 @@ public sealed class InMemoryInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Inserts one envelope or returns the existing row for duplicate identifiers or idempotency keys.
-    /// </summary>
-    /// <param name="envelope">The envelope to store.</param>
-    /// <returns>The stored envelope and its insertion outcome.</returns>
     private InboxAppendResult AddCore(InboxEnvelope envelope)
     {
         if (_envelopes.TryGetValue(envelope.Id, out var existingById))
@@ -711,11 +648,6 @@ public sealed class InMemoryInboxStore :
         return new InboxAppendResult(envelope, InboxAcceptOutcome.Accepted);
     }
 
-    /// <summary>
-    ///     Persists one terminal envelope when the stored row is still leased by the same owner.
-    /// </summary>
-    /// <param name="envelope">The post-transition envelope supplied by the processor.</param>
-    /// <returns><see langword="true" /> when the row was updated; otherwise <see langword="false" />.</returns>
     private bool TryPersistTerminal(InboxEnvelope envelope)
     {
         if (!_envelopes.TryGetValue(envelope.Id, out var existing))
@@ -737,11 +669,6 @@ public sealed class InMemoryInboxStore :
         return true;
     }
 
-    /// <summary>
-    ///     Clears lease metadata on terminal envelopes before they are stored in memory.
-    /// </summary>
-    /// <param name="envelope">The post-transition envelope supplied by the processor.</param>
-    /// <returns>The envelope with lease fields cleared when the status is terminal.</returns>
     private InboxEnvelope ClearLeaseWhenTerminal(InboxEnvelope envelope)
     {
         if (envelope.Status is InboxStatus.Completed or InboxStatus.Failed or InboxStatus.DeadLettered)
@@ -782,11 +709,6 @@ public sealed class InMemoryInboxStore :
         }
     }
 
-    /// <summary>
-    ///     Throws when a duplicate idempotency key or message identifier is rejected under strict conflict mode.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The stored envelope that conflicts with the attempt.</param>
     private static void ThrowIfStrictConflict(InboxEnvelope envelope, InboxEnvelope existing)
     {
         if (envelope.IdempotencyConflictMode != IdempotencyConflictMode.Strict)

@@ -3,13 +3,12 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a post-handler that executes after a specific event type <typeparamref name="TEvent" /> is processed.
+///     Runs after the handlers for events of type <typeparamref name="TEvent" /> have completed.
 /// </summary>
-/// <typeparam name="TEvent">The specific event type this post-handler targets.</typeparam>
+/// <typeparam name="TEvent">The event type this post-handler runs for.</typeparam>
 /// <remarks>
-///     Type-specific event post-handlers run after all handlers for the specified event type have completed execution.
-///     They can be used for event-specific logging, cleanup operations, or other cross-cutting concerns that apply
-///     only to the specified event type. Multiple type-specific post-handlers can be registered for each event type
-///     and will execute in sequence after the event handlers have processed the event.
+///     Runs on the success path, after every handler for <typeparamref name="TEvent" /> completes; it does not run
+///     when the broadcast is denied, invalid, or faulted. Several post-handlers can be registered for the same event
+///     type and all of them run in registration order. To observe denied or failed endings, use a completion handler.
 /// </remarks>
 public interface IEventPostHandler<in TEvent> : IMessagePostHandler<TEvent, object> where TEvent : notnull;

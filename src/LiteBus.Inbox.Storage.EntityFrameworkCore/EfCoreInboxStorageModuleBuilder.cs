@@ -6,16 +6,28 @@ namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 /// <summary>
 ///     Configures the Entity Framework Core inbox storage module.
 /// </summary>
+/// <example>
+///     Configure the inbox store with an application database context and transactional acceptance:
+///     <code>
+///         builder.UseDbContext&lt;MyDbContext&gt;()
+///             .EnableSaveChangesInterceptor()
+///             .EnforceTransactionalSetup();
+///     </code>
+/// </example>
 public sealed class EfCoreInboxStorageModuleBuilder
 {
     /// <summary>
-    ///     Gets the database context type that implements <see cref="IInboxDbContext" />.
+    ///     Database context type that implements <see cref="IInboxDbContext" />; <see langword="null" /> until
+    ///     <c>UseDbContext</c> is called.
     /// </summary>
     public Type? DbContextType { get; private set; }
 
     /// <summary>
-    ///     Gets the Entity Framework Core store options.
+    ///     Entity Framework Core inbox store options.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="EntityFrameworkCoreInboxStoreOptions" /> instance.
+    /// </value>
     public EntityFrameworkCoreInboxStoreOptions Options { get; private set; } = new();
 
     /// <summary>
@@ -31,8 +43,8 @@ public sealed class EfCoreInboxStorageModuleBuilder
     public bool RequireTransactionalSetup { get; private set; }
 
     /// <summary>
-    ///     Requires <see cref="EnableSaveChangesInterceptor" /> to be called before the module builds; otherwise Build()
-    ///     throws <see cref="LiteBus.Runtime.Abstractions.Exceptions.LiteBusConfigurationException" />.
+    ///     Requires <see cref="EnableSaveChangesInterceptor" /> to be called before the module builds; otherwise the
+    ///     module build throws <c>DurableStorageConfigurationException</c>.
     /// </summary>
     /// <returns>The current builder.</returns>
     public EfCoreInboxStorageModuleBuilder EnforceTransactionalSetup()
@@ -47,11 +59,10 @@ public sealed class EfCoreInboxStorageModuleBuilder
     /// </summary>
     /// <returns>The current builder.</returns>
     /// <remarks>
-    ///     The interceptor is not attached to a <see cref="DbContext" /> automatically. Call
+    ///     The interceptor is not attached to a <see cref="DbContext" /> automatically. Attach it with
     ///     <see
     ///         cref="InboxDbContextExtensions.AddLiteBusInboxInterceptor(DbContextOptionsBuilder, LiteBusInboxSaveChangesInterceptor)" />
-    ///     when building context options, for example
-    ///     <c>options.AddLiteBusInboxInterceptor(interceptor)</c>.
+    ///     when building context options.
     /// </remarks>
     public EfCoreInboxStorageModuleBuilder EnableSaveChangesInterceptor()
     {
@@ -78,8 +89,9 @@ public sealed class EfCoreInboxStorageModuleBuilder
     /// <summary>
     ///     Replaces the Entity Framework Core store options.
     /// </summary>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">Store options that replace the current options instance.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public EfCoreInboxStorageModuleBuilder UseOptions(EntityFrameworkCoreInboxStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

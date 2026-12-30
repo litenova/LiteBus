@@ -15,19 +15,17 @@ namespace LiteBus.Storage.Sqlite;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class SqliteDatabaseOwner<TModule> : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Indicates whether this owner disposes <see cref="ConnectionFactory" /> when disposed.
-    /// </summary>
     private readonly bool _ownsFactory;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteDatabaseOwner{TModule}" /> class.
+    ///     Creates an owner that disposes <paramref name="connectionFactory" /> only when <paramref name="ownsFactory" /> is <see langword="true" />.
     /// </summary>
     /// <param name="connectionFactory">The connection factory used by the module.</param>
     /// <param name="ownsFactory">
     ///     <see langword="true" /> when the module created <paramref name="connectionFactory" /> and must dispose it;
     ///     <see langword="false" /> when the application supplied it.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     public SqliteDatabaseOwner(SqliteConnectionFactory connectionFactory, bool ownsFactory)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -36,7 +34,7 @@ public sealed class SqliteDatabaseOwner<TModule> : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    ///     Gets the SQLite connection factory used by the module's stores.
+    ///     Connection factory the module's stores use.
     /// </summary>
     public SqliteConnectionFactory ConnectionFactory { get; }
 

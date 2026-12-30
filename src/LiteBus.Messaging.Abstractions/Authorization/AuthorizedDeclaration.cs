@@ -17,10 +17,10 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed record AuthorizedDeclaration : AuthorizationDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizedDeclaration" /> class.
+    ///     Creates an authorized declaration for the given policy.
     /// </summary>
     /// <param name="policy">The policy the application authorizes the message against.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="policy" /> is null or whitespace.</exception>
+    /// <exception cref="ArgumentException"><paramref name="policy" /> is null or whitespace.</exception>
     public AuthorizedDeclaration(string policy)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policy);
@@ -31,7 +31,7 @@ public sealed record AuthorizedDeclaration : AuthorizationDeclaration
     public override bool RequiresAuthorization => true;
 
     /// <summary>
-    ///     Gets the policy the application authorizes the message against, such as <c>vaults.open</c>.
+    ///     The policy the application authorizes the message against, such as <c>vaults.open</c>.
     /// </summary>
     /// <remarks>
     ///     The policy is an application vocabulary LiteBus never interprets: a permission name, a role, or whatever the

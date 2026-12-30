@@ -5,7 +5,7 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Represents one typed event enqueue command.
+///     Describes one event enqueue unit for typed writer calls.
 /// </summary>
 /// <remarks>
 ///     Contract lookup uses <c>message.GetType()</c> for each instance. The compile-time type parameter documents caller
@@ -22,7 +22,8 @@ public sealed record OutboxEnqueueItem<TEvent>
     public required TEvent Message { get; init; }
 
     /// <summary>
-    ///     Gets the durable metadata applied when the message is enqueued.
+    ///     Gets the durable metadata applied when the message is enqueued. Default is
+    ///     <see cref="OutboxEnqueueMetadata.Immediate" />.
     /// </summary>
     public OutboxEnqueueMetadata Metadata { get; init; } = OutboxEnqueueMetadata.Immediate;
 
@@ -56,13 +57,10 @@ public sealed record OutboxEnqueueItem<TEvent>
     ///     outside a mediation.
     /// </returns>
     /// <remarks>
-    ///     <para>
-    ///         Reads the ambient correlation, causation, and distributed trace context through
-    ///         <see cref="MessageTrace.FromAmbient" /> and stores the result as
-    ///         <see cref="OutboxEnqueueMetadata.Trace" />. Everything else matches <c>From(message)</c>. This is explicit
-    ///         and opt-in: nothing reads ambient state unless the caller calls this factory, and outside a mediation the
-    ///         item is identical to <c>From(message)</c>.
-    ///     </para>
+    ///     Reads the ambient correlation, causation, and distributed trace context through
+    ///     <see cref="MessageTrace.FromAmbient" /> and stores the result as
+    ///     <see cref="OutboxEnqueueMetadata.Trace" />. Outside a mediation the item matches
+    ///     <c>From(message)</c>.
     /// </remarks>
     public static OutboxEnqueueItem<TEvent> FromAmbient(TEvent message)
     {

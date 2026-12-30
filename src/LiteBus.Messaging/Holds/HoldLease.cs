@@ -20,16 +20,8 @@ namespace LiteBus.Messaging.Holds;
 /// </remarks>
 internal sealed class HoldLease : IAsyncDisposable
 {
-    /// <summary>
-    ///     Releases every acquired hold in reverse acquisition order, or <see langword="null" /> once released.
-    /// </summary>
     private Func<ValueTask>? _release;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="HoldLease" /> class.
-    /// </summary>
-    /// <param name="release">Releases every acquired hold in reverse acquisition order.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="release" /> is <see langword="null" />.</exception>
     internal HoldLease(Func<ValueTask> release)
     {
         ArgumentNullException.ThrowIfNull(release);

@@ -14,15 +14,15 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class EfCoreRecurringLeaseModule<TContext> : IModule, IRequires<CommandModule>
     where TContext : DbContext, IRecurringDbContext
 {
-    /// <summary>
-    ///     The validated recurring lease options captured at registration time.
-    /// </summary>
     private readonly EntityFrameworkCoreRecurringLeaseOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreRecurringLeaseModule{TContext}" /> class.
+    ///     Creates the module with validated lease and occurrence store options.
     /// </summary>
-    /// <param name="options">The lease and occurrence store options.</param>
+    /// <param name="options">Lease table, occurrence table, and timing options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">A configured table name is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A configured lease or renewal duration is zero or negative, or the renewal interval is set at or above the lease duration.</exception>
     public EfCoreRecurringLeaseModule(EntityFrameworkCoreRecurringLeaseOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -61,11 +61,6 @@ public sealed class EfCoreRecurringLeaseModule<TContext> : IModule, IRequires<Co
             InstanceLifetime.Singleton));
     }
 
-    /// <summary>
-    ///     Resolves the required <see cref="IDbContextFactory{TContext}" /> from the container.
-    /// </summary>
-    /// <param name="serviceProvider">The root service provider.</param>
-    /// <returns>The Entity Framework Core context factory.</returns>
     private static IDbContextFactory<TContext> ResolveFactory(IServiceProvider serviceProvider)
     {
         return serviceProvider.GetService(typeof(IDbContextFactory<TContext>)) as IDbContextFactory<TContext>

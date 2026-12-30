@@ -117,12 +117,6 @@ public static class MediationResultHttpExtensions
             ResolveOptions(httpContext, options));
     }
 
-    /// <summary>
-    ///     Resolves the catalog a refusal is mapped through.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="catalog">The caller-supplied catalog, if any.</param>
-    /// <returns>The caller-supplied catalog, the request-services catalog, or the default catalog.</returns>
     private static IRefusalProblemCatalog ResolveCatalog(HttpContext httpContext, IRefusalProblemCatalog? catalog)
     {
         if (catalog is not null)
@@ -139,12 +133,6 @@ public static class MediationResultHttpExtensions
         return RefusalProblemCatalog.Default;
     }
 
-    /// <summary>
-    ///     Resolves the options a refusal is rendered with.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="options">The caller-supplied options, if any.</param>
-    /// <returns>The caller-supplied options, the request-services options, or default options.</returns>
     private static RefusalProblemOptions ResolveOptions(HttpContext httpContext, RefusalProblemOptions? options)
     {
         if (options is not null)
@@ -161,11 +149,6 @@ public static class MediationResultHttpExtensions
         return new RefusalProblemOptions();
     }
 
-    /// <summary>
-    ///     Resolves the logger for unmapped refusal codes.
-    /// </summary>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <returns>The catalog logger, or <see langword="null" /> when logging is not registered.</returns>
     private static ILogger? ResolveLogger(HttpContext httpContext)
     {
         if (httpContext.RequestServices is IServiceProvider services)
@@ -176,17 +159,6 @@ public static class MediationResultHttpExtensions
         return null;
     }
 
-    /// <summary>
-    ///     Maps a refusal to the problem response its code calls for.
-    /// </summary>
-    /// <param name="outcome">How the mediation ended.</param>
-    /// <param name="reason">Why the pipeline stopped, when it reported one.</param>
-    /// <param name="code">The machine-readable code the decision supplied.</param>
-    /// <param name="failures">The validation failures the validator stage collected.</param>
-    /// <param name="httpContext">The current HTTP request context.</param>
-    /// <param name="catalog">The catalog the code is resolved through.</param>
-    /// <param name="options">How the refusal is rendered as a problem response.</param>
-    /// <returns>The problem response.</returns>
     private static IResult ToRefusalProblem(
         MediationOutcome outcome,
         string? reason,

@@ -1,7 +1,7 @@
 namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Defines Entity Framework Core audit store options.
+///     Schema and table names for the Entity Framework Core audit store.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -14,13 +14,19 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 public sealed record EntityFrameworkCoreAuditStoreOptions
 {
     /// <summary>
-    ///     Gets the database schema name that stores audit records, segment heads, and checkpoints.
+    ///     Database schema name that stores audit records, segment heads, and checkpoints.
     /// </summary>
+    /// <value>
+    ///     Default is <c>public</c>.
+    /// </value>
     public string SchemaName { get; init; } = "public";
 
     /// <summary>
-    ///     Gets the table name that stores the default audit documents.
+    ///     Table name that stores the default audit documents.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_audit_records</c>.
+    /// </value>
     /// <remarks>
     ///     A custom document type keeps the table its application maps, so this name applies only when the
     ///     model configuration maps <see cref="EfCoreAuditRecord" />.
@@ -28,12 +34,18 @@ public sealed record EntityFrameworkCoreAuditStoreOptions
     public string AuditRecordsTableName { get; init; } = "litebus_audit_records";
 
     /// <summary>
-    ///     Gets the table name that stores audit segment heads.
+    ///     Table name that stores audit segment heads.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_audit_segment_heads</c>.
+    /// </value>
     public string SegmentHeadsTableName { get; init; } = "litebus_audit_segment_heads";
 
     /// <summary>
-    ///     Gets the table name that stores audit checkpoints.
+    ///     Table name that stores audit checkpoints.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_audit_checkpoints</c>.
+    /// </value>
     public string CheckpointsTableName { get; init; } = "litebus_audit_checkpoints";
 }

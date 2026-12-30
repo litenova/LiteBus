@@ -33,7 +33,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class DeclarationExemptAttribute : Attribute, IMessageDeclarationExemptionSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DeclarationExemptAttribute" /> class.
+    ///     Creates an exemption attribute for the given metadata type and rationale.
     /// </summary>
     /// <param name="declarationType">The metadata value type the message is exempt from declaring.</param>
     /// <param name="rationale">The recorded reason the message is exempt.</param>
@@ -49,12 +49,12 @@ public sealed class DeclarationExemptAttribute : Attribute, IMessageDeclarationE
     }
 
     /// <summary>
-    ///     Gets the metadata value type the message is exempt from declaring.
+    ///     The metadata value type the message is exempt from declaring.
     /// </summary>
     public Type DeclarationType { get; }
 
     /// <summary>
-    ///     Gets the recorded reason the message is exempt.
+    ///     The recorded reason the message is exempt.
     /// </summary>
     public string Rationale { get; }
 

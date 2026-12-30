@@ -35,7 +35,8 @@ namespace LiteBus.Auditing.Abstractions;
 public sealed class AuditExemptAttribute : Attribute, IMessageDeclarationSource, IMessageDeclarationExemptionSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditExemptAttribute" /> class.
+    ///     Creates an exemption attribute that records <paramref name="rationale" /> as the reason the annotated
+    ///     message is not audited.
     /// </summary>
     /// <param name="rationale">The recorded reason the message is exempt from auditing.</param>
     /// <exception cref="ArgumentException"><paramref name="rationale" /> is null, empty, or whitespace.</exception>

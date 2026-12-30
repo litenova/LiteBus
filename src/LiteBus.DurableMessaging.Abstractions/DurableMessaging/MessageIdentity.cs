@@ -18,9 +18,6 @@ public abstract record MessageIdentity
     /// </summary>
     public sealed record Generated : MessageIdentity
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="MessageIdentity.Generated" /> class.
-        /// </summary>
         private Generated()
         {
         }

@@ -10,8 +10,8 @@ namespace LiteBus.Messaging.Abstractions;
 ///         guard that reads the declaration through <see cref="IMessageMetadataAccessor" />.
 ///     </para>
 ///     <para>
-///         The two positions are separate types rather than one type with a flag, so a declaration cannot hold a
-///         combination that means nothing. An exemption has no policy; an authorized message has no exemption rationale.
+///         The two positions are separate types rather than one type with a flag. An exemption has no policy; an
+///         authorized message has no exemption rationale.
 ///         Match on <see cref="AuthorizedDeclaration" /> and <see cref="AuthorizationExemptDeclaration" /> to tell them
 ///         apart.
 ///     </para>
@@ -21,10 +21,16 @@ namespace LiteBus.Messaging.Abstractions;
 ///         message. A definition wins when both are present.
 ///     </para>
 /// </remarks>
+/// <example>
+///     <code><![CDATA[
+/// AuthorizationDeclaration.Authorized("vaults.open");
+/// AuthorizationDeclaration.Exempt("the vault catalogue is public, so there is no actor to authorize");
+/// ]]></code>
+/// </example>
 public abstract record AuthorizationDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizationDeclaration" /> class.
+    ///     Creates the base declaration.
     /// </summary>
     /// <remarks>
     ///     The hierarchy is closed to the two positions LiteBus defines, so the constructor is not accessible outside
@@ -44,7 +50,7 @@ public abstract record AuthorizationDeclaration
     /// </summary>
     /// <param name="policy">The policy the application authorizes the message against, such as <c>vaults.open</c>.</param>
     /// <returns>The authorized declaration.</returns>
-    /// <exception cref="System.ArgumentException">Thrown when <paramref name="policy" /> is null or whitespace.</exception>
+    /// <exception cref="System.ArgumentException"><paramref name="policy" /> is null or whitespace.</exception>
     public static AuthorizedDeclaration Authorized(string policy)
     {
         return new AuthorizedDeclaration(policy);
@@ -55,7 +61,7 @@ public abstract record AuthorizationDeclaration
     /// </summary>
     /// <param name="rationale">The recorded reason the message needs no authorization.</param>
     /// <returns>The exempt declaration.</returns>
-    /// <exception cref="System.ArgumentException">Thrown when <paramref name="rationale" /> is null or whitespace.</exception>
+    /// <exception cref="System.ArgumentException"><paramref name="rationale" /> is null or whitespace.</exception>
     public static AuthorizationExemptDeclaration Exempt(string rationale)
     {
         return new AuthorizationExemptDeclaration(rationale);

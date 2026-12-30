@@ -8,9 +8,6 @@ namespace LiteBus.Outbox;
 /// </summary>
 internal static class OutboxCleanupLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the outbox retention cleanup failure event.
-    /// </summary>
     private static readonly Action<ILogger, TimeSpan, Exception?> CleanupFailedMessage =
         LoggerMessage.Define<TimeSpan>(
             LogLevel.Error,

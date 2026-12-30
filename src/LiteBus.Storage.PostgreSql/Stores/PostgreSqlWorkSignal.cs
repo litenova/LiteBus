@@ -11,89 +11,55 @@ namespace LiteBus.Storage.PostgreSql.Stores;
 /// </summary>
 public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     The delay applied before reconnecting a broken listener connection.
-    /// </summary>
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(1);
 
-    /// <summary>
-    ///     Gets the <c>LISTEN</c> channel subscribed to by this work signal.
-    /// </summary>
     private readonly string _channelName;
 
-    /// <summary>
-    ///     Gets the PostgreSQL data source used to open the dedicated listener connection.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     Gets the logger that receives listener loop failures and reconnects. The shared
-    ///     <see cref="NullPostgreSqlSchemaLogger.Instance" /> when no logger is supplied, so the loop is silent
-    ///     exactly as before this port existed.
-    /// </summary>
     private readonly IPostgreSqlSchemaLogger _logger;
 
-    /// <summary>
-    ///     Serializes listener startup and loop creation.
-    /// </summary>
     private readonly SemaphoreSlim _listenerGate = new(1, 1);
 
-    /// <summary>
-    ///     Serializes listener connection publication and invalidation across callbacks and reconnect attempts.
-    /// </summary>
     private readonly object _listenerConnectionSync = new();
 
-    /// <summary>
-    ///     Serializes listener loop startup.
-    /// </summary>
     private readonly object _listenerLoopSync = new();
 
-    /// <summary>
-    ///     Signals that a notification arrived or the polling timeout elapsed.
-    /// </summary>
     private readonly SemaphoreSlim _signal = new(0, int.MaxValue);
 
-    /// <summary>
-    ///     Set to <see langword="true" /> under <see cref="_listenerLoopSync" /> once disposal starts, so no listener loop
-    ///     is started after disposal has taken the current one.
-    /// </summary>
     private bool _disposed;
 
-    /// <summary>
-    ///     Gets the dedicated listener connection, if one has been opened.
-    /// </summary>
     private NpgsqlConnection? _listenerConnection;
 
-    /// <summary>
-    ///     Cancels the background <c>WaitAsync</c> listener loop.
-    /// </summary>
     private CancellationTokenSource? _listenerLoopCts;
 
-    /// <summary>
-    ///     The background task that blocks on <c>WaitAsync</c> until notifications arrive.
-    /// </summary>
     private Task? _listenerLoopTask;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlWorkSignal" /> class.
+    ///     Creates a <see cref="PostgreSqlWorkSignal" /> that listens on <paramref name="channelName" />.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="dataSource">The PostgreSQL data source the listener connection opens from.</param>
     /// <param name="channelName">The notification channel name used by insert triggers.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="channelName" /> is null, empty, or whitespace.</exception>
     public PostgreSqlWorkSignal(NpgsqlDataSource dataSource, string channelName)
         : this(dataSource, channelName, logger: null)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlWorkSignal" /> class.
+    ///     Creates a <see cref="PostgreSqlWorkSignal" /> that listens on <paramref name="channelName" /> and reports
+    ///     listener failures through <paramref name="logger" />.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
+    /// <param name="dataSource">The PostgreSQL data source the listener connection opens from.</param>
     /// <param name="channelName">The notification channel name used by insert triggers.</param>
     /// <param name="logger">
-    ///     The logger receiving listener loop failures at warning level and the first successful wait after a
+    ///     Logger that receives listener loop failures at warning level and the first successful wait after a
     ///     failure at information level, or <see langword="null" /> to run the listener loop silently through
     ///     <see cref="NullPostgreSqlSchemaLogger.Instance" />.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataSource" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="channelName" /> is null, empty, or whitespace.</exception>
     public PostgreSqlWorkSignal(NpgsqlDataSource dataSource, string channelName, IPostgreSqlSchemaLogger? logger)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -189,7 +155,7 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     ///     Waits until work arrives on the notification channel or the polling interval elapses.
     /// </summary>
     /// <param name="pollInterval">The maximum delay before returning when no notification arrives.</param>
-    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <param name="cancellationToken">Cancels the wait before work is signaled or the poll interval expires.</param>
     /// <returns>A task that completes when work is signaled or the poll interval expires.</returns>
     public async Task WaitForWorkOrDelayAsync(TimeSpan pollInterval, CancellationToken cancellationToken = default)
     {
@@ -212,13 +178,6 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         await _signal.WaitAsync(pollInterval, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Starts the dedicated background loop that calls <c>WaitAsync</c>.
-    /// </summary>
-    /// <returns>
-    ///     <see langword="false" /> when the signal has been disposed, in which case no loop is started; otherwise
-    ///     <see langword="true" />.
-    /// </returns>
     private bool EnsureListenerLoopStarted()
     {
         lock (_listenerLoopSync)
@@ -250,7 +209,7 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
     ///     permanently broken <c>LISTEN</c> connection is visible instead of looping silently until processors
     ///     degrade to polling timeouts.
     /// </remarks>
-    /// <param name="cancellationToken">A token that stops the background loop.</param>
+    /// <param name="cancellationToken">Cancels the listener loop when disposal begins.</param>
     /// <returns>A task that represents the listener loop.</returns>
     private async Task RunListenerLoopAsync(CancellationToken cancellationToken)
     {
@@ -353,11 +312,6 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         return $"LISTEN {PostgreSqlIdentifier.Quote(channelName)}";
     }
 
-    /// <summary>
-    ///     Opens the listener connection and subscribes to work notifications.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel listener startup.</param>
-    /// <returns>A task that completes when the listener is ready.</returns>
     private async Task EnsureListenerStartedAsync(CancellationToken cancellationToken)
     {
         if (GetListenerConnection() is { State: ConnectionState.Open })
@@ -413,21 +367,11 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Releases the work signal when PostgreSQL delivers a notification.
-    /// </summary>
-    /// <param name="sender">The connection that raised the event.</param>
-    /// <param name="e">The notification payload.</param>
     private void OnNotification(object? sender, NpgsqlNotificationEventArgs e)
     {
         ReleaseSignal();
     }
 
-    /// <summary>
-    ///     Clears the listener reference and wakes waiters when the dedicated connection closes or breaks.
-    /// </summary>
-    /// <param name="sender">The connection that raised the event.</param>
-    /// <param name="e">The connection state transition details.</param>
     private void OnListenerConnectionStateChange(object? sender, StateChangeEventArgs e)
     {
         if (e.CurrentState is not (ConnectionState.Closed or ConnectionState.Broken))
@@ -441,10 +385,6 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Clears and disposes the expected listener connection, then wakes waiters so a replacement can start.
-    /// </summary>
-    /// <param name="expectedConnection">The connection whose fault triggered invalidation.</param>
     private void InvalidateListenerConnection(NpgsqlConnection? expectedConnection)
     {
         if (expectedConnection is null)
@@ -471,10 +411,6 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Gets the currently published listener connection.
-    /// </summary>
-    /// <returns>The active or reconnecting listener connection, if one is published.</returns>
     private NpgsqlConnection? GetListenerConnection()
     {
         lock (_listenerConnectionSync)
@@ -483,10 +419,6 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Publishes a listener connection after its <c>LISTEN</c> command succeeds.
-    /// </summary>
-    /// <param name="connection">The subscribed connection to publish.</param>
     private void SetListenerConnection(NpgsqlConnection connection)
     {
         lock (_listenerConnectionSync)
@@ -495,13 +427,6 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Removes the published listener connection when it matches the expected instance.
-    /// </summary>
-    /// <param name="expectedConnection">
-    ///     The connection expected to be published, or <see langword="null" /> to remove any published connection.
-    /// </param>
-    /// <returns>The removed connection, or <see langword="null" /> when the expected instance is no longer current.</returns>
     private NpgsqlConnection? TakeListenerConnection(NpgsqlConnection? expectedConnection = null)
     {
         lock (_listenerConnectionSync)
@@ -518,19 +443,12 @@ public sealed class PostgreSqlWorkSignal : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Unsubscribes notification and state handlers from a listener connection.
-    /// </summary>
-    /// <param name="connection">The listener connection to detach.</param>
     private void DetachListenerConnection(NpgsqlConnection connection)
     {
         connection.Notification -= OnNotification;
         connection.StateChange -= OnListenerConnectionStateChange;
     }
 
-    /// <summary>
-    ///     Releases one waiter without throwing when the semaphore has already been disposed.
-    /// </summary>
     private void ReleaseSignal()
     {
         try

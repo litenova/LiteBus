@@ -24,15 +24,13 @@ namespace LiteBus.Outbox;
 /// </remarks>
 public sealed class DefaultOutboxReactionRetryPolicy : IOutboxReactionRetryPolicy
 {
-    /// <summary>
-    ///     Gets the bound and delay curve this policy decides from.
-    /// </summary>
     private readonly OutboxReactionRetryOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DefaultOutboxReactionRetryPolicy" /> class.
+    ///     Creates a <see cref="DefaultOutboxReactionRetryPolicy" /> from the supplied retry <paramref name="options" />,
+    ///     or the default options when <paramref name="options" /> is <see langword="null" />.
     /// </summary>
-    /// <param name="options">The bound and delay curve, or <see langword="null" /> for the defaults.</param>
+    /// <param name="options">Bound and delay curve, or <see langword="null" /> for the defaults.</param>
     public DefaultOutboxReactionRetryPolicy(OutboxReactionRetryOptions? options = null)
     {
         _options = options ?? new OutboxReactionRetryOptions();
@@ -52,11 +50,6 @@ public sealed class DefaultOutboxReactionRetryPolicy : IOutboxReactionRetryPolic
         return new ValueTask<OutboxReactionRetryDecision>(decision);
     }
 
-    /// <summary>
-    ///     Calculates the delay before the next in-dispatch attempt.
-    /// </summary>
-    /// <param name="reactionAttempt">The 1-based in-dispatch attempt that just failed.</param>
-    /// <returns>The delay to wait before publishing again.</returns>
     private TimeSpan CalculateDelay(int reactionAttempt)
     {
         var rawTicks = _options.InitialDelay.Ticks * Math.Pow(2, Math.Max(0, reactionAttempt - 1));

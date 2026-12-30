@@ -5,9 +5,6 @@ namespace LiteBus.Storage.EntityFrameworkCore.Leasing;
 /// </summary>
 internal static class EfCoreMySqlLeaseSql
 {
-    /// <summary>
-    ///     Placeholder replaced with a parameterized IN clause at runtime.
-    /// </summary>
     internal const string InClauseToken = "__IN_CLAUSE__";
 
     /// <summary>
@@ -46,12 +43,6 @@ internal static class EfCoreMySqlLeaseSql
             .Replace("__ID_COLUMN__", idColumn, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Builds the update SQL for a MySQL lease operation.
-    /// </summary>
-    /// <param name="component">The lease component.</param>
-    /// <param name="qualifiedTableName">The backtick-quoted qualified table name.</param>
-    /// <returns>The update SQL with an IN clause placeholder for identifiers.</returns>
     internal static string BuildUpdate(EfCoreLeaseComponent component, string qualifiedTableName)
     {
         var idColumn = EfCoreLeaseTableMetadata.GetIdColumn(component);
@@ -74,12 +65,6 @@ internal static class EfCoreMySqlLeaseSql
             .Replace("__ALIAS__", alias, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Builds the row reload SQL after a MySQL lease update.
-    /// </summary>
-    /// <param name="component">The lease component.</param>
-    /// <param name="qualifiedTableName">The backtick-quoted qualified table name.</param>
-    /// <returns>The select SQL with an IN clause placeholder for identifiers.</returns>
     internal static string BuildReload(EfCoreLeaseComponent component, string qualifiedTableName)
     {
         var idColumn = EfCoreLeaseTableMetadata.GetIdColumn(component);

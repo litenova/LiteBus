@@ -12,14 +12,8 @@ namespace LiteBus.Inbox.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlInboxSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds inbox schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(PostgreSqlInboxSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by inbox schema version 1.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
         "message_id",
@@ -47,17 +41,11 @@ internal static class PostgreSqlInboxSchemaScripts
         "lease_generation"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each inbox schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns
     ];
 
-    /// <summary>
-    ///     The database column types required by the current inbox schema.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -65,9 +53,6 @@ internal static class PostgreSqlInboxSchemaScripts
             ["lease_generation"] = "bigint"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the inbox PostgreSQL package.
-    /// </summary>
     internal static IReadOnlyList<PostgreSqlSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -78,9 +63,6 @@ internal static class PostgreSqlInboxSchemaScripts
             "Ensures the current inbox indexes exist.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition consumed by shared PostgreSQL schema bootstrap helpers.
-    /// </summary>
     internal static PostgreSqlComponentSchemaDefinition Definition { get; } = new()
     {
         Component = PostgreSqlSchemaComponents.Inbox,
@@ -95,11 +77,6 @@ internal static class PostgreSqlInboxSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current inbox schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(IPostgreSqlStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -111,11 +88,6 @@ internal static class PostgreSqlInboxSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Builds the baseline inbox create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -124,11 +96,6 @@ internal static class PostgreSqlInboxSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current inbox indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(IPostgreSqlStoreTableOptions options)
     {
         return PostgreSqlSqlScriptLoader.LoadAndRender(
@@ -137,11 +104,6 @@ internal static class PostgreSqlInboxSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current inbox schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(IPostgreSqlStoreTableOptions options)
     {
         return
@@ -151,21 +113,11 @@ internal static class PostgreSqlInboxSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Creates the advisory lock key used during inbox schema bootstrap.
-    /// </summary>
-    /// <param name="options">The store table options that identify the inbox table.</param>
-    /// <returns>The stable advisory lock key.</returns>
     internal static string CreateLockKey(IPostgreSqlStoreTableOptions options)
     {
         return $"litebus:{PostgreSqlSchemaComponents.Inbox}:{options.SchemaName}:{options.TableName}";
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by inbox SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(IPostgreSqlStoreTableOptions options)
     {
         var tokens = PostgreSqlSchemaSqlTokens.ForStoreTable(options);

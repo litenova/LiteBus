@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>Framework-neutral Generic Host orchestrator that executes LiteBus IStartupTask and IBackgroundService manifest entries.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions"/>
     </ItemGroup>

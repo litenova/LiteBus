@@ -11,18 +11,12 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 public sealed class AmbientDbTransactionScope : IDisposable
 {
-    /// <summary>
-    ///     Restores the previous ambient database transaction scope when this scope deactivates.
-    /// </summary>
     private readonly Action _restoreAmbient;
 
-    /// <summary>
-    ///     Non-zero while this scope is active and accepts enlisted work.
-    /// </summary>
     private int _active = 1;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmbientDbTransactionScope" /> class.
+    ///     Creates an ambient transaction scope over the connection and transaction that own the outer transaction.
     /// </summary>
     /// <param name="connection">The open relational database connection backing the outer transaction.</param>
     /// <param name="transaction">The active relational database transaction.</param>
@@ -54,12 +48,14 @@ public sealed class AmbientDbTransactionScope : IDisposable
     public DbTransaction Transaction { get; }
 
     /// <summary>
-    ///     Gets the optional database provider name associated with the outer transaction.
+    ///     Gets the database provider name for the outer transaction, or <see langword="null" /> when the caller
+    ///     supplied none.
     /// </summary>
     public string? ProviderName { get; }
 
     /// <summary>
-    ///     Gets the optional normalized database key identifying which database this scope targets.
+    ///     Gets the normalized key identifying which database the outer transaction targets, or
+    ///     <see langword="null" /> when the caller supplied none.
     /// </summary>
     public string? DatabaseKey { get; }
 

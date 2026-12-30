@@ -20,20 +20,17 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public sealed class DeclarationExemptions
 {
-    /// <summary>
-    ///     The exemptions keyed by the metadata type each one covers.
-    /// </summary>
     private readonly Dictionary<Type, DeclarationExemption> _byType;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DeclarationExemptions" /> class.
+    ///     Creates an exemption set from the given exemptions.
     /// </summary>
     /// <param name="exemptions">The exemptions the message declares.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="exemptions" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="exemptions" /> or an element of <paramref name="exemptions" /> is <see langword="null" />.
+    /// </exception>
     /// <remarks>
-    ///     Two exemptions for the same metadata type keep the first, because the second says nothing new: the message is
-    ///     exempt either way, and failing composition over a duplicated rationale would be pedantry rather than a
-    ///     safeguard.
+    ///     Two exemptions for the same metadata type keep the first.
     /// </remarks>
     public DeclarationExemptions(IEnumerable<DeclarationExemption> exemptions)
     {
@@ -49,17 +46,18 @@ public sealed class DeclarationExemptions
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DeclarationExemptions" /> class from a single exemption.
+    ///     Creates an exemption set holding one exemption.
     /// </summary>
     /// <param name="declarationType">The metadata value type the message is exempt from declaring.</param>
     /// <param name="rationale">The recorded reason the message is exempt.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="declarationType" /> is <see langword="null" />.</exception>
     public DeclarationExemptions(Type declarationType, string rationale)
         : this([new DeclarationExemption(declarationType, rationale)])
     {
     }
 
     /// <summary>
-    ///     Gets every exemption the message declares.
+    ///     Every exemption the message declares.
     /// </summary>
     public IReadOnlyCollection<DeclarationExemption> Values => _byType.Values;
 

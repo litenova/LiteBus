@@ -44,12 +44,13 @@ public static class SqliteRecurringOccurrenceSchema
     }
 
     /// <summary>
-    ///     Creates the recurring occurrence schema when required.
+    ///     Ensures the recurring occurrence schema exists at <see cref="CurrentSchemaVersion" />.
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
     /// <param name="options">The schema and table options.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels schema creation before it completes.</param>
     /// <returns>A task that completes when the schema reaches the expected version.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">
     ///     The table names in <paramref name="options" /> are <see langword="null" />, empty, or whitespace.
     /// </exception>
@@ -75,13 +76,14 @@ public static class SqliteRecurringOccurrenceSchema
     /// </summary>
     /// <param name="connectionFactory">The SQLite connection factory.</param>
     /// <param name="options">The schema and table options.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels schema validation before it completes.</param>
     /// <returns>A task that completes when validation succeeds.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException">
     ///     The table names in <paramref name="options" /> are <see langword="null" />, empty, or whitespace.
     /// </exception>
     /// <exception cref="SqliteSchemaDriftException">
-    ///     Thrown when the table is missing, incomplete, or recorded at an unexpected schema version.
+    ///     The occurrences table is missing, incomplete, or recorded at an unexpected schema version.
     /// </exception>
     public static Task ValidateAsync(
         SqliteConnectionFactory connectionFactory,
@@ -107,9 +109,11 @@ public static class SqliteRecurringOccurrenceSchema
     private sealed record OccurrenceTableOptions : SqliteSchemaStoreOptions, ISqliteStoreTableOptions
     {
         /// <summary>
-        ///     Initializes a new instance of the <see cref="OccurrenceTableOptions" /> class.
+        ///     Creates table options that present the occurrence table from <paramref name="options" /> to the shared
+        ///     schema helpers.
         /// </summary>
         /// <param name="options">The module options supplying the occurrence table and metadata settings.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
         public OccurrenceTableOptions(SqliteRecurringLeaseOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);

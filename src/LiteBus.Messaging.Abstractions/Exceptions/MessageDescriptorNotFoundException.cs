@@ -9,7 +9,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class MessageDescriptorNotFoundException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageDescriptorNotFoundException" /> class.
+    ///     Creates the exception for a message type with no resolvable descriptor.
     /// </summary>
     /// <param name="messageType">The message type being mediated.</param>
     /// <param name="resolveStrategyType">The resolve strategy type used for descriptor lookup.</param>
@@ -31,20 +31,24 @@ public sealed class MessageDescriptorNotFoundException : Exception
     /// <summary>
     ///     Gets the message type being mediated.
     /// </summary>
+    /// <value>The message type being mediated.</value>
     public Type MessageType { get; }
 
     /// <summary>
     ///     Gets the resolve strategy type used for descriptor lookup.
     /// </summary>
+    /// <value>The resolve strategy type used for descriptor lookup.</value>
     public Type ResolveStrategyType { get; }
 
     /// <summary>
     ///     Gets a value indicating whether plain messages were registered on the spot.
     /// </summary>
+    /// <value><see langword="true" /> when plain messages were registered on the spot; otherwise, <see langword="false" />.</value>
     public bool RegisterPlainMessagesOnSpot { get; }
 
     /// <summary>
     ///     Gets the number of registered message descriptors.
     /// </summary>
+    /// <value>The number of message descriptors in the registry when the lookup failed.</value>
     public int RegisteredMessageCount { get; }
 }

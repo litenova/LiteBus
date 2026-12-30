@@ -9,22 +9,21 @@ using LiteBus.Transport.AzureServiceBus;
 namespace LiteBus.Inbox.Ingress.AzureServiceBus;
 
 /// <summary>
-///     Module that registers Azure Service Bus inbox ingress services.
+///     Registers Azure Service Bus inbox ingress services. Requires <see cref="InboxModule" /> and
+///     <see cref="AzureServiceBusTransportModule" />.
 /// </summary>
 public sealed class AzureServiceBusInboxIngressModule :
     IInboxIngressModule,
     IRequires<InboxModule>,
     IRequires<AzureServiceBusTransportModule>
 {
-    /// <summary>
-    ///     The configured ingress module builder.
-    /// </summary>
     private readonly AzureServiceBusInboxIngressModuleBuilder _moduleBuilder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureServiceBusInboxIngressModule" /> class.
+    ///     Creates a module that registers Azure Service Bus inbox ingress services from <paramref name="builder" />.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">The Azure Service Bus ingress configuration action applied to the module builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public AzureServiceBusInboxIngressModule(Action<AzureServiceBusInboxIngressModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

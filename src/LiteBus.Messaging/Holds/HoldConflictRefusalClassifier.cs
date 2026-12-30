@@ -41,12 +41,6 @@ public sealed class HoldConflictRefusalClassifier : IFaultRefusalClassifier
         return false;
     }
 
-    /// <summary>
-    ///     Enumerates an exception, its inner exceptions, and every exception an <see cref="AggregateException" />
-    ///     carries, depth first.
-    /// </summary>
-    /// <param name="exception">The exception to start from.</param>
-    /// <returns>Every exception reachable from <paramref name="exception" />.</returns>
     private static IEnumerable<Exception> EnumerateExceptions(Exception exception)
     {
         var pending = new Stack<Exception>();

@@ -27,7 +27,7 @@ namespace LiteBus.Auditing.Abstractions;
 public abstract record AuditDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditDeclaration" /> class.
+    ///     Creates the audit declaration hierarchy closed to the audited and exempt positions LiteBus defines.
     /// </summary>
     /// <remarks>
     ///     The hierarchy is closed to the two positions LiteBus defines, so the constructor is not accessible outside

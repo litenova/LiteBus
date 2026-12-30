@@ -8,26 +8,24 @@ using Marten;
 namespace LiteBus.Projections.Storage.Marten;
 
 /// <summary>
-///     Module for registering the Marten projection transaction runner.
+///     Registers the Marten projection transaction runner inside the projection composition. The
+///     application registers Marten itself with <c>AddMarten</c>; this module resolves the
+///     application-owned <see cref="IDocumentStore" /> and the messaging serializer.
 /// </summary>
 /// <remarks>
-///     Declared as the storage child of <see cref="ProjectionModule" /> through
-///     <see cref="ProjectionModuleBuilderMartenExtensions.UseMartenProjections(ProjectionModuleBuilder, Action{MartenProjectionStoreOptions})" />, so the runner is composed inside
-///     the projection composition and cannot be registered without the axis it persists. The application
-///     registers Marten itself with <c>AddMarten</c>; this module only resolves the application-owned
-///     <see cref="IDocumentStore" /> and the messaging serializer, options, and <see cref="TimeProvider" />.
+///     <see cref="ProjectionModuleBuilderMartenExtensions.UseMartenProjections(ProjectionModuleBuilder, Action{MartenProjectionStoreOptions})" />
+///     declares this module as the storage child, so the runner cannot be registered without the
+///     projection axis it persists for.
 /// </remarks>
 public sealed class MartenProjectionStorageModule : IProjectionStorageModule
 {
-    /// <summary>
-    ///     The projection store configuration captured at registration time.
-    /// </summary>
     private readonly MartenProjectionStoreOptions options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenProjectionStorageModule" /> class.
+    ///     Creates the module with the given projection store options.
     /// </summary>
-    /// <param name="options">The projection store configuration.</param>
+    /// <param name="options">Projection store options passed to the transaction runner.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public MartenProjectionStorageModule(MartenProjectionStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

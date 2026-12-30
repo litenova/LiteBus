@@ -3,12 +3,33 @@ using System.Collections.Generic;
 namespace LiteBus.Projections.Abstractions;
 
 /// <summary>
-///     Defines a pure stateful projection that loads current read-model rows by key and computes updated rows using an event and its loaded context.
+///     Applies one event and its loaded context to read-model rows loaded by key.
+///     Implementations are pure: they name the affected keys and compute the next row for
+///     each key without performing I/O.
 /// </summary>
+/// <remarks>
+///     The transaction runner loads the current row for each key from <see cref="KeysFor" />
+///     and persists the result of <c>Apply</c> transactionally, once per event identifier.
+///     Return <see langword="null" /> from <c>Apply</c> to delete the row.
+/// </remarks>
 /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
 /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
 /// <typeparam name="TEvent">The event type applied by this projection.</typeparam>
 /// <typeparam name="TContext">The loaded context type supplied to the projection.</typeparam>
+/// <example>
+///     Accumulate paid amounts into an order summary row using the loaded pricing context:
+///     <code>
+///         public sealed class OrderPaidProjection : IEnrichedStatefulProjection&lt;OrderSummary, Guid, OrderPaid, OrderPricingContext&gt;
+///         {
+///             public IReadOnlyList&lt;Guid&gt; KeysFor(OrderPaid message, OrderPricingContext context) =&gt; [message.OrderId];
+///             public OrderSummary? Apply(Guid key, OrderSummary? current, OrderPaid message, OrderPricingContext context)
+///             {
+///                 var start = current?.Amount ?? 0m;
+///                 return new OrderSummary(key, start + message.Amount + context.TaxAmount);
+///             }
+///         }
+///     </code>
+/// </example>
 public interface IEnrichedStatefulProjection<TReadModel, TKey, in TEvent, in TContext>
     where TReadModel : class
     where TKey : notnull

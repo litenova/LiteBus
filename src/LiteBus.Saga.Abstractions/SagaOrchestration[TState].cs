@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace LiteBus.Saga.Abstractions;
 
 /// <summary>
-///     The persisted saga state for one orchestrated workflow. It wraps the orchestrator state so <typeparamref name="TState" /> stays free of runner fields.
+///     The persisted saga state for one orchestrated workflow: the orchestrator state plus one checkpoint record per step.
 /// </summary>
 /// <typeparam name="TState">The orchestrator state type. It needs no parameterless constructor because the runner creates it through the orchestrator factory.</typeparam>
 /// <param name="State">The orchestrator state mutated in place by each step.</param>
@@ -12,7 +12,7 @@ public sealed record SagaOrchestration<TState>(TState State, IReadOnlyList<SagaS
     where TState : class
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaOrchestration{TState}" /> class with no state and no step checkpoints.
+    ///     Creates an empty orchestration with no state and no step checkpoints.
     /// </summary>
     /// <remarks>
     ///     The parameterless constructor exists only so the wrapper satisfies the saga store <c>new()</c> constraint for any

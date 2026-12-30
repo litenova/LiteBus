@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Shared retry, lease, visibility, idempotency, tenancy, encryption, and processor contracts for LiteBus inbox and outbox.</Description>
     </PropertyGroup>
 
     <ItemGroup>

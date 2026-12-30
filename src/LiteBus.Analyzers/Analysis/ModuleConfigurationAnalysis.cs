@@ -17,13 +17,6 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal static class ModuleConfigurationAnalysis
 {
-    /// <summary>
-    ///     Determines whether the enclosing scope configures a dispatcher for the supplied processor enablement call.
-    /// </summary>
-    /// <param name="enableProcessorInvocation">The processor enablement invocation.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <returns><see langword="true" /> when a dispatcher is configured in the same scope.</returns>
     internal static bool HasDispatcherConfigurationInScope(
         InvocationExpressionSyntax enableProcessorInvocation,
         SemanticModel semanticModel,
@@ -67,13 +60,6 @@ internal static class ModuleConfigurationAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the enclosing scope configures a dispatcher for the supplied processor enablement call.
-    /// </summary>
-    /// <param name="enableProcessorInvocation">The processor enablement invocation.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when a dispatcher is configured in the same scope.</returns>
     internal static bool HasDispatcherConfigurationInScope(
         InvocationExpressionSyntax enableProcessorInvocation,
         SemanticModel semanticModel,
@@ -130,12 +116,6 @@ internal static class ModuleConfigurationAnalysis
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the enclosing scope enables the save-changes interceptor for transactional EF storage.
-    /// </summary>
-    /// <param name="enforceTransactionalInvocation">The transactional enforcement invocation.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <returns><see langword="true" /> when the interceptor is enabled in the same scope.</returns>
     internal static bool HasSaveChangesInterceptorInScope(
         InvocationExpressionSyntax enforceTransactionalInvocation,
         SemanticModel semanticModel)
@@ -146,14 +126,6 @@ internal static class ModuleConfigurationAnalysis
             LiteBusCompilationCache.Get(semanticModel.Compilation).Symbols);
     }
 
-    /// <summary>
-    ///     Determines whether the invocation enables an inbox or outbox processor.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="isInbox">When <see langword="true" />, checks inbox processor enablement; otherwise, outbox.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <returns><see langword="true" /> when the invocation enables a processor.</returns>
     internal static bool IsProcessorEnablement(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -181,13 +153,6 @@ internal static class ModuleConfigurationAnalysis
         return IsExpectedBuilderType(method.ContainingType, expectedBuilder, typeName, namespaceName);
     }
 
-    /// <summary>
-    ///     Determines whether the invocation enables an inbox or outbox processor.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="isInbox">When <see langword="true" />, checks inbox processor enablement; otherwise, outbox.</param>
-    /// <returns><see langword="true" /> when the invocation enables a processor.</returns>
     internal static bool IsProcessorEnablement(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -200,13 +165,6 @@ internal static class ModuleConfigurationAnalysis
             LiteBusCompilationCache.Get(semanticModel.Compilation).Symbols);
     }
 
-    /// <summary>
-    ///     Determines whether the invocation enforces transactional EF storage setup.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <returns><see langword="true" /> when the invocation enforces transactional setup.</returns>
     internal static bool IsTransactionalStorageEnforcement(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -231,12 +189,6 @@ internal static class ModuleConfigurationAnalysis
                    "LiteBus.Outbox.Storage.EntityFrameworkCore");
     }
 
-    /// <summary>
-    ///     Determines whether the invocation enforces transactional EF storage setup.
-    /// </summary>
-    /// <param name="invocation">The invocation expression syntax.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <returns><see langword="true" /> when the invocation enforces transactional setup.</returns>
     internal static bool IsTransactionalStorageEnforcement(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel)
@@ -247,12 +199,6 @@ internal static class ModuleConfigurationAnalysis
             LiteBusCompilationCache.Get(semanticModel.Compilation).Symbols);
     }
 
-    /// <summary>
-    ///     Determines whether a type is the Entity Framework Core inbox storage module builder.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <returns><see langword="true" /> when the type is the inbox storage builder; otherwise, <see langword="false" />.</returns>
     internal static bool IsEfCoreInboxStorageBuilder(ITypeSymbol? type, LiteBusKnownSymbols symbols)
     {
         return IsExpectedBuilderType(
@@ -290,11 +236,6 @@ internal static class ModuleConfigurationAnalysis
         };
     }
 
-    /// <summary>
-    ///     Gets the configuration scope that contains a module builder callback.
-    /// </summary>
-    /// <param name="invocation">The configuration invocation.</param>
-    /// <returns>The enclosing syntax node that bounds the configuration scope.</returns>
     private static SyntaxNode GetConfigurationScope(InvocationExpressionSyntax invocation)
     {
         for (var node = invocation.Parent; node is not null; node = node.Parent)
@@ -308,16 +249,6 @@ internal static class ModuleConfigurationAnalysis
         return invocation.SyntaxTree.GetRoot();
     }
 
-    /// <summary>
-    ///     Gets the storage axis enforced by a transactional setup invocation.
-    /// </summary>
-    /// <param name="invocation">The transactional enforcement invocation.</param>
-    /// <param name="semanticModel">The semantic model.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <returns>
-    ///     <see langword="true" /> for the inbox axis, <see langword="false" /> for the outbox axis, or
-    ///     <see langword="null" /> when the receiver type is unknown.
-    /// </returns>
     private static bool? GetEnforcementAxis(
         InvocationExpressionSyntax invocation,
         SemanticModel semanticModel,
@@ -342,16 +273,6 @@ internal static class ModuleConfigurationAnalysis
         return null;
     }
 
-    /// <summary>
-    ///     Determines whether the interceptor method runs on the same storage axis as the enforcement call.
-    /// </summary>
-    /// <param name="method">The interceptor candidate method symbol.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <param name="axis">
-    ///     The enforced axis: <see langword="true" /> for inbox, <see langword="false" /> for outbox, or
-    ///     <see langword="null" /> when the receiver type is unknown.
-    /// </param>
-    /// <returns><see langword="true" /> when the interceptor satisfies the enforcement; otherwise, <see langword="false" />.</returns>
     private static bool IsSameAxisInterceptor(IMethodSymbol method, LiteBusKnownSymbols symbols, bool? axis)
     {
         if (axis is null)
@@ -368,13 +289,6 @@ internal static class ModuleConfigurationAnalysis
                 "LiteBus.Outbox.Storage.EntityFrameworkCore");
     }
 
-    /// <summary>
-    ///     Determines whether the method registers a dispatcher for the supplied processor axis.
-    /// </summary>
-    /// <param name="method">The invoked method symbol.</param>
-    /// <param name="symbols">The well-known symbols resolved once for the compilation.</param>
-    /// <param name="isInbox">When <see langword="true" />, checks inbox dispatcher registration; otherwise, outbox.</param>
-    /// <returns><see langword="true" /> when the method registers a dispatcher for the axis.</returns>
     private static bool IsDispatcherRegistration(IMethodSymbol method, LiteBusKnownSymbols symbols, bool isInbox)
     {
         if (method.Name is not (
@@ -448,12 +362,6 @@ internal static class ModuleConfigurationAnalysis
                NamespaceMatches(namedType.ContainingNamespace, namespaceName);
     }
 
-    /// <summary>
-    ///     Determines whether a namespace symbol names the expected dotted namespace without formatting it.
-    /// </summary>
-    /// <param name="namespaceSymbol">The candidate namespace symbol.</param>
-    /// <param name="expectedNamespace">The expected dotted namespace name.</param>
-    /// <returns><see langword="true" /> when the namespace matches the expected name segment by segment.</returns>
     private static bool NamespaceMatches(INamespaceSymbol? namespaceSymbol, string expectedNamespace)
     {
         if (namespaceSymbol is null || namespaceSymbol.IsGlobalNamespace)

@@ -9,35 +9,22 @@ namespace LiteBus.Outbox;
 /// </summary>
 public sealed class OutboxRetentionCoordinator
 {
-    /// <summary>
-    ///     Gets the loop timing and retention options for cleanup.
-    /// </summary>
     private readonly OutboxCleanupHostOptions _hostOptions;
 
-    /// <summary>
-    ///     The lock that serializes updates to retention status fields.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The number of rows deleted during the last successful pass.
-    /// </summary>
     private int _lastDeletedCount;
 
-    /// <summary>
-    ///     The message from the last failed pass.
-    /// </summary>
     private string? _lastError;
 
-    /// <summary>
-    ///     The UTC timestamp of the last cleanup attempt.
-    /// </summary>
     private DateTimeOffset? _lastRunAt;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxRetentionCoordinator" /> class.
+    ///     Creates an <see cref="OutboxRetentionCoordinator" /> from the supplied cleanup
+    ///     <paramref name="hostOptions" />.
     /// </summary>
-    /// <param name="hostOptions">The loop timing and retention options for cleanup.</param>
+    /// <param name="hostOptions">Loop timing and retention options for cleanup.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="hostOptions" /> is <see langword="null" />.</exception>
     public OutboxRetentionCoordinator(OutboxCleanupHostOptions hostOptions)
     {
         ArgumentNullException.ThrowIfNull(hostOptions);
@@ -63,7 +50,7 @@ public sealed class OutboxRetentionCoordinator
     /// <summary>
     ///     Records a failed retention cleanup pass.
     /// </summary>
-    /// <param name="errorMessage">The error summary.</param>
+    /// <param name="errorMessage">Summary of the cleanup failure recorded in the retention status.</param>
     /// <param name="runAt">The UTC timestamp when the pass failed.</param>
     public void RecordFailure(string errorMessage, DateTimeOffset runAt)
     {

@@ -11,19 +11,10 @@ namespace LiteBus.Messaging;
 /// </summary>
 internal sealed class MessageContractRegistry : IMessageContractRegistry
 {
-    /// <summary>
-    ///     Maps registered CLR message types to their stable contract metadata.
-    /// </summary>
     private readonly Dictionary<Type, MessageContract> _contractsByType = [];
 
-    /// <summary>
-    ///     Serializes concurrent reads and writes to both contract lookup tables.
-    /// </summary>
     private readonly object _syncRoot = new();
 
-    /// <summary>
-    ///     Maps contract name and version pairs back to registered CLR message types.
-    /// </summary>
     private readonly Dictionary<(string Name, int Version), Type> _typesByContract = [];
 
     /// <inheritdoc />
@@ -190,12 +181,6 @@ internal sealed class MessageContractRegistry : IMessageContractRegistry
         }
     }
 
-    /// <summary>
-    ///     Registers a contract while <see cref="_syncRoot" /> is held.
-    /// </summary>
-    /// <param name="messageType">The CLR message type being registered.</param>
-    /// <param name="name">The contract name.</param>
-    /// <param name="version">The contract version.</param>
     private void RegisterLocked(Type messageType, string name, int version)
     {
         ValidateAgainstAttribute(messageType, name, version);
@@ -210,11 +195,6 @@ internal sealed class MessageContractRegistry : IMessageContractRegistry
         RegisterLocked(messageType, contract);
     }
 
-    /// <summary>
-    ///     Registers a contract while <see cref="_syncRoot" /> is held.
-    /// </summary>
-    /// <param name="messageType">The CLR message type being registered.</param>
-    /// <param name="contract">The contract metadata to register.</param>
     private void RegisterLocked(Type messageType, MessageContract contract)
     {
         if (_contractsByType.TryGetValue(messageType, out var existingContract))
@@ -246,12 +226,6 @@ internal sealed class MessageContractRegistry : IMessageContractRegistry
         _typesByContract[contractKey] = messageType;
     }
 
-    /// <summary>
-    ///     Ensures explicit registration matches <see cref="MessageContractAttribute" /> when both are present.
-    /// </summary>
-    /// <param name="messageType">The CLR message type being registered.</param>
-    /// <param name="name">The contract name supplied to <see cref="Register" />.</param>
-    /// <param name="version">The contract version supplied to <see cref="Register" />.</param>
     private static void ValidateAgainstAttribute(Type messageType, string name, int version)
     {
         var attribute = messageType.GetCustomAttribute<MessageContractAttribute>(false);

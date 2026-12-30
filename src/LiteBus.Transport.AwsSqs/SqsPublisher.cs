@@ -10,25 +10,23 @@ using LiteBus.Transport.AwsSqs.Exceptions;
 namespace LiteBus.Transport.AwsSqs;
 
 /// <summary>
-///     Publishes messages to Amazon SQS queues.
+///     Publishes messages to Amazon SQS queues through the shared SQS client.
 /// </summary>
 public sealed class SqsPublisher : ITransportPublisher
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by destination.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the SQS client used to send messages.
-    /// </summary>
     private readonly IAmazonSQS _sqsClient;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqsPublisher" /> class.
+    ///     Creates an SQS publisher using the shared client and circuit breaker registry.
     /// </summary>
-    /// <param name="sqsClient">The SQS client used to send messages.</param>
-    /// <param name="circuitBreakerRegistry">The registry that scopes publish resilience by destination.</param>
+    /// <param name="sqsClient">SQS client used to send messages.</param>
+    /// <param name="circuitBreakerRegistry">Registry that scopes publish resilience by destination.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="sqsClient" /> or <paramref name="circuitBreakerRegistry" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public SqsPublisher(
         IAmazonSQS sqsClient,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -41,10 +39,10 @@ public sealed class SqsPublisher : ITransportPublisher
 
     /// <inheritdoc />
     /// <remarks>
-    ///     <see cref="AmazonSQSException" /> is handled explicitly so broker failures increment the destination circuit.
-    ///     Client-side SDK failures that never reached the broker surface as
-    ///     <see cref="AwsSqsTransportConfigurationException" /> and release the permit instead of recording a
-    ///     failure. Unexpected application failures are traced and rethrown without changing broker resilience state.
+    ///     Broker failures increment the destination circuit. Client-side SDK failures that never reached the broker
+    ///     throw <see cref="AwsSqsTransportConfigurationException" /> and release the circuit permit. Cancelled
+    ///     attempts release the permit. Unexpected failures are traced and rethrown without changing broker
+    ///     resilience state.
     /// </remarks>
     public async Task PublishAsync(TransportPublishRequest request, CancellationToken cancellationToken = default)
     {
@@ -119,7 +117,7 @@ public sealed class SqsPublisher : ITransportPublisher
     ///     Service responses, including <see cref="AmazonSQSException" />, record a circuit-breaker failure. Only
     ///     client-side SDK failures that never reached the broker bypass it.
     /// </remarks>
-    /// <param name="exception">The exception thrown by the publish operation.</param>
+    /// <param name="exception">Exception thrown by the publish operation.</param>
     /// <returns><see langword="true" /> for client-side SDK failures; otherwise, <see langword="false" />.</returns>
     internal static bool IsConfigurationFailure(Exception exception)
     {

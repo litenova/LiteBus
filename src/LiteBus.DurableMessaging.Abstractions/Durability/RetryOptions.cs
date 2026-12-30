@@ -106,6 +106,12 @@ public sealed record RetryOptions
     ///     increments it before the processor sees the envelope, so a value of <c>1</c> represents the first attempt.
     /// </param>
     /// <returns>The delay to add to the current clock value before the envelope becomes visible again.</returns>
+    /// <remarks>
+    ///     When <see cref="UseJitter" /> is <see langword="true" />, the delay varies within plus or minus 20%
+    ///     (factor <c>0.8</c> to <c>1.2</c>). For <see cref="RetryBackoff.Fixed" /> and
+    ///     <see cref="RetryBackoff.Exponential" />, the jittered delay is clamped to <see cref="MaxDelay" />; for
+    ///     <see cref="RetryBackoff.Schedule" />, the explicit ladder entry is not clamped by <see cref="MaxDelay" />.
+    /// </remarks>
     public TimeSpan CalculateDelay(int attemptCount)
     {
         if (Backoff == RetryBackoff.Schedule)
@@ -137,9 +143,9 @@ public sealed record RetryOptions
     /// <returns>The ladder entry for the attempt, jittered when <see cref="UseJitter" /> is set.</returns>
     /// <exception cref="InvalidOperationException"><see cref="Delays" /> is empty.</exception>
     /// <remarks>
-    ///     Attempts past the end of the ladder repeat the last entry. Jitter still applies, because a ladder shared by
-    ///     many messages retried at once has the same retry-storm problem a curve does, but it is bounded by the entry
-    ///     rather than by <see cref="MaxDelay" />.
+    ///     Attempts past the end of the ladder repeat the last entry. When <see cref="UseJitter" /> is
+    ///     <see langword="true" />, the returned delay varies within plus or minus 20% of the selected ladder entry
+    ///     (factor <c>0.8</c> to <c>1.2</c>) and is not clamped by <see cref="MaxDelay" />.
     /// </remarks>
     private TimeSpan CalculateScheduledDelay(int attemptCount)
     {

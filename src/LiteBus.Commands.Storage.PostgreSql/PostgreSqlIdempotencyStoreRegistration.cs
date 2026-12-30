@@ -9,10 +9,13 @@ namespace LiteBus.Commands.Storage.PostgreSql;
 public sealed class PostgreSqlIdempotencyStoreRegistration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlIdempotencyStoreRegistration" /> class.
+    ///     Creates the registration that schema startup tasks read the data source and options from.
     /// </summary>
-    /// <param name="dataSource">The PostgreSQL data source.</param>
-    /// <param name="options">The idempotency store options.</param>
+    /// <param name="dataSource">The data source claim statements open connections from.</param>
+    /// <param name="options">The table, schema bootstrap, and claim timeout options.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dataSource" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlIdempotencyStoreRegistration(NpgsqlDataSource dataSource, PostgreSqlIdempotencyStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(dataSource);

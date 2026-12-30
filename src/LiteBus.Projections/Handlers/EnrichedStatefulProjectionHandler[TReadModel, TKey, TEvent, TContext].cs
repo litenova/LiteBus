@@ -16,51 +16,36 @@ namespace LiteBus.Projections;
 /// <typeparam name="TEvent">The event type applied by this handler.</typeparam>
 /// <typeparam name="TContext">The loaded context type supplied to the projection.</typeparam>
 /// <remarks>
-///     <para>
-///         Taking <see cref="IMessageContext{TContext}" /> through the constructor lets the startup composition check
-///         require an unambiguous <see cref="IMessageContextLoader{TMessage, TContext}" /> for <typeparamref name="TEvent" />,
-///         while binding the loaded context into an <see cref="IStatefulProjection{TReadModel, TKey, TEvent}" /> adapter
-///         so every storage transaction runner executes retries with the same loaded context.
-///     </para>
+///     Injecting <see cref="IMessageContext{TContext}" /> through the constructor lets the startup
+///     composition check require an unambiguous
+///     <see cref="IMessageContextLoader{TMessage, TContext}" /> for <typeparamref name="TEvent" />.
+///     The loaded context is bound into the projection for the whole transaction, including retries.
 /// </remarks>
 public sealed class EnrichedStatefulProjectionHandler<TReadModel, TKey, TEvent, TContext> : IEventHandler<TEvent>
     where TReadModel : class
     where TKey : notnull
     where TEvent : notnull
 {
-    /// <summary>
-    ///     The pure enriched stateful projection that computes updated read-model rows.
-    /// </summary>
     private readonly IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext> _projection;
 
-    /// <summary>
-    ///     The scoped carrier exposing the loaded context produced for this mediation.
-    /// </summary>
     private readonly IMessageContext<TContext> _messageContext;
 
-    /// <summary>
-    ///     The runner that applies the projection transactionally with deduplication.
-    /// </summary>
     private readonly IProjectionTransactionRunner _runner;
 
-    /// <summary>
-    ///     The execution context of the mediation being handled, carrying the durable event identifier.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     The registration that names this handler and carries its event identifier selector.
-    /// </summary>
     private readonly ProjectionDescriptor _descriptor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EnrichedStatefulProjectionHandler{TReadModel, TKey, TEvent, TContext}" /> class.
+    ///     Creates the handler from the projection, its loaded context, the transaction runner,
+    ///     and the projection registry.
     /// </summary>
     /// <param name="projection">The pure enriched stateful projection that computes updated read-model rows.</param>
     /// <param name="messageContext">The scoped carrier exposing the loaded context produced for this mediation.</param>
     /// <param name="runner">The runner that applies the projection transactionally with deduplication.</param>
     /// <param name="executionContext">The execution context of the mediation being handled.</param>
     /// <param name="projections">The projection registry holding this handler's registration.</param>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException">
     ///     No projection registration uses the runtime type of <paramref name="projection" />, or several do, so the
     ///     handler cannot name itself.
@@ -86,9 +71,9 @@ public sealed class EnrichedStatefulProjectionHandler<TReadModel, TKey, TEvent, 
     }
 
     /// <summary>
-    ///     Gets the stable projection name used for deduplication.
+    ///     Stable projection name used for deduplication.
     /// </summary>
-    /// <value>The projection name stored in processed-event tracking.</value>
+    /// <value>The projection name from the registration, stored in processed-event tracking.</value>
     public string ProjectionName => _descriptor.ProjectionName;
 
     /// <inheritdoc />
@@ -109,18 +94,12 @@ public sealed class EnrichedStatefulProjectionHandler<TReadModel, TKey, TEvent, 
     /// </summary>
     private sealed class EnrichedStatefulProjectionAdapter : IStatefulProjection<TReadModel, TKey, TEvent>
     {
-        /// <summary>
-        ///     The underlying enriched stateful projection.
-        /// </summary>
         private readonly IEnrichedStatefulProjection<TReadModel, TKey, TEvent, TContext> _projection;
 
-        /// <summary>
-        ///     The loaded context captured for this mediation.
-        /// </summary>
         private readonly TContext _context;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="EnrichedStatefulProjectionAdapter" /> class.
+        ///     Creates an adapter that binds one loaded context to the enriched projection.
         /// </summary>
         /// <param name="projection">The underlying enriched stateful projection.</param>
         /// <param name="context">The loaded context captured for this mediation.</param>

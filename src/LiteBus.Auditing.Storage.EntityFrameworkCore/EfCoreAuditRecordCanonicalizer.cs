@@ -28,9 +28,6 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 /// </remarks>
 public sealed class EfCoreAuditRecordCanonicalizer : IAuditCanonicalizer<EfCoreAuditRecord>
 {
-    /// <summary>
-    ///     The prefix that carries one entry of <see cref="EfCoreAuditRecord.Properties" /> in the canonical form.
-    /// </summary>
     private const string PropertyKeyPrefix = "property:";
 
     /// <inheritdoc />

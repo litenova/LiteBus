@@ -54,11 +54,6 @@ internal static class OutboxProcessorFactory
         ProcessorOptionsValidator.Validate(options);
     }
 
-    /// <summary>
-    ///     Resolves registered orchestration processor envelope hooks from the service provider.
-    /// </summary>
-    /// <param name="services">The service provider.</param>
-    /// <returns>The registered hooks in registration order.</returns>
     private static IProcessorEnvelopeHook[] ResolveHooks(IServiceProvider services)
     {
         if (services.GetService(typeof(IEnumerable<IProcessorEnvelopeHook>)) is IEnumerable<IProcessorEnvelopeHook> hooks)
@@ -74,12 +69,6 @@ internal static class OutboxProcessorFactory
         return [];
     }
 
-    /// <summary>
-    ///     Resolves a required processor dependency or throws a configuration exception.
-    /// </summary>
-    /// <typeparam name="T">The dependency type to resolve.</typeparam>
-    /// <param name="services">The service provider.</param>
-    /// <returns>The resolved dependency instance.</returns>
     private static T GetRequiredService<T>(IServiceProvider services)
         where T : class
     {

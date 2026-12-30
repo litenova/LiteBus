@@ -7,50 +7,42 @@ using LiteBus.Projections.Abstractions;
 namespace LiteBus.Projections;
 
 /// <summary>
-///     In-memory <see cref="IProjectionTransactionRunner" /> that applies projections after the command commits.
+///     Runs projections against <see cref="InMemoryProjectionStore" />, in a unit of work
+///     separate from the business write.
 /// </summary>
 /// <remarks>
-///     <para>
-///         The runner executes each projection in its own unit of work, separate from the business write, so a
-///         projection failure never rolls back the committed command. Deduplication keyed by
-///         <c>(EventId, ProjectionName)</c> and the read-model writes commit under <see cref="InMemoryProjectionStore" />,
-///         which is the in-memory equivalent of claiming the deduplication row inside the read-model transaction.
-///     </para>
-///     <para>
-///         Stateful projections retry on <see cref="ProjectionConcurrencyException" /> by reloading current state
-///         and re-running the pure <c>Apply</c> function, up to
-///         <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries. Monotonic version guards keep
-///         out-of-order retries from regressing newer state: <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" />
-///         stamps its explicit version, and every other successful write of a value that implements
-///         <see cref="IVersionedReadModel" /> stamps the value version.
-///     </para>
+///     Deduplication keyed by event identifier and projection name and the read-model writes commit
+///     together; a failed attempt restores the snapshot taken at its start. Stateful projections retry
+///     on <see cref="ProjectionConcurrencyException" /> by reloading current state and re-running the
+///     pure <c>Apply</c> function, up to <see cref="ProjectionOptions.MaxConcurrencyRetries" /> retries.
+///     Monotonic version guards keep out-of-order retries from regressing newer state:
+///     <see cref="ProjectionWrite{TReadModel, TKey}.UpsertIfNewer" /> stamps its explicit version, and
+///     every other successful write of a value that implements <see cref="IVersionedReadModel" />
+///     stamps the value version.
 /// </remarks>
 public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
 {
-    /// <summary>
-    ///     The in-memory read-model storage that backs projection transactions.
-    /// </summary>
     private readonly InMemoryProjectionStore _store;
 
-    /// <summary>
-    ///     The execution behavior such as optimistic concurrency retry limits.
-    /// </summary>
     private readonly ProjectionOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryProjectionRunner" /> class.
+    ///     Creates a runner over the given in-memory store, with default execution options.
     /// </summary>
     /// <param name="store">The in-memory read-model storage that backs projection transactions.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="store" /> is <see langword="null" />.</exception>
     public InMemoryProjectionRunner(InMemoryProjectionStore store)
         : this(store, new ProjectionOptions())
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryProjectionRunner" /> class.
+    ///     Creates a runner over the given in-memory store with the given execution options.
     /// </summary>
     /// <param name="store">The in-memory read-model storage that backs projection transactions.</param>
-    /// <param name="options">The execution behavior, or <see langword="null" /> for defaults.</param>
+    /// <param name="options">Execution options, or <see langword="null" /> for defaults. Validated before use.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="store" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>MaxConcurrencyRetries</c> in <paramref name="options" /> is negative.</exception>
     public InMemoryProjectionRunner(InMemoryProjectionStore store, ProjectionOptions? options)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -167,18 +159,6 @@ public sealed class InMemoryProjectionRunner : IProjectionTransactionRunner
         }
     }
 
-    /// <summary>
-    ///     Applies one stateful projection attempt: claims the event, reloads current rows, and persists updates.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The primary key type of the read model.</typeparam>
-    /// <typeparam name="TEvent">The source event type.</typeparam>
-    /// <param name="projectionName">The stable projection identifier used for deduplication.</param>
-    /// <param name="eventId">The unique event identifier used for deduplication.</param>
-    /// <param name="projection">The pure stateful projection instance.</param>
-    /// <param name="message">The event to apply.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <exception cref="ProjectionConcurrencyException">A concurrent writer changed a row under this attempt.</exception>
     private void ApplyStateful<TReadModel, TKey, TEvent>(
         string projectionName,
         string eventId,

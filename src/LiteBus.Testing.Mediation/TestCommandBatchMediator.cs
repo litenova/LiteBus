@@ -15,36 +15,27 @@ namespace LiteBus.Testing;
 ///     batches and mutating it never affects the recorded history. Each entry of <see cref="Batches" /> corresponds
 ///     to the entry of <see cref="BatchSettings" /> at the same index.
 /// </remarks>
+/// <example>
+///     Refuse the second command in every batch:
+///     <code>
+///         var mediator = new TestCommandBatchMediator();
+///         mediator.RefuseAt(1, MediationResult.Denied("Payment declined."));
+///         await mediator.TrySendManyAsync([new PlaceOrderCommand(), new ChargePaymentCommand()]);
+///         mediator.Batches.Should().ContainSingle();
+///     </code>
+/// </example>
 public sealed class TestCommandBatchMediator : ICommandBatchMediator
 {
-    /// <summary>
-    ///     Gets the command lists recorded by <see cref="SendManyAsync" /> and <see cref="TrySendManyAsync" />.
-    /// </summary>
     private readonly List<IReadOnlyList<ICommand>> _batches = [];
 
-    /// <summary>
-    ///     Gets the settings recorded alongside each batch, at the same index.
-    /// </summary>
     private readonly List<CommandBatchSettings?> _batchSettings = [];
 
-    /// <summary>
-    ///     Gets the lock that serializes recording mutations, snapshot reads, and stub consumption.
-    /// </summary>
     private readonly object _sync = new();
 
-    /// <summary>
-    ///     The stubbed result consumed by the next batch.
-    /// </summary>
     private CommandBatchResult? _nextResult;
 
-    /// <summary>
-    ///     The index at which batches are refused, or <see langword="null" /> when they are not refused.
-    /// </summary>
     private int? _refusedIndex;
 
-    /// <summary>
-    ///     The mediation result reported at the refused index.
-    /// </summary>
     private MediationResult _refusal = MediationResult.Denied("Refused by the test batch mediator.", code: null);
 
     /// <summary>
@@ -85,7 +76,7 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
     }
 
     /// <summary>
-    ///     Gets or sets the result returned for the next batch.
+    ///     Single-use result returned for the next batch.
     /// </summary>
     /// <value>
     ///     The stub is single-use: each <see cref="SendManyAsync" /> and <see cref="TrySendManyAsync" /> call consumes
@@ -114,7 +105,7 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
     }
 
     /// <summary>
-    ///     Gets or sets the index at which batches are refused.
+    ///     Index at which batches stop, or <see langword="null" /> for no refusal.
     /// </summary>
     /// <value>
     ///     The index of the command that stops the batch, or <see langword="null" /> when batches are not refused.
@@ -147,10 +138,11 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
     }
 
     /// <summary>
-    ///     Gets or sets the mediation result reported at <see cref="RefusedIndex" />.
+    ///     Result reported for the command at <see cref="RefusedIndex" />.
     /// </summary>
     /// <value>
     ///     Reported as the entry result of the refused command, while commands after it are reported as not executed.
+    ///     Default refuses with a denied result.
     /// </value>
     public MediationResult Refusal
     {
@@ -217,6 +209,7 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
     /// </summary>
     /// <param name="index">The index of the command that stops the batch.</param>
     /// <param name="refusal">The mediation result reported for the refused command.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index" /> is negative.</exception>
     public void RefuseAt(int index, MediationResult refusal)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -243,10 +236,6 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
         }
     }
 
-    /// <summary>
-    ///     Throws when any command in the batch is <see langword="null" />.
-    /// </summary>
-    /// <param name="commands">The commands to check.</param>
     private static void ThrowIfAnyNull(IReadOnlyList<ICommand> commands)
     {
         for (var i = 0; i < commands.Count; i++)
@@ -301,11 +290,6 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
         return BuildCommittedResult(commands);
     }
 
-    /// <summary>
-    ///     Builds the default result, in which every command ran and succeeded.
-    /// </summary>
-    /// <param name="commands">The commands the batch was sent with.</param>
-    /// <returns>A committed result with one executed entry per command.</returns>
     private static CommandBatchResult BuildCommittedResult(IReadOnlyList<ICommand> commands)
     {
         var entries = new List<CommandBatchEntryResult>(commands.Count);
@@ -322,17 +306,6 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
         };
     }
 
-    /// <summary>
-    ///     Builds the result for a batch stopped by the configured refusal.
-    /// </summary>
-    /// <param name="commands">The commands the batch was sent with.</param>
-    /// <param name="refusedIndex">The index of the command that stopped the batch.</param>
-    /// <param name="refusal">The mediation result reported for the refused command.</param>
-    /// <returns>
-    ///     A rolled-back result whose entries before <paramref name="refusedIndex" /> report success, whose entry at
-    ///     <paramref name="refusedIndex" /> reports <paramref name="refusal" />, and whose later entries report that
-    ///     they did not run.
-    /// </returns>
     private static CommandBatchResult BuildRefusedResult(
         IReadOnlyList<ICommand> commands,
         int refusedIndex,
@@ -364,15 +337,6 @@ public sealed class TestCommandBatchMediator : ICommandBatchMediator
         };
     }
 
-    /// <summary>
-    ///     Converts a rolled-back result into the exception <see cref="SendManyAsync" /> raises.
-    /// </summary>
-    /// <param name="result">The rolled-back result.</param>
-    /// <param name="commands">The commands the batch was sent with.</param>
-    /// <returns>
-    ///     The denial or validation exception the failing command's mediation result describes, or an
-    ///     <see cref="InvalidOperationException" /> when the result names no refusal.
-    /// </returns>
     private static Exception ToRefusalException(CommandBatchResult result, IReadOnlyList<ICommand> commands)
     {
         if (result.FailedIndex.HasValue

@@ -26,15 +26,8 @@ namespace LiteBus.Auditing.Recording;
 [HandlerPriority(HandlerPriorities.Observability)]
 internal sealed class EventAuditCompletionHandler : IEventCompletionHandler
 {
-    /// <summary>
-    ///     Produces and writes the audit record.
-    /// </summary>
     private readonly IAuditRecordWriter _writer;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EventAuditCompletionHandler" /> class.
-    /// </summary>
-    /// <param name="writer">The writer that produces and persists audit records.</param>
     public EventAuditCompletionHandler(IAuditRecordWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);

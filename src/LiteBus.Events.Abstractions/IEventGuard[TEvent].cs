@@ -3,17 +3,17 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a pre-handler that decides whether an event is permitted to reach its handlers.
+///     Decides whether an event of type <typeparamref name="TEvent" /> may reach its handlers.
 /// </summary>
-/// <typeparam name="TEvent">The specific event type this guard runs for.</typeparam>
+/// <typeparam name="TEvent">The event type this guard runs for.</typeparam>
 /// <remarks>
-///     The constraint is <see langword="notnull" /> rather than <see cref="IEvent" /> so that a domain
-///     event which deliberately carries no LiteBus marker can use the whole pipeline, not only
-///     <see cref="IEventHandler{TEvent}" />. Every role on this axis agrees on that constraint.
+///     <typeparamref name="TEvent" /> is constrained to <see langword="notnull" /> rather than <see cref="IEvent" />,
+///     so an event type without the LiteBus marker can use the full pipeline.
 ///     <para />
-///     An event is a fact that already happened, so denying one is rare and usually wrong. Skipping the reactions to
-///     an event this process has already handled is the useful case, and it belongs to
-///     <see cref="IEventShortcut{TEvent}" />. To select handlers rather than stop the broadcast, use handler filtering.
+///     Denial stops the broadcast before any handler runs and reaches the publisher as
+///     <see cref="LiteBusMessageDeniedException" />. To skip reactions to an event already processed, use
+///     <see cref="IEventShortcut{TEvent}" />; to select handlers instead of stopping the broadcast, use
+///     <see cref="EventHandlerFilter" />.
 /// </remarks>
 public interface IEventGuard<in TEvent> : IMessageGuard<TEvent>
     where TEvent : notnull;

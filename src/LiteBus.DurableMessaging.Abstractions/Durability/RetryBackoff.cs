@@ -1,8 +1,12 @@
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents the retry backoff strategy used by inbox and outbox processors.
+///     Selects how the delay before a retry grows between attempts in inbox and outbox processors.
 /// </summary>
+/// <remarks>
+///     The strategy controls delay growth only. The maximum delay, jitter, and schedule ladder come from
+///     <see cref="RetryOptions" />.
+/// </remarks>
 public enum RetryBackoff
 {
     /// <summary>
@@ -18,9 +22,5 @@ public enum RetryBackoff
     /// <summary>
     ///     Each retry takes its delay from the explicit ladder in <see cref="RetryOptions.Delays" />.
     /// </summary>
-    /// <remarks>
-    ///     Use this when the retry window is a product decision rather than a load-shedding one. A ladder can start
-    ///     inside a minute and still reach a week, which no exponential curve under a single cap can express.
-    /// </remarks>
     Schedule = 2
 }

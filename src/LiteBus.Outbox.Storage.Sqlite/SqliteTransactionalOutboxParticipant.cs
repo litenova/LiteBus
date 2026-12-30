@@ -13,39 +13,25 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteTransactionalOutboxParticipant : ITransactionalOutbox
 {
-    /// <summary>
-    ///     Gets the SQLite store registration used to create bound writer stores.
-    /// </summary>
     private readonly SqliteOutboxStoreRegistration _registration;
 
-    /// <summary>
-    ///     Gets the singleton outbox store used when immediate commit fallback is enabled.
-    /// </summary>
     private readonly IOutboxStore _singletonStore;
 
-    /// <summary>
-    ///     Gets the optional ambient transaction provider supplied by the application.
-    /// </summary>
     private readonly ISqliteTransactionProvider? _transactionProvider;
 
-    /// <summary>
-    ///     Gets the transactional write mode configured on the SQLite outbox module builder.
-    /// </summary>
     private readonly SqliteTransactionalWriteMode _writeMode;
 
-    /// <summary>
-    ///     Gets the envelope factory used when writing through <see cref="ITransactionalOutbox" />.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory? _envelopeFactory;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteTransactionalOutboxParticipant" /> class.
+    ///     Creates a participant that enqueues through the ambient transaction or the singleton store.
     /// </summary>
-    /// <param name="registration">The SQLite store registration.</param>
-    /// <param name="singletonStore">The singleton outbox store registered for processors and auto-commit enqueue.</param>
-    /// <param name="transactionProvider">The optional ambient transaction provider supplied by the application.</param>
-    /// <param name="writeMode">The transactional write mode configured on the module builder.</param>
-    /// <param name="envelopeFactory">The optional envelope factory used when enqueuing directly through the participant.</param>
+    /// <param name="registration">Connection factory and options used to create transactional stores.</param>
+    /// <param name="singletonStore">Store used when no ambient transaction is active and fallback commits are allowed.</param>
+    /// <param name="transactionProvider">Ambient transaction source for the current scope. <see langword="null" /> means no ambient lookup.</param>
+    /// <param name="writeMode">Behavior when no ambient transaction is active.</param>
+    /// <param name="envelopeFactory">Factory that builds envelopes for direct enqueue calls.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> or <paramref name="singletonStore" /> is <see langword="null" />.</exception>
     public SqliteTransactionalOutboxParticipant(
         SqliteOutboxStoreRegistration registration,
         IOutboxStore singletonStore,
@@ -68,7 +54,7 @@ public sealed class SqliteTransactionalOutboxParticipant : ITransactionalOutbox
     /// </summary>
     /// <returns>The bound store when an ambient transaction is active, or the singleton store when fallback is enabled.</returns>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
+    ///     <see cref="SqliteTransactionalWriteMode.RequireActiveTransaction" /> is configured and no ambient
     ///     transaction is active.
     /// </exception>
     public ITransactionalOutboxStore ResolveStore()
@@ -115,10 +101,6 @@ public sealed class SqliteTransactionalOutboxParticipant : ITransactionalOutbox
         return CreateBoundWriter().EnqueueBatchAsync(items, cancellationToken);
     }
 
-    /// <summary>
-    ///     Creates a <see cref="StoreBoundTransactionalOutbox" /> bound to the current ambient transaction.
-    /// </summary>
-    /// <returns>The bound transactional outbox writer.</returns>
     private StoreBoundTransactionalOutbox CreateBoundWriter()
     {
         if (_envelopeFactory is null)

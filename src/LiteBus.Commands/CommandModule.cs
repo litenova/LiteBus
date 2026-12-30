@@ -15,31 +15,21 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Commands;
 
 /// <summary>
-///     Module for configuring command handling infrastructure.
-///     Depends on the messaging module for core messaging functionality.
+///     Registers command handlers and command services. Requires the messaging module.
 /// </summary>
 public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
 {
-    /// <summary>
-    ///     Gets the configuration action invoked when child modules are declared.
-    /// </summary>
     private readonly Action<CommandModuleBuilder> _builder;
 
-    /// <summary>
-    ///     The builder populated when child modules are declared, and read again when the module builds.
-    /// </summary>
     private CommandModuleBuilder? _moduleBuilder;
 
-    /// <summary>
-    ///     The child modules already declared through the module registry, compared by reference.
-    /// </summary>
     private readonly List<IModule> _declaredChildren = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandModule" /> class.
+    ///     Runs the builder action during <c>DeclareChildren</c>, before any module builds.
     /// </summary>
-    /// <param name="builder">The configuration action for the command module.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <param name="builder">Registers command types and child modules on the command builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public CommandModule(Action<CommandModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -89,10 +79,10 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
     }
 
     /// <summary>
-    ///     Builds the command module by configuring command handlers and registering command-specific services.
+    ///     Applies the builder registrations and registers command services.
     /// </summary>
     /// <param name="configuration">The module configuration containing dependency registry and shared context.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="configuration" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration" /> is <see langword="null" />.</exception>
     public void Build(IModuleConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -133,16 +123,6 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
         ModuleRegistration.RegisterNewHandlers(configuration, messageRegistry, startIndex);
     }
 
-    /// <summary>
-    ///     Validates that every keyed idempotent command producing a result enables replay or places a custom typed
-    ///     shortcut ahead of the built-in idempotency shortcut.
-    /// </summary>
-    /// <param name="reader">The message reader holding all registered message descriptors and metadata.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     One or more keyed result commands have <see cref="KeyedIdempotencyDeclaration.ReplayResult" /> set to
-    ///     <see langword="false" /> without a custom typed shortcut running ahead of
-    ///     <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />.
-    /// </exception>
     private static void ValidateIdempotencyReplayResults(IMessageReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -191,13 +171,6 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
             + ". Set ReplayResult = true on each KeyedIdempotencyDeclaration, or register a custom ICommandShortcut<TCommand, TResult> ahead of IdempotentCommandShortcut<,> to handle repeats.");
     }
 
-    /// <summary>
-    ///     Determines whether a message type implements <see cref="ICommand{TCommandResult}" />.
-    /// </summary>
-    /// <param name="messageType">The message type to inspect.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the message produces a result; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool ImplementsCommandWithResult(Type messageType)
     {
         foreach (var @interface in messageType.GetInterfaces())
@@ -211,15 +184,6 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether the shortcut pipeline for <paramref name="descriptor" /> runs a custom typed shortcut before
-    ///     <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />, or omits the built-in typed shortcut.
-    /// </summary>
-    /// <param name="descriptor">The message descriptor whose shortcut pipeline is inspected.</param>
-    /// <returns>
-    ///     <see langword="true" /> when a custom typed shortcut precedes the built-in idempotency shortcut or the built-in
-    ///     shortcut is absent; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool HasCustomTypedShortcutBeforeIdempotency(IMessageDescriptor descriptor)
     {
         var shortcuts = descriptor.IndirectPreStageHandlers
@@ -247,28 +211,12 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
         return true;
     }
 
-    /// <summary>
-    ///     Determines whether a handler type is a closed or open <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />.
-    /// </summary>
-    /// <param name="handlerType">The handler implementation type.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the type is <see cref="IdempotentCommandShortcut{TCommand, TCommandResult}" />;
-    ///     otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsIdempotentResultShortcut(Type handlerType)
     {
         return handlerType.IsGenericType &&
                handlerType.GetGenericTypeDefinition() == typeof(IdempotentCommandShortcut<,>);
     }
 
-    /// <summary>
-    ///     Determines whether a pre-stage descriptor represents a custom typed shortcut implementing
-    ///     <see cref="IMessageShortcut{TMessage, TMessageResult}" />.
-    /// </summary>
-    /// <param name="shortcut">The pre-stage handler descriptor to inspect.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the descriptor is a custom typed shortcut; otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsCustomTypedShortcut(IPreStageHandlerDescriptor shortcut)
     {
         return shortcut.ContractType.IsGenericType &&
@@ -276,11 +224,6 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
                !IsIdempotentResultShortcut(shortcut.HandlerType);
     }
 
-    /// <summary>
-    ///     Determines whether a child module was already declared through the module registry.
-    /// </summary>
-    /// <param name="childModule">The child module collected from the builder.</param>
-    /// <returns><see langword="true" /> when the same instance was already declared; otherwise, <see langword="false" />.</returns>
     private bool IsAlreadyDeclared(IModule childModule)
     {
         foreach (var declared in _declaredChildren)
@@ -294,11 +237,6 @@ public sealed class CommandModule : ICompositeModule, IRequires<MessageModule>
         return false;
     }
 
-    /// <summary>
-    ///     Registers command-specific services with the dependency registry.
-    /// </summary>
-    /// <param name="configuration">The module configuration.</param>
-    /// <param name="moduleBuilder">The command module builder holding the unit-of-work, auditing and idempotency selections.</param>
     private static void RegisterCommandServices(IModuleConfiguration configuration, CommandModuleBuilder moduleBuilder)
     {
         ArgumentNullException.ThrowIfNull(configuration);

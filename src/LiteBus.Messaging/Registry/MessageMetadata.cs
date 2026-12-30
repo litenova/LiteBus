@@ -17,26 +17,12 @@ namespace LiteBus.Messaging.Registry;
 /// </remarks>
 internal sealed class MessageMetadata : IMessageMetadata
 {
-    /// <summary>
-    ///     The message type this metadata belongs to, used in configuration diagnostics.
-    /// </summary>
     private readonly Type _messageType;
 
-    /// <summary>
-    ///     The declaring message type, source kind, and definition or attribute type that supplied each stored value,
-    ///     keyed by metadata key type.
-    /// </summary>
     private readonly Dictionary<Type, (Type DeclaringMessageType, MetadataSourceKind Kind, Type? SourceType)> _sources = new();
 
-    /// <summary>
-    ///     Metadata values keyed by the CLR type they were stored under.
-    /// </summary>
     private readonly Dictionary<Type, object> _values = new();
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageMetadata" /> class.
-    /// </summary>
-    /// <param name="messageType">The message type this metadata belongs to.</param>
     public MessageMetadata(Type messageType)
     {
         ArgumentNullException.ThrowIfNull(messageType);
@@ -46,10 +32,6 @@ internal sealed class MessageMetadata : IMessageMetadata
     /// <inheritdoc />
     public IReadOnlyCollection<object> Values => _values.Values;
 
-    /// <summary>
-    ///     Gets one provenance entry per effective value, as the composition model reports it.
-    /// </summary>
-    /// <value>The effective values with the source that supplied each.</value>
     internal IReadOnlyList<MessageDeclarationProvenance> Provenance
     {
         get
@@ -233,17 +215,6 @@ internal sealed class MessageMetadata : IMessageMetadata
         };
     }
 
-    /// <summary>
-    ///     Determines whether an incoming declaration replaces the one already stored.
-    /// </summary>
-    /// <param name="incomingMessageType">The message type the incoming declaration was written for.</param>
-    /// <param name="incomingKind">Where the incoming declaration came from.</param>
-    /// <param name="storedMessageType">The message type the stored declaration was written for.</param>
-    /// <param name="storedKind">Where the stored declaration came from.</param>
-    /// <returns><see langword="true" /> when the incoming declaration is the more specific one.</returns>
-    /// <exception cref="MessageDeclarationException">
-    ///     Thrown when neither declaration is more derived than the other.
-    /// </exception>
     private bool Wins(
         Type incomingMessageType,
         MetadataSourceKind incomingKind,

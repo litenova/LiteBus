@@ -14,20 +14,6 @@ namespace LiteBus.Storage.Sqlite.Stores;
 /// </summary>
 internal static class SqliteBatchIdempotencyLookup
 {
-    /// <summary>
-    ///     Loads existing rows for skipped batch inserts in one query.
-    /// </summary>
-    /// <typeparam name="TEnvelope">The envelope type returned to callers.</typeparam>
-    /// <param name="createCommand">A factory that creates commands for the current execution scope.</param>
-    /// <param name="qualifiedTableName">The quoted table name used by the store.</param>
-    /// <param name="selectColumnsSql">The SELECT column list shared by the store reader.</param>
-    /// <param name="missingKeys">The inserts that did not appear in the batch RETURNING clause.</param>
-    /// <param name="readEnvelope">Reads one envelope from the result set.</param>
-    /// <param name="readMessageId">Reads the message identifier from one envelope.</param>
-    /// <param name="readTenantId">Reads the tenant identifier from one envelope.</param>
-    /// <param name="readIdempotencyKey">Reads the idempotency key from one envelope.</param>
-    /// <param name="cancellationToken">A token that cancels the lookup.</param>
-    /// <returns>A dictionary keyed by attempted message identifier.</returns>
     internal static async Task<IReadOnlyDictionary<Guid, TEnvelope>> ResolveAsync<TEnvelope>(
         Func<SqliteCommand> createCommand,
         string qualifiedTableName,
@@ -121,18 +107,7 @@ internal static class SqliteBatchIdempotencyLookup
         return resolved;
     }
 
-    /// <summary>
-    ///     Identifies one attempted insert that did not return from the batch insert statement.
-    /// </summary>
-    /// <param name="MessageId">The attempted message identifier.</param>
-    /// <param name="TenantId">The tenant identifier supplied with the insert.</param>
-    /// <param name="IdempotencyKey">The optional idempotency key supplied with the insert.</param>
     internal readonly record struct LookupKey(Guid MessageId, string? TenantId, string? IdempotencyKey);
 
-    /// <summary>
-    ///     Represents one tenant-scoped idempotency key used by batched lookups.
-    /// </summary>
-    /// <param name="TenantId">The normalized tenant identifier.</param>
-    /// <param name="IdempotencyKey">The idempotency key.</param>
     private readonly record struct ScopedIdempotencyKey(string TenantId, string IdempotencyKey);
 }

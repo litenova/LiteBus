@@ -11,53 +11,38 @@ namespace LiteBus.Transport.Amqp;
 /// </summary>
 public sealed class AmqpConnectionManager : IAmqpConnectionManager
 {
-    /// <summary>
-    ///     Gets the circuit breaker that guards broker connectivity.
-    /// </summary>
     private readonly TransportCircuitBreaker _circuitBreaker;
 
-    /// <summary>
-    ///     Serializes connection creation so only one shared connection is opened.
-    /// </summary>
     private readonly SemaphoreSlim _connectionGate = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether asynchronous disposal has started.
-    /// </summary>
     private int _disposed;
 
-    /// <summary>
-    ///     Gets the connection settings used to connect to the broker.
-    /// </summary>
     private readonly AmqpConnectionOptions _options;
 
-    /// <summary>
-    ///     Opens a new broker connection; the RabbitMQ connection factory outside tests.
-    /// </summary>
     private readonly Func<CancellationToken, Task<IConnection>> _connect;
 
-    /// <summary>
-    ///     Gets the lazily created shared connection, if one has been opened.
-    /// </summary>
     private IConnection? _connection;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpConnectionManager" /> class.
+    ///     Creates a connection manager that uses the RabbitMQ connection factory built from
+    ///     <paramref name="options" />.
     /// </summary>
-    /// <param name="options">The connection settings used to connect to the broker.</param>
+    /// <param name="options">Connection settings used to create broker connections.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public AmqpConnectionManager(AmqpConnectionOptions options)
         : this(options, null)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpConnectionManager" /> class with a replaceable connect step.
+    ///     Creates a connection manager with a custom connect delegate.
     /// </summary>
-    /// <param name="options">The connection settings used to connect to the broker.</param>
+    /// <param name="options">Connection settings used to create broker connections.</param>
     /// <param name="connect">
     ///     Opens a new broker connection, or <see langword="null" /> to use the RabbitMQ connection factory built from
     ///     <paramref name="options" />.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     internal AmqpConnectionManager(AmqpConnectionOptions options, Func<CancellationToken, Task<IConnection>>? connect)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -68,12 +53,10 @@ public sealed class AmqpConnectionManager : IAmqpConnectionManager
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Broker connectivity exceptions are handled explicitly so connection failures increment the circuit breaker.
-    ///     The final <see cref="Exception" /> handler records any other non-cancellation failure before rethrowing.
-    ///     Cancelled attempts release the permit so a cancelled half-open probe does not wedge the circuit. When
-    ///     automatic recovery is enabled, a connection that reports not open is retained for the RabbitMQ client to
-    ///     recover instead of being disposed and replaced, so a network blip does not destroy the recovering
-    ///     connection that existing channels and consumers depend on.
+    ///     Reuses the open connection when one exists. Connection failures increment the circuit breaker and other
+    ///     non-cancellation failures are recorded before rethrowing. Cancelled attempts release the circuit permit.
+    ///     With automatic recovery enabled, a connection that reports not open after a non-application close is
+    ///     retained for the RabbitMQ client to recover.
     /// </remarks>
     public async Task<IConnection> GetConnectionAsync(CancellationToken cancellationToken = default)
     {
@@ -191,10 +174,6 @@ public sealed class AmqpConnectionManager : IAmqpConnectionManager
         }
     }
 
-    /// <summary>
-    ///     Creates a RabbitMQ client connection factory from the configured options.
-    /// </summary>
-    /// <returns>The configured connection factory.</returns>
     private ConnectionFactory CreateConnectionFactory()
     {
         var factory = new ConnectionFactory

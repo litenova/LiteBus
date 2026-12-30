@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace LiteBus.Outbox.Abstractions;
 
 /// <summary>
-///     Represents one page of outbox messages returned by <see cref="IOutboxMessageQuery.QueryAsync" />.
+///     Carries one page of outbox envelopes with the cursor for the next page.
 /// </summary>
 /// <param name="Items">The envelopes in this page.</param>
 /// <param name="HasMore">Whether another page exists after this one.</param>

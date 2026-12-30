@@ -19,13 +19,10 @@ namespace LiteBus.Commands.Recurring;
 public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<CommandModule>
     where TSource : class, IRecurringCommandBatchSource
 {
-    /// <summary>
-    ///     The lifecycle and timing settings for the loop.
-    /// </summary>
     private readonly RecurringCommandHostOptions _hostOptions;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RecurringCommandBatchModule{TSource}" /> class.
+    ///     Registers the batch loop for one source when the module builds.
     /// </summary>
     /// <param name="hostOptions">The lifecycle and timing settings for the loop.</param>
     /// <exception cref="ArgumentNullException"><paramref name="hostOptions" /> is <see langword="null" />.</exception>
@@ -79,13 +76,6 @@ public sealed class RecurringCommandBatchModule<TSource> : IModule, IRequires<Co
         configuration.RegisterBackgroundService(typeof(RecurringCommandBatchBackgroundService<TSource>));
     }
 
-    /// <summary>
-    ///     Throws when the loop requires single-flight but no lease implementation was registered.
-    /// </summary>
-    /// <param name="configuration">The module configuration holding the completed dependency registry.</param>
-    /// <exception cref="LiteBusConfigurationException">
-    ///     No <see cref="IRecurringCommandLease" /> registration is present.
-    /// </exception>
     private static void ThrowIfLeaseMissing(IModuleConfiguration configuration)
     {
         var leaseRegistered = configuration.DependencyRegistry

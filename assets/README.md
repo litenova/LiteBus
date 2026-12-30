@@ -1,6 +1,6 @@
 # LiteBus Brand Assets
 
-This folder holds the logo files and social images for LiteBus, a Litenova Solutions product. The packages use `logo/png/icon-128.png` as their NuGet icon. The site draws the mark from `site/src/components/Mark.astro` and serves copies of the icons and the share image from `site/public/`. Nothing else here ships anywhere.
+This folder holds the logo files and social images for LiteBus, a Litenova Solutions product. The packages use `logo/png/icon-128.png` as their NuGet icon. The documentation website renders in `Litenova-Solutions/Sites` from these brand sources. Nothing else here ships anywhere.
 
 ## The Mark
 
@@ -67,16 +67,11 @@ The `social/` folder holds images on navy carrying the site's headline and tagli
 |---|---|
 | NuGet package icon (every package) | `logo/png/icon-128.png`, packed as `icon.png` |
 | Repository README header | `logo/png/icon-128.png` |
-| Site header and footer mark | `site/src/components/Mark.astro`, drawn from the same paths |
-| Site favicon | `logo/icon-rounded-small.svg` as `favicon.svg`, its 32 pixel render as `favicon-32.png` |
-| Apple touch icon | `logo/png/icon-180.png` as `apple-touch-icon.png` |
-| Web app manifest icons | `logo/icon.svg`, `logo/png/icon-192.png`, `logo/png/icon-512.png` |
-| Site lockup | `logo/lockup-on-light.svg` as `logo.svg` |
-| Site share image | `social/github-social-preview-1280x640.png` as `og.png` |
+| Website header, footer mark, favicon, lockup, and share image | Rendered in `Litenova-Solutions/Sites` (`apps/litebus`) from the `logo/` and `social/` sources here |
 | GitHub repository social preview | `social/github-social-preview-1280x640.png` |
 
 ## Updating
 
-The SVG files are the sources. The PNG files, `favicon.ico`, the social images, and the copies in `site/public/` are renders of them.
+The SVG files are the sources. The PNG files, `favicon.ico`, and the social images are renders of them, synced into `Litenova-Solutions/Sites`.
 
-When the mark changes, update `site/src/components/Mark.astro` and the SVG files together, then render the PNG files again at the sizes their names state and copy the site files listed above. When the site headline or tagline changes, render the social images again.
+When the mark changes, update the SVG files here, render the PNG files again at the sizes their names state, and sync the updated assets into `Litenova-Solutions/Sites`. When the headline or tagline changes, render the social images again.

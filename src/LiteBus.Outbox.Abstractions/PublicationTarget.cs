@@ -17,9 +17,6 @@ public abstract record PublicationTarget
     /// </summary>
     public sealed record ContractDefault : PublicationTarget
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="PublicationTarget.ContractDefault" /> class.
-        /// </summary>
         private ContractDefault()
         {
         }

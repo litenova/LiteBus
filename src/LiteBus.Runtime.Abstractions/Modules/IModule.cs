@@ -1,18 +1,26 @@
 namespace LiteBus.Runtime.Abstractions;
 
 /// <summary>
-///     Defines a module that can be registered with LiteBus to configure dependencies and message handling.
-///     Modules provide a way to organize and encapsulate related functionality within the LiteBus framework.
+///     Module that registers dependencies and message handlers during composition.
 /// </summary>
+/// <example>
+///     Register services and handlers from <c>Build</c>:
+///     <code>
+///         public void Build(IModuleConfiguration configuration)
+///         {
+///             configuration.DependencyRegistry.Register(
+///                 new DependencyDescriptor(typeof(IPaymentGateway), typeof(StripePaymentGateway)));
+///         }
+///     </code>
+/// </example>
 public interface IModule
 {
     /// <summary>
-    ///     Builds the module by configuring dependencies and registering components.
-    ///     This method is called during the LiteBus initialization process.
+    ///     Registers this module's dependencies and handlers.
+    ///     The registry calls this method during the build phase, after child modules are declared.
     /// </summary>
     /// <param name="configuration">
-    ///     The module configuration that provides access to dependency registration and message
-    ///     registry.
+    ///     Provides dependency registration and the message registry for this module.
     /// </param>
     void Build(IModuleConfiguration configuration);
 }

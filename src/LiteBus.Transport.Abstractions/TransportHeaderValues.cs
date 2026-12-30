@@ -76,12 +76,6 @@ public static class TransportHeaderValues
         };
     }
 
-    /// <summary>
-    ///     Parses a little-endian integer encoded in a byte array header value.
-    /// </summary>
-    /// <param name="bytes">The encoded bytes.</param>
-    /// <param name="value">The parsed integer when conversion succeeds.</param>
-    /// <returns><see langword="true" /> when the bytes represent an integer; otherwise <see langword="false" />.</returns>
     private static bool TryParseBytesAsInt32(byte[] bytes, out int value)
     {
         if (bytes.Length == 1)

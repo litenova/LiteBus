@@ -17,51 +17,20 @@ namespace LiteBus.Outbox;
 /// </summary>
 internal sealed class OutboxPipelinedMessageProcessorOperations : IPipelinedMessageProcessorOperations<OutboxEnvelope, OutboxProcessorOptions>
 {
-    /// <summary>
-    ///     Gets the time provider used for retry timestamps during dispatch.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the dispatcher used to publish each leased message.
-    /// </summary>
     private readonly IOutboxDispatcher _dispatcher;
 
-    /// <summary>
-    ///     Gets the optional scope factory used to resolve scoped dependencies per message.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory? _dispatchScopeFactory;
 
-    /// <summary>
-    ///     Gets the processor envelope hooks invoked around dispatch.
-    /// </summary>
     private readonly IReadOnlyList<IProcessorEnvelopeHook> _hooks;
 
-    /// <summary>
-    ///     Gets the lease store used to claim messages during processing.
-    /// </summary>
     private readonly IOutboxLeaseStore _leaseStore;
 
-    /// <summary>
-    ///     Gets the logger used for publication failure diagnostics.
-    /// </summary>
     private readonly ILogger _logger;
 
-    /// <summary>
-    ///     Gets the state writer used to persist terminal message transitions.
-    /// </summary>
     private readonly IOutboxStateWriter _stateWriter;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxPipelinedMessageProcessorOperations" /> class.
-    /// </summary>
-    /// <param name="leaseStore">The lease store used to claim messages during processing.</param>
-    /// <param name="stateWriter">The state writer used to persist terminal message transitions.</param>
-    /// <param name="dispatcher">The dispatcher used to publish each leased message.</param>
-    /// <param name="clock">The time provider used for retry timestamps during dispatch.</param>
-    /// <param name="hooks">The processor envelope hooks invoked around dispatch.</param>
-    /// <param name="logger">The logger used for publication failure diagnostics.</param>
-    /// <param name="dispatchScopeFactory">The optional scope factory used to resolve scoped dependencies per message.</param>
     public OutboxPipelinedMessageProcessorOperations(
         IOutboxLeaseStore leaseStore,
         IOutboxStateWriter stateWriter,

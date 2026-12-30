@@ -40,76 +40,40 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
 {
-    /// <summary>
-    ///     The suffix that marks a mapping pattern as a prefix pattern.
-    /// </summary>
     private const string PrefixSuffix = ".*";
 
-    /// <summary>
-    ///     The status code answered when no mapping matches.
-    /// </summary>
     private const int FallbackStatusCode = StatusCodes.Status400BadRequest;
 
-    /// <summary>
-    ///     The title answered when no mapping matches.
-    /// </summary>
     private const string FallbackTitle = "Invalid request";
 
-    /// <summary>
-    ///     The contributor recorded for the mappings LiteBus registers.
-    /// </summary>
     private const string LiteBusContributor = "LiteBus";
 
-    /// <summary>
-    ///     The registered mappings by exact code or prefix pattern.
-    /// </summary>
     private readonly ConcurrentDictionary<string, RefusalProblemEntry> _mappings = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Guards reads and writes of the outcome defaults and their set flags, so concurrent
-    ///     <see cref="MapInvalid" /> and <see cref="MapDenied" /> calls cannot race past the conflict check and
-    ///     silently overwrite one another.
-    /// </summary>
     private readonly object _outcomeLock = new();
 
-    /// <summary>
-    ///     The mapping answered for a denied refusal with no code mapping.
-    /// </summary>
     private RefusalProblemMap _deniedDefault = new(FallbackStatusCode, FallbackTitle);
 
-    /// <summary>
-    ///     The mapping answered for an invalid refusal with no code mapping.
-    /// </summary>
     private RefusalProblemMap _invalidDefault = new(FallbackStatusCode, FallbackTitle);
 
-    /// <summary>
-    ///     Whether <see cref="MapInvalid" /> or <see cref="ReplaceInvalid" /> explicitly set the invalid default.
-    ///     The fallback value held before the first explicit call does not count as set, so the first explicit
-    ///     call always succeeds and a later conflicting call throws.
-    /// </summary>
     private bool _invalidDefaultSet;
 
-    /// <summary>
-    ///     Whether <see cref="MapDenied" /> or <see cref="ReplaceDenied" /> explicitly set the denied default.
-    ///     The fallback value held before the first explicit call does not count as set, so the first explicit
-    ///     call always succeeds and a later conflicting call throws.
-    /// </summary>
     private bool _deniedDefaultSet;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="RefusalProblemCatalog" /> class.
+    ///     Creates an empty catalog with no mappings.
     /// </summary>
     public RefusalProblemCatalog()
     {
     }
 
     /// <summary>
-    ///     Gets the shared catalog carrying the default mappings.
+    ///     Shared catalog carrying the default mappings.
     /// </summary>
     public static RefusalProblemCatalog Default { get; } = CreateDefault();
 
     /// <summary>
-    ///     Gets every registered mapping with its contributor, ordered by pattern.
+    ///     Every registered mapping with its contributor, ordered by pattern.
     /// </summary>
     public IReadOnlyList<RefusalProblemEntry> Entries =>
         _mappings.Values.OrderBy(entry => entry.Pattern, StringComparer.Ordinal).ToList();
@@ -142,6 +106,7 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// </summary>
     /// <param name="refusals">The composed refusal catalog to read.</param>
     /// <returns>A new catalog the caller may extend with <see cref="Map" /> without affecting other hosts.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="refusals" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         The path for a host that composes LiteBus messaging: product codes registered on
@@ -164,7 +129,8 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     ///     Copies the mappings of a transport-neutral refusal registry into this catalog.
     /// </summary>
     /// <param name="refusals">The composed refusal catalog to read.</param>
-    /// <returns>The catalog for chaining.</returns>
+    /// <returns>The same catalog, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="refusals" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         Each entry maps through <see cref="Map" />, so the conflict rule spans both sources: a neutral
@@ -267,7 +233,11 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// </summary>
     /// <param name="statusCode">The HTTP status code.</param>
     /// <param name="title">The stable problem title.</param>
-    /// <returns>The catalog for chaining.</returns>
+    /// <returns>The same catalog, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="title" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="statusCode" /> is less than 100 or greater than 599.
+    /// </exception>
     public IRefusalProblemCatalog ReplaceInvalid(int statusCode, string title)
     {
         ValidateOutcomeDefault(statusCode, title);
@@ -315,7 +285,11 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
     /// </summary>
     /// <param name="statusCode">The HTTP status code.</param>
     /// <param name="title">The stable problem title.</param>
-    /// <returns>The catalog for chaining.</returns>
+    /// <returns>The same catalog, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="title" /> is blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="statusCode" /> is less than 100 or greater than 599.
+    /// </exception>
     public IRefusalProblemCatalog ReplaceDenied(int statusCode, string title)
     {
         ValidateOutcomeDefault(statusCode, title);
@@ -435,11 +409,6 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
         return JsonSerializer.Serialize(Export(), options ?? JsonSerializerOptions.Web);
     }
 
-    /// <summary>
-    ///     Resolves the HTTP status a transport-neutral entry answers.
-    /// </summary>
-    /// <param name="entry">The neutral entry.</param>
-    /// <returns>The HTTP status code.</returns>
     private static int StatusFor(RefusalEntry entry)
     {
         if (string.Equals(entry.Pattern, AuthorizationPolicyRefusalCodes.NotSignedIn, StringComparison.Ordinal))
@@ -459,12 +428,6 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
         };
     }
 
-    /// <summary>
-    ///     Validates a code mapping before it is registered.
-    /// </summary>
-    /// <param name="code">The exact refusal code, or a prefix pattern ending in <c>.*</c>.</param>
-    /// <param name="statusCode">The HTTP status code.</param>
-    /// <param name="title">The stable problem title.</param>
     private static void ValidateMapping(string code, int statusCode, string title)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
@@ -480,11 +443,6 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
         }
     }
 
-    /// <summary>
-    ///     Validates an outcome-kind default mapping before it is registered.
-    /// </summary>
-    /// <param name="statusCode">The HTTP status code.</param>
-    /// <param name="title">The stable problem title.</param>
     private static void ValidateOutcomeDefault(int statusCode, string title)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(statusCode, 100);
@@ -492,41 +450,21 @@ public sealed class RefusalProblemCatalog : IRefusalProblemCatalog
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
     }
 
-    /// <summary>
-    ///     Normalizes a contributor name, treating a blank name as unknown.
-    /// </summary>
-    /// <param name="contributor">The contributor name the caller supplied.</param>
-    /// <returns>The contributor name, or <see langword="null" /> when unknown.</returns>
     private static string? NormalizeContributor(string? contributor)
     {
         return string.IsNullOrWhiteSpace(contributor) ? null : contributor;
     }
 
-    /// <summary>
-    ///     Describes the origin of a mapping for a conflict message.
-    /// </summary>
-    /// <param name="contributor">The contributor that registered the mapping, when known.</param>
-    /// <returns>The origin clause, or an empty string when the origin is unknown.</returns>
     private static string DescribeContributor(string? contributor)
     {
         return contributor is null ? string.Empty : $" by {contributor}";
     }
 
-    /// <summary>
-    ///     Determines whether a mapping pattern covers a prefix rather than one exact code.
-    /// </summary>
-    /// <param name="code">The mapping pattern.</param>
-    /// <returns><see langword="true" /> when the pattern ends in <c>.*</c> with a non-empty prefix.</returns>
     private static bool IsPrefixPattern(string code)
     {
         return code.EndsWith(PrefixSuffix, StringComparison.Ordinal) && code.Length > PrefixSuffix.Length;
     }
 
-    /// <summary>
-    ///     Finds the longest prefix mapping that covers a refusal code.
-    /// </summary>
-    /// <param name="code">The refusal code.</param>
-    /// <returns>The longest matching mapping, or <see langword="null" /> when no prefix covers the code.</returns>
     private RefusalProblemEntry? FindLongestPrefixMatch(string code)
     {
         RefusalProblemEntry? match = null;

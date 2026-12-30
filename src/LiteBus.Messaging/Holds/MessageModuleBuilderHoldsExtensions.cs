@@ -7,46 +7,29 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Provides the <see cref="MessageModuleBuilder" /> extension that registers declarative pipeline holds.
+///     Registers declarative pipeline holds on a <see cref="MessageModuleBuilder" />.
 /// </summary>
 public static class MessageModuleBuilderHoldsExtensions
 {
-    /// <summary>
-    ///     The builders that already registered holds, so a repeated call configures nothing twice.
-    /// </summary>
     private static readonly ConditionalWeakTable<MessageModuleBuilder, object> RegisteredBuilders = new();
 
-    /// <summary>
-    ///     The marker stored for each builder in <see cref="RegisteredBuilders" />.
-    /// </summary>
     private static readonly object RegisteredMarker = new();
 
     /// <summary>
     ///     Registers the pipeline hold pre-handler, the hold release completion handler, and the in-process hold
     ///     provider, so messages declaring <see cref="HoldDeclaration" /> acquire holds before their handler runs.
     /// </summary>
-    /// <param name="builder">The messaging module builder receiving the registrations.</param>
+    /// <param name="builder">Messaging module builder receiving the registrations.</param>
     /// <returns>The current builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     <para>
-    ///         The pre-handler is registered once as an open generic, so one call covers every message: a message
-    ///         declaring holds acquires them at <see cref="HandlerPriorities.HoldAcquire" />, after validation,
-    ///         authorization, idempotency, audit setup, and timestamp stamping, and a message declaring none reaches
-    ///         its handler unchanged. The release completion handler runs at
-    ///         <see cref="HandlerPriorities.HoldRelease" />, strictly after the unit of work finished.
-    ///     </para>
-    ///     <para>
-    ///         The call also registers the in-process hold provider as the LiteBus default for the
-    ///         <see cref="IHoldProvider" /> port and maps the default hold conflict code to a retryable conflict
-    ///         refusal, so a patience timeout ends the mediation as a conflict carrying
-    ///         <see cref="HoldDeclaration.DefaultConflictRefusalCode" />. A declaration naming a custom conflict
-    ///         code needs its own <c>Refusals.Map</c> entry to the conflict kind for transports to answer it as one.
-    ///         An application replacing the provider registers its own <see cref="IHoldProvider" /> over this default.
-    ///     </para>
-    ///     <para>
-    ///         The call is idempotent: a repeated call returns the same builder without registering anything twice.
-    ///     </para>
+    ///     Registers the pre-handler once as an open generic: a message declaring holds acquires them at
+    ///     <see cref="HandlerPriorities.HoldAcquire" /> and the release handler runs at
+    ///     <see cref="HandlerPriorities.HoldRelease" />, strictly after the unit of work finished. The call also
+    ///     registers the in-process provider as the LiteBus default for the <see cref="IHoldProvider" /> port and maps
+    ///     <see cref="HoldDeclaration.DefaultConflictRefusalCode" /> to a retryable conflict refusal; a declaration
+    ///     naming a custom conflict code needs its own <c>Refusals.Map</c> entry. A repeated call returns the same
+    ///     builder without registering anything twice.
     /// </remarks>
     /// <example>
     ///     <code><![CDATA[

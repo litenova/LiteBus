@@ -16,13 +16,6 @@ namespace LiteBus.Messaging.Abstractions.Processing;
 /// </remarks>
 internal static class ProcessorHookRunner
 {
-    /// <summary>
-    ///     Runs all hooks before dispatch begins.
-    /// </summary>
-    /// <param name="hooks">The registered orchestration hooks.</param>
-    /// <param name="envelope">The leased envelope being dispatched.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes before dispatch begins.</returns>
     internal static async Task RunBeforeDispatchAsync(
         IReadOnlyList<IProcessorEnvelopeHook> hooks,
         IProcessorEnvelope envelope,
@@ -34,11 +27,6 @@ internal static class ProcessorHookRunner
         }
     }
 
-    /// <summary>
-    ///     Re-establishes hook-owned dispatch scope before the axis dispatcher runs.
-    /// </summary>
-    /// <param name="hooks">The registered orchestration hooks.</param>
-    /// <param name="envelope">The leased envelope being dispatched.</param>
     internal static void RunPrepareDispatchScope(
         IReadOnlyList<IProcessorEnvelopeHook> hooks,
         IProcessorEnvelope envelope)
@@ -119,13 +107,6 @@ internal static class ProcessorHookRunner
         ExceptionDispatchInfo.Capture(failures[0]).Throw();
     }
 
-    /// <summary>
-    ///     Runs all hooks after dispatch completes successfully and terminal state is persisted.
-    /// </summary>
-    /// <param name="hooks">The registered orchestration hooks.</param>
-    /// <param name="envelope">The leased envelope being dispatched.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes after hook post-processing finishes.</returns>
     internal static async Task RunAfterDispatchAsync(
         IReadOnlyList<IProcessorEnvelopeHook> hooks,
         IProcessorEnvelope envelope,

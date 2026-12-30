@@ -1,0 +1,14 @@
+{
+    "title": "Cross-Cutting Policies",
+    "pages": [
+        "README",
+        "authorization",
+        "tenancy",
+        "idempotency",
+        "holds",
+        "auditing",
+        "audit-hash-chain",
+        "recurring-commands",
+        "projections"
+    ]
+}

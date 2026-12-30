@@ -15,9 +15,6 @@ namespace LiteBus.Projections;
 /// </remarks>
 public sealed class ProjectionRegistry : IProjectionRegistry, ICompositionSectionSource
 {
-    /// <summary>
-    ///     The projection descriptors keyed by stable projection name.
-    /// </summary>
     private readonly Dictionary<string, ProjectionDescriptor> _descriptors = new(StringComparer.Ordinal);
 
     /// <summary>

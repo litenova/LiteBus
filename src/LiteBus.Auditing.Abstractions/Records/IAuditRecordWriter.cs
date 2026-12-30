@@ -25,7 +25,11 @@ public interface IAuditRecordWriter
     ///     Writes an audit record for a completed mediation, when the message is declared as audited.
     /// </summary>
     /// <param name="context">The completion context observed at the end of mediation.</param>
-    /// <param name="cancellationToken">The cancellation token passed to the completion stage.</param>
-    /// <returns>A task representing the asynchronous write.</returns>
+    /// <param name="cancellationToken">Cancels the record write before the audit store accepts the record.</param>
+    /// <returns>A task that completes when the record is written to the audit trail.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
+    /// <exception cref="AuditReasonMissingException">
+    ///     The declaration requires a reason, the mediation succeeded, and no reason was supplied.
+    /// </exception>
     Task WriteAsync(MessageCompletionContext context, CancellationToken cancellationToken = default);
 }

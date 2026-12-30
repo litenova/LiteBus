@@ -8,19 +8,19 @@ namespace LiteBus.Storage.Sqlite.Exceptions;
 public sealed class SqliteStorageConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteStorageConfigurationException" /> class.
+    ///     Creates a configuration exception with a descriptive message.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Message that names the invalid configuration or missing resource.</param>
     public SqliteStorageConfigurationException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteStorageConfigurationException" /> class.
+    ///     Creates a configuration exception that wraps the underlying failure.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception that caused this error.</param>
+    /// <param name="message">Message that names the invalid configuration or missing resource.</param>
+    /// <param name="innerException">The underlying exception that caused this failure.</param>
     public SqliteStorageConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

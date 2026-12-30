@@ -16,9 +16,6 @@ public abstract record TenantScope
     /// </summary>
     public sealed record Unscoped : TenantScope
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="TenantScope.Unscoped" /> class.
-        /// </summary>
         private Unscoped()
         {
         }

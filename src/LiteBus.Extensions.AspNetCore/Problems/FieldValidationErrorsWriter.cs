@@ -19,13 +19,10 @@ namespace LiteBus.Extensions.AspNetCore;
 /// </remarks>
 public sealed class FieldValidationErrorsWriter : IValidationErrorsWriter
 {
-    /// <summary>
-    ///     The member names the written entries use.
-    /// </summary>
     private readonly FieldValidationErrorsWriterOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="FieldValidationErrorsWriter" /> class with default member names.
+    ///     Creates a writer that uses the default member names.
     /// </summary>
     public FieldValidationErrorsWriter()
         : this(new FieldValidationErrorsWriterOptions())
@@ -33,9 +30,14 @@ public sealed class FieldValidationErrorsWriter : IValidationErrorsWriter
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="FieldValidationErrorsWriter" /> class.
+    ///     Creates a writer that uses the member names in <paramref name="options" />.
     /// </summary>
     /// <param name="options">The member names the written entries use.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException">
+    ///     A member name in <paramref name="options" /> is blank, or the field, code, and message member names
+    ///     are not distinct.
+    /// </exception>
     public FieldValidationErrorsWriter(FieldValidationErrorsWriterOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -45,12 +47,12 @@ public sealed class FieldValidationErrorsWriter : IValidationErrorsWriter
     }
 
     /// <summary>
-    ///     Gets the shared writer used when the application configures the object-per-field validation shape.
+    ///     Shared writer used when the application configures the object-per-field validation shape.
     /// </summary>
     public static FieldValidationErrorsWriter Default { get; } = new();
 
     /// <summary>
-    ///     Gets the member names the written entries use.
+    ///     Member names the written entries use.
     /// </summary>
     public FieldValidationErrorsWriterOptions Options => _options;
 
@@ -82,10 +84,6 @@ public sealed class FieldValidationErrorsWriter : IValidationErrorsWriter
         problem.Extensions[_options.ExtensionName] = entries;
     }
 
-    /// <summary>
-    ///     Validates the member names the writer writes with.
-    /// </summary>
-    /// <param name="options">The member names the written entries use.</param>
     private static void ValidateOptions(FieldValidationErrorsWriterOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(options.ExtensionName);

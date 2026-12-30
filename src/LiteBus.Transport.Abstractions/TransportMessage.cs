@@ -7,62 +7,66 @@ using System.Threading.Tasks;
 namespace LiteBus.Transport.Abstractions;
 
 /// <summary>
-///     Represents one inbound transport delivery received by a consumer.
+///     Carries one inbound transport delivery to a consumer with acknowledgement delegates for settlement.
 /// </summary>
+/// <remarks>
+///     Invoke <see cref="AcceptAsync" />, <see cref="DiscardAsync" />, or <see cref="ReturnToQueueAsync" /> before
+///     the handler returns so the broker settles the delivery exactly once.
+/// </remarks>
 [DebuggerDisplay("Destination = {Destination}, MessageId = {MessageId}, Redelivered = {Redelivered}")]
 public sealed class TransportMessage
 {
     /// <summary>
-    ///     Gets the OpenTelemetry messaging system identifier supplied by the broker adapter, when available.
+    ///     OpenTelemetry messaging system identifier supplied by the broker adapter, when available.
     /// </summary>
     /// <remarks>
-    ///     Custom adapters should use the well-known OpenTelemetry value for their broker. LiteBus records
-    ///     <c>litebus</c> when this value is absent.
+    ///     Adapters supply the well-known OpenTelemetry value for their broker. LiteBus records <c>litebus</c>
+    ///     when this value is absent.
     /// </remarks>
     public string? MessagingSystem { get; init; }
 
     /// <summary>
-    ///     Gets the delivery body. Copy or deserialize the payload before the handler returns.
+    ///     Delivery body. Copy or deserialize the payload before the handler returns.
     /// </summary>
     public required ReadOnlyMemory<byte> Body { get; init; }
 
     /// <summary>
-    ///     Gets the application headers copied from the transport message.
+    ///     Application headers copied from the transport message.
     /// </summary>
     public required IReadOnlyDictionary<string, object?> Headers { get; init; }
 
     /// <summary>
-    ///     Gets the primary destination address the message was published to, when available.
+    ///     Primary destination address the message was published to, when available.
     /// </summary>
     public string? Destination { get; init; }
 
     /// <summary>
-    ///     Gets the route within the destination, when available.
+    ///     Route within the destination, when available.
     /// </summary>
     public string? Route { get; init; }
 
     /// <summary>
-    ///     Gets the transport message identifier from message properties, when present.
+    ///     Transport message identifier from message properties, when present.
     /// </summary>
     public string? MessageId { get; init; }
 
     /// <summary>
-    ///     Gets the correlation identifier from message properties, when present.
+    ///     Correlation identifier from message properties, when present.
     /// </summary>
     public string? CorrelationId { get; init; }
 
     /// <summary>
-    ///     Gets a value indicating whether the broker previously attempted delivery.
+    ///     True when the broker previously attempted delivery.
     /// </summary>
     public bool Redelivered { get; init; }
 
     /// <summary>
-    ///     Gets the delegate that acknowledges successful processing of the delivery.
+    ///     Delegate that acknowledges successful processing of the delivery.
     /// </summary>
     public required Func<CancellationToken, Task> AckAsync { get; init; }
 
     /// <summary>
-    ///     Gets the delegate that negative-acknowledges the delivery.
+    ///     Delegate that negative-acknowledges the delivery.
     /// </summary>
     /// <remarks>
     ///     The delegate receives a requeue flag. When <see langword="true" />, the broker should return the message
@@ -73,7 +77,7 @@ public sealed class TransportMessage
     /// <summary>
     ///     Acknowledges the message, signalling the broker that processing succeeded.
     /// </summary>
-    /// <param name="cancellationToken">A token that cancels the acknowledgement.</param>
+    /// <param name="cancellationToken">Cancels acknowledgement before the broker accepts it.</param>
     /// <returns>A task that completes when the broker has accepted the acknowledgement.</returns>
     public Task AcceptAsync(CancellationToken cancellationToken = default)
     {
@@ -83,7 +87,7 @@ public sealed class TransportMessage
     /// <summary>
     ///     Rejects the message and discards it from the queue.
     /// </summary>
-    /// <param name="cancellationToken">A token that cancels the rejection.</param>
+    /// <param name="cancellationToken">Cancels rejection before the broker accepts it.</param>
     /// <returns>A task that completes when the broker has accepted the rejection.</returns>
     public Task DiscardAsync(CancellationToken cancellationToken = default)
     {
@@ -93,7 +97,7 @@ public sealed class TransportMessage
     /// <summary>
     ///     Rejects the message and returns it to the queue for redelivery.
     /// </summary>
-    /// <param name="cancellationToken">A token that cancels the rejection.</param>
+    /// <param name="cancellationToken">Cancels rejection before the broker accepts it.</param>
     /// <returns>A task that completes when the broker has accepted the rejection.</returns>
     public Task ReturnToQueueAsync(CancellationToken cancellationToken = default)
     {

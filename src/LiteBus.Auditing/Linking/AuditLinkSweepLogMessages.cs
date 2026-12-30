@@ -8,9 +8,6 @@ namespace LiteBus.Auditing.Linking;
 /// </summary>
 internal static class AuditLinkSweepLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the link sweep failure event.
-    /// </summary>
     private static readonly Action<ILogger, TimeSpan, Exception?> SweepFailedMessage =
         LoggerMessage.Define<TimeSpan>(
             LogLevel.Error,

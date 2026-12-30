@@ -22,14 +22,8 @@ namespace LiteBus.Auditing.InMemory;
 /// </remarks>
 public sealed class InMemoryAuditTrail : IAuditTrail
 {
-    /// <summary>
-    ///     The records written so far, in write order. Guarded by the trail lock.
-    /// </summary>
     private readonly List<AuditRecord> _records = [];
 
-    /// <summary>
-    ///     The lock that serializes writes and snapshots.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>

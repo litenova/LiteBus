@@ -11,24 +11,21 @@ namespace LiteBus.Commands.Recurring.Storage.PostgreSql;
 /// </summary>
 public sealed class PostgreSqlRecurringOccurrenceSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The data source owner resolved so the container creates and later disposes a module-owned data source.
-    /// </summary>
     private readonly PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule> _dataSourceOwner;
 
-    /// <summary>
-    ///     The registered recurring lease configuration consumed during host startup.
-    /// </summary>
     private readonly PostgreSqlRecurringLeaseRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlRecurringOccurrenceSchemaInitializer" /> class.
+    ///     Creates the startup task with the owner and configuration that create the occurrences schema.
     /// </summary>
     /// <param name="dataSourceOwner">
-    ///     The module's data source owner. Depending on it makes the container create the owner when this initializer
-    ///     runs, so container disposal disposes a module-owned data source even when no loop ever resolves the store.
+    ///     The module data source owner. Resolving it creates the owner at startup, so container disposal disposes a
+    ///     module-owned data source even when no loop resolves the store.
     /// </param>
-    /// <param name="registration">The registered PostgreSQL recurring lease configuration.</param>
+    /// <param name="registration">The data source and options that name the occurrences table to create.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="dataSourceOwner" /> or <paramref name="registration" /> is <see langword="null" />.
+    /// </exception>
     public PostgreSqlRecurringOccurrenceSchemaInitializer(
         PostgreSqlDataSourceOwner<PostgreSqlRecurringLeaseModule> dataSourceOwner,
         PostgreSqlRecurringLeaseRegistration registration)

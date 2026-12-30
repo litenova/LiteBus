@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+        <Description>OpenTelemetry metrics registration and stuck-instance diagnostics for LiteBus sagas.</Description>
+    </PropertyGroup>
+
 
     <ItemGroup>
 

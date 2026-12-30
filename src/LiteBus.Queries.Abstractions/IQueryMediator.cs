@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,84 +7,84 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents the mediator interface for executing query operations within the application.
+///     Routes queries to their registered handler and runs the query mediation pipeline.
 /// </summary>
 /// <remarks>
-///     The query mediator is responsible for routing queries to their appropriate handlers
-///     and orchestrating the query handling pipeline. It ensures that queries are processed
-///     by exactly one handler and provides methods for executing both regular queries that
-///     return a single result and stream queries that return a sequence of results.
-///     In the CQRS pattern, queries represent read operations that retrieve data without
-///     modifying the system state. The query mediator helps maintain separation between
-///     the query issuers and the query handlers.
+///     For each query, the pipeline runs guards, validators, shortcuts, pre-handlers, context loaders, the main
+///     handler, post-handlers, error handlers on unhandled faults, and completion handlers. Each query type must
+///     have exactly one main handler.
 /// </remarks>
+/// <example>
+///     Read an order and stream its lines:
+///     <code>
+///         OrderDetails details = await mediator.QueryAsync(new GetOrderDetails(orderId));
+///         await foreach (OrderLine line in mediator.StreamAsync(new ListOrderLines(orderId)))
+///         {
+///             Console.WriteLine(line.Sku);
+///         }
+///     </code>
+/// </example>
 public interface IQueryMediator
 {
     /// <summary>
-    ///     Asynchronously executes a query and returns the result.
+    ///     Executes <paramref name="query" /> through its registered handler and returns the result.
     /// </summary>
-    /// <typeparam name="TQueryResult">The type of the result returned by the query.</typeparam>
-    /// <param name="query">The query to be executed.</param>
-    /// <param name="queryMediationSettings">
-    ///     Optional settings for query mediation that control aspects such as handler
-    ///     filtering.
-    /// </param>
-    /// <param name="cancellationToken">Cancellation token for the operation that can be used to cancel the query processing.</param>
-    /// <returns>A task representing the asynchronous operation with a result of type <typeparamref name="TQueryResult" />.</returns>
+    /// <typeparam name="TQueryResult">The result type the query handler produces.</typeparam>
+    /// <param name="query">The query to execute.</param>
+    /// <param name="queryMediationSettings">Optional routing, context items, execution identity, and cause settings.</param>
+    /// <param name="cancellationToken">Cancels execution before the handler completes.</param>
+    /// <returns>A task containing the result produced by the handler or an answering shortcut.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="query" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="query" />.</exception>
+    /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the query and no refusal mapper applied.</exception>
+    /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     /// <remarks>
-    ///     This method is used for queries that produce a single result of type <typeparamref name="TQueryResult" />.
-    ///     The query is routed to its appropriate handler based on its type, and the query handling pipeline
-    ///     is executed, including pre-handlers, the main handler, post-handlers, and error handlers if exceptions occur.
-    ///     The result produced by the handler is returned to the caller.
+    ///     The query runs through the full pipeline, including pre-handlers, post-handlers, and error handlers on
+    ///     unhandled faults. Use <see cref="TryQueryAsync{TQueryResult}" /> to branch on a refusal instead of catching
+    ///     <see cref="LiteBusMessageDeniedException" /> or <see cref="LiteBusMessageInvalidException" />.
     /// </remarks>
     Task<TQueryResult> QueryAsync<TQueryResult>(IQuery<TQueryResult> query,
                                                 QueryMediationSettings? queryMediationSettings = null,
                                                 CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Asynchronously streams the results of a query.
+    ///     Streams results for <paramref name="query" /> through its registered stream handler.
     /// </summary>
-    /// <typeparam name="TQueryResult">The type of the results returned by the stream query.</typeparam>
-    /// <param name="query">The stream query to be executed.</param>
-    /// <param name="queryMediationSettings">
-    ///     Optional settings for query mediation that control aspects such as handler
-    ///     filtering.
-    /// </param>
-    /// <param name="cancellationToken">Cancellation token for the operation that can be used to cancel the query processing.</param>
-    /// <returns>An async enumerable of results of type <typeparamref name="TQueryResult" />.</returns>
+    /// <typeparam name="TQueryResult">The element type yielded by the stream handler.</typeparam>
+    /// <param name="query">The stream query to execute.</param>
+    /// <param name="queryMediationSettings">Optional routing, context items, execution identity, and cause settings.</param>
+    /// <param name="cancellationToken">Cancels stream enumeration.</param>
+    /// <returns>A single-enumeration <see cref="IAsyncEnumerable{TQueryResult}" /> that keeps the dispatch scope alive until disposed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered stream handler matches <paramref name="query" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one stream handler matches <paramref name="query" />.</exception>
     /// <remarks>
-    ///     This method is used for stream queries that produce a sequence of results of type
-    ///     <typeparamref name="TQueryResult" />.
-    ///     Stream queries are particularly useful for retrieving large datasets, implementing pagination,
-    ///     or handling real-time data streams.
-    ///     The query is routed to its appropriate handler based on its type, and the query handling pipeline
-    ///     is executed, including pre-handlers, the main handler, post-handlers, and error handlers if exceptions occur.
-    ///     The sequence of results produced by the handler is returned to the caller as an <see cref="IAsyncEnumerable{T}" />,
-    ///     allowing for asynchronous enumeration of the results. The returned stream owns one message dispatch scope and
-    ///     must be enumerated only once. Disposing its enumerator releases scoped handler dependencies. The stream holds
-    ///     its execution and dispatch scopes until it is enumerated to completion or disposed: a stream that is never
-    ///     enumerated, or is abandoned before the first move, keeps the ambient context and every scoped handler until
-    ///     collection.
+    ///     The returned sequence may be enumerated only once; a second <c>GetAsyncEnumerator</c> call throws
+    ///     <see cref="InvalidOperationException" />. The dispatch scope is created lazily on first resolution and
+    ///     disposed when enumeration ends or the enumerator is disposed. A stream that is never enumerated, or is
+    ///     abandoned before the first move, keeps the ambient context and every scoped handler until collection.
     /// </remarks>
     IAsyncEnumerable<TQueryResult> StreamAsync<TQueryResult>(IStreamQuery<TQueryResult> query,
                                                              QueryMediationSettings? queryMediationSettings = null,
                                                              CancellationToken cancellationToken = default);
+
     /// <summary>
-    ///     Asynchronously executes a query and returns how the mediation ended instead of raising a refusal.
+    ///     Executes <paramref name="query" /> and returns how the mediation ended instead of raising a refusal.
     /// </summary>
-    /// <typeparam name="TQueryResult">The type of the result returned by the query.</typeparam>
+    /// <typeparam name="TQueryResult">The result type the query handler produces.</typeparam>
     /// <param name="query">The query to execute.</param>
-    /// <param name="queryMediationSettings">Optional settings for query mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the operation.</param>
-    /// <returns>The outcome and the value, or the reason and code when a decision stopped the pipeline.</returns>
+    /// <param name="queryMediationSettings">Optional routing, context items, execution identity, and cause settings.</param>
+    /// <param name="cancellationToken">Cancels execution before the handler completes.</param>
+    /// <returns>The mediation outcome and the value on success, or the refusal reason and code when a decision stopped the pipeline.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query" /> is <see langword="null" />.</exception>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="query" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="query" />.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     /// <remarks>
-    ///     <para>
-    ///         A read a caller is not permitted to make is a routine ending, and this is the method for a boundary
-    ///         that branches on it rather than catching an exception to produce a 403.
-    ///     </para>
-    ///     <para>
-    ///         A genuine fault still throws, because a database timeout is not something a boundary should branch on.
-    ///     </para>
+    ///     Returns a refusal as a value instead of throwing <see cref="LiteBusMessageDeniedException" /> or
+    ///     <see cref="LiteBusMessageInvalidException" />. Faults still throw; they are not refusals.
     /// </remarks>
     Task<MediationResult<TQueryResult>> TryQueryAsync<TQueryResult>(
         IQuery<TQueryResult> query,
@@ -91,15 +92,16 @@ public interface IQueryMediator
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Asks the pipeline whether a query would be permitted and well-formed, without executing it.
+    ///     Determines whether <paramref name="query" /> would be permitted and well-formed, without executing it.
     /// </summary>
     /// <param name="query">The query to evaluate.</param>
-    /// <param name="queryMediationSettings">Optional settings for query mediation.</param>
-    /// <param name="cancellationToken">Cancellation token for the operation.</param>
+    /// <param name="queryMediationSettings">Optional routing, context items, execution identity, and cause settings.</param>
+    /// <param name="cancellationToken">Cancels evaluation before all decision stages complete.</param>
     /// <returns>The decision the guard and validator stages reached.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     Runs guards and validators only, for the same reason the command form does: a shortcut and a pre-handler act
-    ///     rather than decide, and a caller asking whether a read is permitted must not warm a cache or claim anything.
+    ///     Runs guards and validators only. Shortcuts, pre-handlers, context loaders, main handlers, post-handlers,
+    ///     completion handlers, and audit capture do not run, so nothing is claimed, cached, or acted on.
     /// </remarks>
     Task<MediationDecision> EvaluateAsync(
         IQuery query,

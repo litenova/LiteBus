@@ -8,36 +8,24 @@ namespace LiteBus.Outbox.ImmediateDispatch;
 /// </summary>
 internal static class OutboxImmediateDispatchLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes an immediate dispatch failure event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, string, string, Exception?> ImmediateDispatchFailedMessage =
         LoggerMessage.Define<Guid, string, string>(
             LogLevel.Warning,
             new EventId(2010, nameof(ImmediateDispatchFailed)),
             "Immediate dispatch failed for envelope {MessageId} with contract {ContractName} for handler {Handler}. The envelope was persisted with the processor outcome.");
 
-    /// <summary>
-    ///     The delegate that writes an immediate dispatch timeout event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, string, string, Exception?> ImmediateDispatchTimedOutMessage =
         LoggerMessage.Define<Guid, string, string>(
             LogLevel.Warning,
             new EventId(2011, nameof(ImmediateDispatchTimedOut)),
             "Immediate dispatch timed out for envelope {MessageId} with contract {ContractName} for handler {Handler}. The envelope was released for the outbox processor.");
 
-    /// <summary>
-    ///     The delegate that writes a background immediate dispatch failure event.
-    /// </summary>
     private static readonly Action<ILogger, Exception?> BackgroundDispatchFailedMessage =
         LoggerMessage.Define(
             LogLevel.Warning,
             new EventId(2012, nameof(BackgroundDispatchFailed)),
             "Immediate dispatch in background mode failed. The staged envelopes remain for the outbox processor.");
 
-    /// <summary>
-    ///     The delegate that writes a scheduled immediate dispatch skip event.
-    /// </summary>
     private static readonly Action<ILogger, Guid, string, string, Exception?> ImmediateDispatchScheduledSkippedMessage =
         LoggerMessage.Define<Guid, string, string>(
             LogLevel.Debug,

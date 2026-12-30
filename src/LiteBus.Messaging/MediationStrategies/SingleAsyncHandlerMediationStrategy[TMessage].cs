@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using LiteBus.Messaging.Abstractions;
 using LiteBus.Messaging.Pipeline;
@@ -7,49 +8,37 @@ using LiteBus.Messaging.Pipeline;
 namespace LiteBus.Messaging.MediationStrategies;
 
 /// <summary>
-///     Represents a mediation strategy that processes a message through a single asynchronous handler.
+///     Mediates a message through a single asynchronous handler with no result.
 /// </summary>
-/// <typeparam name="TMessage">The type of message being mediated.</typeparam>
+/// <typeparam name="TMessage">Message type being mediated.</typeparam>
 /// <remarks>
-///     This strategy ensures that only one handler is registered for the message type and then:
-///     1. Executes the pre stages, stopping early when a guard denies, a validator reports the message malformed,
-///     or a shortcut answers or denies.
-///     2. Delegates the message processing to the registered handler.
-///     3. Executes post-handlers, unless the pipeline suppressed them.
-///     4. Offers a fault to the registered refusal classifiers and then to the registered exception translators
-///     before the error handlers; a recognized fault ends the mediation as that refusal instead. A message fault is
-///     recorded as a failure with its fault code and never becomes a refusal.
-///     5. Routes unclassified exceptions to registered error handlers.
-///     6. Reports the outcome to completion handlers, on every path.
-///     A fault the recoverable filter excludes, such as a resolution failure or an idempotency misconfiguration,
+///     Requires exactly one registered main handler for the message type. Runs the pre-stages and stops early when a
+///     guard denies, a validator reports failures, or a shortcut answers or denies. Runs post-handlers unless the
+///     pipeline suppressed them. Offers a fault to refusal classifiers and then exception translators before the error
+///     handlers; a recognized fault ends the mediation as that refusal. A <see cref="MessageFaultException" /> is
+///     recorded as a failure with its fault code and never becomes a refusal. A fault the recoverable filter excludes
 ///     bypasses the error handlers but is still recorded before completion runs, so completion never observes
 ///     <see cref="MediationOutcome.Succeeded" /> for a mediation that threw. When error handlers recover, the outcome
-///     stays <see cref="MediationOutcome.Failed" /> but no exception is recorded, which is what distinguishes a
-///     recovered fault from one that propagated.
+///     stays <see cref="MediationOutcome.Failed" /> and no exception is recorded. Completion handlers run on every path.
 /// </remarks>
 public sealed class SingleAsyncHandlerMediationStrategy<TMessage> : IMessageMediationStrategy<TMessage, Task>
     where TMessage : notnull
 {
     /// <summary>
-    ///     Mediates a message by executing the appropriate handler and orchestrating the handling pipeline.
+    ///     Runs pre-stages, the single main handler, post-handlers, and error and completion stages for the message.
     /// </summary>
-    /// <param name="message">The message to be mediated.</param>
-    /// <param name="messageDependencies">
-    ///     The dependencies required for message handling, including handlers, pre-handlers,
-    ///     post-handlers, and error handlers.
-    /// </param>
-    /// <param name="executionContext">
-    ///     The context in which the mediation is executed, providing access to cancellation tokens,
-    ///     shared data, and other execution-related information.
-    /// </param>
-    /// <returns>A task representing the asynchronous mediation operation.</returns>
-    /// <exception cref="NoHandlerFoundException">Thrown when no handler is found for the message type.</exception>
-    /// <exception cref="MultipleHandlerFoundException">Thrown when more than one handler is found for the message type.</exception>
+    /// <param name="message">Message being mediated.</param>
+    /// <param name="messageDependencies">Resolved pipeline dependencies for the message type, including pre-stage, post, error, and completion handlers.</param>
+    /// <param name="executionContext">Execution context carrying cancellation, identity, and shared mediation data.</param>
+    /// <returns>Completes when mediation finishes, including error recovery.</returns>
+    /// <exception cref="NoHandlerFoundException">No registered handler matches <paramref name="message" />.</exception>
+    /// <exception cref="MultipleHandlerFoundException">More than one main handler matches <paramref name="message" />.</exception>
+    /// <exception cref="LiteBusMessageDeniedException">A guard or shortcut denied the message and no refusal mapper applied.</exception>
+    /// <exception cref="LiteBusMessageInvalidException">A validator reported failures and no refusal mapper applied.</exception>
+    /// <exception cref="MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     /// <remarks>
-    ///     The mediation process includes executing pre-handlers, the main handler, and post-handlers in sequence.
-    ///     If an exception occurs during any stage, the appropriate error handlers are executed.
-    ///     When a decision stops the pipeline, the mediation ends with <see cref="MediationOutcome.Answered" /> or
-    ///     <see cref="MediationOutcome.Denied" /> and the main handler never runs.
+    ///     When a pre-stage decision stops the pipeline, the main handler never runs. Error handlers run only for a
+    ///     recoverable fault that no classifier or translator recognized as a refusal.
     /// </remarks>
     public async Task Mediate(
         TMessage message,
@@ -181,14 +170,33 @@ public sealed class SingleAsyncHandlerMediationStrategy<TMessage> : IMessageMedi
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            // Resolution failures, idempotency misconfiguration, and application-thrown refusals bypass the error
-            // stage, but completion must not observe Succeeded for a mediation that threw. An ending already
-            // recorded, such as a refusal the pre stages decided, keeps what it recorded: only a mediation with no
-            // recorded failure is marked Failed here.
+            // Resolution failures, idempotency misconfiguration, and escaped refusals bypass the error stage, but
+            // completion must not observe Succeeded for a mediation that threw. An ending already recorded, such as
+            // a refusal the pre stages decided, keeps what it recorded. An escaped refusal from a delegated mediation
+            // or from the handler itself records Denied or Invalid so telemetry and completion classify it accurately.
             if (failure is null)
             {
-                outcome = MediationOutcome.Failed;
-                failure = e;
+                if (e is LiteBusMessageDeniedException denied)
+                {
+                    outcome = MediationOutcome.Denied;
+                    reason = denied.Reason ?? denied.Message;
+                    code = denied.Code;
+                    failure = denied;
+                }
+                else if (e is LiteBusMessageInvalidException invalid)
+                {
+                    outcome = MediationOutcome.Invalid;
+                    reason = invalid.Failures.Count > 0
+                        ? string.Join("; ", invalid.Failures.Select(static f => f.ToString()))
+                        : invalid.Message;
+                    code = invalid.Failures.Count == 1 ? invalid.Failures[0].Code : null;
+                    failure = invalid;
+                }
+                else
+                {
+                    outcome = MediationOutcome.Failed;
+                    failure = e;
+                }
             }
 
             throw;

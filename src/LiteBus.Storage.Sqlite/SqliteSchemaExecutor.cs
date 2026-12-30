@@ -10,15 +10,6 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 internal static class SqliteSchemaExecutor
 {
-    /// <summary>
-    ///     Executes one schema SQL batch against an open SQLite connection.
-    /// </summary>
-    /// <param name="connection">The open SQLite connection.</param>
-    /// <param name="transaction">The optional enclosing SQLite transaction.</param>
-    /// <param name="sql">The SQL batch to execute.</param>
-    /// <param name="logger">The schema logger.</param>
-    /// <param name="cancellationToken">A token used to cancel execution.</param>
-    /// <returns>A task that completes when the batch finishes executing.</returns>
     internal static async Task ExecuteScriptAsync(
         SqliteConnection connection,
         SqliteTransaction? transaction,

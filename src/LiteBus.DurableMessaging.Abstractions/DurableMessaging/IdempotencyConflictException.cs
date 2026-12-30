@@ -9,19 +9,21 @@ namespace LiteBus.Messaging.Abstractions.DurableMessaging;
 public sealed class IdempotencyConflictException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyConflictException" /> class.
+    ///     Creates the exception for a duplicate idempotency key or message identifier rejected under strict
+    ///     conflict handling.
     /// </summary>
-    /// <param name="message">The error message that explains the conflict.</param>
+    /// <param name="message">The error message describing the conflicting key or identifier.</param>
     public IdempotencyConflictException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotencyConflictException" /> class.
+    ///     Creates the exception for a duplicate idempotency key or message identifier rejected under strict
+    ///     conflict handling, preserving the conflict-detecting exception as the inner exception.
     /// </summary>
-    /// <param name="message">The error message that explains the conflict.</param>
-    /// <param name="innerException">The exception that caused the conflict detection.</param>
+    /// <param name="message">The error message describing the conflicting key or identifier.</param>
+    /// <param name="innerException">The exception that detected the conflict.</param>
     public IdempotencyConflictException(string message, Exception innerException)
         : base(message, innerException)
     {

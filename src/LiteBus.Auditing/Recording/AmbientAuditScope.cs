@@ -19,14 +19,8 @@ namespace LiteBus.Auditing.Recording;
 /// </remarks>
 internal sealed class AmbientAuditScope : IAuditScope
 {
-    /// <summary>
-    ///     The execution-context item key under which the mutable scope state is stored.
-    /// </summary>
     internal const string ItemKey = "__LiteBus.Audit.Scope";
 
-    /// <summary>
-    ///     Guards the check-then-set in <see cref="GetOrCreate" /> against parallel event handlers.
-    /// </summary>
     private static readonly Lock Gate = new();
 
     /// <inheritdoc />
@@ -75,10 +69,6 @@ internal sealed class AmbientAuditScope : IAuditScope
         return this;
     }
 
-    /// <summary>
-    ///     Reads the scope state recorded for the current mediation, if any.
-    /// </summary>
-    /// <returns>The state, or <see langword="null" /> when nothing was pushed or no mediation is in flight.</returns>
     internal static AuditScopeState? Find()
     {
         var executionContext = AmbientExecutionContext.GetCurrentOrDefault();
@@ -91,11 +81,6 @@ internal sealed class AmbientAuditScope : IAuditScope
         return executionContext.Items.TryGetValue(ItemKey, out var stored) ? stored as AuditScopeState : null;
     }
 
-    /// <summary>
-    ///     Reads the scope state for the current mediation, creating it on first use.
-    /// </summary>
-    /// <returns>The mutable scope state.</returns>
-    /// <exception cref="NoExecutionContextException">Thrown when no mediation is in flight.</exception>
     private static AuditScopeState GetOrCreate()
     {
         var executionContext = AmbientExecutionContext.Current;

@@ -13,13 +13,17 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Commands;
 
 /// <summary>
-///     Builder class for registering command types in the message registry.
+///     Registers command types, contracts, and child modules for the command axis.
 /// </summary>
+/// <example>
+///     Register the order command handler and its persisted contract:
+///     <code><![CDATA[
+///         commands.Register<PlaceOrderCommandHandler>();
+///         commands.Contracts.Register<PlaceOrderCommand>("orders.place", 1);
+///     ]]></code>
+/// </example>
 public sealed class CommandModuleBuilder
 {
-    /// <summary>
-    ///     Command handler contracts accepted by command-specific discovery.
-    /// </summary>
     private static readonly HashSet<Type> HandlerContracts =
     [
         typeof(ICommandHandler<>),
@@ -42,28 +46,16 @@ public sealed class CommandModuleBuilder
         typeof(ICommandCompletionHandler<,>)
     ];
 
-    /// <summary>
-    ///     Deferred contract registrations, applied when the module builds.
-    /// </summary>
     private readonly MessageContractBuilder _contracts = new();
 
-    /// <summary>
-    ///     Command construct types registered one at a time, in call order.
-    /// </summary>
     private readonly List<Type> _types = [];
 
-    /// <summary>
-    ///     Assemblies scanned for command constructs, in call order.
-    /// </summary>
     private readonly List<Assembly> _assemblies = [];
 
-    /// <summary>
-    ///     Child modules declared by feature packages composing through this builder.
-    /// </summary>
     private readonly List<IModule> _childModules = [];
 
     /// <summary>
-    ///     Gets the message contract writer for persisted command contracts.
+    ///     Contract writer for persisted command contracts.
     /// </summary>
     /// <remarks>
     ///     Registrations are collected here and applied to the shared registry when the module builds, because the
@@ -95,7 +87,7 @@ public sealed class CommandModuleBuilder
     ///     Registers the LiteBus in-process idempotency handlers, so a command declaring an idempotency key is applied
     ///     at most once.
     /// </summary>
-    /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
     /// <remarks>
     ///     <para>
     ///         Three handlers, all of which ignore a command that declares no
@@ -135,7 +127,7 @@ public sealed class CommandModuleBuilder
     ///     Registers the application's unit of work, committed once per successful command mediation.
     /// </summary>
     /// <typeparam name="TUnitOfWork">The unit of work implementation, constructed by the container once per mediation scope.</typeparam>
-    /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
     /// <exception cref="LiteBusConfigurationException"><c>UseUnitOfWork</c> was already called on this builder with a different unit of work type.</exception>
     /// <remarks>
     ///     <para>
@@ -197,7 +189,8 @@ public sealed class CommandModuleBuilder
     ///     Registers a command type for the message registry.
     /// </summary>
     /// <typeparam name="T">The command or command handler type to register.</typeparam>
-    /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
+    /// <exception cref="LiteBusNotSupportedException"><typeparamref name="T" /> is not a command construct.</exception>
     public CommandModuleBuilder Register<T>()
     {
         return Register(typeof(T));
@@ -207,7 +200,9 @@ public sealed class CommandModuleBuilder
     ///     Registers a command type for the message registry.
     /// </summary>
     /// <param name="type">The command or command handler type to register.</param>
-    /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type" /> is <see langword="null" />.</exception>
+    /// <exception cref="LiteBusNotSupportedException">The type is not a command construct.</exception>
     public CommandModuleBuilder Register(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -229,8 +224,8 @@ public sealed class CommandModuleBuilder
     ///     Registers all concrete command and command handler types from the specified assembly.
     /// </summary>
     /// <param name="assembly">The assembly from which to register command types.</param>
-    /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="assembly" /> is <see langword="null" />.</exception>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assembly" /> is <see langword="null" />.</exception>
     public CommandModuleBuilder RegisterFromAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -243,7 +238,7 @@ public sealed class CommandModuleBuilder
     ///     Declares a child module owned by the command module.
     /// </summary>
     /// <param name="module">The child module to build alongside the command module.</param>
-    /// <returns>The current <see cref="CommandModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="module" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The seam feature packages compose through, so a capability layered on the command axis is registered inside
@@ -270,6 +265,7 @@ public sealed class CommandModuleBuilder
     ///     Applies deferred contract registrations to the live registry.
     /// </summary>
     /// <param name="registry">The shared message contract registry.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registry" /> is <see langword="null" />.</exception>
     public void ApplyContracts(IMessageContractRegistry registry)
     {
         _contracts.ApplyTo(registry);

@@ -47,4 +47,39 @@ public static class CommandModuleBuilderNestingExtensions
 
         return builder.RegisterChildModule(new ForbidNestedCommandsModule());
     }
+
+    /// <summary>
+    ///     Forbids dispatching more than one independent command commit boundary inside an enclosing non-command
+    ///     mediation scope.
+    /// </summary>
+    /// <param name="builder">The command module builder.</param>
+    /// <returns>The command module builder for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         When a boundary or adapter handler running outside the command axis delegates to an internal command,
+    ///         a single command (or a single <see cref="Abstractions.ICommandBatchMediator" /> batch) keeps one atomic
+    ///         commit. Sending a second standalone command in the same enclosing mediation scope would commit twice
+    ///         and leave partial writes if the second command fails, so this setting denies the second send with
+    ///         <see cref="NestedMediationException" /> before its pipeline starts.
+    ///     </para>
+    ///     <para>
+    ///         Pair this setting with <see cref="ForbidNestedCommands(CommandModuleBuilder)" /> for complete write
+    ///         boundary enforcement. Analyzer LB1036 is its opt-in build-time counterpart.
+    ///     </para>
+    /// </remarks>
+    /// <example>
+    ///     <code><![CDATA[
+    /// registry.AddCommands(commands => commands
+    ///     .RegisterFromAssembly(typeof(PlaceOrderCommand).Assembly)
+    ///     .ForbidNestedCommands()
+    ///     .ForbidMultipleCommandsPerScope());
+    /// ]]></code>
+    /// </example>
+    public static CommandModuleBuilder ForbidMultipleCommandsPerScope(this CommandModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.RegisterChildModule(new ForbidMultipleCommandsPerScopeModule());
+    }
 }

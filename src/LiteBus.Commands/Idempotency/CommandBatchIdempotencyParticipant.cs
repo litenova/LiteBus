@@ -55,9 +55,6 @@ namespace LiteBus.Commands.Idempotency;
 /// </remarks>
 internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticipant
 {
-    /// <summary>
-    ///     The delays before the first, second and third retry of a post-commit completion.
-    /// </summary>
     private static readonly TimeSpan[] PostCommitRetryDelays =
     [
         TimeSpan.FromMilliseconds(50),
@@ -65,39 +62,16 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
         TimeSpan.FromMilliseconds(200)
     ];
 
-    /// <summary>
-    ///     Tells whether the scope belongs to a command batch.
-    /// </summary>
     private readonly CommandBatchContext _batchContext;
 
-    /// <summary>
-    ///     Records post-commit work that failed without failing the batch, such as a completion that kept failing
-    ///     after its retries.
-    /// </summary>
     private readonly ILogger<CommandBatchIdempotencyParticipant> _logger;
 
-    /// <summary>
-    ///     The settlements the batch's commands deferred, in the order their completion handlers ran.
-    /// </summary>
     private readonly List<PendingIdempotencySettlement> _pending = [];
 
-    /// <summary>
-    ///     Remembers which keys have been applied.
-    /// </summary>
     private readonly IIdempotencyStore _store;
 
-    /// <summary>
-    ///     Supplies the delay between post-commit completion retries.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandBatchIdempotencyParticipant" /> class.
-    /// </summary>
-    /// <param name="store">Remembers which keys have been applied.</param>
-    /// <param name="batchContext">Tells whether the scope belongs to a command batch.</param>
-    /// <param name="timeProvider">Supplies the delay between post-commit completion retries, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
-    /// <param name="logger">Records post-commit work that failed without failing the batch, or <see langword="null" /> to discard it.</param>
     public CommandBatchIdempotencyParticipant(
         IIdempotencyStore store,
         CommandBatchContext batchContext,
@@ -113,9 +87,6 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
         _logger = logger ?? NullLogger<CommandBatchIdempotencyParticipant>.Instance;
     }
 
-    /// <summary>
-    ///     Gets a value indicating whether the scope belongs to a command batch.
-    /// </summary>
     public bool IsActive => _batchContext.IsActive;
 
     /// <summary>
@@ -243,13 +214,6 @@ internal sealed class CommandBatchIdempotencyParticipant : ICommandBatchParticip
             settlement.Claimed.Value);
     }
 
-    /// <summary>
-    ///     Executes a post-commit store settlement action, retrying a failure three times before logging it.
-    /// </summary>
-    /// <param name="settleAsync">The store settlement delegate to invoke.</param>
-    /// <param name="logFailure">The logger callback invoked when all retry attempts fail.</param>
-    /// <param name="key">The idempotency key being settled.</param>
-    /// <returns>A task representing the asynchronous settlement.</returns>
     private async Task SettleWithRetryAsync(
         Func<Task> settleAsync,
         Action<ILogger, string, Exception> logFailure,

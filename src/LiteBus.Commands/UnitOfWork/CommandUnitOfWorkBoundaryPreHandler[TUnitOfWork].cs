@@ -38,22 +38,10 @@ namespace LiteBus.Commands.UnitOfWork;
 internal sealed class CommandUnitOfWorkBoundaryPreHandler<TUnitOfWork> : ICommandPreHandler
     where TUnitOfWork : class, IUnitOfWork
 {
-    /// <summary>
-    ///     Tells whether the mediation scope belongs to a command batch, or <see langword="null" /> when the handler
-    ///     was built without a batch context.
-    /// </summary>
     private readonly CommandBatchContext? _batchContext;
 
-    /// <summary>
-    ///     The unit of work whose transaction is opened before the command is handled.
-    /// </summary>
     private readonly TUnitOfWork _unitOfWork;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandUnitOfWorkBoundaryPreHandler{TUnitOfWork}" /> class.
-    /// </summary>
-    /// <param name="unitOfWork">The unit of work whose transaction is opened before the command is handled.</param>
-    /// <param name="batchContext">Tells whether the mediation scope belongs to a command batch, or <see langword="null" /> for a single mediation.</param>
     public CommandUnitOfWorkBoundaryPreHandler(TUnitOfWork unitOfWork, CommandBatchContext? batchContext = null)
     {
         ArgumentNullException.ThrowIfNull(unitOfWork);

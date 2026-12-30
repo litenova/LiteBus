@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>ASP.NET Core integration for LiteBus: operator management endpoints, execution identity, Idempotency-Key filter, and RFC 9457 Problem Details.</Description>
         <RootNamespace>LiteBus.Extensions.AspNetCore</RootNamespace>
     </PropertyGroup>
 

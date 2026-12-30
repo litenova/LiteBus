@@ -3,7 +3,7 @@ using System;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents the denial of a message by a guard or a shortcut, raised when no refusal mapper supplies a value for the caller.
+///     Thrown when a guard or shortcut denies a message and no refusal mapper supplies a value for the caller.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,7 +21,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class LiteBusMessageDeniedException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageDeniedException" /> class.
+    ///     Creates the exception for a message a guard or shortcut denied.
     /// </summary>
     /// <param name="messageType">The type of the message that was denied.</param>
     /// <param name="reason">The reason the guard or shortcut gave for denying the message.</param>
@@ -39,8 +39,7 @@ public sealed class LiteBusMessageDeniedException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageDeniedException" /> class for a fault a
-    ///     classifier recognized as a denial, keeping the fault as the inner exception.
+    ///     Creates the exception for a fault a classifier recognized as a denial, keeping the fault as the inner exception.
     /// </summary>
     /// <param name="messageType">The type of the message that was denied.</param>
     /// <param name="reason">The reason the classifier gave for denying the message.</param>
@@ -56,7 +55,7 @@ public sealed class LiteBusMessageDeniedException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageDeniedException" /> class with a default message.
+    ///     Creates the exception with the default denial message.
     /// </summary>
     public LiteBusMessageDeniedException()
         : base("Mediation was denied.")
@@ -64,7 +63,7 @@ public sealed class LiteBusMessageDeniedException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageDeniedException" /> class with the given message.
+    ///     Creates the exception with a message that describes the denial.
     /// </summary>
     /// <param name="message">The message that describes the denial.</param>
     public LiteBusMessageDeniedException(string message)
@@ -73,8 +72,7 @@ public sealed class LiteBusMessageDeniedException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusMessageDeniedException" /> class with the given message and
-    ///     inner exception.
+    ///     Creates the exception with a denial message and the causing exception.
     /// </summary>
     /// <param name="message">The message that describes the denial.</param>
     /// <param name="innerException">The exception that caused the denial.</param>
@@ -86,16 +84,26 @@ public sealed class LiteBusMessageDeniedException : Exception
     /// <summary>
     ///     Gets the type of the message that was refused, when the denial came from a guard or a shortcut.
     /// </summary>
+    /// <value>
+    ///     The denied message type, or <see langword="null" /> when the exception was created with a plain message.
+    /// </value>
     public Type? MessageType { get; }
 
     /// <summary>
     ///     Gets the reason the guard or shortcut gave for refusing the message.
     /// </summary>
+    /// <value>
+    ///     The reason given for the denial, or <see langword="null" /> when the exception was created with a
+    ///     plain message.
+    /// </value>
     public string? Reason { get; }
 
     /// <summary>
     ///     Gets the code the guard or shortcut supplied, when it supplied one.
     /// </summary>
+    /// <value>
+    ///     The code supplied with the denial, or <see langword="null" /> when none was supplied.
+    /// </value>
     public string? Code { get; }
 
     /// <summary>

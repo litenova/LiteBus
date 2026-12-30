@@ -6,39 +6,54 @@ namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 /// <summary>
 ///     Configures the Entity Framework Core outbox storage module.
 /// </summary>
+/// <example>
+///     Configure EF Core outbox storage for an application context with transactional enqueue:
+///     <code>
+///         liteBus.AddOutbox(outbox =&gt; outbox.UseEntityFrameworkCoreStorage(builder =&gt;
+///             builder.UseDbContext&lt;OrderingDbContext&gt;().EnableSaveChangesInterceptor()));
+///     </code>
+/// </example>
 public sealed class EfCoreOutboxStorageModuleBuilder
 {
     /// <summary>
-    ///     Gets the database context type that implements <see cref="IOutboxDbContext" />.
+    ///     Application database context type that implements <see cref="IOutboxDbContext" />.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> until <see cref="UseDbContext{TContext}" /> is called. The module fails to build
+    ///     when no context type was configured.
+    /// </value>
     public Type? DbContextType { get; private set; }
 
     /// <summary>
-    ///     Gets the Entity Framework Core store options.
+    ///     Entity Framework Core store options applied by the outbox store.
     /// </summary>
+    /// <value>
+    ///     Default is a new <see cref="EntityFrameworkCoreOutboxStoreOptions" /> instance. Replace it through
+    ///     <see cref="UseOptions" />.
+    /// </value>
     public EntityFrameworkCoreOutboxStoreOptions Options { get; private set; } = new();
 
     /// <summary>
-    ///     Gets a value indicating whether <see cref="LiteBusOutboxSaveChangesInterceptor" /> is registered in dependency
-    ///     injection.
+    ///     <see langword="true" /> when <see cref="EnableSaveChangesInterceptor" /> was called, so the module
+    ///     registers <see cref="LiteBusOutboxSaveChangesInterceptor" /> in dependency injection during <c>Build</c>.
     /// </summary>
     public bool RegisterSaveChangesInterceptor { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether <see cref="DomainEvents.EfCoreDomainEventHarvester{TContext}" /> is registered
-    ///     in dependency injection.
+    ///     <see langword="true" /> when <see cref="HarvestDomainEvents" /> was called, so the module registers
+    ///     <see cref="DomainEvents.EfCoreDomainEventHarvester{TContext}" /> in dependency injection during
+    ///     <c>Build</c>.
     /// </summary>
     public bool RegisterDomainEventHarvester { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether <see cref="EnforceTransactionalSetup" /> was called and Build() must fail when the
-    ///     save-changes interceptor is not enabled.
+    ///     <see langword="true" /> when <see cref="EnforceTransactionalSetup" /> was called, so the module fails to
+    ///     build when the save-changes interceptor is not enabled.
     /// </summary>
     public bool RequireTransactionalSetup { get; private set; }
 
     /// <summary>
-    ///     Requires <see cref="EnableSaveChangesInterceptor" /> to be called before the module builds; otherwise Build()
-    ///     throws <see cref="LiteBus.Runtime.Abstractions.Exceptions.LiteBusConfigurationException" />.
+    ///     Requires <see cref="EnableSaveChangesInterceptor" /> before the module builds.
     /// </summary>
     /// <returns>The current builder.</returns>
     public EfCoreOutboxStorageModuleBuilder EnforceTransactionalSetup()
@@ -84,7 +99,9 @@ public sealed class EfCoreOutboxStorageModuleBuilder
     /// <summary>
     ///     Configures the application database context type used by the outbox store.
     /// </summary>
-    /// <typeparam name="TContext">The database context type.</typeparam>
+    /// <typeparam name="TContext">
+    ///     The application database context type that implements <see cref="IOutboxDbContext" />.
+    /// </typeparam>
     /// <returns>The current builder.</returns>
     /// <remarks>
     ///     Register <see cref="IDbContextFactory{TContext}" /> with the application container. The outbox store creates and
@@ -100,8 +117,9 @@ public sealed class EfCoreOutboxStorageModuleBuilder
     /// <summary>
     ///     Replaces the Entity Framework Core store options.
     /// </summary>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">The store options that replace the current options.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public EfCoreOutboxStorageModuleBuilder UseOptions(EntityFrameworkCoreOutboxStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

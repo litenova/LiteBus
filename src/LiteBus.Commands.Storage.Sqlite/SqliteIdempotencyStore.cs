@@ -7,8 +7,8 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Commands.Storage.Sqlite;
 
 /// <summary>
-///     SQLite-backed idempotency store that commits each claim and settlement on its own <c>BEGIN IMMEDIATE</c>
-///     connection, separately from the application's unit of work.
+///     Commits each idempotency claim and settlement on its own <c>BEGIN IMMEDIATE</c> connection, separately from
+///     the application unit of work.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -31,32 +31,22 @@ namespace LiteBus.Commands.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteIdempotencyStore : ISeparatelyCommittedIdempotencyStore
 {
-    /// <summary>
-    ///     The SQLite connection factory used to execute <c>BEGIN IMMEDIATE</c> claim and settlement transactions.
-    /// </summary>
     private readonly SqliteConnectionFactory _connectionFactory;
 
-    /// <summary>
-    ///     The quoted idempotency keys table name built from options at construction time.
-    /// </summary>
     private readonly string _tableName;
 
-    /// <summary>
-    ///     How long an unsettled claim blocks its key before a new caller takes it over.
-    /// </summary>
     private readonly TimeSpan _claimTimeout;
 
-    /// <summary>
-    ///     The clock used to stamp claims and evaluate claim timeouts.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteIdempotencyStore" /> class.
+    ///     Creates an idempotency store that commits each claim and settlement on its own <c>BEGIN IMMEDIATE</c>
+    ///     connection, in the table named by the options.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The optional idempotency store options.</param>
+    /// <param name="connectionFactory">The factory that opens SQLite writes for claims and settlements.</param>
+    /// <param name="options">The optional idempotency store options, or <see langword="null" /> for defaults.</param>
     /// <param name="timeProvider">The optional clock used for claim timestamps and expiration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="options" /> carries a non-positive claim timeout.</exception>
     public SqliteIdempotencyStore(
         SqliteConnectionFactory connectionFactory,

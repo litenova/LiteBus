@@ -3,14 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a handler that processes events of type <typeparamref name="TEvent" />.
+///     Handles events of type <typeparamref name="TEvent" />.
 /// </summary>
-/// <typeparam name="TEvent">The type of event to handle.</typeparam>
+/// <typeparam name="TEvent">The event type this handler processes.</typeparam>
 /// <remarks>
-///     Event handlers implement the business logic that should execute in response to a specific event.
-///     Unlike command handlers, multiple event handlers can subscribe to the same event type, allowing
-///     for various parts of the system to react independently to the same event. Event handlers typically
-///     execute asynchronously and can perform operations such as updating projections, notifying external
-///     systems, or triggering additional workflows.
+///     Several handlers can subscribe to the same event type; each runs independently, in priority order and then
+///     registration order. Typical reactions update a projection, notify an external system, or start further work.
 /// </remarks>
 public interface IEventHandler<in TEvent> : IAsyncMessageHandler<TEvent> where TEvent : notnull;

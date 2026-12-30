@@ -9,7 +9,7 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class ExecutionIdentityOptions
 {
     /// <summary>
-    ///     Gets or sets the claim types that carry the tenant identifier, in the order they are tried.
+    ///     Claim types that carry the tenant identifier, in the order they are tried.
     /// </summary>
     /// <value>
     ///     The ordered claim types. The default is a single <c>tenant_id</c> entry. The provider reads the first

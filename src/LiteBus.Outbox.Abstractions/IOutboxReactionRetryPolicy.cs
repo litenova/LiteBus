@@ -8,8 +8,8 @@ namespace LiteBus.Outbox.Abstractions;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This is the port a lost storage race retries through. The dispatcher consults it only after a handler
-///         failure the shared conflict classification recognizes, on both delivery paths: the background processor
+///         The dispatcher consults this policy only after a handler failure the shared conflict classification
+///         recognizes, on both delivery paths: the background processor
 ///         pass and immediate dispatch after the commit. The decision is made per failure with the live failure,
 ///         attempt numbers, identity, clock, and dispatch scope, so one policy serves reactions whose backoff varies
 ///         by tenant, contract, or time of day, and a changed setting applies without rebuilding the composition.
@@ -27,6 +27,7 @@ namespace LiteBus.Outbox.Abstractions;
 ///     </para>
 /// </remarks>
 /// <example>
+///     Publish a failed reaction again after a tenant-dependent delay:
 ///     <code><![CDATA[
 /// public sealed class TenantReactionRetryPolicy : IOutboxReactionRetryPolicy
 /// {
@@ -49,8 +50,9 @@ public interface IOutboxReactionRetryPolicy
     ///     Decides whether the failed reaction publishes again.
     /// </summary>
     /// <param name="context">The failed attempt and the delivery it belongs to.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the dispatch operation.</param>
+    /// <param name="cancellationToken">Cancels the retry decision before it returns.</param>
     /// <returns>The retry decision for this evaluation.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
     ValueTask<OutboxReactionRetryDecision> DecideAsync(
         OutboxReactionRetryContext context,
         CancellationToken cancellationToken);

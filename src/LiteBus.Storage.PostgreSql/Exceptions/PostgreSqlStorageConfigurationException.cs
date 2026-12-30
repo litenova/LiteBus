@@ -8,19 +8,20 @@ namespace LiteBus.Storage.PostgreSql.Exceptions;
 public sealed class PostgreSqlStorageConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlStorageConfigurationException" /> class.
+    ///     Creates a <see cref="PostgreSqlStorageConfigurationException" /> with <paramref name="message" />.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The configuration error message.</param>
     public PostgreSqlStorageConfigurationException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlStorageConfigurationException" /> class.
+    ///     Creates a <see cref="PostgreSqlStorageConfigurationException" /> with <paramref name="message" />
+    ///     wrapping <paramref name="innerException" />.
     /// </summary>
-    /// <param name="message">The error message.</param>
-    /// <param name="innerException">The exception that caused this error.</param>
+    /// <param name="message">The configuration error message.</param>
+    /// <param name="innerException">The exception that caused this configuration error.</param>
     public PostgreSqlStorageConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

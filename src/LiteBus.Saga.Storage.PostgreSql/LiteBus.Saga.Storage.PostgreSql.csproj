@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>PostgreSQL persistence adapter for LiteBus saga state.</Description>
     </PropertyGroup>
 
     <ItemGroup>

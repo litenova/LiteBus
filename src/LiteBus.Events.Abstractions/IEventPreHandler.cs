@@ -3,12 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Events.Abstractions;
 
 /// <summary>
-///     Represents a pre-handler that executes before any event is processed.
+///     Runs before the handlers for an event.
 /// </summary>
 /// <remarks>
-///     Event pre-handlers run before events are dispatched to their respective handlers.
-///     They can be used for cross-cutting concerns such as logging, validation, enrichment,
-///     or security checks that should be applied to all events. Multiple pre-handlers can be
-///     registered in the application and they will all execute before each event is handled.
+///     Runs after guards, validators, and shortcuts have allowed the event, and before the main handlers. It cannot
+///     stop the broadcast by returning; throwing faults the publication and routes to error handlers. Use it for
+///     enrichment, tracing, or opening a unit of work. Several pre-handlers can be registered and all of them run.
 /// </remarks>
 public interface IEventPreHandler : IMessagePreHandler<IEvent>;

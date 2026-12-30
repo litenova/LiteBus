@@ -18,51 +18,22 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal sealed class MessageTypeCollector
 {
-    /// <summary>
-    ///     The marker interface metadata names for the collected message kind.
-    /// </summary>
     private readonly string[] _markerMetadataNames;
 
-    /// <summary>
-    ///     The main handler interface metadata names for the collected message kind.
-    /// </summary>
     private readonly string[] _handlerMetadataNames;
 
-    /// <summary>
-    ///     The message types already added from source symbols.
-    /// </summary>
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processedMessages = new(SymbolEqualityComparer.Default);
 
-    /// <summary>
-    ///     The source handler types already inspected.
-    /// </summary>
     private readonly ConcurrentDictionary<INamedTypeSymbol, byte> _processedHandlers = new(SymbolEqualityComparer.Default);
 
-    /// <summary>
-    ///     The message type registrations gathered from source types.
-    /// </summary>
     private readonly ConcurrentBag<MessageTypeRegistration> _sourceMessages = new();
 
-    /// <summary>
-    ///     The open generic main handlers gathered from source types.
-    /// </summary>
     private readonly ConcurrentBag<INamedTypeSymbol> _sourceOpenGenericHandlers = new();
 
-    /// <summary>
-    ///     The per-compilation type cache.
-    /// </summary>
     private readonly LiteBusTypeCache _typeCache;
 
-    /// <summary>
-    ///     The message kind being collected.
-    /// </summary>
     private readonly MessageKind _kind;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageTypeCollector" /> class.
-    /// </summary>
-    /// <param name="typeCache">The per-compilation type cache.</param>
-    /// <param name="kind">The message kind to collect.</param>
     internal MessageTypeCollector(LiteBusTypeCache typeCache, MessageKind kind)
     {
         _typeCache = typeCache;
@@ -112,12 +83,6 @@ internal sealed class MessageTypeCollector
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Gets all open generic main handlers: gathered source facts in discovery order, then referenced assemblies
-    ///     from the shared compilation-end index.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>All discovered open generic main handler type definitions.</returns>
     internal ImmutableArray<INamedTypeSymbol> ToOpenGenericMainHandlers(CancellationToken cancellationToken = default)
     {
         var order = _typeCache.CompilationCache.GetSyntaxTreeOrder();
@@ -139,10 +104,6 @@ internal sealed class MessageTypeCollector
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Adds a message type registration when the symbol matches the collected kind.
-    /// </summary>
-    /// <param name="symbol">The candidate type symbol.</param>
     private void TryAddMessage(INamedTypeSymbol symbol)
     {
         if (!MessageAnalysis.IsAnalyzableMessageType(symbol) ||
@@ -172,10 +133,6 @@ internal sealed class MessageTypeCollector
         _sourceMessages.Add(new MessageTypeRegistration(symbol, location));
     }
 
-    /// <summary>
-    ///     Adds an open generic main handler when the symbol matches the collected kind.
-    /// </summary>
-    /// <param name="symbol">The candidate handler type symbol.</param>
     private void TryAddOpenGenericHandler(INamedTypeSymbol symbol)
     {
         if (!HandlerAnalysis.IsGenericTypeDefinition(symbol) ||
@@ -191,11 +148,6 @@ internal sealed class MessageTypeCollector
         }
     }
 
-    /// <summary>
-    ///     Gets the first source location of a type symbol for ordering.
-    /// </summary>
-    /// <param name="symbol">The type symbol.</param>
-    /// <returns>The first in-source location, the first location, or <see cref="Location.None" />.</returns>
     private static Location GetSymbolLocation(INamedTypeSymbol symbol)
     {
         return symbol.Locations.FirstOrDefault(locationCandidate => locationCandidate.IsInSource) ??

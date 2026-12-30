@@ -33,9 +33,6 @@ namespace LiteBus.Auditing.Storage.Marten;
 /// </remarks>
 public sealed class MartenAuditRecordCanonicalizer : IAuditCanonicalizer<MartenAuditRecord>
 {
-    /// <summary>
-    ///     The prefix that carries one entry of <see cref="MartenAuditRecord.Properties" /> in the canonical form.
-    /// </summary>
     private const string PropertyKeyPrefix = "property:";
 
     /// <inheritdoc />

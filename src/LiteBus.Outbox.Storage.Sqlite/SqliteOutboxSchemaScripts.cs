@@ -12,14 +12,8 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </summary>
 internal static class SqliteOutboxSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds outbox schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteOutboxSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by outbox schema version 1.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
         "message_id",
@@ -49,17 +43,11 @@ internal static class SqliteOutboxSchemaScripts
         "lease_generation"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each outbox schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns
     ];
 
-    /// <summary>
-    ///     The database column types required by the current outbox schema.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -67,9 +55,6 @@ internal static class SqliteOutboxSchemaScripts
             ["lease_generation"] = "BIGINT"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the outbox SQLite package.
-    /// </summary>
     internal static IReadOnlyList<SqliteSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -80,9 +65,6 @@ internal static class SqliteOutboxSchemaScripts
             "Ensures the current outbox indexes exist.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition consumed by shared SQLite schema bootstrap helpers.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition Definition { get; } = new()
     {
         Component = SqliteSchemaComponents.Outbox,
@@ -96,11 +78,6 @@ internal static class SqliteOutboxSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current outbox schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(ISqliteStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -112,11 +89,6 @@ internal static class SqliteOutboxSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Builds the baseline outbox create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -125,11 +97,6 @@ internal static class SqliteOutboxSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current outbox indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -138,11 +105,6 @@ internal static class SqliteOutboxSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current outbox schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(ISqliteStoreTableOptions options)
     {
         return
@@ -153,11 +115,6 @@ internal static class SqliteOutboxSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by outbox SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(ISqliteStoreTableOptions options)
     {
         var tokens = SqliteSchemaSqlTokens.ForStoreTable(options);

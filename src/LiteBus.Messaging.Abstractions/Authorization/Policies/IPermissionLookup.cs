@@ -40,7 +40,7 @@ public interface IPermissionLookup
     /// <param name="identity">Who the mediation runs for: the calling principal and the tenant the work belongs to.</param>
     /// <param name="permission">The permission the policy requires, in the application's own vocabulary.</param>
     /// <param name="context">The message, identity, services, and handled instant the evaluation reads.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the permission lookup before it completes.</param>
     /// <returns><see langword="true" /> when the identity holds the permission.</returns>
     ValueTask<bool> HasPermissionAsync(
         ExecutionIdentity identity,

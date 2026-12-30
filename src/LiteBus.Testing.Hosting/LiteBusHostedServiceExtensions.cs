@@ -253,19 +253,8 @@ public static class LiteBusHostedServiceExtensions
         }
     }
 
-    /// <summary>
-    ///     The longest slice the idle wait blocks on one pass notification before re-reading the store.
-    /// </summary>
     private static readonly TimeSpan PollSliceInterval = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>
-    ///     Counts pending, publishing, and failed rows that block idleness at the given instant.
-    /// </summary>
-    /// <param name="manager">The outbox manager used to read stored rows.</param>
-    /// <param name="ignoreFutureVisible">Whether future-visible waiting rows count as idle.</param>
-    /// <param name="now">The instant used to decide whether a row is visible yet.</param>
-    /// <param name="cancellationToken">A token that cancels the query.</param>
-    /// <returns>The number of rows that block idleness.</returns>
     private static async Task<int> CountBlockingMessagesAsync(
         IOutboxManager manager,
         bool ignoreFutureVisible,
@@ -311,15 +300,6 @@ public static class LiteBusHostedServiceExtensions
         }
     }
 
-    /// <summary>
-    ///     Determines whether one stored row blocks idleness.
-    /// </summary>
-    /// <param name="row">The stored outbox row.</param>
-    /// <param name="ignoreFutureVisible">Whether future-visible waiting rows count as idle.</param>
-    /// <param name="now">The instant used to decide whether the row is visible yet.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the row blocks idleness; otherwise <see langword="false" />.
-    /// </returns>
     private static bool IsBlocking(OutboxEnvelope row, bool ignoreFutureVisible, DateTimeOffset now)
     {
         if (row.Status == OutboxStatus.Publishing)
@@ -330,15 +310,6 @@ public static class LiteBusHostedServiceExtensions
         return row.VisibleAfter is null || row.VisibleAfter.Value <= now || !ignoreFutureVisible;
     }
 
-    /// <summary>
-    ///     Waits for the next processor pass, or polls once when no processor loop is running.
-    /// </summary>
-    /// <param name="control">
-    ///     The processor control, or <see langword="null" /> when no processor loop is registered.
-    /// </param>
-    /// <param name="afterPassCount">The completed pass count observed before the store check.</param>
-    /// <param name="cancellationToken">A token that cancels waiting.</param>
-    /// <returns>A task that completes when a pass completed or the poll slice elapsed.</returns>
     private static async Task WaitForPassOrPollAsync(
         OutboxProcessorControl? control,
         long afterPassCount,
@@ -364,14 +335,6 @@ public static class LiteBusHostedServiceExtensions
         }
     }
 
-    /// <summary>
-    ///     Determines whether one service descriptor is a LiteBus <see cref="IHostedService" /> registration.
-    /// </summary>
-    /// <param name="descriptor">The descriptor to inspect.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the descriptor belongs to a LiteBus assembly; otherwise
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool IsLiteBusHostedService(ServiceDescriptor descriptor)
     {
         if (descriptor.ServiceType != typeof(IHostedService))

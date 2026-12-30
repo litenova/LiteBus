@@ -25,20 +25,10 @@ namespace LiteBus.Messaging.Abstractions;
 /// </remarks>
 public readonly struct Validity : IEquatable<Validity>
 {
-    /// <summary>
-    ///     The empty list returned for a well-formed message, shared so reading it allocates nothing.
-    /// </summary>
     private static readonly IReadOnlyList<ValidationFailure> NoFailures = [];
 
-    /// <summary>
-    ///     The failures the validator reported, or null when it reported none.
-    /// </summary>
     private readonly IReadOnlyList<ValidationFailure>? _failures;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="Validity" /> struct.
-    /// </summary>
-    /// <param name="failures">The failures the validator found, or <see langword="null" /> when it found none.</param>
     private Validity(IReadOnlyList<ValidationFailure>? failures)
     {
         _failures = failures;

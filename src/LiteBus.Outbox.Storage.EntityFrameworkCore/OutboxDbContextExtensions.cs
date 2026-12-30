@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Provides <see cref="DbContext" /> registration helpers for LiteBus outbox transaction integration.
+///     Attaches the LiteBus outbox interceptor to a <see cref="DbContext" /> options builder for transactional
+///     outbox enqueue.
 /// </summary>
 public static class OutboxDbContextExtensions
 {
@@ -14,6 +15,7 @@ public static class OutboxDbContextExtensions
     /// <param name="optionsBuilder">The options builder used to configure a database context.</param>
     /// <param name="interceptor">The interceptor that flushes queued outbox envelopes during <c>SaveChanges</c>.</param>
     /// <returns>The same options builder for call chaining.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public static DbContextOptionsBuilder AddLiteBusOutboxInterceptor(
         this DbContextOptionsBuilder optionsBuilder,
         LiteBusOutboxSaveChangesInterceptor interceptor)
@@ -32,6 +34,7 @@ public static class OutboxDbContextExtensions
     /// <param name="optionsBuilder">The typed options builder used to configure a database context.</param>
     /// <param name="interceptor">The interceptor that flushes queued outbox envelopes during <c>SaveChanges</c>.</param>
     /// <returns>The same options builder for call chaining.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public static DbContextOptionsBuilder<TContext> AddLiteBusOutboxInterceptor<TContext>(
         this DbContextOptionsBuilder<TContext> optionsBuilder,
         LiteBusOutboxSaveChangesInterceptor interceptor)

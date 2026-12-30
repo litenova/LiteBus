@@ -3,14 +3,14 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a pre-handler that answers a command that produces a result, so its handler never runs.
+///     Answers <typeparamref name="TCommand" /> before its handler runs, supplying the result.
 /// </summary>
-/// <typeparam name="TCommand">The specific command type this shortcut runs for.</typeparam>
-/// <typeparam name="TCommandResult">The result type of the command, which the answer is typed over.</typeparam>
+/// <typeparam name="TCommand">The command type this shortcut runs for.</typeparam>
+/// <typeparam name="TCommandResult">The result type the answer supplies.</typeparam>
 /// <remarks>
-///     Because the handler never runs, the shortcut supplies the result the caller receives through
-///     <see cref="Shortcut{TCommandResult}.Answer" />, and the compiler checks it. Returning the result an earlier
-///     execution already produced is the usual case.
+///     The handler never runs when the shortcut answers, so the shortcut supplies the result through
+///     <see cref="Shortcut{TCommandResult}.Answer" />. Returning the result an earlier execution produced, such
+///     as an idempotent repeat, is the usual case. Denial belongs to the guard, which runs first.
 /// </remarks>
 public interface ICommandShortcut<in TCommand, TCommandResult> : IMessageShortcut<TCommand, TCommandResult>
     where TCommand : ICommand<TCommandResult>;

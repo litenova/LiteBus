@@ -8,9 +8,10 @@ namespace LiteBus.Transport.Amqp.Exceptions;
 public sealed class AmqpTransportConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpTransportConfigurationException" /> class.
+    ///     Creates an exception for invalid AMQP transport configuration or lifecycle state.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">Description of the invalid configuration or lifecycle state.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     public AmqpTransportConfigurationException(string message)
         : base(message)
     {

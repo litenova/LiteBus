@@ -8,9 +8,9 @@ namespace LiteBus.Inbox.Abstractions;
 public sealed class InboxManagementException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxManagementException" /> class.
+    ///     Creates the exception for a rejected inbox management operation.
     /// </summary>
-    /// <param name="message">The error message that explains why the operation was rejected.</param>
+    /// <param name="message">The error message explaining why the management operation was rejected.</param>
     public InboxManagementException(string message)
         : base(message)
     {

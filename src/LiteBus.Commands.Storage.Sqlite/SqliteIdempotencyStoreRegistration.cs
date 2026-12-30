@@ -9,10 +9,14 @@ namespace LiteBus.Commands.Storage.Sqlite;
 public sealed class SqliteIdempotencyStoreRegistration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteIdempotencyStoreRegistration" /> class.
+    ///     Creates a registration that carries the SQLite connection factory and idempotency options to schema startup
+    ///     tasks and diagnostic probes.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The idempotency store options.</param>
+    /// <param name="connectionFactory">The factory that opens connections for the idempotency table.</param>
+    /// <param name="options">The idempotency store options, including the table name and claim timeout.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public SqliteIdempotencyStoreRegistration(SqliteConnectionFactory connectionFactory, SqliteIdempotencyStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
@@ -22,12 +26,12 @@ public sealed class SqliteIdempotencyStoreRegistration
     }
 
     /// <summary>
-    ///     Gets the SQLite connection factory.
+    ///     Gets the SQLite connection factory that opens connections for the idempotency table.
     /// </summary>
     public SqliteConnectionFactory ConnectionFactory { get; }
 
     /// <summary>
-    ///     Gets the idempotency store options.
+    ///     Gets the idempotency store options, including the table name and claim timeout.
     /// </summary>
     public SqliteIdempotencyStoreOptions Options { get; }
 }

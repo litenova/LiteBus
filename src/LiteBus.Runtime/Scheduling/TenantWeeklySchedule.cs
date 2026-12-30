@@ -10,29 +10,12 @@ namespace LiteBus.Runtime.Scheduling;
 /// </summary>
 internal sealed class TenantWeeklySchedule : ITenantSchedule
 {
-    /// <summary>
-    ///     The weekday each occurrence fires on.
-    /// </summary>
     private readonly DayOfWeek _day;
 
-    /// <summary>
-    ///     The local time each occurrence fires at.
-    /// </summary>
     private readonly TimeOnly _time;
 
-    /// <summary>
-    ///     Resolves the zone one tenant's local time is read in.
-    /// </summary>
     private readonly Func<string, CancellationToken, ValueTask<TimeZoneInfo?>> _zoneOf;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="TenantWeeklySchedule" /> class.
-    /// </summary>
-    /// <param name="day">The weekday each occurrence fires on.</param>
-    /// <param name="time">The local time each occurrence fires at.</param>
-    /// <param name="zoneOf">Resolves the zone one tenant's local time is read in.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="day" /> is not a defined weekday.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="zoneOf" /> is <see langword="null" />.</exception>
     public TenantWeeklySchedule(
         DayOfWeek day,
         TimeOnly time,

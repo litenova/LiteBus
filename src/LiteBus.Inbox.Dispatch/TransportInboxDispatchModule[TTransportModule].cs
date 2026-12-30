@@ -5,7 +5,7 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Inbox.Dispatch;
 
 /// <summary>
-///     Registers <see cref="TransportInboxDispatcher" /> against a required transport module.
+///     Registers <see cref="TransportInboxDispatcher" /> after <typeparamref name="TTransportModule" /> builds.
 /// </summary>
 /// <typeparam name="TTransportModule">The transport module that must build before the dispatcher.</typeparam>
 public sealed class TransportInboxDispatchModule<TTransportModule> :
@@ -13,15 +13,13 @@ public sealed class TransportInboxDispatchModule<TTransportModule> :
     IRequires<TTransportModule>
     where TTransportModule : class, IModule
 {
-    /// <summary>
-    ///     Gets the dispatcher options configured by the application.
-    /// </summary>
     private readonly TransportInboxDispatcherOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportInboxDispatchModule{TTransportModule}" /> class.
+    ///     Creates a module that registers <see cref="TransportInboxDispatcher" /> with <paramref name="options" />.
     /// </summary>
     /// <param name="options">The dispatcher options configured by the application.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     public TransportInboxDispatchModule(TransportInboxDispatcherOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

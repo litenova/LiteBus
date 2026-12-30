@@ -5,8 +5,15 @@ using System.Linq;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Provides factory methods for creating <see cref="ParseResult{TParsed}" /> values.
+///     Creates valid and invalid <see cref="ParseResult{TParsed}" /> parse outcomes.
 /// </summary>
+/// <example>
+///     <code><![CDATA[
+/// ParseResult<ParsedWebhook> result = failed
+///     ? ParseResult.Invalid<ParsedWebhook>("signature did not verify", code: "webhook.signature")
+///     : ParseResult.Valid(new ParsedWebhook(webhookId));
+/// ]]></code>
+/// </example>
 public static class ParseResult
 {
     /// <summary>
@@ -26,8 +33,8 @@ public static class ParseResult
     /// <typeparam name="TParsed">The strongly-typed parsed payload type.</typeparam>
     /// <param name="failures">The validation failures collected while parsing.</param>
     /// <returns>An invalid parse result.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="failures" /> is <see langword="null" />.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="failures" /> is empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="failures" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="failures" /> is empty.</exception>
     public static ParseResult<TParsed>.Invalid Invalid<TParsed>(IEnumerable<ValidationFailure> failures)
     {
         ArgumentNullException.ThrowIfNull(failures);
@@ -49,6 +56,7 @@ public static class ParseResult
     /// <param name="member">The optional member name.</param>
     /// <param name="code">The optional machine-readable failure code.</param>
     /// <returns>An invalid parse result.</returns>
+    /// <exception cref="ArgumentException"><paramref name="message" /> is null, empty, or whitespace.</exception>
     public static ParseResult<TParsed>.Invalid Invalid<TParsed>(string message, string? member = null, string? code = null)
     {
         return new ParseResult<TParsed>.Invalid([new ValidationFailure(message, member, code)]);

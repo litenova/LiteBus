@@ -8,9 +8,6 @@ namespace LiteBus.Inbox;
 /// </summary>
 internal static class InboxCleanupLogMessages
 {
-    /// <summary>
-    ///     The delegate that writes the inbox retention cleanup failure event.
-    /// </summary>
     private static readonly Action<ILogger, TimeSpan, Exception?> CleanupFailedMessage =
         LoggerMessage.Define<TimeSpan>(
             LogLevel.Error,

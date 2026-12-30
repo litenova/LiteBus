@@ -10,33 +10,34 @@ namespace LiteBus.Projections;
 /// <summary>
 ///     Configures projection registrations, execution options, and read-model storage for one projection composition.
 /// </summary>
+/// <example>
+///     Project paid orders into an order summary:
+///     <code>
+///         builder.AddProjections(projections =&gt;
+///         {
+///             projections.UseInMemoryStorage();
+///             projections.RegisterStateless&lt;OrderPaidProjection, OrderSummary, Guid, OrderPaid&gt;("order-paid");
+///         });
+///     </code>
+/// </example>
 public sealed class ProjectionModuleBuilder
 {
-    /// <summary>
-    ///     The projection registry populated by configuration callbacks.
-    /// </summary>
     private readonly ProjectionRegistry _registry = new();
 
-    /// <summary>
-    ///     The execution options applied to every projection in this composition.
-    /// </summary>
     private ProjectionOptions _options = new();
 
-    /// <summary>
-    ///     The single storage module owned by this projection composition.
-    /// </summary>
     private IProjectionStorageModule? _storageModule;
 
     /// <summary>
-    ///     Gets a value indicating whether read-model storage was selected explicitly.
+    ///     Whether read-model storage was selected explicitly.
     /// </summary>
-    /// <value><see langword="true" /> when one storage module was registered.</value>
+    /// <value><see langword="true" /> when one storage module was registered; otherwise, <see langword="false" />.</value>
     public bool IsStorageConfigured => _storageModule is not null;
 
     /// <summary>
-    ///     Gets the execution options currently configured for this composition.
+    ///     Execution options currently configured for this composition.
     /// </summary>
-    /// <value>The projection execution options.</value>
+    /// <value>The projection execution options, with defaults until <see cref="ConfigureOptions" /> replaces them.</value>
     public ProjectionOptions Options => _options;
 
     /// <summary>
@@ -52,7 +53,8 @@ public sealed class ProjectionModuleBuilder
     ///     the handler reads the identifier from the execution context, which carries the outbox envelope identifier
     ///     when the event runs as an outbox dispatch.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is blank, or the subscriber name on <typeparamref name="TProjection" /> is invalid.</exception>
     /// <remarks>
     ///     The subscriber name recorded for per-handler outbox delivery comes from
     ///     <see cref="SubscriberNameAttribute" /> on <typeparamref name="TProjection" />, falling back to
@@ -89,7 +91,8 @@ public sealed class ProjectionModuleBuilder
     ///     the handler reads the identifier from the execution context, which carries the outbox envelope identifier
     ///     when the event runs as an outbox dispatch.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is blank, or the subscriber name on <typeparamref name="TProjection" /> is invalid.</exception>
     /// <remarks>
     ///     The subscriber name recorded for per-handler outbox delivery comes from
     ///     <see cref="SubscriberNameAttribute" /> on <typeparamref name="TProjection" />, falling back to
@@ -127,7 +130,8 @@ public sealed class ProjectionModuleBuilder
     ///     the handler reads the identifier from the execution context, which carries the outbox envelope identifier
     ///     when the event runs as an outbox dispatch.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is blank, or the subscriber name on <typeparamref name="TProjection" /> is invalid.</exception>
     /// <remarks>
     ///     The subscriber name recorded for per-handler outbox delivery comes from
     ///     <see cref="SubscriberNameAttribute" /> on <typeparamref name="TProjection" />, falling back to
@@ -165,7 +169,8 @@ public sealed class ProjectionModuleBuilder
     ///     the handler reads the identifier from the execution context, which carries the outbox envelope identifier
     ///     when the event runs as an outbox dispatch.
     /// </param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="projectionName" /> is blank, or the subscriber name on <typeparamref name="TProjection" /> is invalid.</exception>
     /// <remarks>
     ///     The subscriber name recorded for per-handler outbox delivery comes from
     ///     <see cref="SubscriberNameAttribute" /> on <typeparamref name="TProjection" />, falling back to
@@ -193,8 +198,8 @@ public sealed class ProjectionModuleBuilder
     ///     Registers every concrete stateless, stateful, enriched stateless, and enriched stateful projection from the specified assembly.
     /// </summary>
     /// <param name="assembly">The assembly to scan for projection implementations.</param>
-    /// <returns>The current builder.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="assembly" /> is <see langword="null" />.</exception>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assembly" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     Each projection is named from <see cref="SubscriberNameAttribute" /> on the projection type, falling back
     ///     to the type name when the projection carries none. Abstract types, interfaces, and open generic
@@ -245,7 +250,9 @@ public sealed class ProjectionModuleBuilder
     ///     Replaces the execution options for this composition.
     /// </summary>
     /// <param name="configure">The callback that derives the new options from the current ones.</param>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure" /> or the options it returns is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>MaxConcurrencyRetries</c> in the returned options is negative.</exception>
     public ProjectionModuleBuilder ConfigureOptions(Func<ProjectionOptions, ProjectionOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -261,7 +268,8 @@ public sealed class ProjectionModuleBuilder
     /// <summary>
     ///     Selects the in-memory read-model store for tests and local hosts.
     /// </summary>
-    /// <returns>The current builder.</returns>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="DurableStorageConfigurationException">Storage was already selected.</exception>
     public ProjectionModuleBuilder UseInMemoryStorage()
     {
         return RegisterStorage(new InMemoryProjectionStorageModule());
@@ -271,8 +279,9 @@ public sealed class ProjectionModuleBuilder
     ///     Registers the single storage module owned by this projection composition.
     /// </summary>
     /// <param name="storageModule">The projection storage module.</param>
-    /// <returns>The current builder.</returns>
-    /// <exception cref="DurableStorageConfigurationException">Thrown when storage was already selected.</exception>
+    /// <returns>The same builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="storageModule" /> is <see langword="null" />.</exception>
+    /// <exception cref="DurableStorageConfigurationException">Storage was already selected.</exception>
     public ProjectionModuleBuilder RegisterStorage(IProjectionStorageModule storageModule)
     {
         ArgumentNullException.ThrowIfNull(storageModule);
@@ -310,7 +319,7 @@ public sealed class ProjectionModuleBuilder
     ///     Collects the explicitly selected storage module.
     /// </summary>
     /// <returns>The selected storage module.</returns>
-    /// <exception cref="DurableStorageConfigurationException">Thrown when no projection storage was selected.</exception>
+    /// <exception cref="DurableStorageConfigurationException">No projection storage was selected.</exception>
     internal IProjectionStorageModule CollectStorageModule()
     {
         return _storageModule ?? throw new DurableStorageConfigurationException(
@@ -334,28 +343,11 @@ public sealed class ProjectionModuleBuilder
         return typeof(TProjection).GetCustomAttribute<SubscriberNameAttribute>(inherit: false)?.Name ?? projectionName;
     }
 
-    /// <summary>
-    ///     Determines whether one projection type opts into immediate dispatch.
-    /// </summary>
-    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
-    /// <returns><see langword="true" /> when the projection carries <see cref="DispatchImmediatelyAttribute" />.</returns>
     private static bool IsImmediateDispatch<TProjection>()
     {
         return typeof(TProjection).IsDefined(typeof(DispatchImmediatelyAttribute), inherit: false);
     }
 
-    /// <summary>
-    ///     Records one projection descriptor for an explicit generic registration method.
-    /// </summary>
-    /// <typeparam name="TProjection">The projection implementation type.</typeparam>
-    /// <typeparam name="TEvent">The event type projected or applied by the registration.</typeparam>
-    /// <param name="projectionName">The stable projection name used for deduplication and diagnostics.</param>
-    /// <param name="readModelType">The read-model document or row type.</param>
-    /// <param name="keyType">The primary key type of the read model.</param>
-    /// <param name="isStateful">Whether the projection loads current state before applying an event.</param>
-    /// <param name="contextType">The loaded context type for enriched projections, or <see langword="null" />.</param>
-    /// <param name="eventIdSelector">The optional durable event identifier selector.</param>
-    /// <returns>The current builder.</returns>
     private ProjectionModuleBuilder RegisterCore<TProjection, TEvent>(
         string projectionName,
         Type readModelType,
@@ -380,13 +372,6 @@ public sealed class ProjectionModuleBuilder
         return this;
     }
 
-    /// <summary>
-    ///     Classifies a closed interface implemented by a scanned type as one of the supported projection contracts.
-    /// </summary>
-    /// <param name="contract">The implemented interface to inspect.</param>
-    /// <param name="isStateful">When returning <see langword="true" />, whether the contract is stateful.</param>
-    /// <param name="contextType">When returning <see langword="true" />, the loaded context type for enriched contracts, or <see langword="null" />.</param>
-    /// <returns><see langword="true" /> when <paramref name="contract" /> is a supported projection interface.</returns>
     private static bool TryParseProjectionContract(
         Type contract,
         out bool isStateful,

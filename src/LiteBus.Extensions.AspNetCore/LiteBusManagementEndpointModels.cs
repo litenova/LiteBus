@@ -16,7 +16,7 @@ public static partial class LiteBusManagementEndpointExtensions
     private sealed record PurgeConfirmRequest
     {
         /// <summary>
-        ///     Gets or sets a value indicating whether the caller confirms deleting all rows matched by the filter.
+        ///     Whether the caller confirms deleting all rows matched by the filter.
         /// </summary>
         /// <value>
         ///     Must be <see langword="true" /> when the query string does not narrow the purge filter.
@@ -30,7 +30,7 @@ public static partial class LiteBusManagementEndpointExtensions
     private sealed record RequeueMessagesRequest
     {
         /// <summary>
-        ///     Gets or initializes the message identifiers to requeue.
+        ///     Message identifiers to requeue.
         /// </summary>
         public IReadOnlyList<Guid> MessageIds { get; init; } = [];
     }
@@ -41,7 +41,7 @@ public static partial class LiteBusManagementEndpointExtensions
     private sealed record ProcessorStateResponse
     {
         /// <summary>
-        ///     Gets the reported inbox processor state.
+        ///     Reported inbox processor state.
         /// </summary>
         public ProcessorState State { get; init; }
     }
@@ -52,7 +52,7 @@ public static partial class LiteBusManagementEndpointExtensions
     private sealed record OutboxProcessorStateResponse
     {
         /// <summary>
-        ///     Gets the reported outbox processor state.
+        ///     Reported outbox processor state.
         /// </summary>
         public Outbox.Abstractions.ProcessorState State { get; init; }
     }
@@ -63,22 +63,22 @@ public static partial class LiteBusManagementEndpointExtensions
     private sealed record DiagnosticProbeResponse
     {
         /// <summary>
-        ///     Gets the probe name.
+        ///     Probe name.
         /// </summary>
         public string Name { get; init; } = string.Empty;
 
         /// <summary>
-        ///     Gets the reported status.
+        ///     Reported status.
         /// </summary>
         public DiagnosticStatus Status { get; init; }
 
         /// <summary>
-        ///     Gets the probe summary text.
+        ///     Probe summary text.
         /// </summary>
         public string Description { get; init; } = string.Empty;
 
         /// <summary>
-        ///     Gets optional structured values from the probe.
+        ///     Optional structured values from the probe.
         /// </summary>
         public IReadOnlyDictionary<string, object>? Data { get; init; }
     }

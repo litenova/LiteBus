@@ -8,7 +8,7 @@ namespace LiteBus.Outbox.Abstractions.Exceptions;
 public sealed class LiteBusDispatchException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusDispatchException" /> class.
+    ///     Creates the exception for a leased envelope that dispatch cannot publish or replay.
     /// </summary>
     /// <param name="message">The error message describing the failure and remediation.</param>
     public LiteBusDispatchException(string message)
@@ -17,7 +17,8 @@ public sealed class LiteBusDispatchException : Exception
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusDispatchException" /> class.
+    ///     Creates the exception for a leased envelope that dispatch cannot publish or replay, with the failure
+    ///     that caused it.
     /// </summary>
     /// <param name="message">The error message describing the failure and remediation.</param>
     /// <param name="innerException">The exception that caused this dispatch failure.</param>

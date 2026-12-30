@@ -11,43 +11,22 @@ namespace LiteBus.Saga;
 /// </summary>
 internal static class SagaTelemetry
 {
-    /// <summary>
-    ///     Gets the activity source used for saga lifecycle spans.
-    /// </summary>
     public static readonly ActivitySource ActivitySource = new(LiteBusSagaTelemetry.ActivitySourceName);
 
-    /// <summary>
-    ///     Gets the meter used for saga lifecycle counters.
-    /// </summary>
     private static readonly Meter Meter = new(LiteBusSagaTelemetry.MeterName);
 
-    /// <summary>
-    ///     Gets the counter incremented when a saga instance starts.
-    /// </summary>
     private static readonly Counter<long> StartedCounter = Meter.CreateCounter<long>(
         LiteBusSagaTelemetry.StartedInstrumentName);
 
-    /// <summary>
-    ///     Gets the counter incremented when a saga orchestration step completes.
-    /// </summary>
     private static readonly Counter<long> StepCompletedCounter = Meter.CreateCounter<long>(
         LiteBusSagaTelemetry.StepCompletedInstrumentName);
 
-    /// <summary>
-    ///     Gets the counter incremented when a saga instance is held for a later wakeup.
-    /// </summary>
     private static readonly Counter<long> HeldCounter = Meter.CreateCounter<long>(
         LiteBusSagaTelemetry.HeldInstrumentName);
 
-    /// <summary>
-    ///     Gets the counter incremented when a saga instance completes.
-    /// </summary>
     private static readonly Counter<long> CompletedCounter = Meter.CreateCounter<long>(
         LiteBusSagaTelemetry.CompletedInstrumentName);
 
-    /// <summary>
-    ///     Gets the counter incremented when a saga instance ends with a failure.
-    /// </summary>
     private static readonly Counter<long> FaultedCounter = Meter.CreateCounter<long>(
         LiteBusSagaTelemetry.FaultedInstrumentName);
 

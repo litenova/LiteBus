@@ -17,9 +17,8 @@ namespace LiteBus.Messaging.Abstractions;
 ///     <para>
 ///         This is shorthand for <c>[DeclarationExempt(typeof(AuthorizationDeclaration), rationale)]</c> and records the
 ///         same exemption, so every exemption a message carries is readable from one
-///         <see cref="DeclarationExemptions" /> value however it was written. It exists because authorization is, like
-///         auditing, a declaration whose two positions are both modelled as values, so an exempt message also
-///         contributes an <see cref="AuthorizationExemptDeclaration" /> a guard reads.
+///         <see cref="DeclarationExemptions" /> value however it was written. An exempt message also contributes an
+///         <see cref="AuthorizationExemptDeclaration" /> a guard reads.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -33,7 +32,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class AuthorizationExemptAttribute : Attribute, IMessageDeclarationSource, IMessageDeclarationExemptionSource
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuthorizationExemptAttribute" /> class.
+    ///     Creates an exemption attribute with the recorded rationale.
     /// </summary>
     /// <param name="rationale">The recorded reason the message needs no authorization.</param>
     /// <exception cref="ArgumentException"><paramref name="rationale" /> is null, empty, or whitespace.</exception>
@@ -44,7 +43,7 @@ public sealed class AuthorizationExemptAttribute : Attribute, IMessageDeclaratio
     }
 
     /// <summary>
-    ///     Gets the recorded reason the message needs no authorization.
+    ///     The recorded reason the message needs no authorization.
     /// </summary>
     public string Rationale { get; }
 

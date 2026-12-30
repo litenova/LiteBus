@@ -8,9 +8,9 @@ namespace LiteBus.Inbox.Storage.PostgreSql.Exceptions;
 public sealed class InboxPostgreSqlStorageConfigurationException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxPostgreSqlStorageConfigurationException" /> class.
+    ///     Creates the exception with the invalid-configuration message.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The message describing the invalid configuration.</param>
     public InboxPostgreSqlStorageConfigurationException(string message)
         : base(message)
     {

@@ -23,25 +23,18 @@ namespace LiteBus.Outbox.DomainEvents;
 /// </remarks>
 public sealed class OutboxDomainEventCompositionSection : ICompositionSectionSource
 {
-    /// <summary>
-    ///     The registered per-type decisions, in ordinal event type name order. Snapshot at construction.
-    /// </summary>
     private readonly IReadOnlyList<DomainEventDecisionRecord> _decisions;
 
-    /// <summary>
-    ///     What the staging handler does with a domain event type that has no registered decision. Snapshot at construction.
-    /// </summary>
     private readonly UndecidedDomainEventPolicy _undecidedPolicy;
 
-    /// <summary>
-    ///     Whether a collected event with a subscribed main handler and no translator stages automatically. Snapshot at construction.
-    /// </summary>
     private readonly bool _stageSubscribedEvents;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxDomainEventCompositionSection" /> class.
+    ///     Creates an <see cref="OutboxDomainEventCompositionSection" /> from the supplied domain event
+    ///     <paramref name="decisions" />.
     /// </summary>
-    /// <param name="decisions">The per-type domain event decisions collected from the outbox builder.</param>
+    /// <param name="decisions">Per-type domain event decisions collected from the outbox builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="decisions" /> is <see langword="null" />.</exception>
     internal OutboxDomainEventCompositionSection(DomainEventDecisions decisions)
     {
         ArgumentNullException.ThrowIfNull(decisions);

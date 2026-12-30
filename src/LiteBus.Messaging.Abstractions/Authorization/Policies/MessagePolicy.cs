@@ -9,16 +9,14 @@ using LiteBus.Messaging.Abstractions.Tenancy;
 namespace LiteBus.Messaging.Abstractions.Authorization;
 
 /// <summary>
-///     A named authorization rule a message declares through <see cref="AuthorizedDeclaration" /> and the policy guard evaluates.
+///     Names an authorization rule a message declares through <see cref="AuthorizedDeclaration" />; the policy guard evaluates it.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Before this model, each product wrote its own policy engine: signed-in, permission, self, recent sign-in,
-///         system, and the conditions modules contribute. Those checks are the same everywhere, so they live here once,
-///         as static combinators over one evaluation shape. A composition registers named policies, a message declares
-///         one name, and the guard evaluates it with one fixed order: every registered
-///         <see cref="IAuthorizationCondition" /> in registration order, then the named policy, with the first deny
-///         winning and a fault ending the evaluation as a fault.
+///         A composition registers named policies built from these static combinators, and a message declares one
+///         policy name through <see cref="AuthorizedDeclaration" />. The policy guard evaluates every registered
+///         <see cref="IAuthorizationCondition" /> in registration order, then the named policy. The first deny
+///         wins, and a fault ends the evaluation as a fault.
 ///     </para>
 ///     <para>
 ///         An evaluation ends as <see cref="PolicyAllow" />, <see cref="PolicyDeny" />, or <see cref="PolicyFault" />.
@@ -97,7 +95,7 @@ public abstract record MessagePolicy
     ///     Decides whether the message is permitted to proceed.
     /// </summary>
     /// <param name="context">The message, identity, services, and handled instant the evaluation reads.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the policy evaluation before it completes.</param>
     /// <returns>The result that allows, denies, or faults the message.</returns>
     public abstract ValueTask<PolicyResult> EvaluateAsync(AuthorizationContext context, CancellationToken cancellationToken);
 
@@ -607,11 +605,6 @@ public abstract record MessagePolicy
         return [.. policies];
     }
 
-    /// <summary>
-    ///     Reads the identifier of a principal for an ownership check.
-    /// </summary>
-    /// <param name="principal">The signed-in principal.</param>
-    /// <returns>The framework identifier claim, else the subject claim, else <see langword="null" />.</returns>
     private static string? PrincipalId(ClaimsPrincipal principal)
     {
         return principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
@@ -655,7 +648,7 @@ public abstract record MessagePolicy
     /// <param name="context">The message, identity, services, and handled instant the evaluation reads.</param>
     /// <param name="claimType">The claim type that carries the sign-in instant when no source is registered.</param>
     /// <param name="window">The oldest sign-in the current evaluation accepts.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels evaluating the sign-in window before it completes.</param>
     /// <returns>The result that allows, denies, or faults the message.</returns>
     /// <remarks>
     ///     The caller is signed in when this runs: each recent sign-in policy denies an unsigned caller before

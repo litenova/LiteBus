@@ -11,20 +11,11 @@ namespace LiteBus.Outbox.Dispatch.InProcess;
 /// </remarks>
 internal static class OutboxReactionRetryTelemetry
 {
-    /// <summary>
-    ///     Gets the meter used for reaction retry counters.
-    /// </summary>
     private static readonly Meter Meter = new(LiteBusOutboxTelemetry.MeterName);
 
-    /// <summary>
-    ///     Gets the counter for in-dispatch reaction retries scheduled after a storage conflict.
-    /// </summary>
     private static readonly Counter<long> RetryCounter =
         Meter.CreateCounter<long>(LiteBusOutboxTelemetry.ReactionRetryInstrumentName);
 
-    /// <summary>
-    ///     Gets the counter for dispatches where a storage conflict meets no further in-dispatch retry.
-    /// </summary>
     private static readonly Counter<long> ExhaustedCounter =
         Meter.CreateCounter<long>(LiteBusOutboxTelemetry.ReactionRetryExhaustedInstrumentName);
 

@@ -46,96 +46,48 @@ namespace LiteBus.Commands.Batching;
 /// </remarks>
 internal sealed class CommandBatchMediator : ICommandBatchMediator
 {
-    /// <summary>
-    ///     Caches the batch send path per command runtime type, so the result-contract scan and the generic method
-    ///     closure happen once per type rather than once per command.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, Func<CommandBatchMediator, ICommand, CommandMediationSettings, IMessageDispatchScope, IReadOnlyDictionary<string, object>, CancellationToken, Task<BatchCommandOutcome>>> Dispatchers = new();
 
-    /// <summary>
-    ///     The open generic helper closed over each result-bearing command's declared result type for the batch path.
-    /// </summary>
     private static readonly MethodInfo ResultBearingMethod = typeof(CommandBatchMediator).GetMethod(nameof(ExecuteResultBearingAsync), BindingFlags.NonPublic | BindingFlags.Static) ?? throw new InvalidOperationException($"Could not resolve {nameof(ExecuteResultBearingAsync)}.");
 
-    /// <summary>
-    ///     The meter used for command batch instruments, sharing the mediation meter name so no OpenTelemetry
-    ///     package change is needed.
-    /// </summary>
     private static readonly Meter BatchMeter = new(LiteBusMediationTelemetry.MeterName);
 
-    /// <summary>
-    ///     The histogram of command batch duration in seconds.
-    /// </summary>
     private static readonly Histogram<double> BatchDurationHistogram = BatchMeter.CreateHistogram<double>(LiteBusMediationTelemetry.BatchDurationInstrumentName, "s");
 
-    /// <summary>
-    ///     The histogram of the number of commands in one command batch.
-    /// </summary>
     private static readonly Histogram<int> BatchSizeHistogram = BatchMeter.CreateHistogram<int>(LiteBusMediationTelemetry.BatchSizeInstrumentName);
 
-    /// <summary>
-    ///     The delegate that writes a batch commit listener failure event.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception> CommitListenerFailedMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
             new EventId(2321, nameof(LogCommitListenerFailed)),
             "Commit listener {ListenerType} threw after the command batch committed. The data is committed; the listener fault is logged and the batch still succeeds.");
 
-    /// <summary>
-    ///     The delegate that writes a batch rollback failure event.
-    /// </summary>
     private static readonly Action<ILogger, Exception?> RollbackFailedMessage =
         LoggerMessage.Define(
             LogLevel.Warning,
             new EventId(2322, nameof(LogRollbackFailed)),
             "The command batch rollback threw. The staged writes may not have been discarded.");
 
-    /// <summary>
-    ///     The delegate that writes a batch participant failure event after the commit.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception> AfterCommitFailedMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
             new EventId(2323, nameof(LogAfterCommitFailed)),
             "Batch participant {ParticipantType} threw after the command batch committed. The data is committed; the fault is logged and the batch still succeeds.");
 
-    /// <summary>
-    ///     The delegate that writes a batch participant failure event during the rollback.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception> RollbackParticipantFailedMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
             new EventId(2324, nameof(LogRollbackParticipantFailed)),
             "Batch participant {ParticipantType} threw during the command batch rollback. The fault is logged and the rollback continues with the remaining participants.");
 
-    /// <summary>
-    ///     Gets the core message mediator used to execute each command pipeline.
-    /// </summary>
     private readonly IMessageMediator _messageMediator;
 
-    /// <summary>
-    ///     Gets the factory that creates the one dispatch scope shared by every command in the batch.
-    /// </summary>
     private readonly IMessageDispatchScopeFactory _scopeFactory;
 
-    /// <summary>
-    ///     Gets the command module's unit-of-work registration, or <see langword="null" /> when no unit of work is registered.
-    /// </summary>
     private readonly CommandUnitOfWorkRegistration? _unitOfWorkRegistration;
 
-    /// <summary>
-    ///     Records batch commit listener faults and rollback faults that must not fail the batch.
-    /// </summary>
     private readonly ILogger<CommandBatchMediator> _logger;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="CommandBatchMediator" /> class.
-    /// </summary>
-    /// <param name="messageMediator">The core message mediator used to execute each command pipeline.</param>
-    /// <param name="scopeFactory">The factory that creates the one dispatch scope shared by every command in the batch.</param>
-    /// <param name="unitOfWorkRegistration">The command module's unit-of-work registration, or <see langword="null" /> when no unit of work is registered.</param>
-    /// <param name="logger">Records batch listener and rollback faults, or <see langword="null" /> to discard them.</param>
     public CommandBatchMediator(
         IMessageMediator messageMediator,
         IMessageDispatchScopeFactory scopeFactory,
@@ -201,7 +153,8 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
             }
         }
 
-        using var nesting = CommandBatchNesting.Enter();
+        var batchId = Guid.NewGuid().ToString();
+        using var nesting = CommandBatchNesting.Enter(batchId);
 
         if (commands.Count == 0)
         {
@@ -215,7 +168,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
 
         commandBatchSettings ??= new CommandBatchSettings();
         var mediation = commandBatchSettings.Mediation ?? new CommandMediationSettings();
-        var batchId = Guid.NewGuid().ToString();
 
         var scope = _scopeFactory.CreateScope();
         Activity? batchActivity = null;
@@ -394,15 +346,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         }
     }
 
-    /// <summary>
-    ///     Runs one command that declares no single result type through the batch scope.
-    /// </summary>
-    /// <param name="command">The command to run.</param>
-    /// <param name="commandMediationSettings">The settings applied to the command.</param>
-    /// <param name="scope">The dispatch scope the batch shares across its commands.</param>
-    /// <param name="batchItems">The items the batch participants added for every command of the batch.</param>
-    /// <param name="cancellationToken">The token cancelling the command.</param>
-    /// <returns>The command outcome and the refusal to rethrow when the outcome stopped the batch.</returns>
     private async Task<BatchCommandOutcome> ExecuteWithoutResultAsync(
         ICommand command,
         CommandMediationSettings commandMediationSettings,
@@ -444,17 +387,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         return new BatchCommandOutcome(result, null);
     }
 
-    /// <summary>
-    ///     Runs one result-bearing command through the batch scope and drops the value the batch does not return.
-    /// </summary>
-    /// <typeparam name="TCommandResult">The result type the command declares.</typeparam>
-    /// <param name="mediator">The mediator running the batch.</param>
-    /// <param name="command">The command to run.</param>
-    /// <param name="commandMediationSettings">The settings applied to the command.</param>
-    /// <param name="scope">The dispatch scope the batch shares across its commands.</param>
-    /// <param name="batchItems">The items the batch participants added for every command of the batch.</param>
-    /// <param name="cancellationToken">The token cancelling the command.</param>
-    /// <returns>The command outcome and the refusal to rethrow when the outcome stopped the batch.</returns>
     private static async Task<BatchCommandOutcome> ExecuteResultBearingAsync<TCommandResult>(
         CommandBatchMediator mediator,
         ICommand command,
@@ -499,12 +431,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         }
     }
 
-    /// <summary>
-    ///     Drops the value from a result-bearing outcome, keeping the ending the batch branches on.
-    /// </summary>
-    /// <typeparam name="TCommandResult">The result type the command declares.</typeparam>
-    /// <param name="typed">The typed outcome the mediation reported.</param>
-    /// <returns>The outcome without the value.</returns>
     private static MediationResult MapResultToNonGeneric<TCommandResult>(MediationResult<TCommandResult> typed)
     {
         return typed.Outcome switch
@@ -538,11 +464,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         return ResultBearingMethod.MakeGenericMethod(resultType).CreateDelegate<Func<CommandBatchMediator, ICommand, CommandMediationSettings, IMessageDispatchScope, IReadOnlyDictionary<string, object>, CancellationToken, Task<BatchCommandOutcome>>>();
     }
 
-    /// <summary>
-    ///     Finds the single result type a command runtime type declares through <see cref="ICommand{TCommandResult}" />.
-    /// </summary>
-    /// <param name="commandType">The command runtime type to inspect.</param>
-    /// <returns>The declared result type, or <see langword="null" /> when the command declares none or several.</returns>
     private static Type? FindSingleResultType(Type commandType)
     {
         Type? resultType = null;
@@ -595,12 +516,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         return copy;
     }
 
-    /// <summary>
-    ///     Builds the refusal exception for a mapped denial or validation failure the pipeline answered with a value.
-    /// </summary>
-    /// <param name="commandType">The runtime type of the command that was refused.</param>
-    /// <param name="capture">The ending the mediation strategy recorded.</param>
-    /// <returns>The exception <see cref="SendManyAsync" /> throws for the refused command.</returns>
     private static Exception CreateRefusalException(Type commandType, MediationEndingCapture capture)
     {
         if (capture.Outcome == MediationOutcome.Invalid)
@@ -611,12 +526,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         return new LiteBusMessageDeniedException(commandType, capture.Reason ?? "no reason was given", capture.Code, capture.DecidedBy);
     }
 
-    /// <summary>
-    ///     Builds the refusal exception for a denial or validation failure reported without its exception.
-    /// </summary>
-    /// <param name="commandType">The runtime type of the command that was refused.</param>
-    /// <param name="result">The outcome the command reported.</param>
-    /// <returns>The exception <see cref="SendManyAsync" /> throws for the refused command.</returns>
     private static Exception CreateRefusalException(Type commandType, MediationResult result)
     {
         if (result.Outcome == MediationOutcome.Invalid)
@@ -676,14 +585,6 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         }
     }
 
-    /// <summary>
-    ///     Records how one batch ended and annotates its span.
-    /// </summary>
-    /// <param name="activity">The batch span, when one was started.</param>
-    /// <param name="outcome">How the batch ended.</param>
-    /// <param name="batchSize">The number of commands in the batch.</param>
-    /// <param name="elapsed">How long the batch took.</param>
-    /// <param name="isError">Whether the batch ended with a fault rather than a decision.</param>
     private static void RecordBatchTelemetry(
         Activity? activity,
         CommandBatchOutcome outcome,
@@ -710,49 +611,25 @@ internal sealed class CommandBatchMediator : ICommandBatchMediator
         BatchSizeHistogram.Record(batchSize);
     }
 
-    /// <summary>
-    ///     Writes a batch commit listener failure event.
-    /// </summary>
-    /// <param name="listenerType">The full name of the listener type that threw.</param>
-    /// <param name="exception">The exception the listener threw.</param>
     private void LogCommitListenerFailed(string listenerType, Exception exception)
     {
         CommitListenerFailedMessage(_logger, listenerType, exception);
     }
 
-    /// <summary>
-    ///     Writes a batch rollback failure event.
-    /// </summary>
-    /// <param name="exception">The exception the rollback threw.</param>
     private void LogRollbackFailed(Exception exception)
     {
         RollbackFailedMessage(_logger, exception);
     }
 
-    /// <summary>
-    ///     Writes a batch participant failure event after the commit.
-    /// </summary>
-    /// <param name="participantType">The full name of the participant type that threw.</param>
-    /// <param name="exception">The exception the participant threw.</param>
     private void LogAfterCommitFailed(string participantType, Exception exception)
     {
         AfterCommitFailedMessage(_logger, participantType, exception);
     }
 
-    /// <summary>
-    ///     Writes a batch participant failure event during the rollback.
-    /// </summary>
-    /// <param name="participantType">The full name of the participant type that threw.</param>
-    /// <param name="exception">The exception the participant threw.</param>
     private void LogRollbackParticipantFailed(string participantType, Exception exception)
     {
         RollbackParticipantFailedMessage(_logger, participantType, exception);
     }
 
-    /// <summary>
-    ///     Reports how one command of a batch ended and what to rethrow when it stopped the batch.
-    /// </summary>
-    /// <param name="Result">The command mediation result.</param>
-    /// <param name="RefusalException">The refusal to rethrow, or <see langword="null" /> when the command passed.</param>
     private sealed record BatchCommandOutcome(MediationResult Result, Exception? RefusalException);
 }

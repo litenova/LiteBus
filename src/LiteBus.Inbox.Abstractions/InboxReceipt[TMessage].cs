@@ -5,12 +5,12 @@ using LiteBus.Messaging.Abstractions.DurableMessaging;
 namespace LiteBus.Inbox.Abstractions;
 
 /// <summary>
-///     Represents the typed result of accepting one message into the inbox.
+///     Records acceptance of one message into the inbox in typed form.
 /// </summary>
-/// <typeparam name="TMessage">The compile-time message type associated with the acceptance command.</typeparam>
+/// <typeparam name="TMessage">The accepted message type recorded on the receipt.</typeparam>
 /// <remarks>
-///     Typed receipts preserve caller intent at the API boundary while sharing the same persistence fields as
-///     <see cref="InboxReceipt" /> returned from batch acceptance APIs.
+///     Typed form of <see cref="InboxReceipt" /> for single-message acceptance. Batch acceptance APIs return the
+///     non-generic form.
 /// </remarks>
 [DebuggerDisplay("Id = {Id}, Outcome = {Outcome}")]
 public sealed record InboxReceipt<TMessage> where TMessage : notnull

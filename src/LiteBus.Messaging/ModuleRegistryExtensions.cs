@@ -4,16 +4,24 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Provides extension methods for <see cref="IModuleRegistry" /> to register messaging-related modules.
+///     Registers the messaging module on a LiteBus builder or module registry.
 /// </summary>
 public static class ModuleRegistryExtensions
 {
     /// <summary>
     ///     Adds the messaging core and configures message contracts, serialization, and handlers.
     /// </summary>
-    /// <param name="builder">The package-neutral LiteBus builder.</param>
-    /// <param name="builderAction">The messaging configuration callback.</param>
+    /// <param name="builder">Package-neutral LiteBus builder receiving the messaging module.</param>
+    /// <param name="builderAction">Messaging configuration callback applied when the message module builds.</param>
     /// <returns>The current LiteBus builder.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="builder" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    /// </exception>
+    /// <example>
+    ///     <code><![CDATA[
+    /// builder.AddMessaging(messaging => messaging.RegisterFromAssembly(typeof(PlaceOrderHandler).Assembly));
+    /// ]]></code>
+    /// </example>
     public static ILiteBusBuilder AddMessaging(
         this ILiteBusBuilder builder,
         Action<MessageModuleBuilder> builderAction)
@@ -28,17 +36,16 @@ public static class ModuleRegistryExtensions
     /// <summary>
     ///     Registers a message module with the specified configuration, or configures the registered one again.
     /// </summary>
-    /// <param name="moduleRegistry">The module registry to register the message module with.</param>
-    /// <param name="builderAction">An action to configure the message module builder.</param>
-    /// <returns>The current <see cref="IModuleRegistry" /> instance for method chaining.</returns>
+    /// <param name="moduleRegistry">Module registry to register the message module with.</param>
+    /// <param name="builderAction">Action configuring the message module builder.</param>
+    /// <returns>The current <see cref="IModuleRegistry" /> for method chaining.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
+    ///     <paramref name="moduleRegistry" /> or <paramref name="builderAction" /> is <see langword="null" />.
     /// </exception>
     /// <remarks>
-    ///     The message module provides core messaging infrastructure. Dependent modules declare that relationship through
-    ///     <see cref="IRequires{TModule}" />, so callback order does not affect graph validation. Calling this twice
-    ///     configures one module instead of registering a second one, so several application modules can add to one
-    ///     composition.
+    ///     Dependent modules declare their dependency on the message module through <see cref="IRequires{TModule}" />,
+    ///     so callback order does not affect graph validation. A repeated call configures the one registered module
+    ///     instead of registering a second one.
     /// </remarks>
     /// <example>
     ///     <code>

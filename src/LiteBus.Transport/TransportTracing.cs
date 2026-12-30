@@ -67,14 +67,6 @@ public static class TransportTracing
         activity?.SetStatus(ActivityStatusCode.Error);
     }
 
-    /// <summary>
-    ///     Starts a transport activity with messaging semantic convention attributes.
-    /// </summary>
-    /// <param name="operationName">The system-specific operation name.</param>
-    /// <param name="activityKind">The activity kind for the operation.</param>
-    /// <param name="metadata">The broker and message metadata recorded on the activity.</param>
-    /// <param name="remoteParentContext">The remote message creation context, when available.</param>
-    /// <returns>The started activity, or <see langword="null" /> when no listener is subscribed.</returns>
     private static Activity? StartActivity(
         string operationName,
         ActivityKind activityKind,
@@ -114,12 +106,6 @@ public static class TransportTracing
             links);
     }
 
-    /// <summary>
-    ///     Creates the OpenTelemetry and LiteBus attributes for one transport operation.
-    /// </summary>
-    /// <param name="operationName">The system-specific operation name.</param>
-    /// <param name="metadata">The broker and message metadata recorded on the activity.</param>
-    /// <returns>The activity tags supplied to the sampler at activity creation time.</returns>
     private static ActivityTagsCollection CreateTags(string operationName, TransportActivityMetadata metadata)
     {
         var tags = new ActivityTagsCollection
@@ -155,12 +141,6 @@ public static class TransportTracing
         return tags;
     }
 
-    /// <summary>
-    ///     Adds a non-empty string tag to an activity tag collection.
-    /// </summary>
-    /// <param name="tags">The activity tags receiving the value.</param>
-    /// <param name="name">The tag name.</param>
-    /// <param name="value">The optional tag value.</param>
     private static void AddOptionalTag(ActivityTagsCollection tags, string name, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value))
@@ -169,12 +149,6 @@ public static class TransportTracing
         }
     }
 
-    /// <summary>
-    ///     Creates a messaging span name from the operation and destination.
-    /// </summary>
-    /// <param name="operationName">The system-specific operation name.</param>
-    /// <param name="destination">The optional destination name.</param>
-    /// <returns>The low-cardinality activity name.</returns>
     private static string CreateActivityName(string operationName, string? destination)
     {
         return string.IsNullOrWhiteSpace(destination)
@@ -182,12 +156,6 @@ public static class TransportTracing
             : string.Concat(operationName, " ", destination);
     }
 
-    /// <summary>
-    ///     Reads a W3C remote parent from the canonical LiteBus trace context header.
-    /// </summary>
-    /// <param name="headers">The received transport headers.</param>
-    /// <param name="parentContext">The parsed remote parent when the header is valid.</param>
-    /// <returns><see langword="true" /> when a valid W3C parent was parsed; otherwise <see langword="false" />.</returns>
     private static bool TryGetRemoteParentContext(
         IReadOnlyDictionary<string, object?> headers,
         out ActivityContext parentContext)

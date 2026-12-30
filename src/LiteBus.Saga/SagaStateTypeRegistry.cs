@@ -11,14 +11,8 @@ namespace LiteBus.Saga;
 /// </summary>
 public sealed class SagaStateTypeRegistry : ISagaStateTypeRegistry
 {
-    /// <summary>
-    ///     The saga definition identifiers mapped to state types.
-    /// </summary>
     private readonly Dictionary<string, Type> _stateTypes = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The message contract names mapped to saga definition identifiers.
-    /// </summary>
     private readonly Dictionary<string, string> _contractMappings = new(StringComparer.Ordinal);
 
     /// <inheritdoc />

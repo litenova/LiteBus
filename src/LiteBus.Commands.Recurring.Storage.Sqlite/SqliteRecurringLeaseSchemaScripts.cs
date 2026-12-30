@@ -12,14 +12,8 @@ namespace LiteBus.Commands.Recurring.Storage.Sqlite;
 /// </summary>
 internal static class SqliteRecurringLeaseSchemaScripts
 {
-    /// <summary>
-    ///     The assembly that embeds recurring lease schema SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(SqliteRecurringLeaseSchemaScripts).Assembly;
 
-    /// <summary>
-    ///     The column names required by recurring lease schema version 1.
-    /// </summary>
     internal static readonly IReadOnlyList<string> Version1Columns =
     [
         "lease_name",
@@ -29,17 +23,11 @@ internal static class SqliteRecurringLeaseSchemaScripts
         "renewed_at"
     ];
 
-    /// <summary>
-    ///     The ordered column groups introduced by each recurring lease schema version.
-    /// </summary>
     internal static readonly IReadOnlyList<IReadOnlyList<string>> VersionColumnSets =
     [
         Version1Columns
     ];
 
-    /// <summary>
-    ///     The database column types required by the current recurring lease schema.
-    /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> RequiredColumnDataTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -50,9 +38,6 @@ internal static class SqliteRecurringLeaseSchemaScripts
             ["renewed_at"] = "BIGINT"
         };
 
-    /// <summary>
-    ///     Gets the canonical SQL files shipped with the recurring SQLite package.
-    /// </summary>
     internal static IReadOnlyList<SqliteSchemaSqlFile> SqlFiles { get; } =
     [
         new(
@@ -63,9 +48,6 @@ internal static class SqliteRecurringLeaseSchemaScripts
             "Ensures the current recurring lease indexes exist.")
     ];
 
-    /// <summary>
-    ///     Gets the schema definition consumed by shared SQLite schema bootstrap helpers.
-    /// </summary>
     internal static SqliteComponentSchemaDefinition Definition { get; } = new()
     {
         Component = SqliteRecurringLeaseSchema.ComponentName,
@@ -79,11 +61,6 @@ internal static class SqliteRecurringLeaseSchemaScripts
         GetRequiredIndexNames = GetRequiredIndexNames
     };
 
-    /// <summary>
-    ///     Builds the full create script for the current recurring lease schema, including metadata DDL.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered create SQL batch.</returns>
     internal static string BuildCreateScript(ISqliteStoreTableOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -95,22 +72,12 @@ internal static class SqliteRecurringLeaseSchemaScripts
         return builder.ToString().TrimEnd();
     }
 
-    /// <summary>
-    ///     Returns the rendered create script for the current recurring lease schema.
-    /// </summary>
-    /// <param name="options">The recurring lease options.</param>
-    /// <returns>The create script.</returns>
     internal static string GetCreateScript(SqliteRecurringLeaseOptions? options = null)
     {
         options ??= new SqliteRecurringLeaseOptions();
         return BuildCreateScript(options);
     }
 
-    /// <summary>
-    ///     Builds the baseline recurring lease create script with rendered identifier placeholders.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered current-version create SQL batch.</returns>
     internal static string BuildBaselineCreateScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -119,11 +86,6 @@ internal static class SqliteRecurringLeaseSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Builds the script that ensures the current recurring lease indexes exist.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The rendered index ensure SQL batch.</returns>
     internal static string BuildEnsureIndexesScript(ISqliteStoreTableOptions options)
     {
         return SqliteSqlScriptLoader.LoadAndRender(
@@ -132,11 +94,6 @@ internal static class SqliteRecurringLeaseSchemaScripts
             CreateStoreTokens(options));
     }
 
-    /// <summary>
-    ///     Returns the index names required for the current recurring lease schema.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The required index names for validation.</returns>
     internal static IReadOnlyList<string> GetRequiredIndexNames(ISqliteStoreTableOptions options)
     {
         return
@@ -145,11 +102,6 @@ internal static class SqliteRecurringLeaseSchemaScripts
         ];
     }
 
-    /// <summary>
-    ///     Builds the placeholder token map used by recurring lease SQL templates.
-    /// </summary>
-    /// <param name="options">The store table and metadata options.</param>
-    /// <returns>The token map keyed by placeholder name without braces.</returns>
     private static Dictionary<string, string> CreateStoreTokens(ISqliteStoreTableOptions options)
     {
         var tokens = SqliteSchemaSqlTokens.ForStoreTable(options);

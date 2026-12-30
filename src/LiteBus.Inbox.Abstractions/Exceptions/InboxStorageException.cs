@@ -8,9 +8,9 @@ namespace LiteBus.Inbox.Abstractions.Exceptions;
 public sealed class InboxStorageException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxStorageException" /> class.
+    ///     Creates the exception for a store-rejected inbox accept or persistence operation.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The error message describing why the store rejected the accept or persistence operation.</param>
     public InboxStorageException(string message)
         : base(message)
     {

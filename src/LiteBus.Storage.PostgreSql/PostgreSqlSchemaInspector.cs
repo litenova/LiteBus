@@ -12,9 +12,6 @@ namespace LiteBus.Storage.PostgreSql;
 /// </summary>
 internal static class PostgreSqlSchemaInspector
 {
-    /// <summary>
-    ///     The assembly that embeds shared PostgreSQL schema inspection SQL resources.
-    /// </summary>
     private static readonly Assembly Assembly = typeof(PostgreSqlSchemaInspector).Assembly;
 
     /// <summary>
@@ -161,13 +158,6 @@ internal static class PostgreSqlSchemaInspector
         return columns;
     }
 
-    /// <summary>
-    ///     Returns the database type name for each column defined on the table.
-    /// </summary>
-    /// <param name="connection">The open PostgreSQL connection.</param>
-    /// <param name="table">The table reference to inspect.</param>
-    /// <param name="cancellationToken">A token used to cancel the lookup.</param>
-    /// <returns>The database type names keyed by column name.</returns>
     internal static async Task<IReadOnlyDictionary<string, string>> GetColumnDataTypesAsync(
         NpgsqlConnection connection,
         PostgreSqlTableReference table,
@@ -252,12 +242,6 @@ internal static class PostgreSqlSchemaInspector
         missingColumns = missing;
     }
 
-    /// <summary>
-    ///     Finds required columns whose database type does not match the current schema contract.
-    /// </summary>
-    /// <param name="actualDataTypes">The actual database type names keyed by column name.</param>
-    /// <param name="requiredDataTypes">The required database type names keyed by column name.</param>
-    /// <returns>Descriptions of each missing or mismatched required column type.</returns>
     internal static IReadOnlyList<string> GetColumnDataTypeMismatches(
         IReadOnlyDictionary<string, string> actualDataTypes,
         IReadOnlyDictionary<string, string> requiredDataTypes)
@@ -284,12 +268,6 @@ internal static class PostgreSqlSchemaInspector
         return mismatches;
     }
 
-    /// <summary>
-    ///     Returns the cumulative column set required through the requested schema version.
-    /// </summary>
-    /// <param name="versionColumnSets">The ordered column groups introduced by each schema version.</param>
-    /// <param name="version">The target schema version.</param>
-    /// <returns>The required column names for versions 1 through <paramref name="version" />.</returns>
     internal static IReadOnlyList<string> GetRequiredColumns(
         IReadOnlyList<IReadOnlyList<string>> versionColumnSets,
         int version)
@@ -309,12 +287,6 @@ internal static class PostgreSqlSchemaInspector
         return columns;
     }
 
-    /// <summary>
-    ///     Returns <see langword="true" /> when the column name exists in the supplied collection.
-    /// </summary>
-    /// <param name="columns">The column names present on the table.</param>
-    /// <param name="requiredColumn">The column name to locate.</param>
-    /// <returns><see langword="true" /> when the column is present; otherwise, <see langword="false" />.</returns>
     private static bool ContainsColumn(IReadOnlyCollection<string> columns, string requiredColumn)
     {
         foreach (var column in columns)

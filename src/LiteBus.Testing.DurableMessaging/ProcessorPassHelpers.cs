@@ -88,14 +88,6 @@ public static class ProcessorPassHelpers
         return DrainAsync(provider.GetRequiredService<IOutboxProcessor>(), "Outbox", maxPasses, cancellationToken);
     }
 
-    /// <summary>
-    ///     Runs processor passes until one pass leases nothing and aggregates the pass results.
-    /// </summary>
-    /// <param name="processor">The inbox or outbox processor that executes each pass.</param>
-    /// <param name="axisName">The axis name used in the guard exception when the drain does not settle.</param>
-    /// <param name="maxPasses">The maximum number of passes before the drain fails.</param>
-    /// <param name="cancellationToken">A token that cancels the drain.</param>
-    /// <returns>The aggregate drain result across every executed pass.</returns>
     private static async Task<ProcessorDrainResult> DrainAsync(
         IMessageProcessor processor,
         string axisName,

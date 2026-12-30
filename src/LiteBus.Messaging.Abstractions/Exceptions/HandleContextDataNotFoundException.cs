@@ -15,10 +15,11 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class HandleContextDataNotFoundException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HandleContextDataNotFoundException" /> class.
+    ///     Creates the exception for a context-data slot no stage stored.
     /// </summary>
     /// <param name="dataType">The type that was requested and not found.</param>
     /// <param name="key">The key the read used, or <see langword="null" /> when the read was unkeyed.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="dataType" /> is <see langword="null" />.</exception>
     public HandleContextDataNotFoundException(Type dataType, object? key = null)
         : base(BuildMessage(dataType, key))
     {
@@ -29,6 +30,7 @@ public sealed class HandleContextDataNotFoundException : Exception
     /// <summary>
     ///     Gets the type that was requested and not found.
     /// </summary>
+    /// <value>The type that was requested and not found.</value>
     public Type DataType { get; }
 
     /// <summary>
@@ -37,12 +39,6 @@ public sealed class HandleContextDataNotFoundException : Exception
     /// <value>The caller-supplied key, or <see langword="null" /> when the read addressed the unkeyed slot.</value>
     public object? Key { get; }
 
-    /// <summary>
-    ///     Builds the exception message, naming the requested slot and the contract that supplies it.
-    /// </summary>
-    /// <param name="dataType">The type that was requested and not found.</param>
-    /// <param name="key">The key the read used, or <see langword="null" /> when the read was unkeyed.</param>
-    /// <returns>The exception message.</returns>
     private static string BuildMessage(Type dataType, object? key)
     {
         ArgumentNullException.ThrowIfNull(dataType);

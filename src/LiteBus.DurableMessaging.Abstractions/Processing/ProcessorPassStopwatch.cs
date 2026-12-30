@@ -8,9 +8,6 @@ namespace LiteBus.Messaging.Abstractions.Processing;
 /// </summary>
 public readonly struct ProcessorPassStopwatch
 {
-    /// <summary>
-    ///     The timestamp captured when the stopwatch started.
-    /// </summary>
     private readonly long _startedTimestamp;
 
     /// <summary>
@@ -22,10 +19,6 @@ public readonly struct ProcessorPassStopwatch
         return new ProcessorPassStopwatch(Environment.TickCount64);
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="ProcessorPassStopwatch" /> struct.
-    /// </summary>
-    /// <param name="startedTimestamp">The tick count captured at start.</param>
     private ProcessorPassStopwatch(long startedTimestamp)
     {
         _startedTimestamp = startedTimestamp;

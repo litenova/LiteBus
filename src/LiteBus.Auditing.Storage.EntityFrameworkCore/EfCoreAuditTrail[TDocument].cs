@@ -38,40 +38,21 @@ namespace LiteBus.Auditing.Storage.EntityFrameworkCore;
 public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Gets the singleton chain store that stages documents on the context it is given.
-    /// </summary>
     private readonly EfCoreAuditChainStore<TDocument> _store;
 
-    /// <summary>
-    ///     Gets the scoped business context a record for a successful mediation is staged on.
-    /// </summary>
     private readonly DbContext _businessContext;
 
-    /// <summary>
-    ///     Gets the mapper from an audit record to a new stored document.
-    /// </summary>
     private readonly IAuditRecordMapper<TDocument> _mapper;
 
-    /// <summary>
-    ///     Gets the segmenter that assigns a stored document to its segment.
-    /// </summary>
     private readonly IAuditSegmenter<TDocument> _segmenter;
 
-    /// <summary>
-    ///     Gets the holder collecting staged segments for linking after commit, or <see langword="null" />
-    ///     when the composition registered none.
-    /// </summary>
     private readonly AuditStagedSegments? _stagedSegments;
 
-    /// <summary>
-    ///     Gets the dispatch-scope provider the record mapper resolves services from when no mediation context is
-    ///     current, or <see langword="null" />.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreAuditTrail{TDocument}" /> class.
+    ///     Creates an audit trail that writes audit records as Entity Framework Core documents, staged on the
+    ///     scoped context for successes and out of band otherwise.
     /// </summary>
     /// <param name="store">The chain store that stages documents.</param>
     /// <param name="auditContext">
@@ -84,6 +65,11 @@ public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
     ///     The dispatch-scope provider the staged-segment holder is resolved from, or <see langword="null" />
     ///     when the composition links nothing after commit.
     /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" />, <paramref name="auditContext" />, <paramref name="mapper" />, or
+    ///     <paramref name="segmenter" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="InvalidOperationException"><paramref name="auditContext" /> is not a <see cref="DbContext" />.</exception>
     public EfCoreAuditTrail(
         EfCoreAuditChainStore<TDocument> store,
         IAuditDbContext auditContext,
@@ -112,6 +98,9 @@ public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
     ///     written on, offered as the <see cref="DbContext" /> feature, so an entity the mapper adds commits or rolls
     ///     back with the record.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The segmenter returned no segment for the record, or the mapped document already carries a chain position.
+    /// </exception>
     public async Task WriteAsync(AuditRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -144,13 +133,6 @@ public sealed class EfCoreAuditTrail<TDocument> : IAuditTrail
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Gets the segment of a mapped document.
-    /// </summary>
-    /// <param name="record">The record the document was mapped from, named in the error.</param>
-    /// <param name="document">The mapped document.</param>
-    /// <returns>The segment.</returns>
-    /// <exception cref="InvalidOperationException">The segmenter returned no segment.</exception>
     private string SegmentOf(AuditRecord record, TDocument document)
     {
         var segment = _segmenter.SegmentOf(document);

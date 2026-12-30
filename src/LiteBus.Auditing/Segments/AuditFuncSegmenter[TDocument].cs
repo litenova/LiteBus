@@ -15,15 +15,13 @@ namespace LiteBus.Auditing.Segments;
 public sealed class AuditFuncSegmenter<TDocument> : IAuditSegmenter<TDocument>
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     Gets the delegate that assigns a document to its segment.
-    /// </summary>
     private readonly Func<TDocument, string> _segmentOf;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditFuncSegmenter{TDocument}" /> class.
+    ///     Creates a segmenter that assigns documents to segments with <paramref name="segmentOf" />.
     /// </summary>
     /// <param name="segmentOf">The delegate that assigns a document to its segment.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="segmentOf" /> is <see langword="null" />.</exception>
     public AuditFuncSegmenter(Func<TDocument, string> segmentOf)
     {
         ArgumentNullException.ThrowIfNull(segmentOf);

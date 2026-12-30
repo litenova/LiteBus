@@ -43,14 +43,8 @@ internal sealed class MessageRegistry : IMessageRegistry
         typeof(IMessageRefusalMapper<,>)
     ];
 
-    /// <summary>
-    ///     Message descriptors that have completed registration and handler linking.
-    /// </summary>
     private readonly List<MessageDescriptor> _committedMessages = [];
 
-    /// <summary>
-    ///     Builders that discover handler descriptors from registered CLR types.
-    /// </summary>
     private readonly List<IHandlerDescriptorBuilder> _descriptorBuilders =
     [
         new HandlerDescriptorBuilder(),
@@ -61,29 +55,14 @@ internal sealed class MessageRegistry : IMessageRegistry
         new RefusalMapperDescriptorBuilder()
     ];
 
-    /// <summary>
-    ///     Committed message descriptors keyed by normalized message type for O(1) exact lookup.
-    /// </summary>
     private readonly Dictionary<Type, MessageDescriptor> _descriptorsByType = new();
 
-    /// <summary>
-    ///     Handler descriptors in registration order for module incremental DI registration.
-    /// </summary>
     private readonly List<IHandlerDescriptor> _handlerDescriptorsInOrder = [];
 
-    /// <summary>
-    ///     Synchronizes mutations to registry collections and processed-type tracking.
-    /// </summary>
     private readonly object _lock = new();
 
-    /// <summary>
-    ///     Metadata declared by message definitions, applied to descriptors as they are created.
-    /// </summary>
     private readonly List<MessageDeclaration> _declarations = [];
 
-    /// <summary>
-    ///     Open generic handler definitions waiting to be closed over concrete message types.
-    /// </summary>
     private readonly List<Type> _openGenericHandlers = [];
 
     /// <summary>
@@ -126,24 +105,12 @@ internal sealed class MessageRegistry : IMessageRegistry
     /// </remarks>
     private readonly Dictionary<Type, string> _explicitSubscriberNames = new();
 
-    /// <summary>
-    ///     Message descriptors discovered during the current registration pass before commit.
-    /// </summary>
     private readonly List<MessageDescriptor> _pendingMessages = [];
 
-    /// <summary>
-    ///     Normalized message types registered in the current pass before commit.
-    /// </summary>
     private readonly HashSet<Type> _pendingMessageTypes = [];
 
-    /// <summary>
-    ///     Tracks CLR types already analyzed to prevent duplicate registration work.
-    /// </summary>
     private readonly HashSet<Type> _processedTypes = [];
 
-    /// <summary>
-    ///     The next registration sequence value assigned to committed handler descriptors.
-    /// </summary>
     private int _nextRegistrationSequence;
 
     /// <inheritdoc />
@@ -433,15 +400,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         _explicitSubscriberNames[type] = explicitSubscriberName;
     }
 
-    /// <summary>
-    ///     Processes newly discovered handler descriptors by adding them to the handler collection
-    ///     and linking them to existing message descriptors.
-    /// </summary>
-    /// <param name="newDescriptors">The handler descriptors to process.</param>
-    /// <param name="explicitSubscriberName">
-    ///     The explicit subscriber name the committed descriptors carry, or <see langword="null" /> when the
-    ///     handler type was registered without one.
-    /// </param>
     private void ProcessHandlerDescriptors(List<IHandlerDescriptor> newDescriptors, string? explicitSubscriberName)
     {
         var committedDescriptors = new List<IHandlerDescriptor>(newDescriptors.Count);
@@ -565,11 +523,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         }
     }
 
-    /// <summary>
-    ///     Binds a message definition or declaration source type and applies what it declares to known and pending
-    ///     message descriptors.
-    /// </summary>
-    /// <param name="definitionType">The concrete message definition or declaration source type.</param>
     [RequiresUnreferencedCode("Message definition binding reads declaration contracts via reflection.")]
     private void RegisterDefinition(
         [DynamicallyAccessedMembers(
@@ -652,9 +605,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         CommitPendingMessages();
     }
 
-    /// <summary>
-    ///     Applies every known declaration to message descriptors awaiting commit.
-    /// </summary>
     private void ApplyDefinitionsToPendingMessages()
     {
         if (_pendingMessages.Count == 0 || _declarations.Count == 0)
@@ -745,12 +695,6 @@ internal sealed class MessageRegistry : IMessageRegistry
             declaration.DefinitionType);
     }
 
-    /// <summary>
-    ///     Determines whether a declaration written for one message type covers another.
-    /// </summary>
-    /// <param name="declaredFor">The message type the declaration names.</param>
-    /// <param name="messageType">The message type being described.</param>
-    /// <returns><see langword="true" /> when the declaration applies to the message type.</returns>
     private static bool Covers(Type declaredFor, Type messageType)
     {
         if (declaredFor == messageType)
@@ -766,10 +710,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         return declaredFor.IsAssignableFrom(messageType);
     }
 
-    /// <summary>
-    ///     Registers a message type if it hasn't been registered yet.
-    /// </summary>
-    /// <param name="messageType">The message type to register.</param>
     private void RegisterMessageType(Type messageType)
     {
         // Skip system types to avoid unnecessary processing.
@@ -797,11 +737,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         }
     }
 
-    /// <summary>
-    ///     Links newly discovered handler descriptors to existing committed message descriptors
-    ///     that can be processed by those handlers.
-    /// </summary>
-    /// <param name="newDescriptors">The new handler descriptors to link.</param>
     private void LinkHandlersToCommittedMessages(List<IHandlerDescriptor> newDescriptors)
     {
         if (newDescriptors.Count == 0 || _committedMessages.Count == 0)
@@ -820,9 +755,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         }
     }
 
-    /// <summary>
-    ///     Links all existing handler descriptors to pending message descriptors.
-    /// </summary>
     private void LinkHandlersToPendingMessages()
     {
         if (_pendingMessages.Count > 0 && _handlerDescriptorsInOrder.Count > 0)
@@ -837,10 +769,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         }
     }
 
-    /// <summary>
-    ///     Stores an open generic handler type and retroactively closes it for all already-known message types.
-    /// </summary>
-    /// <param name="openGenericHandlerType">The open generic handler type (e.g., GenericValidator&lt;&gt;).</param>
     private void StoreOpenGenericHandler(Type openGenericHandlerType)
     {
         ThrowIfOpenGenericHandlerShapeIsUnsupported(openGenericHandlerType);
@@ -948,9 +876,9 @@ internal sealed class MessageRegistry : IMessageRegistry
     ///     The type arguments to substitute, or <see langword="null" /> when this handler cannot describe this message.
     /// </returns>
     /// <remarks>
-    ///     An arity-2 handler needs the message's declared result type, so it is simply not closed for a message that
-    ///     declares none. That is the same silence a constraint mismatch produces: a generic handler covers the messages
-    ///     it fits, and a void command is not one of them.
+    ///     An arity-2 handler requires the message's declared result type, so it is not closed for a message that
+    ///     declares none. That matches a constraint mismatch: a generic handler covers only the messages it fits,
+    ///     and a void command is not one of them.
     /// </remarks>
     private static Type[]? BuildOpenGenericTypeArguments(Type openGenericHandlerType, Type messageType)
     {
@@ -995,25 +923,12 @@ internal sealed class MessageRegistry : IMessageRegistry
         return true;
     }
 
-    /// <summary>
-    ///     Assigns a stable registration sequence and returns the committed handler descriptor.
-    /// </summary>
-    /// <param name="descriptor">The handler descriptor discovered during module registration.</param>
-    /// <returns>The descriptor annotated with its registration sequence.</returns>
     private IHandlerDescriptor CommitHandlerDescriptor(IHandlerDescriptor descriptor)
     {
         var sequence = _nextRegistrationSequence++;
         return HandlerDescriptorRegistration.WithRegistrationSequence(descriptor, sequence);
     }
 
-    /// <summary>
-    ///     Determines whether a message type belongs to the BCL <c>System</c> namespace and should be ignored.
-    /// </summary>
-    /// <param name="messageType">The candidate message type.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the type is in <c>System</c> or <c>System.*</c>; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool IsSystemNamespace(Type messageType)
     {
         return messageType.Namespace is "System" ||
@@ -1108,9 +1023,6 @@ internal sealed class MessageRegistry : IMessageRegistry
         return false;
     }
 
-    /// <summary>
-    ///     Commits pending message descriptors to the main collection.
-    /// </summary>
     private void CommitPendingMessages()
     {
         if (_pendingMessages.Count > 0)

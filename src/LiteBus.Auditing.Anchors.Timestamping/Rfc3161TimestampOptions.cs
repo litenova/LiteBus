@@ -6,7 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace LiteBus.Auditing.Anchors.Timestamping;
 
 /// <summary>
-///     The time-stamping authority and token settings an <see cref="Rfc3161CheckpointSigner" /> signs checkpoints with.
+///     Time-stamping authority and token settings for an <see cref="Rfc3161CheckpointSigner" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -24,12 +24,12 @@ namespace LiteBus.Auditing.Anchors.Timestamping;
 public sealed record Rfc3161TimestampOptions
 {
     /// <summary>
-    ///     Gets how long a timestamp request waits for the authority unless configured otherwise.
+    ///     Default duration a timestamp request waits for the authority.
     /// </summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Rfc3161TimestampOptions" /> class.
+    ///     Creates timestamp options for the given authority.
     /// </summary>
     /// <param name="authority">The time-stamping authority timestamp queries are posted to.</param>
     /// <exception cref="ArgumentNullException"><paramref name="authority" /> is <see langword="null" />.</exception>
@@ -44,12 +44,15 @@ public sealed record Rfc3161TimestampOptions
     }
 
     /// <summary>
-    ///     Gets the time-stamping authority timestamp queries are posted to.
+    ///     Time-stamping authority timestamp queries are posted to.
     /// </summary>
+    /// <value>
+    ///     Required. No default; the property is set through the constructor.
+    /// </value>
     public Uri Authority { get; }
 
     /// <summary>
-    ///     Gets the hash algorithm naming the checkpoint digest inside timestamp requests.
+    ///     Hash algorithm naming the checkpoint digest inside timestamp requests.
     /// </summary>
     /// <value>
     ///     The algorithm label carried in the request imprint. Defaults to SHA-256.
@@ -57,7 +60,7 @@ public sealed record Rfc3161TimestampOptions
     public HashAlgorithmName HashAlgorithm { get; init; } = HashAlgorithmName.SHA256;
 
     /// <summary>
-    ///     Gets a value indicating whether the authority must include its signing certificate in issued tokens.
+    ///     Whether the authority must include its signing certificate in issued tokens.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> unless configured otherwise. Turn this off only for authorities whose policy
@@ -67,7 +70,7 @@ public sealed record Rfc3161TimestampOptions
     public bool RequestSignerCertificates { get; init; } = true;
 
     /// <summary>
-    ///     Gets how long a timestamp request waits for the authority.
+    ///     Duration a timestamp request waits for the authority.
     /// </summary>
     /// <value>
     ///     The per-request timeout. Defaults to <see cref="DefaultTimeout" />. Must be positive.
@@ -75,8 +78,8 @@ public sealed record Rfc3161TimestampOptions
     public TimeSpan Timeout { get; init; } = DefaultTimeout;
 
     /// <summary>
-    ///     Gets the authority certificates verification trusts, or an empty list when any signer whose signature
-    ///     is valid is accepted.
+    ///     Authority certificates verification trusts, or an empty list when any signer whose signature is valid
+    ///     is accepted.
     /// </summary>
     /// <value>
     ///     The pinned authority certificates, compared byte for byte against the token signer. Empty by default.

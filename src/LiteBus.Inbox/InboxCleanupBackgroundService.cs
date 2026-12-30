@@ -14,55 +14,35 @@ namespace LiteBus.Inbox;
 /// </summary>
 public sealed class InboxCleanupBackgroundService : IBackgroundService
 {
-    /// <summary>
-    ///     Gets the meter used for cleanup error counters.
-    /// </summary>
     private static readonly Meter CleanupMeter = new(LiteBusInboxTelemetry.MeterName);
 
-    /// <summary>
-    ///     Gets the counter incremented when retention cleanup fails.
-    /// </summary>
     private static readonly Counter<long> CleanupErrorCounter =
         CleanupMeter.CreateCounter<long>(LiteBusInboxTelemetry.CleanupErrorInstrumentName);
 
-    /// <summary>
-    ///     Gets the loop timing and retention options for cleanup.
-    /// </summary>
     private readonly InboxCleanupHostOptions _hostOptions;
 
-    /// <summary>
-    ///     Gets the initial delay before retrying retention cleanup after a failure.
-    /// </summary>
     private static readonly TimeSpan InitialRetryDelay = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    ///     Gets the logger used for cleanup diagnostics.
-    /// </summary>
     private readonly ILogger<InboxCleanupBackgroundService> _logger;
 
-    /// <summary>
-    ///     Gets the coordinator that records retention cleanup outcomes.
-    /// </summary>
     private readonly InboxRetentionCoordinator _retentionCoordinator;
 
-    /// <summary>
-    ///     Gets the store used to delete completed rows.
-    /// </summary>
     private readonly IInboxRetentionStore _stateStore;
 
-    /// <summary>
-    ///     Gets the clock used to calculate retention cutoffs.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InboxCleanupBackgroundService" /> class.
+    ///     Creates a cleanup service from a retention store, host options, clock, and outcome coordinator.
     /// </summary>
-    /// <param name="stateStore">The store used to delete completed rows.</param>
-    /// <param name="hostOptions">The loop timing and retention options for cleanup.</param>
-    /// <param name="timeProvider">The clock used to calculate retention cutoffs.</param>
-    /// <param name="retentionCoordinator">The coordinator that records retention cleanup outcomes.</param>
-    /// <param name="logger">The optional logger for cleanup diagnostics.</param>
+    /// <param name="stateStore">Store that deletes completed rows.</param>
+    /// <param name="hostOptions">Loop timing and retention options for cleanup.</param>
+    /// <param name="timeProvider">Clock that calculates retention cutoffs.</param>
+    /// <param name="retentionCoordinator">Coordinator that records retention cleanup outcomes.</param>
+    /// <param name="logger">Optional logger for cleanup diagnostics.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stateStore" />, <paramref name="hostOptions" />, <paramref name="timeProvider" />, or
+    ///     <paramref name="retentionCoordinator" /> is <see langword="null" />.
+    /// </exception>
     public InboxCleanupBackgroundService(
         IInboxRetentionStore stateStore,
         InboxCleanupHostOptions hostOptions,

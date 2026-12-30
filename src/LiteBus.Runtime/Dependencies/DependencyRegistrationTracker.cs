@@ -12,34 +12,16 @@ namespace LiteBus.Runtime.Dependencies;
 /// </summary>
 internal sealed class DependencyRegistrationTracker : IEnumerable<DependencyDescriptor>
 {
-    /// <summary>
-    ///     Tracks service types registered as collection items so a later single binding for the same type fails.
-    /// </summary>
     private readonly HashSet<Type> _collectionServiceTypes = [];
 
-    /// <summary>
-    ///     Tracks the first descriptor registered for each service type so conflicting module registrations fail early.
-    /// </summary>
     private readonly Dictionary<Type, DependencyDescriptor> _descriptorsByServiceType = [];
 
-    /// <summary>
-    ///     Tracks descriptors accepted by the registration policy for constant-time duplicate detection.
-    /// </summary>
     private readonly HashSet<DependencyDescriptor> _registeredDescriptors = [];
 
-    /// <summary>
-    ///     Preserves descriptors in first-registration order for deterministic container translation.
-    /// </summary>
     private readonly List<DependencyDescriptor> _orderedDescriptors = [];
 
-    /// <summary>
-    ///     Tracks service types whose LiteBus default binding was replaced through <see cref="TryReplace" />.
-    /// </summary>
     private readonly HashSet<Type> _replacedDefaultServiceTypes = [];
 
-    /// <summary>
-    ///     Gets the number of unique dependency descriptors tracked by this policy.
-    /// </summary>
     public int Count => _orderedDescriptors.Count;
 
     /// <summary>
@@ -195,11 +177,6 @@ internal sealed class DependencyRegistrationTracker : IEnumerable<DependencyDesc
         return true;
     }
 
-    /// <summary>
-    ///     Describes a descriptor binding and provenance for a conflict message.
-    /// </summary>
-    /// <param name="descriptor">The descriptor to describe.</param>
-    /// <returns>A source description naming the binding and whether it is a LiteBus default.</returns>
     private static string DescribeSource(DependencyDescriptor descriptor)
     {
         string binding;

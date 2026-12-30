@@ -14,54 +14,28 @@ namespace LiteBus.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
 {
-    /// <summary>
-    ///     Shared in-process write gates keyed by normalized database path/key so concurrent writers in one process
-    ///     do not spin on <c>SQLITE_BUSY</c>.
-    /// </summary>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> ProcessWriteGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     The connection options supplied for this factory.
-    /// </summary>
     private readonly SqliteConnectionOptions _options;
 
-    /// <summary>
-    ///     The optional caller-supplied connection that this factory borrows without disposing.
-    /// </summary>
     private readonly SqliteConnection? _existingConnection;
 
-    /// <summary>
-    ///     The optional keep-alive anchor connection for shared in-memory databases (<c>Mode=Memory;Cache=Shared</c>)
-    ///     or plain <c>:memory:</c> databases.
-    /// </summary>
     private readonly SqliteConnection? _anchorConnection;
 
-    /// <summary>
-    ///     Indicates whether this factory reuses a single shared connection (for caller-supplied connections or
-    ///     non-shared <c>:memory:</c> databases) that must not be disposed per operation.
-    /// </summary>
     private readonly bool _reusesSingleConnection;
 
-    /// <summary>
-    ///     The normalized gate key for in-process write serialization.
-    /// </summary>
     private readonly string _gateKey;
 
-    /// <summary>
-    ///     Serializes access when <see cref="_reusesSingleConnection" /> is <see langword="true" />.
-    /// </summary>
     private readonly SemaphoreSlim _singleConnectionLock = new(1, 1);
 
-    /// <summary>
-    ///     Tracks whether this factory has been disposed.
-    /// </summary>
     private bool _disposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConnectionFactory" /> class from a connection string.
+    ///     Creates a factory that opens connections from a connection string.
     /// </summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
-    /// <param name="pragmaOptions">Optional pragma and retry settings.</param>
+    /// <param name="connectionString">Connection string for the database file or shared memory database.</param>
+    /// <param name="pragmaOptions">Pragma and retry settings. <see langword="null" /> uses defaults.</param>
+    /// <exception cref="SqliteStorageConfigurationException"><paramref name="connectionString" /> is null or whitespace.</exception>
     public SqliteConnectionFactory(string connectionString, SqlitePragmaOptions? pragmaOptions = null)
         : this(new SqliteConnectionOptions
         {
@@ -73,9 +47,11 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteConnectionFactory" /> class from explicit options.
+    ///     Creates a factory from explicit connection or existing-connection options.
     /// </summary>
-    /// <param name="options">The SQLite connection and pragma options.</param>
+    /// <param name="options">Connection string or existing connection, plus pragma settings.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="SqliteStorageConfigurationException">Neither a connection string nor an existing connection was supplied.</exception>
     public SqliteConnectionFactory(SqliteConnectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -128,13 +104,13 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    ///     Gets the normalized database gate key used to match ambient SQLite transactions to this factory's database.
+    ///     Normalized database key that matches ambient transactions to this factory's database.
     /// </summary>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public string DatabaseKey => _gateKey;
 
     /// <summary>
-    ///     Gets the pragma and concurrency retry options configured on this factory.
+    ///     Pragma and concurrency retry options configured on this factory.
     /// </summary>
     public SqlitePragmaOptions PragmaOptions => _options.PragmaOptions;
 
@@ -142,11 +118,12 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     ///     Asynchronously acquires the shared per-database in-process write gate, or returns
     ///     <see langword="null" /> when <see cref="SqlitePragmaOptions.EnableInProcessWriteGate" /> is disabled.
     /// </summary>
-    /// <param name="cancellationToken">A token used to cancel waiting on the write gate.</param>
+    /// <param name="cancellationToken">Cancels waiting for the write gate before it is acquired.</param>
     /// <returns>
     ///     A disposable lease that releases the write gate when disposed, or <see langword="null" /> when in-process
     ///     write gating is disabled.
     /// </returns>
+    /// <exception cref="ObjectDisposedException">This factory has been disposed.</exception>
     public async Task<IDisposable?> AcquireWriteGateAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -169,6 +146,7 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     ///     A disposable lease that releases the write gate when disposed, or <see langword="null" /> when in-process
     ///     write gating is disabled.
     /// </returns>
+    /// <exception cref="ObjectDisposedException">This factory has been disposed.</exception>
     public IDisposable? AcquireWriteGate()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -187,8 +165,9 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     ///     Opens a configured <see cref="SqliteConnection" /> wrapped in a lease that disposes owned connections and
     ///     releases single-connection locks cleanly.
     /// </summary>
-    /// <param name="cancellationToken">A token used to cancel opening the connection.</param>
+    /// <param name="cancellationToken">Cancels opening the connection before it completes.</param>
     /// <returns>An open connection lease.</returns>
+    /// <exception cref="ObjectDisposedException">This factory has been disposed.</exception>
     public async Task<SqliteConnectionLease> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -231,8 +210,10 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     /// </summary>
     /// <typeparam name="T">The result type returned by the write action.</typeparam>
     /// <param name="action">The transactional write action.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels the write before its transaction commits.</param>
     /// <returns>The value returned by <paramref name="action" />.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="action" /> is <see langword="null" />.</exception>
+    /// <exception cref="ObjectDisposedException">This factory has been disposed.</exception>
     public async Task<T> ExecuteWriteAsync<T>(
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken = default)
@@ -277,8 +258,10 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     ///     in-process write gating and transient <c>SQLITE_BUSY</c> / <c>SQLITE_LOCKED</c> retries.
     /// </summary>
     /// <param name="action">The transactional write action.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
+    /// <param name="cancellationToken">Cancels the write before its transaction commits.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="action" /> is <see langword="null" />.</exception>
+    /// <exception cref="ObjectDisposedException">This factory has been disposed.</exception>
     public Task ExecuteWriteAsync(
         Func<SqliteConnection, SqliteTransaction, CancellationToken, Task> action,
         CancellationToken cancellationToken = default)
@@ -298,6 +281,7 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     /// </summary>
     /// <param name="connection">The open SQLite connection.</param>
     /// <param name="pragmas">The pragma options to apply.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> or <paramref name="pragmas" /> is <see langword="null" />.</exception>
     public static void ApplyPragmas(SqliteConnection connection, SqlitePragmaOptions pragmas)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -313,8 +297,9 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     /// </summary>
     /// <param name="connection">The open SQLite connection.</param>
     /// <param name="pragmas">The pragma options to apply.</param>
-    /// <param name="cancellationToken">A token used to cancel execution.</param>
+    /// <param name="cancellationToken">Cancels applying the pragmas before they complete.</param>
     /// <returns>A task that completes once the pragmas are applied.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> or <paramref name="pragmas" /> is <see langword="null" />.</exception>
     public static async Task ApplyPragmasAsync(
         SqliteConnection connection,
         SqlitePragmaOptions pragmas,
@@ -358,11 +343,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         _singleConnectionLock.Dispose();
     }
 
-    /// <summary>
-    ///     Ensures a shared connection is open and configured with the expected pragmas.
-    /// </summary>
-    /// <param name="connection">The shared connection.</param>
-    /// <param name="pragmas">The pragma options to apply when opening.</param>
     private static void EnsureConnectionOpenAndConfigured(SqliteConnection connection, SqlitePragmaOptions pragmas)
     {
         if (connection.State != ConnectionState.Open)
@@ -373,13 +353,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         ApplyPragmas(connection, pragmas);
     }
 
-    /// <summary>
-    ///     Asynchronously ensures a shared connection is open and configured with the expected pragmas.
-    /// </summary>
-    /// <param name="connection">The shared connection.</param>
-    /// <param name="pragmas">The pragma options to apply.</param>
-    /// <param name="cancellationToken">A token used to cancel opening.</param>
-    /// <returns>A task that completes when the connection is open and configured.</returns>
     private static async Task EnsureConnectionOpenAndConfiguredAsync(
         SqliteConnection connection,
         SqlitePragmaOptions pragmas,
@@ -393,11 +366,6 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
         await ApplyPragmasAsync(connection, pragmas, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Builds the SQL batch that configures SQLite pragmas for an opened connection.
-    /// </summary>
-    /// <param name="pragmas">The pragma options.</param>
-    /// <returns>The SQL pragma script.</returns>
     private static string BuildPragmaSql(SqlitePragmaOptions pragmas)
     {
         var journal = pragmas.JournalMode switch
@@ -431,15 +399,12 @@ public sealed class SqliteConnectionFactory : IAsyncDisposable, IDisposable
     /// </summary>
     private sealed class WriteGateLease : IDisposable
     {
-        /// <summary>
-        ///     The semaphore held until disposal.
-        /// </summary>
         private SemaphoreSlim? _gate;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="WriteGateLease" /> class.
+        ///     Creates a lease that releases <paramref name="gate" /> once on disposal.
         /// </summary>
-        /// <param name="gate">The acquired write-gate semaphore.</param>
+        /// <param name="gate">Acquired write-gate semaphore to release.</param>
         public WriteGateLease(SemaphoreSlim gate)
         {
             _gate = gate;

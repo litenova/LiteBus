@@ -13,32 +13,24 @@ namespace LiteBus.Transport.AzureServiceBus;
 /// </summary>
 public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable, IAsyncDisposable
 {
-    /// <summary>
-    ///     Gets the registry that scopes publish resilience by destination.
-    /// </summary>
     private readonly ITransportCircuitBreakerRegistry _circuitBreakerRegistry;
 
-    /// <summary>
-    ///     Gets the shared Service Bus client used to create senders.
-    /// </summary>
     private readonly ServiceBusClient _client;
 
-    /// <summary>
-    ///     Gets the senders cached per destination name.
-    /// </summary>
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders =
         new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Tracks whether disposal has started.
-    /// </summary>
     private int _disposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureServiceBusPublisher" /> class.
+    ///     Creates a Service Bus publisher using the shared client and circuit breaker registry.
     /// </summary>
-    /// <param name="client">The shared Service Bus client used to create senders.</param>
-    /// <param name="circuitBreakerRegistry">The registry that scopes publish resilience by destination.</param>
+    /// <param name="client">Shared Service Bus client used to create senders.</param>
+    /// <param name="circuitBreakerRegistry">Registry that scopes publish resilience by destination.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="circuitBreakerRegistry" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public AzureServiceBusPublisher(
         ServiceBusClient client,
         ITransportCircuitBreakerRegistry circuitBreakerRegistry)
@@ -50,12 +42,11 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
     }
 
     /// <summary>
-    ///     Releases cached senders using the synchronous disposal path required by dependency injection scopes.
+    ///     Releases cached senders through the synchronous disposal path.
     /// </summary>
     /// <remarks>
-    ///     Dispose runs once at container disposal because the publisher is registered as a singleton, so a sender
-    ///     close failure, timeout, or cancellation must not fail host shutdown. The asynchronous close is bounded
-    ///     with a timeout and close errors are not propagated.
+    ///     Runs once at container disposal. The asynchronous close is bounded by a five-second timeout. Close
+    ///     failures, timeouts, and cancellation during shutdown are ignored so host shutdown does not fail.
     /// </remarks>
     public void Dispose()
     {
@@ -100,11 +91,6 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
         _senders.Clear();
     }
 
-    /// <summary>
-    ///     Disposes a cached sender while suppressing expected teardown failures so remaining senders still close.
-    /// </summary>
-    /// <param name="sender">The sender instance to dispose.</param>
-    /// <returns>A value task that completes when the sender disposal attempt finishes.</returns>
     private static async ValueTask DisposeSenderAsync(ServiceBusSender sender)
     {
         try
@@ -127,8 +113,8 @@ public sealed class AzureServiceBusPublisher : ITransportPublisher, IDisposable,
 
     /// <inheritdoc />
     /// <remarks>
-    ///     <see cref="ServiceBusException" /> is handled explicitly so broker failures increment the destination
-    ///     circuit. Unexpected application failures are traced and rethrown without changing broker resilience state.
+    ///     Broker failures increment the destination circuit. Cancelled attempts release the circuit permit.
+    ///     Unexpected failures are traced and rethrown without changing broker resilience state.
     /// </remarks>
     public async Task PublishAsync(TransportPublishRequest request, CancellationToken cancellationToken = default)
     {

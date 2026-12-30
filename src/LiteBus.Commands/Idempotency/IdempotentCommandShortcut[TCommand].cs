@@ -49,32 +49,14 @@ namespace LiteBus.Commands.Idempotency;
 internal sealed class IdempotentCommandShortcut<TCommand> : ICommandShortcut<TCommand>
     where TCommand : ICommand
 {
-    /// <summary>
-    ///     Holds the keys claimed earlier in the batch, or <see langword="null" /> outside a batch scope.
-    /// </summary>
     private readonly CommandBatchIdempotencyParticipant? _batchParticipant;
 
-    /// <summary>
-    ///     Resolves the scoped key from the command's declaration.
-    /// </summary>
     private readonly IdempotencyKeyResolver _keys;
 
-    /// <summary>
-    ///     Caches, per runtime command type, whether the command declares a result through <see cref="ICommand{TCommandResult}" />.
-    /// </summary>
     private static readonly ConcurrentDictionary<Type, bool> DeclaresResultByType = new();
 
-    /// <summary>
-    ///     Remembers which keys have been applied.
-    /// </summary>
     private readonly IIdempotencyStore _store;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="IdempotentCommandShortcut{TCommand}" /> class.
-    /// </summary>
-    /// <param name="keys">Resolves the scoped key from the command's declaration.</param>
-    /// <param name="store">Remembers which keys have been applied.</param>
-    /// <param name="batchParticipant">Holds the keys claimed earlier in the batch, or <see langword="null" /> outside a batch scope.</param>
     public IdempotentCommandShortcut(
         IdempotencyKeyResolver keys,
         IIdempotencyStore store,
@@ -173,18 +155,10 @@ internal sealed class IdempotentCommandShortcut<TCommand> : ICommandShortcut<TCo
             + "AlreadyCompleted, InFlight, or FingerprintMismatch.");
     }
 
-    /// <summary>
-    ///     Determines whether a command type declares a result.
-    /// </summary>
-    /// <param name="commandType">The runtime command type.</param>
-    /// <returns><see langword="true" /> when the type implements <see cref="ICommand{TCommandResult}" />.</returns>
     private static bool DeclaresResult(Type commandType)
     {
         return commandType.GetInterfaces().Any(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(ICommand<>));
     }
 
-    /// <summary>
-    ///     Gets the store type name reported when the store breaks its half of the claim contract.
-    /// </summary>
     private string StoreTypeName => _store.GetType().FullName ?? _store.GetType().Name;
 }

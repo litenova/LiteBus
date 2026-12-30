@@ -6,26 +6,26 @@ namespace LiteBus.Runtime.Abstractions.Exceptions;
 ///     Thrown when auditing is enabled but cannot write: no audit trail is registered, or the feature is configured with no axis to audit.
 /// </summary>
 /// <remarks>
-///     Kept apart from <c>AuditReasonMissingException</c>, which is a data problem in one mediation rather
-///     than a composition mistake. An application catching configuration faults at startup should not also catch a
-///     handler that forgot to supply a reason.
+///     Raised for composition faults only. <c>AuditReasonMissingException</c> reports a missing reason in one
+///     mediation, so catching configuration faults at startup does not also catch missing reasons.
 /// </remarks>
 public sealed class AuditConfigurationException : LiteBusConfigurationException
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditConfigurationException" /> class.
+    ///     Creates an <see cref="AuditConfigurationException" /> with <paramref name="message" /> as its message.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
+    /// <param name="message">Text describing the audit configuration fault.</param>
     public AuditConfigurationException(string message)
         : base(message)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditConfigurationException" /> class.
+    ///     Creates an <see cref="AuditConfigurationException" /> with <paramref name="message" /> and
+    ///     <paramref name="innerException" /> as its cause.
     /// </summary>
-    /// <param name="message">The configuration error message.</param>
-    /// <param name="innerException">The exception that caused this configuration failure.</param>
+    /// <param name="message">Text describing the audit configuration fault.</param>
+    /// <param name="innerException">The underlying exception that caused the fault.</param>
     public AuditConfigurationException(string message, Exception innerException)
         : base(message, innerException)
     {

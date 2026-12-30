@@ -9,13 +9,16 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Events;
 
 /// <summary>
-///     Builder class for registering event types in the message registry.
+///     Registers event types and contracts for the event axis.
 /// </summary>
+/// <example>
+///     Register the order placed event handler:
+///     <code><![CDATA[
+///         events.Register<OrderPlacedEventHandler>();
+///     ]]></code>
+/// </example>
 public sealed class EventModuleBuilder
 {
-    /// <summary>
-    ///     Event handler contracts accepted by event-specific discovery.
-    /// </summary>
     private static readonly HashSet<Type> HandlerContracts =
     [
         typeof(IEventHandler<>),
@@ -32,16 +35,14 @@ public sealed class EventModuleBuilder
         typeof(IEventCompletionHandler<>)
     ];
 
-    /// <summary>
-    ///     Gets the message registry to which event types are registered.
-    /// </summary>
     private readonly IMessageRegistry _messageRegistry;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EventModuleBuilder" /> class.
+    ///     Registers event types immediately on the shared message registry.
     /// </summary>
-    /// <param name="messageRegistry">The message registry to which events will be registered.</param>
-    /// <param name="contracts">The contract writer used during module configuration.</param>
+    /// <param name="messageRegistry">Receives each event registration immediately.</param>
+    /// <param name="contracts">Collects persisted event contract registrations.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contracts" /> is <see langword="null" />.</exception>
     public EventModuleBuilder(IMessageRegistry messageRegistry, IContractWriter contracts)
     {
         _messageRegistry = messageRegistry;
@@ -50,7 +51,7 @@ public sealed class EventModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the message contract writer for persisted event contracts.
+    ///     Contract writer for persisted event contracts.
     /// </summary>
     public IContractWriter Contracts { get; }
 
@@ -64,7 +65,8 @@ public sealed class EventModuleBuilder
     ///     Registers an event type for the message registry.
     /// </summary>
     /// <typeparam name="T">The event or event handler type to register.</typeparam>
-    /// <returns>The current <see cref="EventModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
+    /// <exception cref="LiteBusNotSupportedException"><typeparamref name="T" /> is not an event construct.</exception>
     public EventModuleBuilder Register<T>()
     {
         return Register(typeof(T));
@@ -74,7 +76,9 @@ public sealed class EventModuleBuilder
     ///     Registers an event type for the message registry.
     /// </summary>
     /// <param name="type">The event or event handler type to register.</param>
-    /// <returns>The current <see cref="EventModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type" /> is <see langword="null" />.</exception>
+    /// <exception cref="LiteBusNotSupportedException">The type is not an event construct.</exception>
     public EventModuleBuilder Register(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -92,8 +96,8 @@ public sealed class EventModuleBuilder
     ///     Registers all concrete event and event handler types from the specified assembly.
     /// </summary>
     /// <param name="assembly">The assembly from which to register event types.</param>
-    /// <returns>The current <see cref="EventModuleBuilder" /> instance for method chaining.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="assembly" /> is <see langword="null" />.</exception>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assembly" /> is <see langword="null" />.</exception>
     public EventModuleBuilder RegisterFromAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -116,7 +120,7 @@ public sealed class EventModuleBuilder
     ///     Requires main event handlers for the same event across distinct assemblies to have distinct simple type
     ///     names unless explicitly disambiguated with <see cref="SubscriberNameAttribute" />.
     /// </summary>
-    /// <returns>The current <see cref="EventModuleBuilder" /> instance for method chaining.</returns>
+    /// <returns>This builder.</returns>
     /// <remarks>
     ///     <para>
     ///         The compile-time analyzer <c>LB1012</c> inspects only public handler types from referenced assemblies

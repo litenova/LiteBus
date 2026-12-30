@@ -29,19 +29,12 @@ public sealed class HmacSha256AuditHasher : IAuditHasher
     /// </summary>
     public const string AlgorithmName = "hmac-sha256";
 
-    /// <summary>
-    ///     The key bytes copied at construction, when the hasher was given a fixed key. Never mutated afterwards.
-    /// </summary>
     private readonly byte[]? _key;
 
-    /// <summary>
-    ///     The provider that supplies the key per hash operation, when the hasher was given one. Held for the life of
-    ///     the hasher.
-    /// </summary>
     private readonly Func<CancellationToken, ValueTask<byte[]>>? _keyProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HmacSha256AuditHasher" /> class with a fixed key.
+    ///     Creates an HMAC-SHA-256 hasher with the fixed key copied from <paramref name="key" />.
     /// </summary>
     /// <param name="key">The HMAC key. Copied, so the caller may reuse or clear its buffer afterwards.</param>
     /// <exception cref="ArgumentException"><paramref name="key" /> is empty.</exception>
@@ -56,12 +49,13 @@ public sealed class HmacSha256AuditHasher : IAuditHasher
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HmacSha256AuditHasher" /> class with a key provider.
+    ///     Creates an HMAC-SHA-256 hasher whose current key <paramref name="keyProvider" /> supplies per operation.
     /// </summary>
     /// <param name="keyProvider">
     ///     The provider that returns the current key for each hash operation, so a rotation takes effect without a
     ///     restart. Must never return <see langword="null" /> or an empty key.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="keyProvider" /> is <see langword="null" />.</exception>
     public HmacSha256AuditHasher(Func<CancellationToken, ValueTask<byte[]>> keyProvider)
     {
         ArgumentNullException.ThrowIfNull(keyProvider);

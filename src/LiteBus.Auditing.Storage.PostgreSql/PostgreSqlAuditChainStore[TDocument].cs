@@ -22,104 +22,63 @@ namespace LiteBus.Auditing.Storage.PostgreSql;
 /// <typeparam name="TDocument">The stored audit document type.</typeparam>
 /// <remarks>
 ///     <para>
-///         The stored document type must carry a readable <c>Id</c> property, matched case-insensitively, so staged
-///         documents can be ordered, matched, and erased. The constructor fails when it does not. The identity is
-///         stored as text converted with the invariant culture. One row exists per identity: staging the same
-///         document twice overwrites the staged row rather than duplicating it, so a redelivered record overwrites
-///         rather than duplicates.
+///         The stored document type must carry a readable <c>Id</c> property, matched case-insensitively; the
+///         constructor fails when it does not. The identity is stored as text converted with the invariant culture.
+///         One row exists per identity: staging the same document twice overwrites the staged row, so a redelivered
+///         record overwrites rather than duplicates.
 ///     </para>
 ///     <para>
-///         The store holds no connection, transaction or scoped service, so the auditing module registers it as a
-///         singleton. Staging joins the business unit of work through the scoped
-///         <see cref="IPostgreSqlTransactionProvider" /> the caller passes: the audit trail passes its scope's
-///         provider, so a staged success commits or rolls back with the handler change.
-///         <see cref="StageOutOfBandAsync" />, appends, reads, erasure, expiry and the checkpoint methods run on the
-///         store's own connections: a record that must survive a rollback cannot ride the business transaction, and
-///         the linker and the checkpoint lifecycle run after commit, outside business transactions. A caller that
-///         needs those operations inside its own transaction binds the store with <see cref="UseExistingConnection" />.
+///         The store holds no connection, transaction, or scoped service and is registered as a singleton. Staging
+///         joins the business unit of work through the scoped <see cref="IPostgreSqlTransactionProvider" /> the caller
+///         passes, so a staged success commits or rolls back with the handler change. <see cref="StageOutOfBandAsync" />,
+///         appends, reads, erasure, expiry, and the checkpoint methods run on the store's own connections, outside
+///         business transactions. Bind the store with <see cref="UseExistingConnection" /> to run those operations
+///         inside a caller transaction.
 ///     </para>
 ///     <para>
-///         Appends serialize on the segment head. The store locks the head row, checks the expected head version
-///         explicitly, and relies on the unique segment and sequence constraint as the backstop; either way a lost
-///         race reports <see cref="AuditHeadConflictException" /> and the caller retries against the winner.
-///     </para>
-///     <para>
-///         On its own connections, each operation holds one pooled connection for its duration, and a
-///         multi-statement write holds one transaction on that connection until it commits or rolls back, so a
-///         connection is held for the whole operation rather than one statement at a time. Streaming reads hold
-///         their connection until the enumeration ends. The store therefore works behind PgBouncer in session
-///         mode and with pooling disabled, but not in PgBouncer transaction pooling mode. Every timestamp the
-///         store stamps itself comes from the injected clock; every other timestamp is persisted as the engine
-///         passed it.
+///         Appends serialize on the segment head: the store locks the head row, checks the expected head version,
+///         and relies on the unique segment and sequence constraint as the backstop. A lost race reports
+///         <see cref="AuditHeadConflictException" /> and the caller retries against the winner. Each operation on its own
+///         connections holds one pooled connection for its whole duration, and streaming reads hold theirs until
+///         enumeration ends, so the store works behind PgBouncer in session mode and with pooling disabled, but not
+///         in PgBouncer transaction pooling mode. Timestamps the store stamps come from the injected clock; every
+///         other timestamp is persisted as the engine passed it.
 ///     </para>
 /// </remarks>
 public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The number of documents one segment page reads before yielding them.
-    /// </summary>
     private const int SegmentPageSize = 1000;
 
-    /// <summary>
-    ///     The JSON options documents, attributes, and signatures are written and read with.
-    /// </summary>
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    /// <summary>
-    ///     The PostgreSQL data source used to open one connection per store operation.
-    /// </summary>
     private readonly NpgsqlDataSource _dataSource;
 
-    /// <summary>
-    ///     The quoted qualified records table name built from store options at construction time.
-    /// </summary>
     private readonly string _recordsTable;
 
-    /// <summary>
-    ///     The quoted qualified heads table name built from store options at construction time.
-    /// </summary>
     private readonly string _headsTable;
 
-    /// <summary>
-    ///     The quoted qualified checkpoints table name built from store options at construction time.
-    /// </summary>
     private readonly string _checkpointsTable;
 
-    /// <summary>
-    ///     The existing open PostgreSQL connection used when callers provide an external transaction boundary.
-    /// </summary>
     private readonly NpgsqlConnection? _transactionConnection;
 
-    /// <summary>
-    ///     The existing PostgreSQL transaction used for command execution when provided by the caller.
-    /// </summary>
     private readonly NpgsqlTransaction? _transaction;
 
-    /// <summary>
-    ///     The clock that stamps staged documents.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     The readable identity property of the stored document type.
-    /// </summary>
     private readonly PropertyInfo _identityProperty;
 
-    /// <summary>
-    ///     The readable tenant property of the stored document type, or <see langword="null" /> when the type
-    ///     carries none.
-    /// </summary>
     private readonly PropertyInfo? _tenantProperty;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditChainStore{TDocument}" /> class.
+    ///     Creates a chain store over a registered PostgreSQL audit store configuration.
     /// </summary>
-    /// <param name="registration">The registered PostgreSQL audit store configuration.</param>
-    /// <param name="clock">The clock that stamps staged documents, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
+    /// <param name="registration">Registered configuration supplying the data source and table names.</param>
+    /// <param name="clock">Clock that stamps staged documents, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException"><typeparamref name="TDocument" /> carries no readable <c>Id</c> property.</exception>
     /// <remarks>
     ///     The store reads the data source and the table names from <paramref name="registration" /> rather than
@@ -144,13 +103,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         _tenantProperty = ResolveTenantProperty();
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditChainStore{TDocument}" /> class bound to an
-    ///     existing transaction.
-    /// </summary>
-    /// <param name="source">The store the bound copy inherits its configuration from.</param>
-    /// <param name="transactionConnection">The existing open PostgreSQL connection.</param>
-    /// <param name="transaction">The existing PostgreSQL transaction.</param>
     private PostgreSqlAuditChainStore(
         PostgreSqlAuditChainStore<TDocument> source,
         NpgsqlConnection transactionConnection,
@@ -170,9 +122,14 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// <summary>
     ///     Returns a store that executes commands on an existing PostgreSQL connection and transaction.
     /// </summary>
-    /// <param name="connection">The existing open connection owned by the caller.</param>
-    /// <param name="transaction">The transaction that should contain audit writes.</param>
-    /// <returns>A store instance bound to the supplied connection and transaction.</returns>
+    /// <param name="connection">Open connection owned by the caller. The returned store never opens, commits, or disposes it.</param>
+    /// <param name="transaction">Transaction on <paramref name="connection" /> that contains the audit writes.</param>
+    /// <returns>Store bound to <paramref name="connection" /> and <paramref name="transaction" />.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="transaction" /> does not belong to <paramref name="connection" />.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="connection" /> is not open.</exception>
     public PostgreSqlAuditChainStore<TDocument> UseExistingConnection(NpgsqlConnection connection, NpgsqlTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -192,6 +149,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
     public async ValueTask<AuditSegmentHead?> ReadHeadAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -230,6 +188,9 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// <exception cref="InvalidOperationException">
     ///     The segment expired, a document belongs to another segment, a document is already linked, or
     ///     <paramref name="updated" /> targets another segment.
+    /// </exception>
+    /// <exception cref="AuditHeadConflictException">
+    ///     The stored head version differs from <paramref name="expected" />, or another writer committed first.
     /// </exception>
     public async ValueTask AppendAsync(
         string segment,
@@ -307,8 +268,10 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     ///     The scoped provider of the business transaction, or <see langword="null" /> to stage on the store's own
     ///     connection.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before it commits.</param>
+    /// <returns>Task that completes when the document is staged.</returns>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The store is a singleton and holds no transaction, so the caller passes the provider of its own scope.
     ///     Staging the same document twice overwrites the staged row rather than duplicating it, so a redelivered
@@ -333,8 +296,10 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before it commits.</param>
+    /// <returns>Task that completes when the document is staged and committed out of band.</returns>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The unit of work rolls the business transaction back on a denial, failure, cancellation, or invalid
     ///     message, so staging such a record on that transaction would lose it. This method never joins the ambient
@@ -348,6 +313,8 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="olderThan" /> is less than <see cref="TimeSpan.Zero" />.</exception>
     /// <remarks>
     ///     Documents stream in the order they staged, oldest first, by the staged row number rather than the staged
     ///     timestamp, so two records staged inside one clock tick still link in commit order. A document staged
@@ -391,6 +358,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="olderThan" /> is less than <see cref="TimeSpan.Zero" />.</exception>
     /// <remarks>
     ///     Segments stream ordered by segment key.
     /// </remarks>
@@ -427,6 +395,13 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="segment" /> is <see langword="null" />, empty, or whitespace, or <paramref name="toSequence" />
+    ///     precedes <paramref name="fromSequence" />.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="fromSequence" /> or <paramref name="toSequence" /> is less than zero.
+    /// </exception>
     /// <remarks>
     ///     Documents stream in keyset pages of <see cref="SegmentPageSize" /> ordered by sequence, so verifying
     ///     a large segment holds one page at a time. Each page starts after the last sequence returned instead
@@ -509,6 +484,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="filter" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The tenant, opened-before, and expiry predicates run in the database, and each named attribute adds
     ///     one JSON containment predicate, so a filter matches only the segments carrying every named value.
@@ -592,6 +568,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="checkpoint" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     Stored by checkpoint identity, so storing the same checkpoint twice overwrites rather than
     ///     duplicates: the identity stays stable across publish retries and anchors never diverge. The head
@@ -650,6 +627,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="checkpointId" /> is empty.</exception>
     public async ValueTask<AuditCheckpoint?> ReadCheckpointAsync(Guid checkpointId, CancellationToken cancellationToken)
     {
         if (checkpointId == Guid.Empty)
@@ -706,6 +684,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="checkpointId" /> is empty.</exception>
     /// <remarks>
     ///     Marking a checkpoint that no longer exists is a no-op: erasure deletes stored checkpoints, and a
     ///     publish retry that loses that race has nothing left to mark.
@@ -756,6 +735,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="filter" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
     ///         Erasure ignores whether a segment expired: an expired segment selected by the tenant, attribute, or
@@ -918,6 +898,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is <see langword="null" />, empty, or whitespace.</exception>
     public async ValueTask<AuditCheckpoint?> GetLatestAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -953,7 +934,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     ///     The provider of the business transaction to join when it reports one, or <see langword="null" /> to run
     ///     outside any business transaction.
     /// </param>
-    /// <param name="cancellationToken">The token used to cancel the open.</param>
+    /// <param name="cancellationToken">Cancels opening the connection and transaction before the scope is returned.</param>
     /// <returns>The scope the operation creates its commands from.</returns>
     /// <remarks>
     ///     A store bound through <see cref="UseExistingConnection" /> always runs on its bound connection and
@@ -981,18 +962,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Stages an unlinked document, joining the business transaction a provider reports when it has one.
-    /// </summary>
-    /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
-    /// <param name="document">The document without a chain position.</param>
-    /// <param name="ambient">
-    ///     The provider of the business transaction to join, or <see langword="null" /> to stage on the store's own
-    ///     connection.
-    /// </param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private async ValueTask StageCoreAsync(
         string segment,
         TDocument document,
@@ -1017,7 +986,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </param>
     /// <param name="map">Maps the record with the scope's connection and transaction.</param>
     /// <param name="segmentOf">Returns the segment of the mapped document.</param>
-    /// <param name="cancellationToken">The token used to cancel the mapping and the staging.</param>
+    /// <param name="cancellationToken">Cancels mapping and staging before they commit.</param>
     /// <returns>The staged document and its segment.</returns>
     internal async ValueTask<(TDocument Document, string Segment)> MapAndStageAsync(
         IPostgreSqlTransactionProvider? ambient,
@@ -1038,15 +1007,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return (document, segment);
     }
 
-    /// <summary>
-    ///     Stages an unlinked document on an open scope.
-    /// </summary>
-    /// <param name="scope">The scope to write on.</param>
-    /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
-    /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private async ValueTask StageInScopeAsync(
         AuditStoreScope scope,
         string segment,
@@ -1098,7 +1058,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </summary>
     /// <param name="scope">The scope the read runs on.</param>
     /// <param name="segment">The segment.</param>
-    /// <param name="cancellationToken">The token used to cancel the read.</param>
+    /// <param name="cancellationToken">Cancels the read before the head is returned.</param>
     /// <returns>The head, or <see langword="null" /> when the segment has no head yet.</returns>
     /// <remarks>
     ///     The row lock serializes concurrent appends: the second writer waits for the winner to commit, then
@@ -1130,13 +1090,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return MapHead(reader);
     }
 
-    /// <summary>
-    ///     Inserts the head a first append creates from the described identity.
-    /// </summary>
-    /// <param name="scope">The scope the insert runs on.</param>
-    /// <param name="updated">The head after the append.</param>
-    /// <param name="cancellationToken">The token used to cancel the insert.</param>
-    /// <returns>A task representing the asynchronous insert.</returns>
     private async ValueTask InsertHeadAsync(
         AuditStoreScope scope,
         AuditSegmentHead updated,
@@ -1173,7 +1126,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </summary>
     /// <param name="scope">The scope the update runs on.</param>
     /// <param name="updated">The head after the append.</param>
-    /// <param name="cancellationToken">The token used to cancel the update.</param>
+    /// <param name="cancellationToken">Cancels the update before it completes.</param>
     /// <returns>A task representing the asynchronous update.</returns>
     /// <remarks>
     ///     The tenant, the attributes, and when the segment opened stay as stored: the engine carries them
@@ -1215,7 +1168,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// <param name="scope">The scope the writes run on.</param>
     /// <param name="segment">The segment the append targets.</param>
     /// <param name="documents">The linked documents to write, in ascending sequence order.</param>
-    /// <param name="cancellationToken">The token used to cancel the writes.</param>
+    /// <param name="cancellationToken">Cancels the writes before they complete.</param>
     /// <returns>A task representing the asynchronous writes.</returns>
     /// <exception cref="InvalidOperationException">
     ///     A document is already linked, or its staged row belongs to another segment.
@@ -1274,12 +1227,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         }
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -1307,7 +1254,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </summary>
     /// <param name="scope">The scope the listing runs on.</param>
     /// <param name="filter">The segments to match.</param>
-    /// <param name="cancellationToken">The token used to cancel the listing.</param>
+    /// <param name="cancellationToken">Cancels the listing before it completes.</param>
     /// <returns>The matching segment keys.</returns>
     /// <remarks>
     ///     Erasure leaves nothing identifying, so it matches expired segments with the rest. Attribute
@@ -1388,12 +1335,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return matched;
     }
 
-    /// <summary>
-    ///     Returns the text identity of a stored document.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The identity converted with the invariant culture.</returns>
-    /// <exception cref="InvalidOperationException">The document carries no identity.</exception>
     private string DocumentKey(TDocument document)
     {
         var value = _identityProperty.GetValue(document);
@@ -1409,11 +1350,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return key ?? string.Empty;
     }
 
-    /// <summary>
-    ///     Returns the tenant a stored document belongs to, when the document type carries one.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The tenant, or <see langword="null" /> when the type carries no tenant.</returns>
     private string? DocumentTenant(TDocument document)
     {
         if (_tenantProperty is null)
@@ -1426,11 +1362,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return string.IsNullOrWhiteSpace(tenant) ? null : tenant;
     }
 
-    /// <summary>
-    ///     Resolves the readable identity property of the stored document type.
-    /// </summary>
-    /// <returns>The <c>Id</c> property, matched case-insensitively.</returns>
-    /// <exception cref="InvalidOperationException">The stored document type carries no readable <c>Id</c>.</exception>
     private static PropertyInfo ResolveIdentityProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1447,10 +1378,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return property;
     }
 
-    /// <summary>
-    ///     Resolves the readable tenant property of the stored document type, when it has one.
-    /// </summary>
-    /// <returns>The string <c>TenantId</c> property, or <see langword="null" /> when the type carries none.</returns>
     private static PropertyInfo? ResolveTenantProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1465,14 +1392,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         return property;
     }
 
-    /// <summary>
-    ///     Deserializes one stored document.
-    /// </summary>
-    /// <param name="json">The stored JSON document.</param>
-    /// <param name="key">The document identity, named when deserialization fails.</param>
-    /// <param name="segment">The segment the document was read from, named when deserialization fails.</param>
-    /// <returns>The document.</returns>
-    /// <exception cref="InvalidOperationException">The stored JSON does not deserialize to a document.</exception>
     private static TDocument DeserializeDocument(string json, string key, string segment)
     {
         return JsonSerializer.Deserialize<TDocument>(json, JsonOptions)
@@ -1480,11 +1399,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
                 $"The stored audit document '{key}' of segment '{segment}' does not deserialize to '{typeof(TDocument).FullName}'.");
     }
 
-    /// <summary>
-    ///     Reads one head row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the head row to read.</param>
-    /// <returns>The head.</returns>
     private static AuditSegmentHead MapHead(NpgsqlDataReader reader)
     {
         var attributes = JsonSerializer.Deserialize<Dictionary<string, string>>(
@@ -1509,11 +1423,6 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
             reader.GetInt64(10));
     }
 
-    /// <summary>
-    ///     Reads one checkpoint row.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the checkpoint row to read.</param>
-    /// <returns>The checkpoint.</returns>
     private static AuditCheckpoint MapCheckpoint(NpgsqlDataReader reader)
     {
         var scheme = GetNullableString(reader, 8);
@@ -1542,46 +1451,21 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         };
     }
 
-    /// <summary>
-    ///     Reads an optional text column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The string when the column is not database null; otherwise, null.</returns>
     private static string? GetNullableString(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>
-    ///     Reads an optional long column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, null.</returns>
     private static long? GetNullableInt64(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetInt64(ordinal);
     }
 
-    /// <summary>
-    ///     Reads an optional timestamp column.
-    /// </summary>
-    /// <param name="reader">The reader positioned on the row to read.</param>
-    /// <param name="ordinal">The column ordinal.</param>
-    /// <returns>The value when the column is not database null; otherwise, null.</returns>
     private static DateTimeOffset? GetNullableDateTimeOffset(NpgsqlDataReader reader, int ordinal)
     {
         return reader.IsDBNull(ordinal) ? null : reader.GetFieldValue<DateTimeOffset>(ordinal);
     }
 
-    /// <summary>
-    ///     Adds a parameter with an explicit PostgreSQL type, writing database null for a missing value.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="dbType">The explicit PostgreSQL type, so null comparisons compile in SQL.</param>
-    /// <param name="value">The value, or <see langword="null" /> for database null.</param>
     private static void AddParameter(NpgsqlCommand command, string name, NpgsqlDbType dbType, object? value)
     {
         command.Parameters.Add(new NpgsqlParameter(name, dbType)
@@ -1590,25 +1474,11 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         });
     }
 
-    /// <summary>
-    ///     Adds a nullable text parameter with an explicit PostgreSQL type so null checks compile in SQL.
-    /// </summary>
-    /// <param name="command">The command receiving the parameter.</param>
-    /// <param name="name">The parameter name.</param>
-    /// <param name="value">The optional text value.</param>
     private static void AddNullableText(NpgsqlCommand command, string name, string? value)
     {
         AddParameter(command, name, NpgsqlDbType.Text, value);
     }
 
-    /// <summary>
-    ///     Decides whether a PostgreSQL state reports a lost head write race.
-    /// </summary>
-    /// <param name="sqlState">The five-character state the storage error reported.</param>
-    /// <returns>
-    ///     <see langword="true" /> for a unique violation (<c>23505</c>), a serialization failure (<c>40001</c>), or a
-    ///     deadlock (<c>40P01</c>); otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsHeadWriteState(string sqlState)
     {
         return sqlState is "23505" or "40001" or "40P01";
@@ -1624,44 +1494,18 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
     /// </remarks>
     private sealed class AuditStoreScope : IAsyncDisposable, IDisposable
     {
-        /// <summary>
-        ///     The connection the scope opened itself, or <see langword="null" /> when it borrows one.
-        /// </summary>
         private readonly NpgsqlConnection? _ownedConnection;
 
-        /// <summary>
-        ///     The transaction the scope opened itself, or <see langword="null" /> when it borrows one or runs
-        ///     without one.
-        /// </summary>
         private readonly NpgsqlTransaction? _ownedTransaction;
 
-        /// <summary>
-        ///     The connection commands run on: the owned one, or the borrowed bound or ambient one.
-        /// </summary>
         private readonly NpgsqlConnection _connection;
 
-        /// <summary>
-        ///     The transaction commands run in, or <see langword="null" /> when statements autocommit.
-        /// </summary>
         private readonly NpgsqlTransaction? _transaction;
 
-        /// <summary>
-        ///     Whether the owned transaction committed. Guarded by the scope, which is never shared.
-        /// </summary>
         private bool _committed;
 
-        /// <summary>
-        ///     Whether the scope disposed. Guarded by the scope, which is never shared.
-        /// </summary>
         private bool _disposed;
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="AuditStoreScope" /> class.
-        /// </summary>
-        /// <param name="connection">The connection commands run on.</param>
-        /// <param name="transaction">The transaction commands run in, or <see langword="null" /> when statements autocommit.</param>
-        /// <param name="ownedConnection">The connection the scope opened itself, or <see langword="null" /> when it borrows one.</param>
-        /// <param name="ownedTransaction">The transaction the scope opened itself, or <see langword="null" /> when it borrows one or runs without one.</param>
         private AuditStoreScope(
             NpgsqlConnection connection,
             NpgsqlTransaction? transaction,
@@ -1693,7 +1537,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         /// </summary>
         /// <param name="dataSource">The data source the connection opens from.</param>
         /// <param name="useTransaction">Whether the scope opens a transaction it commits.</param>
-        /// <param name="cancellationToken">The token used to cancel the open.</param>
+        /// <param name="cancellationToken">Cancels opening the connection before the scope is returned.</param>
         /// <returns>The scope.</returns>
         public static async ValueTask<AuditStoreScope> OpenOwnedAsync(
             NpgsqlDataSource dataSource,
@@ -1741,7 +1585,7 @@ public sealed class PostgreSqlAuditChainStore<TDocument> : IAuditChainStore<TDoc
         /// <summary>
         ///     Commits the owned transaction, or does nothing when the scope borrows one or runs without one.
         /// </summary>
-        /// <param name="cancellationToken">The token used to cancel the commit.</param>
+        /// <param name="cancellationToken">Cancels the commit before the transaction completes.</param>
         /// <returns>A task that completes when the transaction commits.</returns>
         public async ValueTask CommitAsync(CancellationToken cancellationToken)
         {

@@ -19,81 +19,34 @@ namespace LiteBus.Analyzers.Analysis;
 /// </remarks>
 internal sealed class LiteBusCompilationCache
 {
-    /// <summary>
-    ///     Weakly associates one shared cache instance with each Roslyn compilation.
-    /// </summary>
     private static readonly ConditionalWeakTable<Compilation, LiteBusCompilationCache> Cache = new();
 
-    /// <summary>
-    ///     Lazily resolves all well-known LiteBus symbols once per compilation.
-    /// </summary>
     private readonly Lazy<LiteBusKnownSymbols> _symbols;
 
-    /// <summary>
-    ///     Lock-free cache for ad-hoc metadata name lookups outside <see cref="LiteBusKnownSymbols" />.
-    /// </summary>
     private readonly ConcurrentDictionary<string, INamedTypeSymbol?> _adHocTypes = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Synchronizes lazy initialization of compilation-end referenced-assembly indexes.
-    /// </summary>
     private readonly object _indexGate = new();
 
-    /// <summary>
-    ///     Cached syntax tree position map built lazily at compilation end.
-    /// </summary>
     private Dictionary<SyntaxTree, int>? _syntaxTreeOrder;
 
-    /// <summary>
-    ///     Cached non-LiteBus referenced assemblies that reference any LiteBus assembly directly or transitively.
-    /// </summary>
     private ImmutableArray<IAssemblySymbol> _liteBusReferencingAssemblies;
 
-    /// <summary>
-    ///     Indicates whether <see cref="_liteBusReferencingAssemblies" /> has been computed.
-    /// </summary>
     private bool _hasLiteBusReferencingAssemblies;
 
-    /// <summary>
-    ///     Cached referenced assemblies that may declare <c>[MessageDeclaration]</c> attributes.
-    /// </summary>
     private ImmutableArray<IAssemblySymbol> _declaringAttributeAssemblies;
 
-    /// <summary>
-    ///     Indicates whether <see cref="_declaringAttributeAssemblies" /> has been computed.
-    /// </summary>
     private bool _hasDeclaringAttributeAssemblies;
 
-    /// <summary>
-    ///     Cached single-pass referenced-assembly index for compilation-end rules.
-    /// </summary>
     private ReferencedAssemblyIndex? _referencedAssemblyIndex;
 
-    /// <summary>
-    ///     Cached map from declaration value types to referenced attribute classes annotated with
-    ///     <c>[MessageDeclaration]</c>.
-    /// </summary>
     private ImmutableDictionary<INamedTypeSymbol, ImmutableHashSet<INamedTypeSymbol>>? _declaringAttributesByValueType;
 
-    /// <summary>
-    ///     Counts how many times the referenced-assembly index walk executed for this compilation.
-    /// </summary>
     private int _referencedAssemblyWalkCount;
 
-    /// <summary>
-    ///     Counts how many times the declaring-attribute walk executed for this compilation.
-    /// </summary>
     private int _declaringAttributeWalkCount;
 
-    /// <summary>
-    ///     Records how many referenced assemblies were scanned during the referenced-assembly index walk.
-    /// </summary>
     private int _scannedReferencedAssemblyCount;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="LiteBusCompilationCache" /> class.
-    /// </summary>
-    /// <param name="compilation">The compilation this cache serves.</param>
     private LiteBusCompilationCache(Compilation compilation)
     {
         Compilation = compilation;
@@ -102,11 +55,6 @@ internal sealed class LiteBusCompilationCache
             LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    /// <summary>
-    ///     Gets the shared cache for <paramref name="compilation" />.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns>The shared compilation cache.</returns>
     internal static LiteBusCompilationCache Get(Compilation compilation)
     {
         if (compilation is null)
@@ -117,36 +65,16 @@ internal sealed class LiteBusCompilationCache
         return Cache.GetValue(compilation, static target => new LiteBusCompilationCache(target));
     }
 
-    /// <summary>
-    ///     Gets the compilation this cache serves.
-    /// </summary>
     internal Compilation Compilation { get; }
 
-    /// <summary>
-    ///     Gets the pre-resolved lock-free LiteBus symbol table for this compilation.
-    /// </summary>
     internal LiteBusKnownSymbols Symbols => _symbols.Value;
 
-    /// <summary>
-    ///     Gets the number of times the referenced-assembly index walk executed for this compilation.
-    /// </summary>
     internal int ReferencedAssemblyWalkCount => Volatile.Read(ref _referencedAssemblyWalkCount);
 
-    /// <summary>
-    ///     Gets the number of times the declaring-attribute walk executed for this compilation.
-    /// </summary>
     internal int DeclaringAttributeWalkCount => Volatile.Read(ref _declaringAttributeWalkCount);
 
-    /// <summary>
-    ///     Gets the number of referenced assemblies walked by <see cref="GetReferencedAssemblyIndex" />.
-    /// </summary>
     internal int ScannedReferencedAssemblyCount => Volatile.Read(ref _scannedReferencedAssemblyCount);
 
-    /// <summary>
-    ///     Resolves an arbitrary metadata name once per compilation without locking on reads.
-    /// </summary>
-    /// <param name="metadataName">The fully qualified metadata name.</param>
-    /// <returns>The resolved symbol, or <see langword="null" /> when absent.</returns>
     internal INamedTypeSymbol? GetTypeByMetadataName(string metadataName)
     {
         if (_adHocTypes.TryGetValue(metadataName, out var cached))
@@ -158,10 +86,6 @@ internal sealed class LiteBusCompilationCache
         return _adHocTypes.GetOrAdd(metadataName, resolved);
     }
 
-    /// <summary>
-    ///     Gets the cached syntax tree position map for deterministic compilation-end ordering.
-    /// </summary>
-    /// <returns>A dictionary mapping each syntax tree in the compilation to its zero-based index.</returns>
     internal Dictionary<SyntaxTree, int> GetSyntaxTreeOrder()
     {
         var existing = Volatile.Read(ref _syntaxTreeOrder);
@@ -184,12 +108,6 @@ internal sealed class LiteBusCompilationCache
         return Volatile.Read(ref _syntaxTreeOrder)!;
     }
 
-    /// <summary>
-    ///     Gets the non-LiteBus referenced assemblies that reference any LiteBus assembly directly or transitively,
-    ///     ordered by assembly name.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The eligible referenced assemblies.</returns>
     internal ImmutableArray<IAssemblySymbol> GetLiteBusReferencingAssemblies(CancellationToken cancellationToken = default)
     {
         if (Volatile.Read(ref _hasLiteBusReferencingAssemblies))
@@ -213,12 +131,6 @@ internal sealed class LiteBusCompilationCache
         }
     }
 
-    /// <summary>
-    ///     Gets the referenced assemblies (including LiteBus packages) that reference the assembly declaring
-    ///     <c>[MessageDeclaration]</c> directly or transitively, ordered by assembly name.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The referenced assemblies that may declare <c>[MessageDeclaration]</c>-annotated attributes.</returns>
     internal ImmutableArray<IAssemblySymbol> GetDeclaringAttributeAssemblies(CancellationToken cancellationToken = default)
     {
         if (Volatile.Read(ref _hasDeclaringAttributeAssemblies))
@@ -246,11 +158,6 @@ internal sealed class LiteBusCompilationCache
         }
     }
 
-    /// <summary>
-    ///     Gets the single-pass referenced-assembly index for this compilation.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The populated referenced-assembly index.</returns>
     internal ReferencedAssemblyIndex GetReferencedAssemblyIndex(CancellationToken cancellationToken = default)
     {
         var existing = Volatile.Read(ref _referencedAssemblyIndex);
@@ -394,20 +301,6 @@ internal sealed class LiteBusCompilationCache
         }
     }
 
-    /// <summary>
-    ///     Computes the referenced assemblies that reach LiteBus (or one specific root assembly) directly or
-    ///     transitively, ordered by assembly name.
-    /// </summary>
-    /// <param name="includeLiteBusAssemblies">
-    ///     When <see langword="true" />, keeps <c>LiteBus.*</c> assemblies in the result; when <see langword="false" />,
-    ///     excludes them so only application assemblies remain.
-    /// </param>
-    /// <param name="targetRootAssembly">
-    ///     Optional specific root assembly to test reachability against; when <see langword="null" />, any LiteBus
-    ///     assembly or assembly declaring a resolved LiteBus symbol counts as a root.
-    /// </param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The matching referenced assemblies in deterministic ordinal name order.</returns>
     private ImmutableArray<IAssemblySymbol> ComputeReachableAssemblies(
         bool includeLiteBusAssemblies,
         IAssemblySymbol? targetRootAssembly,
@@ -485,17 +378,6 @@ internal sealed class LiteBusCompilationCache
         return [.. eligible];
     }
 
-    /// <summary>
-    ///     Determines whether an assembly is a target root or reaches one through its module references.
-    /// </summary>
-    /// <param name="assembly">The candidate assembly.</param>
-    /// <param name="matchAnyLiteBusName">When <see langword="true" />, any <c>LiteBus*</c> reference counts as a root.</param>
-    /// <param name="rootAssemblies">The exact target root assembly symbols.</param>
-    /// <param name="rootNames">The target root assembly names.</param>
-    /// <param name="byName">Map of compilation-referenced assemblies by simple name.</param>
-    /// <param name="memo">Memoized reachability results.</param>
-    /// <param name="visiting">Cycle-detection set for the active traversal.</param>
-    /// <returns><see langword="true" /> when the assembly reaches a target root; otherwise, <see langword="false" />.</returns>
     private static bool ReachesTarget(
         IAssemblySymbol assembly,
         bool matchAnyLiteBusName,
@@ -596,11 +478,6 @@ internal sealed class LiteBusCompilationCache
         return reaches;
     }
 
-    /// <summary>
-    ///     Determines whether an assembly name belongs to the .NET BCL or Microsoft framework libraries.
-    /// </summary>
-    /// <param name="assemblyName">The simple assembly name.</param>
-    /// <returns><see langword="true" /> when the assembly is a framework assembly; otherwise, <see langword="false" />.</returns>
     private static bool IsFrameworkAssembly(string assemblyName)
     {
         return assemblyName.StartsWith("System", StringComparison.Ordinal) ||

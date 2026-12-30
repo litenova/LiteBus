@@ -29,10 +29,6 @@ namespace LiteBus.Messaging;
 /// </remarks>
 internal static class RuntimeHandlerBinder
 {
-    /// <summary>
-    ///     Holds the closure of each open handler over each runtime message type it was dispatched for, or
-    ///     <see langword="null" /> when the handler does not apply to that message, for the lifetime of the process.
-    /// </summary>
     private static readonly ConcurrentDictionary<(Type HandlerType, Type ContractType, Type MessageType), RuntimeHandlerClosure?> Closures = new();
 
     /// <summary>
@@ -106,14 +102,6 @@ internal static class RuntimeHandlerBinder
                    + $"'{descriptor.ContractType.Name}', which does not fit message '{runtimeMessageType.Name}'.");
     }
 
-    /// <summary>
-    ///     Matches the contract's message type against the runtime message and closes the handler from the bindings.
-    /// </summary>
-    /// <param name="handlerType">The open generic handler definition.</param>
-    /// <param name="contractType">The contract written in the handler's type parameters.</param>
-    /// <param name="runtimeMessageType">The concrete type of the message being mediated.</param>
-    /// <returns>The closure, or <see langword="null" /> when the handler does not apply to the message.</returns>
-    /// <exception cref="PipelineContractException">The handler cannot be bound or the binding is ambiguous.</exception>
     private static RuntimeHandlerClosure? Bind(Type handlerType, Type contractType, Type runtimeMessageType)
     {
         // Every pipeline contract takes the message type as its first type argument.
@@ -156,13 +144,6 @@ internal static class RuntimeHandlerBinder
         return match;
     }
 
-    /// <summary>
-    ///     Rejects a handler with a type parameter that the message type of its contract does not contain.
-    /// </summary>
-    /// <param name="handlerType">The open generic handler definition.</param>
-    /// <param name="contractType">The contract written in the handler's type parameters.</param>
-    /// <param name="messagePattern">The message type of the contract.</param>
-    /// <exception cref="PipelineContractException">At least one type parameter can never be bound.</exception>
     private static void ThrowIfAnyTypeParameterIsUnbindable(Type handlerType, Type contractType, Type messagePattern)
     {
         var bindable = new HashSet<Type>();
@@ -182,12 +163,6 @@ internal static class RuntimeHandlerBinder
             + "is closed from the message it handles, so every type parameter must appear in that message type.");
     }
 
-    /// <summary>
-    ///     Lists the runtime message type, its base types, and its interfaces that share the pattern's definition.
-    /// </summary>
-    /// <param name="messagePattern">The message type of the contract.</param>
-    /// <param name="runtimeMessageType">The concrete type of the message being mediated.</param>
-    /// <returns>The candidate shapes, the message type and its base types first.</returns>
     private static IEnumerable<Type> CandidateShapes(Type messagePattern, Type runtimeMessageType)
     {
         if (messagePattern.IsGenericParameter)
@@ -215,27 +190,11 @@ internal static class RuntimeHandlerBinder
         }
     }
 
-    /// <summary>
-    ///     Determines whether a type is, or is constructed from, a definition.
-    /// </summary>
-    /// <param name="type">The candidate type.</param>
-    /// <param name="definition">The generic definition, or a non-generic type.</param>
-    /// <returns><see langword="true" /> when the type has the definition.</returns>
     private static bool HasDefinition(Type type, Type definition)
     {
         return type == definition || (type.IsGenericType && type.GetGenericTypeDefinition() == definition);
     }
 
-    /// <summary>
-    ///     Matches a type written in generic parameters against a closed type, binding each parameter it contains.
-    /// </summary>
-    /// <param name="pattern">The type that may contain generic parameters.</param>
-    /// <param name="closed">The closed type to match.</param>
-    /// <param name="bindings">The bindings found so far, extended in place.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the closed type has the pattern's structure and every parameter binds to one
-    ///     type; <see langword="false" /> otherwise.
-    /// </returns>
     private static bool TryMatch(Type pattern, Type closed, Dictionary<Type, Type> bindings)
     {
         if (pattern.IsGenericParameter)
@@ -282,13 +241,6 @@ internal static class RuntimeHandlerBinder
         return true;
     }
 
-    /// <summary>
-    ///     Closes the handler type and contract from a complete set of bindings.
-    /// </summary>
-    /// <param name="handlerType">The open generic handler definition.</param>
-    /// <param name="contractType">The contract written in the handler's type parameters.</param>
-    /// <param name="bindings">A binding for every type parameter of the handler.</param>
-    /// <returns>The closure, or <see langword="null" /> when the handler's constraints reject the bound types.</returns>
     private static RuntimeHandlerClosure? TryCloseWith(Type handlerType, Type contractType, Dictionary<Type, Type> bindings)
     {
         try
@@ -303,13 +255,6 @@ internal static class RuntimeHandlerBinder
         }
     }
 
-    /// <summary>
-    ///     Replaces each generic parameter in a type with its binding.
-    /// </summary>
-    /// <param name="type">The type that may contain generic parameters.</param>
-    /// <param name="bindings">A binding for every generic parameter the type contains.</param>
-    /// <returns>The closed type.</returns>
-    /// <exception cref="ArgumentException">A bound type violates a constraint of the generic definition it closes.</exception>
     private static Type Substitute(Type type, Dictionary<Type, Type> bindings)
     {
         if (type.IsGenericParameter)
@@ -332,11 +277,6 @@ internal static class RuntimeHandlerBinder
         return type.GetGenericTypeDefinition().MakeGenericType(arguments);
     }
 
-    /// <summary>
-    ///     Adds every generic parameter a type contains to a set.
-    /// </summary>
-    /// <param name="type">The type to inspect.</param>
-    /// <param name="parameters">The set the parameters are added to.</param>
     private static void CollectGenericParameters(Type type, HashSet<Type> parameters)
     {
         if (type.IsGenericParameter)
@@ -362,11 +302,6 @@ internal static class RuntimeHandlerBinder
         }
     }
 
-    /// <summary>
-    ///     Formats a type with its type arguments for an error message.
-    /// </summary>
-    /// <param name="type">The type to format.</param>
-    /// <returns>A readable name such as <c>IEntityChanged&lt;Customer&gt;</c>.</returns>
     private static string Describe(Type type)
     {
         if (!type.IsGenericType)

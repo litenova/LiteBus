@@ -7,19 +7,15 @@ namespace LiteBus.Messaging.Abstractions;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The key is what makes a repeat recognisable. It has to come from the message rather than from the clock or a
-///         counter, because two deliveries of the same intent are the same message and nothing else about them is
-///         stable.
+///         The key comes from the message, so two deliveries of the same intent produce the same key. The selector
+///         runs once per mediation and takes no dependencies, because a declaration is created once at registration.
+///         Keep it a pure projection of message fields.
 ///     </para>
 ///     <para>
-///         The selector runs once per mediation, so keep it a pure projection: read fields off the message and format
-///         them. It cannot resolve services, because a declaration is created once at registration and takes no
-///         dependencies. Anything needing a lookup belongs in a guard, which declares
-///         <see cref="IdempotencyDeclaration.KeyedByContext" /> and hands the key forward through
-///         <see cref="IExecutionContext.Data" /> as a <see cref="SuppliedIdempotencyKey" />.
-///     </para>
-///     <para>
-///         Create it through <see cref="IdempotencyDeclaration.KeyedBy{TMessage}" /> or
+///         When deriving the key needs a lookup, declare <see cref="IdempotencyDeclaration.KeyedByContext" /> and let
+///         a guard hand the key forward through <see cref="IExecutionContext.Data" /> as a
+///         <see cref="SuppliedIdempotencyKey" />. Create keyed declarations through
+///         <see cref="IdempotencyDeclaration.KeyedBy{TMessage}" /> or
 ///         <see cref="IdempotencyDeclaration.KeyedByContext" />.
 ///     </para>
 /// </remarks>
@@ -36,7 +32,7 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="KeyedIdempotencyDeclaration" /> class.
+    ///     Creates a keyed idempotency declaration from the projection that reads the key from the message.
     /// </summary>
     /// <param name="keySelector">Projects the idempotency key from the message.</param>
     /// <exception cref="ArgumentNullException"><paramref name="keySelector" /> is <see langword="null" />.</exception>
@@ -46,10 +42,6 @@ public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
         KeySelector = keySelector;
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="KeyedIdempotencyDeclaration" /> class whose key is supplied by a
-    ///     pipeline stage rather than projected from the message.
-    /// </summary>
     private KeyedIdempotencyDeclaration()
     {
     }
@@ -75,12 +67,9 @@ public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
     ///     key is answered as already applied. Set it through <see cref="WithFingerprint{TMessage}" />.
     /// </value>
     /// <remarks>
-    ///     The fingerprint answers the question the key alone cannot: is this delivery the same request, or a
-    ///     different request reusing the key. An HTTP client that retries a payment with the same idempotency key but
-    ///     a changed amount is not repeating the first request, and answering it from the stored record would report
-    ///     the wrong payment as done. The store keeps the fingerprint the first delivery claimed with and denies a
-    ///     repeat whose fingerprint differs, so the caller learns the key is taken rather than receiving another
-    ///     request's answer.
+    ///     The fingerprint distinguishes a repeat of the same request from a different request reusing the key. The
+    ///     store keeps the fingerprint from the first delivery and denies a repeat whose fingerprint differs, so the
+    ///     caller learns the key is taken instead of receiving another request's answer.
     /// </remarks>
     public Func<object, string>? FingerprintSelector { get; init; }
 
@@ -103,12 +92,11 @@ public sealed record KeyedIdempotencyDeclaration : IdempotencyDeclaration
     ///     no result needs.
     /// </value>
     /// <remarks>
-    ///     Replaying costs a serialized copy of every result in the store, and makes the store hold data the message
-    ///     produced rather than only the fact that it ran. Turn it on for a message whose caller needs the same answer
-    ///     twice, such as an endpoint a client retries; leave it off for a redelivered message nobody is waiting on. A
-    ///     declaration created by <see cref="IdempotencyDeclaration.KeyedByContext" /> that replays results should also
-    ///     set a fingerprint through <see cref="WithFingerprint{TMessage}" />: without one, any repeat of the key is
-    ///     answered with the stored result, even a different request reusing a predictable key.
+    ///     Replaying stores a serialized copy of every result. Enable it only when the caller needs the same answer
+    ///     on a repeat, such as a retried endpoint call. A declaration created by
+    ///     <see cref="IdempotencyDeclaration.KeyedByContext" /> that replays results should also set a fingerprint
+    ///     through <see cref="WithFingerprint{TMessage}" />, so a different request reusing the key is denied instead
+    ///     of answered with the stored result.
     /// </remarks>
     public bool ReplayResult { get; init; }
 

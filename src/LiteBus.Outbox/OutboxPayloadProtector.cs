@@ -14,15 +14,8 @@ namespace LiteBus.Outbox;
 /// </remarks>
 internal sealed class OutboxPayloadProtector : IOutboxPayloadProtector, IContextualPayloadEncryptor
 {
-    /// <summary>
-    ///     Gets the encryptor supplied by <see cref="OutboxModuleBuilder.UsePayloadEncryption" />.
-    /// </summary>
     private readonly IPayloadEncryptor _encryptor;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxPayloadProtector" /> class.
-    /// </summary>
-    /// <param name="encryptor">The encryptor used for outbox payload protection.</param>
     public OutboxPayloadProtector(IPayloadEncryptor encryptor)
     {
         ArgumentNullException.ThrowIfNull(encryptor);

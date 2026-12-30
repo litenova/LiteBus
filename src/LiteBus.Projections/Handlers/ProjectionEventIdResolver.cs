@@ -25,17 +25,6 @@ namespace LiteBus.Projections;
 /// </remarks>
 internal static class ProjectionEventIdResolver
 {
-    /// <summary>
-    ///     Resolves the durable event identifier for the mediation running in <paramref name="executionContext" />.
-    /// </summary>
-    /// <param name="executionContext">The execution context of the mediation being handled.</param>
-    /// <returns>The durable event identifier used for deduplication.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="executionContext" /> is <see langword="null" />.</exception>
-    /// <exception cref="InvalidOperationException">
-    ///     The execution context carries neither an outbox dispatch nor a mediation cause, so no durable event
-    ///     identifier exists. Dispatch the event from the outbox, publish it with a mediation cause, or register the
-    ///     projection with an event identifier selector.
-    /// </exception>
     internal static string ResolveFromContext(IExecutionContext executionContext)
     {
         ArgumentNullException.ThrowIfNull(executionContext);

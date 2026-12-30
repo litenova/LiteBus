@@ -33,15 +33,8 @@ namespace LiteBus.Queries.UnitOfWork;
 internal sealed class QueryUnitOfWorkBoundaryPreHandler<TUnitOfWork> : IQueryPreHandler
     where TUnitOfWork : class, IUnitOfWork
 {
-    /// <summary>
-    ///     The unit of work whose transaction is opened before the query is handled.
-    /// </summary>
     private readonly TUnitOfWork _unitOfWork;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="QueryUnitOfWorkBoundaryPreHandler{TUnitOfWork}" /> class.
-    /// </summary>
-    /// <param name="unitOfWork">The unit of work whose transaction is opened before the query is handled.</param>
     public QueryUnitOfWorkBoundaryPreHandler(TUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(unitOfWork);

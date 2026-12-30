@@ -1,0 +1,11 @@
+{
+    "title": "Operations",
+    "pages": [
+        "README",
+        "diagnostics-and-health",
+        "management-endpoints",
+        "security-and-tenancy",
+        "runbook-and-troubleshooting",
+        "defaults"
+    ]
+}

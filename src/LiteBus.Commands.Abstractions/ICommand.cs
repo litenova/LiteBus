@@ -1,11 +1,11 @@
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a command in the CQRS pattern. Commands are used to request a change in the system state
-///     without expecting any value to be returned.
+///     A request to change state, handled by exactly one registered handler and producing no result.
 /// </summary>
 /// <remarks>
-///     Commands follow the Command-Query Responsibility Segregation (CQRS) pattern and typically represent
-///     a single, atomic operation that modifies state. Commands should be processed exactly once by a single handler.
+///     Implement this marker on a command type. Send the command through <see cref="ICommandMediator" /> so the
+///     pipeline runs guards, validators, shortcuts, pre-handlers, the handler, post-handlers, and completion
+///     handlers. For a command that returns a value, use the generic command marker instead.
 /// </remarks>
 public interface ICommand;

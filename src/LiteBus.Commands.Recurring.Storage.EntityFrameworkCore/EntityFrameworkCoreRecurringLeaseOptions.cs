@@ -9,7 +9,7 @@ namespace LiteBus.Commands.Recurring.Storage.EntityFrameworkCore;
 public sealed class EntityFrameworkCoreRecurringLeaseOptions
 {
     /// <summary>
-    ///     Gets or sets the optional database schema name containing the recurring lease and occurrence tables.
+    ///     Database schema name that contains the recurring lease and occurrence tables.
     /// </summary>
     /// <value>
     ///     When <see langword="null" /> or whitespace, no explicit schema is configured in the model so each provider
@@ -18,17 +18,23 @@ public sealed class EntityFrameworkCoreRecurringLeaseOptions
     public string? SchemaName { get; set; }
 
     /// <summary>
-    ///     Gets or sets the table name that stores recurring single-flight leases.
+    ///     Table name that stores recurring single-flight leases.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_recurring_leases</c>. Must be non-blank.
+    /// </value>
     public string TableName { get; set; } = "litebus_recurring_leases";
 
     /// <summary>
-    ///     Gets or sets the table name that stores recorded recurring occurrences.
+    ///     Table name that stores recorded recurring occurrences.
     /// </summary>
+    /// <value>
+    ///     Default is <c>litebus_recurring_occurrences</c>. Must be non-blank.
+    /// </value>
     public string OccurrenceTableName { get; set; } = "litebus_recurring_occurrences";
 
     /// <summary>
-    ///     Gets or sets how long one acquisition holds the lease before it must be renewed.
+    ///     Duration one acquisition holds the lease before it must be renewed.
     /// </summary>
     /// <value>
     ///     The default is 30 seconds. Must be positive.
@@ -36,7 +42,7 @@ public sealed class EntityFrameworkCoreRecurringLeaseOptions
     public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    ///     Gets or sets how often a held lease is renewed while its handle is alive.
+    ///     Interval at which a held lease is renewed while its handle is alive.
     /// </summary>
     /// <value>
     ///     The default is <see langword="null" />, which renews every third of <see cref="LeaseDuration" />.
@@ -44,18 +50,27 @@ public sealed class EntityFrameworkCoreRecurringLeaseOptions
     public TimeSpan? RenewInterval { get; set; }
 
     /// <summary>
-    ///     Gets the effective renewal interval used by the background renewal loop.
+    ///     Effective renewal interval used by the background renewal loop.
     /// </summary>
+    /// <value>
+    ///     <see cref="RenewInterval" /> when set; otherwise one third of <see cref="LeaseDuration" />.
+    /// </value>
     public TimeSpan EffectiveRenewInterval => RenewInterval ?? TimeSpan.FromTicks(LeaseDuration.Ticks / 3);
 
     /// <summary>
-    ///     Gets or sets an optional storage provider override.
+    ///     Optional storage provider override that replaces provider detection from the <c>DbContext</c>.
     /// </summary>
+    /// <value>
+    ///     <see langword="null" /> by default, which detects the provider from the <c>DbContext</c>.
+    /// </value>
     public EfCoreStorageProvider? Provider { get; set; }
 
     /// <summary>
-    ///     Validates the configured table names and lease timing values before use.
+    ///     Checks table names and lease timing values before the lease or store is used.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    ///     <see cref="TableName" /> or <see cref="OccurrenceTableName" /> is null, empty, or whitespace.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <see cref="LeaseDuration" /> or the effective renewal interval is zero or negative, or
     ///     <see cref="RenewInterval" /> is set at or above <see cref="LeaseDuration" />.

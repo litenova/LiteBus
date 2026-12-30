@@ -47,7 +47,16 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
 
-        if (symbols.IQueryHandler is null && symbols.IStreamQueryHandler is null)
+        var hasReadOnlyHandlerContract =
+            symbols.IQueryHandler is not null ||
+            symbols.IStreamQueryHandler is not null ||
+            (symbols.IReadOnlyMessage is not null &&
+             (symbols.IAsyncMessageHandler is not null ||
+              symbols.IAsyncMessageHandlerWithResult is not null ||
+              symbols.IMessageHandlerWithResult is not null ||
+              symbols.IStreamMessageHandler is not null));
+
+        if (!hasReadOnlyHandlerContract)
         {
             return;
         }
@@ -62,11 +71,6 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
             SymbolKind.NamedType);
     }
 
-    /// <summary>
-    ///     Reports impure dependencies declared on query handlers.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
     private static void AnalyzeNamedType(SymbolAnalysisContext context, LiteBusKnownSymbols symbols)
     {
         if (context.Symbol is not INamedTypeSymbol handlerType)
@@ -89,14 +93,6 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Reports impure dependencies declared on one level of the handler type hierarchy.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlerType">The query handler type symbol.</param>
-    /// <param name="declaringType">The hierarchy level whose members are inspected.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="reportedDependencies">The impure dependency metadata names already reported.</param>
     private static void AnalyzeMembers(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
@@ -121,12 +117,6 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Determines whether the handler type implements a supported query handler interface.
-    /// </summary>
-    /// <param name="handlerType">The handler type symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the type implements a supported query handler interface.</returns>
     private static bool ImplementsAnyQueryHandler(INamedTypeSymbol handlerType, LiteBusKnownSymbols symbols)
     {
         foreach (var candidate in handlerType.AllInterfaces)
@@ -144,19 +134,30 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
             {
                 return true;
             }
+
+            if (candidate.TypeArguments.Length > 0 &&
+                IsMessagingMainHandlerContract(original, symbols) &&
+                CommandHandlerAnalysis.IsReadOnlyMessage(candidate.TypeArguments[0], symbols))
+            {
+                return true;
+            }
         }
 
         return false;
     }
 
-    /// <summary>
-    ///     Reports impure dependency types used by constructor parameters.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlerType">The query handler type symbol.</param>
-    /// <param name="parameters">The parameters to inspect.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="reportedDependencies">The impure dependency metadata names already reported.</param>
+    private static bool IsMessagingMainHandlerContract(INamedTypeSymbol interfaceDefinition, LiteBusKnownSymbols symbols)
+    {
+        return (symbols.IAsyncMessageHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IAsyncMessageHandler)) ||
+               (symbols.IAsyncMessageHandlerWithResult is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IAsyncMessageHandlerWithResult)) ||
+               (symbols.IMessageHandlerWithResult is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IMessageHandlerWithResult)) ||
+               (symbols.IStreamMessageHandler is not null &&
+                SymbolEqualityComparer.Default.Equals(interfaceDefinition, symbols.IStreamMessageHandler));
+    }
+
     private static void AnalyzeParameters(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
@@ -170,15 +171,6 @@ public sealed class QueryHandlerImpurityAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Reports a diagnostic when the dependency type is impure.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlerType">The query handler type symbol.</param>
-    /// <param name="dependencyType">The dependency type symbol.</param>
-    /// <param name="location">The diagnostic location.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="reportedDependencies">The impure dependency metadata names already reported.</param>
     private static void ReportIfImpure(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,

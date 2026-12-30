@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
+        <Description>Marten document-session transactional outbox writer that stages LiteBus outbox rows beside Marten changes.</Description>
         <!-- Marten and JasperFx ship without strong names. LiteBus targets only .NET, whose runtime does not validate
              strong names, so referencing them from this signed assembly is safe and CS8002 is suppressed here only. -->
         <NoWarn>$(NoWarn);CS8002</NoWarn>

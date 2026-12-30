@@ -28,37 +28,22 @@ internal static class MediationTelemetry
     /// </summary>
     public static readonly ActivitySource ActivitySource = new(LiteBusMediationTelemetry.ActivitySourceName);
 
-    /// <summary>
-    ///     The meter used for mediation instruments.
-    /// </summary>
     private static readonly Meter Meter = new(LiteBusMediationTelemetry.MeterName);
 
-    /// <summary>
-    ///     The histogram of total mediation duration in milliseconds.
-    /// </summary>
     private static readonly Histogram<double> Duration =
         Meter.CreateHistogram<double>(LiteBusMediationTelemetry.DurationInstrumentName, "ms");
 
-    /// <summary>
-    ///     The counter of completed mediations.
-    /// </summary>
     private static readonly Counter<long> Count =
         Meter.CreateCounter<long>(LiteBusMediationTelemetry.CountInstrumentName);
 
-    /// <summary>
-    ///     The histogram of per-stage duration in milliseconds.
-    /// </summary>
     private static readonly Histogram<double> StageDuration =
         Meter.CreateHistogram<double>(LiteBusMediationTelemetry.StageDurationInstrumentName, "ms");
 
-    /// <summary>
-    ///     The counter of stage decisions that stopped a mediation.
-    /// </summary>
     private static readonly Counter<long> Decisions =
         Meter.CreateCounter<long>(LiteBusMediationTelemetry.DecisionsInstrumentName);
 
     /// <summary>
-    ///     Gets or sets what is recorded.
+    ///     Telemetry options configured once at composition.
     /// </summary>
     /// <remarks>
     ///     Set once by the messaging module during composition. A process hosting two LiteBus compositions shares one
@@ -213,11 +198,6 @@ internal static class MediationTelemetry
         return decision.DecidedBy?.Name ?? "unnamed";
     }
 
-    /// <summary>
-    ///     Names a pre stage for a tag value.
-    /// </summary>
-    /// <param name="stage">The stage to name.</param>
-    /// <returns>The lower-case stage name.</returns>
     private static string StageName(PreStage stage)
     {
         return stage.ToString().ToLower(CultureInfo.InvariantCulture);

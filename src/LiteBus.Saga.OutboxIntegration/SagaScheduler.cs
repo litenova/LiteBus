@@ -17,63 +17,43 @@ namespace LiteBus.Saga.OutboxIntegration;
 ///     <para>
 ///         Each wakeup is an ordinary outbox event deferred through outbox visibility and stamped with its schedule
 ///         key. Scheduling a key again purges its pending rows before enqueueing the replacement, and cancelling a
-///         key purges its pending rows, so a superseded or cancelled key never delivers. Rows are the durable record:
-///         the in-memory map only avoids a store scan on the fast path, and a restart falls back to the scan.
+///         key purges its pending rows, so a superseded or cancelled key never delivers. Storage rows are the durable record;
+///         the in-memory map avoids a store scan on the fast path, and a restart falls back to the scan.
 ///     </para>
 ///     <para>
-///         A leased row cannot be purged, so a wakeup leased by a processor pass just before a supersede or cancel
+///         A leased row cannot be purged, so a wakeup leased by a processor pass before a supersede or cancel
 ///         still delivers once. The delivery hook still suppresses it when its saga already completed.
 ///     </para>
 /// </remarks>
 public sealed class SagaScheduler : ISagaScheduler
 {
-    /// <summary>
-    ///     The statuses a scheduled wakeup may still hold when a schedule or cancel removes it.
-    /// </summary>
     private static readonly IReadOnlyList<OutboxStatus> SchedulableStatuses =
         [OutboxStatus.Pending, OutboxStatus.Failed];
 
-    /// <summary>
-    ///     The page size used when scanning stored rows for one schedule key.
-    /// </summary>
     private const int ScanPageSize = 100;
 
-    /// <summary>
-    ///     The synchronization object that guards <see cref="_keyGates" /> registration and removal.
-    /// </summary>
     private readonly object _keyGateSync = new();
 
-    /// <summary>
-    ///     The per-key gates that serialize concurrent schedule and cancel operations for the same schedule key.
-    /// </summary>
     private readonly Dictionary<string, KeyGate> _keyGates = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Maps schedule keys to the outbox message identifier of their latest wakeup, for the fast removal path.
-    /// </summary>
     private readonly ConcurrentDictionary<string, Guid> _scheduledMessageIds = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the writer used to enqueue scheduled wakeups.
-    /// </summary>
     private readonly IOutbox _outbox;
 
-    /// <summary>
-    ///     Gets the query used to find stored rows for one schedule key after a restart.
-    /// </summary>
     private readonly IOutboxMessageQuery _messageQuery;
 
-    /// <summary>
-    ///     Gets the store used to remove superseded and cancelled wakeups.
-    /// </summary>
     private readonly IOutboxPurgeStore _purgeStore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaScheduler" /> class.
+    ///     Creates a scheduler that enqueues wakeups through the outbox and purges them by schedule key.
     /// </summary>
     /// <param name="outbox">The writer used to enqueue scheduled wakeups.</param>
     /// <param name="messageQuery">The query used to find stored rows for one schedule key after a restart.</param>
     /// <param name="purgeStore">The store used to remove superseded and cancelled wakeups.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="outbox" />, <paramref name="messageQuery" />, or <paramref name="purgeStore" /> is
+    ///     <see langword="null" />.
+    /// </exception>
     public SagaScheduler(
         IOutbox outbox,
         IOutboxMessageQuery messageQuery,
@@ -135,12 +115,6 @@ public sealed class SagaScheduler : ISagaScheduler
             cancellationToken);
     }
 
-    /// <summary>
-    ///     Removes the pending wakeups stored under one schedule key.
-    /// </summary>
-    /// <param name="key">The stable schedule key whose pending wakeups never deliver.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that completes when the pending wakeups are removed.</returns>
     private async Task RemoveScheduledAsync(string key, CancellationToken cancellationToken)
     {
         List<Guid> messageIds = [];
@@ -171,12 +145,6 @@ public sealed class SagaScheduler : ISagaScheduler
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Finds the stored pending wakeups for one schedule key by scanning stored rows.
-    /// </summary>
-    /// <param name="key">The stable schedule key to find.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The message identifiers of the stored pending wakeups.</returns>
     private async Task<IReadOnlyList<Guid>> FindScheduledMessageIdsAsync(string key, CancellationToken cancellationToken)
     {
         var scheduleKey = SagaScheduleMarker.IdempotencyKeyFor(key);
@@ -206,12 +174,6 @@ public sealed class SagaScheduler : ISagaScheduler
         return messageIds;
     }
 
-    /// <summary>
-    ///     Resolves the tenant metadata stored with a scheduled wakeup from the message payload when present, or
-    ///     otherwise from the ambient execution identity.
-    /// </summary>
-    /// <param name="message">The scheduled message whose payload may carry an explicit tenant identifier.</param>
-    /// <returns>The explicit or ambient tenant when one is known; otherwise, unscoped metadata.</returns>
     private static TenantScope ResolveTenant(object message)
     {
         if (message is SagaOrchestratorWakeup { TenantId: { } tenant } && !string.IsNullOrWhiteSpace(tenant))
@@ -226,13 +188,6 @@ public sealed class SagaScheduler : ISagaScheduler
             : new TenantScope.Isolated(tenantId);
     }
 
-    /// <summary>
-    ///     Executes an asynchronous operation inside the serialization gate for one schedule key.
-    /// </summary>
-    /// <param name="key">The schedule key whose concurrent schedule and cancel operations are serialized.</param>
-    /// <param name="operation">The operation to execute while holding the gate for <paramref name="key" />.</param>
-    /// <param name="cancellationToken">A token that cancels waiting for the gate or the operation.</param>
-    /// <returns>A task that completes when the operation finishes and the gate is released.</returns>
     private async Task ExecuteWithKeyGateAsync(
         string key,
         Func<Task> operation,
@@ -259,11 +214,6 @@ public sealed class SagaScheduler : ISagaScheduler
         }
     }
 
-    /// <summary>
-    ///     Gets or creates the serialization gate for one schedule key and records one active waiter.
-    /// </summary>
-    /// <param name="key">The schedule key to lock.</param>
-    /// <returns>The gate registration for <paramref name="key" />.</returns>
     private KeyGate AcquireKeyGate(string key)
     {
         lock (_keyGateSync)
@@ -279,11 +229,6 @@ public sealed class SagaScheduler : ISagaScheduler
         }
     }
 
-    /// <summary>
-    ///     Removes one waiter registration and disposes an idle schedule-key gate.
-    /// </summary>
-    /// <param name="key">The schedule key to release.</param>
-    /// <param name="gate">The gate registration acquired for <paramref name="key" />.</param>
     private void ReleaseKeyGate(string key, KeyGate gate)
     {
         lock (_keyGateSync)
@@ -303,12 +248,12 @@ public sealed class SagaScheduler : ISagaScheduler
     private sealed class KeyGate
     {
         /// <summary>
-        ///     Gets the semaphore that serializes operations for one schedule key.
+        ///     Semaphore that serializes operations for one schedule key.
         /// </summary>
         internal SemaphoreSlim Semaphore { get; } = new(1, 1);
 
         /// <summary>
-        ///     Gets or sets the number of active owners and waiters for this gate.
+        ///     Number of active owners and waiters.
         /// </summary>
         internal int WaiterCount { get; set; }
     }

@@ -8,9 +8,9 @@ namespace LiteBus.Storage.PostgreSql.Exceptions;
 public sealed class PostgreSqlStorageTimeoutException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlStorageTimeoutException" /> class.
+    ///     Creates a <see cref="PostgreSqlStorageTimeoutException" /> with <paramref name="message" />.
     /// </summary>
-    /// <param name="message">The error message.</param>
+    /// <param name="message">The timeout error message.</param>
     public PostgreSqlStorageTimeoutException(string message)
         : base(message)
     {

@@ -10,9 +10,6 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 /// </summary>
 internal static class AzureBlobCheckpointCodec
 {
-    /// <summary>
-    ///     The JSON shape anchor blobs are written and read with.
-    /// </summary>
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

@@ -19,18 +19,13 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 /// </remarks>
 public sealed class ProjectionKeyAccessorRegistry
 {
-    /// <summary>
-    ///     The accessors keyed by read-model key type.
-    /// </summary>
     private readonly Dictionary<Type, object> _accessors = new();
 
-    /// <summary>
-    ///     Guards the accessor dictionary so registration, replacement, and lookup stay atomic.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ProjectionKeyAccessorRegistry" /> class.
+    ///     Creates an empty registry. Keys without a registered accessor are decomposed by matching
+    ///     primary-key property names on the key type.
     /// </summary>
     public ProjectionKeyAccessorRegistry()
     {
@@ -41,7 +36,12 @@ public sealed class ProjectionKeyAccessorRegistry
     /// </summary>
     /// <typeparam name="TKey">The read-model primary key type.</typeparam>
     /// <param name="accessor">The accessor that decomposes the key.</param>
-    /// <returns>The current registry so registrations chain.</returns>
+    /// <returns>The same registry, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="accessor" /> is <see langword="null" />.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     A different accessor is already registered for <typeparamref name="TKey" />. Call
+    ///     <see cref="Replace{TKey}(IProjectionKeyAccessor{TKey})" /> to override it deliberately.
+    /// </exception>
     public ProjectionKeyAccessorRegistry Register<TKey>(IProjectionKeyAccessor<TKey> accessor)
         where TKey : notnull
     {
@@ -72,7 +72,8 @@ public sealed class ProjectionKeyAccessorRegistry
     /// </summary>
     /// <typeparam name="TKey">The read-model primary key type.</typeparam>
     /// <param name="accessor">The accessor that replaces the current registration.</param>
-    /// <returns>The current registry so registrations chain.</returns>
+    /// <returns>The same registry, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="accessor" /> is <see langword="null" />.</exception>
     public ProjectionKeyAccessorRegistry Replace<TKey>(IProjectionKeyAccessor<TKey> accessor)
         where TKey : notnull
     {
@@ -135,14 +136,6 @@ public sealed class ProjectionKeyAccessorRegistry
         return FindPrimaryKey<TReadModel>(dbContext).Properties.Select(property => property.Name).ToArray();
     }
 
-    /// <summary>
-    ///     Decomposes one key without a registered accessor by matching key members to key properties by name.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <typeparam name="TKey">The read-model primary key type.</typeparam>
-    /// <param name="dbContext">The database context carrying the read-model mapping.</param>
-    /// <param name="key">The read-model key to decompose.</param>
-    /// <returns>The component values in primary-key property order.</returns>
     private static object?[] ExtractKeyValues<TReadModel, TKey>(DbContext dbContext, TKey key)
         where TReadModel : class
         where TKey : notnull
@@ -194,12 +187,6 @@ public sealed class ProjectionKeyAccessorRegistry
         return values;
     }
 
-    /// <summary>
-    ///     Loads the primary key of one mapped read model, failing when it is missing.
-    /// </summary>
-    /// <typeparam name="TReadModel">The read-model document or row type.</typeparam>
-    /// <param name="dbContext">The database context carrying the read-model mapping.</param>
-    /// <returns>The configured primary key.</returns>
     private static IKey FindPrimaryKey<TReadModel>(DbContext dbContext)
         where TReadModel : class
     {

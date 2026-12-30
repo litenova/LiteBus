@@ -1,12 +1,12 @@
 namespace LiteBus.Saga.Abstractions;
 
 /// <summary>
-///     Thrown when optimistic saga persistence detects a concurrent update.
+///     Raised when optimistic saga persistence detects a concurrent update.
 /// </summary>
 public sealed class SagaConcurrencyException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SagaConcurrencyException" /> class.
+    ///     Creates an exception for the correlation whose save failed due to a version conflict.
     /// </summary>
     /// <param name="correlation">The correlation whose save failed due to a version conflict.</param>
     public SagaConcurrencyException(SagaCorrelation correlation)
@@ -16,7 +16,7 @@ public sealed class SagaConcurrencyException : Exception
     }
 
     /// <summary>
-    ///     Gets the correlation whose save failed due to a version conflict.
+    ///     The saga correlation whose save failed due to a version conflict.
     /// </summary>
     public SagaCorrelation Correlation { get; }
 }

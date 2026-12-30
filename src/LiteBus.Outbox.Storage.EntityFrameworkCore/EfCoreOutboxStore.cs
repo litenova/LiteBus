@@ -17,7 +17,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LiteBus.Outbox.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Entity Framework Core outbox store that implements writer, lease, and state roles.
+///     Stores, leases, and updates outbox envelopes in an Entity Framework Core database.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -46,56 +46,32 @@ public sealed class EfCoreOutboxStore :
     ITransactionalOutboxStore,
     IAsyncDisposable
 {
-    /// <summary>
-    ///     Resolves a database context for direct factory construction used in tests.
-    /// </summary>
     private readonly Func<CancellationToken, Task<IOutboxDbContext>>? _contextFactory;
 
-    /// <summary>
-    ///     Creates and owns database contexts for store operations registered through the EF Core adapter.
-    /// </summary>
     private readonly IEfCoreOutboxDbContextFactory? _operationContextFactory;
 
-    /// <summary>
-    ///     The existing database context used when callers need to participate in an outer transaction.
-    /// </summary>
     private readonly IOutboxDbContext? _existingContext;
 
-    /// <summary>
-    ///     Serializes in-memory outbox leasing across all store instances in the current process.
-    /// </summary>
     private static readonly SemaphoreSlim InMemoryLeaseLock = new(1, 1);
 
-    /// <summary>
-    ///     Store options that define schema and table names for raw SQL leasing.
-    /// </summary>
     private readonly EntityFrameworkCoreOutboxStoreOptions _options;
 
-    /// <summary>
-    ///     Gets a value indicating whether add operations call
-    ///     <see cref="DbContext.SaveChangesAsync(System.Threading.CancellationToken)" /> immediately.
-    /// </summary>
     private readonly bool _saveChangesOnAdd = true;
 
-    /// <summary>
-    ///     The clock used for lease timestamps when an explicit <see cref="TimeProvider" /> was supplied by the caller.
-    /// </summary>
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>
-    ///     Whether an explicit <see cref="TimeProvider" /> was supplied by the caller instead of reading the database clock.
-    /// </summary>
     private readonly bool _useExplicitClock;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxStore" /> class using an EF Core context factory.
+    ///     Creates a store that opens one database context per operation through <paramref name="operationContextFactory" />.
     /// </summary>
     /// <param name="operationContextFactory">The factory that creates one database context per store operation.</param>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">The store options applied by every store operation.</param>
     /// <param name="timeProvider">
     ///     Optional clock for lease timestamps in deterministic tests; when <see langword="null" /> or
     ///     <see cref="TimeProvider.System" />, relational providers read the authoritative database clock.
     /// </param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     internal EfCoreOutboxStore(
         IEfCoreOutboxDbContextFactory operationContextFactory,
         EntityFrameworkCoreOutboxStoreOptions options,
@@ -110,19 +86,18 @@ public sealed class EfCoreOutboxStore :
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxStore" /> class using a custom context factory.
+    ///     Creates a store that obtains one context per operation from <paramref name="contextFactory" />.
     /// </summary>
     /// <param name="contextFactory">
-    ///     A factory that returns the context for one store operation. The store does not dispose the returned context:
-    ///     the caller owns it, whether the factory returns one shared context or a new one per call. A factory that
-    ///     creates a new context per call must track and dispose those contexts itself; the storage module registration
-    ///     avoids this by creating and disposing one context per operation through <c>IDbContextFactory</c>.
+    ///     A factory that returns the context for one store operation. The caller owns the returned context; the store
+    ///     does not dispose it.
     /// </param>
-    /// <param name="options">The store options.</param>
+    /// <param name="options">The store options applied by every store operation.</param>
     /// <param name="timeProvider">
     ///     Optional clock for lease timestamps in deterministic tests; when <see langword="null" /> or
     ///     <see cref="TimeProvider.System" />, relational providers read the authoritative database clock.
     /// </param>
+    /// <exception cref="ArgumentNullException">A required argument is <see langword="null" />.</exception>
     public EfCoreOutboxStore(
         Func<CancellationToken, Task<IOutboxDbContext>> contextFactory,
         EntityFrameworkCoreOutboxStoreOptions options,
@@ -136,17 +111,6 @@ public sealed class EfCoreOutboxStore :
         _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreOutboxStore" /> class bound to an existing context.
-    /// </summary>
-    /// <param name="context">The existing outbox database context.</param>
-    /// <param name="options">The store options.</param>
-    /// <param name="saveChangesOnAdd">
-    ///     <see langword="true" /> to call <see cref="DbContext.SaveChangesAsync(System.Threading.CancellationToken)" />
-    ///     inside
-    ///     <see cref="AddAsync(OutboxEnvelope, CancellationToken)" />; otherwise, <see langword="false" />.
-    /// </param>
-    /// <param name="timeProvider">Optional explicit clock carried over from the store that created this instance.</param>
     private EfCoreOutboxStore(
         IOutboxDbContext context,
         EntityFrameworkCoreOutboxStoreOptions options,
@@ -162,9 +126,6 @@ public sealed class EfCoreOutboxStore :
         _useExplicitClock = timeProvider is not null && !ReferenceEquals(timeProvider, TimeProvider.System);
     }
 
-    /// <summary>
-    ///     Gets the timestamp recorded when a terminal envelope carries no published or dead-lettered instant of its own.
-    /// </summary>
     private DateTimeOffset TerminalFallbackNow => _useExplicitClock ? _timeProvider.GetUtcNow() : DateTimeOffset.UtcNow;
 
     /// <inheritdoc />
@@ -973,12 +934,13 @@ public sealed class EfCoreOutboxStore :
     /// <summary>
     ///     Returns a store instance that writes through an existing application <see cref="DbContext" />.
     /// </summary>
-    /// <typeparam name="TContext">The concrete context type.</typeparam>
+    /// <typeparam name="TContext">The application database context type bound by the returned store.</typeparam>
     /// <param name="context">The existing context that owns the ambient transaction.</param>
     /// <returns>
     ///     A store bound to <paramref name="context" /> where <see cref="AddAsync(OutboxEnvelope, CancellationToken)" />
     ///     stages inserts and defers commit to the caller's <c>SaveChanges</c> call.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context" /> is <see langword="null" />.</exception>
     public ITransactionalOutboxStore UseExistingDbContext<TContext>(TContext context)
         where TContext : DbContext, IOutboxDbContext
     {
@@ -986,13 +948,6 @@ public sealed class EfCoreOutboxStore :
         return new EfCoreOutboxStore(context, _options, false, _timeProvider);
     }
 
-    /// <summary>
-    ///     Applies published status for one or more envelopes.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The published envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> ApplyPublishedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
@@ -1046,7 +1001,7 @@ public sealed class EfCoreOutboxStore :
     /// </summary>
     /// <param name="context">The database context.</param>
     /// <param name="envelopes">The published envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
+    /// <param name="cancellationToken">Cancels the tracked published-status update before completion.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
     /// <remarks>
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
@@ -1086,13 +1041,6 @@ public sealed class EfCoreOutboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Applies failed status and retry metadata for one or more envelopes.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> ApplyFailedAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
@@ -1146,7 +1094,7 @@ public sealed class EfCoreOutboxStore :
     /// </summary>
     /// <param name="context">The database context.</param>
     /// <param name="envelopes">The failed envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
+    /// <param name="cancellationToken">Cancels the tracked failed-status update before completion.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
     /// <remarks>
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
@@ -1186,13 +1134,6 @@ public sealed class EfCoreOutboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Applies dead-letter status for one or more envelopes.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
-    /// <returns>The message identifiers updated under the lease guard.</returns>
     private async Task<HashSet<Guid>> ApplyDeadLetteredAsync(
         IOutboxDbContext context,
         IReadOnlyList<OutboxEnvelope> envelopes,
@@ -1246,7 +1187,7 @@ public sealed class EfCoreOutboxStore :
     /// </summary>
     /// <param name="context">The database context.</param>
     /// <param name="envelopes">The dead-lettered envelopes to persist.</param>
-    /// <param name="cancellationToken">A token that cancels the update.</param>
+    /// <param name="cancellationToken">Cancels the tracked dead-letter update before completion.</param>
     /// <returns>The message identifiers updated under the lease guard.</returns>
     /// <remarks>
     ///     Each row saves separately so a re-lease committed after the tracked load skips only that row through the
@@ -1286,12 +1227,6 @@ public sealed class EfCoreOutboxStore :
         return persistedMessageIds;
     }
 
-    /// <summary>
-    ///     Determines whether a terminal persist can be applied to one tracked in-flight row.
-    /// </summary>
-    /// <param name="entity">The tracked entity loaded from storage.</param>
-    /// <param name="envelope">The post-transition envelope supplied by the processor.</param>
-    /// <returns><see langword="true" /> when the row is still leased by the same owner; otherwise, <see langword="false" />.</returns>
     private static bool CanApplyInFlightTerminalState(OutboxMessageEntity entity, OutboxEnvelope envelope)
     {
         return entity.Status == OutboxStatus.Publishing &&
@@ -1304,7 +1239,7 @@ public sealed class EfCoreOutboxStore :
     /// </summary>
     /// <param name="context">The database context.</param>
     /// <param name="entity">The tracked entity carrying the terminal state.</param>
-    /// <param name="cancellationToken">A token that cancels the save.</param>
+    /// <param name="cancellationToken">Cancels the tracked terminal save before completion.</param>
     /// <returns><see langword="true" /> when the update committed; otherwise, <see langword="false" />.</returns>
     /// <remarks>
     ///     The lease generation is an Entity Framework concurrency token, so a re-lease committed after the tracked
@@ -1327,11 +1262,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Detaches an entity that lost a lease race so its stale update is not retried by a later save.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="entity">The conflicted entity.</param>
     private static void DetachConflictedEntity(IOutboxDbContext context, OutboxMessageEntity entity)
     {
         if (context is DbContext dbContext)
@@ -1340,13 +1270,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Runs one store operation against a resolved database context.
-    /// </summary>
-    /// <typeparam name="TResult">The operation result type.</typeparam>
-    /// <param name="action">The action that uses the context.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The action result.</returns>
     private async Task<TResult> ExecuteAsync<TResult>(
         Func<IOutboxDbContext, CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken)
@@ -1381,11 +1304,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Disposes a database context created for one store operation.
-    /// </summary>
-    /// <param name="context">The context to dispose.</param>
-    /// <returns>A task that completes when disposal finishes.</returns>
     private static async ValueTask DisposeContextAsync(IOutboxDbContext context)
     {
         if (context is IAsyncDisposable asyncDisposable)
@@ -1400,12 +1318,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Runs one store operation that does not return a value.
-    /// </summary>
-    /// <param name="action">The action that uses the context.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>A task that returns <see langword="true" /> after the operation completes.</returns>
     private Task<bool> ExecuteAsync(
         Func<IOutboxDbContext, CancellationToken, Task> action,
         CancellationToken cancellationToken)
@@ -1417,14 +1329,6 @@ public sealed class EfCoreOutboxStore :
         }, cancellationToken);
     }
 
-    /// <summary>
-    ///     Leases messages using a supported relational provider dialect.
-    /// </summary>
-    /// <param name="dbContext">The database context.</param>
-    /// <param name="provider">The resolved storage provider.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased message envelopes.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingRelationalAsync(
         DbContext dbContext,
         EfCoreStorageProvider provider,
@@ -1504,7 +1408,7 @@ public sealed class EfCoreOutboxStore :
     /// <param name="context">The LiteBus outbox context.</param>
     /// <param name="request">The lease request.</param>
     /// <param name="maxPerTenant">The most envelopes of one tenant this lease call returns.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the capped lease selection and claim before completion.</param>
     /// <returns>The envelopes claimed by this call.</returns>
     /// <remarks>
     ///     The provider-specific lease statements claim the oldest rows without tenant grouping, so the capped path
@@ -1633,13 +1537,6 @@ public sealed class EfCoreOutboxStore :
         return selected;
     }
 
-    /// <summary>
-    ///     Leases messages using in-memory queries guarded by a process lock.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased message envelopes.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingInMemoryAsync(
         IOutboxDbContext context,
         OutboxLeaseRequest request,
@@ -1657,13 +1554,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Leases messages from the in-memory or SQLite provider inside the in-process lease lock.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased message envelopes.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingInMemoryCoreAsync(
         IOutboxDbContext context,
         OutboxLeaseRequest request,
@@ -1718,15 +1608,6 @@ public sealed class EfCoreOutboxStore :
         return candidates.Select(ToEnvelope).ToArray();
     }
 
-    /// <summary>
-    ///     Leases SQLite rows atomically inside a <c>BEGIN IMMEDIATE</c> transaction with a single
-    ///     <c>UPDATE ... RETURNING</c> statement.
-    /// </summary>
-    /// <param name="dbContext">The SQLite database context.</param>
-    /// <param name="context">The LiteBus outbox context.</param>
-    /// <param name="request">The lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The rows claimed by this transaction.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeasePendingSqliteAsync(
         DbContext dbContext,
         IOutboxDbContext context,
@@ -1847,7 +1728,7 @@ public sealed class EfCoreOutboxStore :
     /// </summary>
     /// <param name="dbContext">The database context.</param>
     /// <param name="request">The targeted lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="cancellationToken">Cancels the targeted lease before completion.</param>
     /// <returns>The envelopes claimed by this call.</returns>
     /// <remarks>
     ///     Each identifier updates in its own statement guarded by the claim predicate, so the affected row count
@@ -1914,13 +1795,6 @@ public sealed class EfCoreOutboxStore :
         return leased;
     }
 
-    /// <summary>
-    ///     Leases listed messages using in-memory queries guarded by a process lock.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="request">The targeted lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The envelopes claimed by this call.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdInMemoryAsync(
         IOutboxDbContext context,
         OutboxTargetedLeaseRequest request,
@@ -1938,13 +1812,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Leases listed messages from the in-memory or SQLite provider inside the in-process lease lock.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="request">The targeted lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The envelopes claimed by this call.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdInMemoryCoreAsync(
         IOutboxDbContext context,
         OutboxTargetedLeaseRequest request,
@@ -1986,15 +1853,6 @@ public sealed class EfCoreOutboxStore :
         return candidates.Select(ToEnvelope).ToArray();
     }
 
-    /// <summary>
-    ///     Leases listed SQLite rows atomically inside a <c>BEGIN IMMEDIATE</c> transaction with a single
-    ///     <c>UPDATE ... WHERE message_id IN (...) RETURNING</c> statement.
-    /// </summary>
-    /// <param name="dbContext">The SQLite database context.</param>
-    /// <param name="context">The LiteBus outbox context.</param>
-    /// <param name="request">The targeted lease request.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The rows claimed by this transaction.</returns>
     private async Task<IReadOnlyList<OutboxEnvelope>> LeaseByIdSqliteAsync(
         DbContext dbContext,
         IOutboxDbContext context,
@@ -2116,14 +1974,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Finds a tracked outbox row matching the message identifier or idempotency key.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="messageId">The message identifier.</param>
-    /// <param name="tenantId">The tenant identifier.</param>
-    /// <param name="idempotencyKey">The optional idempotency key.</param>
-    /// <returns>The tracked entity when found; otherwise, <see langword="null" />.</returns>
     private static OutboxMessageEntity? FindLocalEntity(
         IOutboxDbContext context,
         Guid messageId,
@@ -2139,13 +1989,6 @@ public sealed class EfCoreOutboxStore :
             EfCoreIdempotencyResolution.NormalizeTenantId(message.TenantId) == normalizedTenantId);
     }
 
-    /// <summary>
-    ///     Records one batch result so later duplicate identifiers resolve to the same envelope.
-    /// </summary>
-    /// <param name="seenIds">The message identifiers already resolved in the batch.</param>
-    /// <param name="seenIdempotencyScopes">The tenant-scoped idempotency keys already resolved in the batch.</param>
-    /// <param name="envelope">The source envelope from the batch request.</param>
-    /// <param name="result">The resolved envelope returned for the batch slot.</param>
     private static void RememberBatchResult(
         Dictionary<Guid, OutboxEnvelope> seenIds,
         Dictionary<string, OutboxEnvelope> seenIdempotencyScopes,
@@ -2162,15 +2005,6 @@ public sealed class EfCoreOutboxStore :
             envelope => envelope.IdempotencyKey);
     }
 
-    /// <summary>
-    ///     Finds an existing outbox row by message id or tenant-scoped idempotency key.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="messageId">The message identifier from the attempted insert.</param>
-    /// <param name="tenantId">The tenant identifier from the attempted insert.</param>
-    /// <param name="idempotencyKey">The optional idempotency key from the attempted insert.</param>
-    /// <param name="cancellationToken">A token that cancels the lookup.</param>
-    /// <returns>The existing entity when found; otherwise, <see langword="null" />.</returns>
     private static async Task<OutboxMessageEntity?> FindExistingEntityAsync(
         IOutboxDbContext context,
         Guid messageId,
@@ -2199,12 +2033,6 @@ public sealed class EfCoreOutboxStore :
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Persists pending changes through the underlying <see cref="DbContext" />.
-    /// </summary>
-    /// <param name="context">The outbox database context.</param>
-    /// <param name="cancellationToken">A token that cancels the save operation.</param>
-    /// <returns>The number of state entries written to the database.</returns>
     private static Task<int> SaveChangesAsync(IOutboxDbContext context, CancellationToken cancellationToken)
     {
         if (context is not DbContext dbContext)
@@ -2215,13 +2043,6 @@ public sealed class EfCoreOutboxStore :
         return dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>
-    ///     Reloads a tracked entity from the database so provider-specific columns return canonical values.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="entity">The entity to reload.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>A task that represents the asynchronous reload operation.</returns>
     private static async Task ReloadEntityAsync(
         IOutboxDbContext context,
         OutboxMessageEntity entity,
@@ -2233,11 +2054,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Detaches a failed insert entity so the context can continue tracking other rows.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="entity">The entity that failed to insert.</param>
     private static void DetachFailedInsert(IOutboxDbContext context, OutboxMessageEntity entity)
     {
         if (context is DbContext dbContext)
@@ -2246,11 +2062,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Maps a persisted entity to an outbox envelope.
-    /// </summary>
-    /// <param name="entity">The entity to map.</param>
-    /// <returns>The mapped envelope.</returns>
     private static OutboxEnvelope ToEnvelope(OutboxMessageEntity entity)
     {
         return new OutboxEnvelope
@@ -2283,11 +2094,6 @@ public sealed class EfCoreOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Maps a lease SQL row to an outbox envelope.
-    /// </summary>
-    /// <param name="row">The row returned by PostgreSQL lease SQL.</param>
-    /// <returns>The mapped envelope.</returns>
     private static OutboxEnvelope ToEnvelope(OutboxMessageLeaseRow row)
     {
         return new OutboxEnvelope
@@ -2319,11 +2125,6 @@ public sealed class EfCoreOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Maps an outbox envelope to a persistence entity for insert.
-    /// </summary>
-    /// <param name="envelope">The envelope to map.</param>
-    /// <returns>The mapped entity.</returns>
     private static OutboxMessageEntity ToEntity(OutboxEnvelope envelope)
     {
         return new OutboxMessageEntity
@@ -2350,12 +2151,6 @@ public sealed class EfCoreOutboxStore :
         };
     }
 
-    /// <summary>
-    ///     Copies lease, status, and error fields from an envelope transition onto a tracked entity.
-    /// </summary>
-    /// <param name="entity">The entity to update.</param>
-    /// <param name="envelope">The envelope produced by a transition method.</param>
-    /// <param name="leasedAt">The lease timestamp recorded as <c>last_attempted_at</c> when supplied.</param>
     private void ApplyMutableState(
         OutboxMessageEntity entity,
         OutboxEnvelope envelope,
@@ -2404,15 +2199,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Applies optional outbox message filters to an Entity Framework query.
-    /// </summary>
-    /// <param name="query">The outbox messages to filter.</param>
-    /// <param name="filter">The optional predicates applied to stored rows.</param>
-    /// <param name="singleCollectionParameter">
-    ///     Whether the message-id list is sent as one collection parameter, as <see cref="EfCoreCollectionParameters" /> decides.
-    /// </param>
-    /// <returns>The filtered query.</returns>
     private static IQueryable<OutboxMessageEntity> ApplyFilter(
         IQueryable<OutboxMessageEntity> query,
         OutboxMessageFilter filter,
@@ -2477,12 +2263,6 @@ public sealed class EfCoreOutboxStore :
         return query;
     }
 
-    /// <summary>
-    ///     Applies keyset pagination to an Entity Framework query.
-    /// </summary>
-    /// <param name="query">The outbox messages to page.</param>
-    /// <param name="cursor">The opaque cursor from a previous page.</param>
-    /// <returns>The query positioned after the supplied cursor.</returns>
     private static IQueryable<OutboxMessageEntity> ApplyCursor(
         IQueryable<OutboxMessageEntity> query,
         string? cursor)
@@ -2502,12 +2282,6 @@ public sealed class EfCoreOutboxStore :
             message.CreatedAt == cursorCreatedAt && message.Id > cursorMessageId);
     }
 
-    /// <summary>
-    ///     Builds a page result from one over-fetched query batch.
-    /// </summary>
-    /// <param name="envelopes">The ordered envelopes including one optional lookahead row.</param>
-    /// <param name="pageSize">The requested page size.</param>
-    /// <returns>The page returned to callers.</returns>
     private static OutboxMessagePage BuildPage(List<OutboxEnvelope> envelopes, int pageSize)
     {
         var hasMore = envelopes.Count > pageSize;
@@ -2520,10 +2294,6 @@ public sealed class EfCoreOutboxStore :
         return new OutboxMessagePage(items, hasMore, nextCursor);
     }
 
-    /// <summary>
-    ///     Validates that the requested page size is positive.
-    /// </summary>
-    /// <param name="pageSize">The requested page size.</param>
     private static void ValidatePageSize(int pageSize)
     {
         if (pageSize <= 0)
@@ -2532,11 +2302,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Copies status filters into a primitive array that Entity Framework can translate.
-    /// </summary>
-    /// <param name="statuses">The optional status filter values.</param>
-    /// <returns>The copied status values, or <see langword="null" /> when status is not filtered.</returns>
     private static int[]? MaterializeStatusFilter(IReadOnlyList<OutboxStatus>? statuses)
     {
         if (statuses is not { Count: > 0 })
@@ -2555,150 +2320,150 @@ public sealed class EfCoreOutboxStore :
     }
 
     /// <summary>
-    ///     Represents one row returned by relational lease SQL.
+    ///     One row returned by relational lease SQL.
     /// </summary>
     private sealed class OutboxMessageLeaseRow
     {
         /// <summary>
-        ///     Gets or sets the message identifier column.
+        ///     Message identifier column.
         /// </summary>
         [Column("message_id")]
         public Guid Id { get; set; }
 
         /// <summary>
-        ///     Gets or sets the contract name column.
+        ///     Contract name column.
         /// </summary>
         [Column("contract_name")]
         public string ContractName { get; set; } = string.Empty;
 
         /// <summary>
-        ///     Gets or sets the contract version column.
+        ///     Contract version column.
         /// </summary>
         [Column("contract_version")]
         public int ContractVersion { get; set; }
 
         /// <summary>
-        ///     Gets or sets the payload column.
+        ///     Payload column.
         /// </summary>
         [Column("payload")]
         public string Payload { get; set; } = string.Empty;
 
         /// <summary>
-        ///     Gets or sets the topic column.
+        ///     Topic column.
         /// </summary>
         [Column("topic")]
         public string? Topic { get; set; }
 
         /// <summary>
-        ///     Gets or sets the addressed handler column.
+        ///     Addressed handler column.
         /// </summary>
         [Column("handler")]
         public string? Handler { get; set; }
 
         /// <summary>
-        ///     Gets or sets the created timestamp column.
+        ///     Created timestamp column.
         /// </summary>
         [Column("created_at")]
         public DateTimeOffset CreatedAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the visible-after column.
+        ///     Visible-after column.
         /// </summary>
         [Column("visible_after")]
         public DateTimeOffset? VisibleAfter { get; set; }
 
         /// <summary>
-        ///     Gets or sets the status column stored as an integer.
+        ///     Status column stored as an integer.
         /// </summary>
         [Column("status")]
         public int Status { get; set; }
 
         /// <summary>
-        ///     Gets or sets the attempt count column.
+        ///     Attempt count column.
         /// </summary>
         [Column("attempt_count")]
         public int AttemptCount { get; set; }
 
         /// <summary>
-        ///     Gets or sets the idempotency key column.
+        ///     Idempotency key column.
         /// </summary>
         [Column("idempotency_key")]
         public string? IdempotencyKey { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lease owner column.
+        ///     Lease owner column.
         /// </summary>
         [Column("lease_owner")]
         public string? LeaseOwner { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lease fencing generation column.
+        ///     Lease fencing generation column.
         /// </summary>
         [Column("lease_generation")]
         public long LeaseGeneration { get; set; }
 
         /// <summary>
-        ///     Gets or sets the lease expiration column.
+        ///     Lease expiration column.
         /// </summary>
         [Column("lease_expires_at")]
         public DateTimeOffset? LeaseExpiresAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the last error column.
+        ///     Last error column.
         /// </summary>
         [Column("last_error")]
         public string? LastError { get; set; }
 
         /// <summary>
-        ///     Gets or sets the correlation identifier column.
+        ///     Correlation identifier column.
         /// </summary>
         [Column("correlation_id")]
         public string? CorrelationId { get; set; }
 
         /// <summary>
-        ///     Gets or sets the causation identifier column.
+        ///     Causation identifier column.
         /// </summary>
         [Column("causation_id")]
         public string? CausationId { get; set; }
 
         /// <summary>
-        ///     Gets or sets the tenant identifier column.
+        ///     Tenant identifier column.
         /// </summary>
         [Column("tenant_id")]
         public string? TenantId { get; set; }
 
         /// <summary>
-        ///     Gets or sets the trace context column stored as JSON text.
+        ///     Trace context column stored as JSON text.
         /// </summary>
         [Column("trace_context")]
         public string? TraceContext { get; set; }
 
         /// <summary>
-        ///     Gets or sets the last attempt timestamp column.
+        ///     Last attempt timestamp column.
         /// </summary>
         [Column("last_attempted_at")]
         public DateTimeOffset? LastAttemptedAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the first failure timestamp column.
+        ///     First failure timestamp column.
         /// </summary>
         [Column("first_failed_at")]
         public DateTimeOffset? FirstFailedAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the dead-letter timestamp column.
+        ///     Dead-letter timestamp column.
         /// </summary>
         [Column("dead_lettered_at")]
         public DateTimeOffset? DeadLetteredAt { get; set; }
 
         /// <summary>
-        ///     Gets or sets the most recent lease owner column.
+        ///     Most recent lease owner column.
         /// </summary>
         [Column("last_lease_owner")]
         public string? LastLeaseOwner { get; set; }
 
         /// <summary>
-        ///     Gets or sets the failure type column.
+        ///     Failure type column.
         /// </summary>
         [Column("error_type")]
         public string? ErrorType { get; set; }
@@ -2731,14 +2496,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Throws when a batch message identifier already exists for another tenant.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The envelope already resolved in the batch.</param>
-    /// <exception cref="IdempotencyConflictException">
-    ///     The resolved envelope shares the message id but belongs to a different tenant.
-    /// </exception>
     private static void ThrowIfCrossTenantMessageIdMatch(OutboxEnvelope envelope, OutboxEnvelope existing)
     {
         if (existing.Id == envelope.Id &&
@@ -2752,11 +2509,6 @@ public sealed class EfCoreOutboxStore :
         }
     }
 
-    /// <summary>
-    ///     Throws when a duplicate idempotency key or message identifier is rejected under strict conflict mode.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The conflicting entity already stored or tracked by the context.</param>
     private static void ThrowIfStrictConflict(OutboxEnvelope envelope, OutboxMessageEntity existing)
     {
         if (envelope.IdempotencyConflictMode != IdempotencyConflictMode.Strict)
@@ -2785,11 +2537,6 @@ public sealed class EfCoreOutboxStore :
             $"An outbox message with idempotency key '{envelope.IdempotencyKey}' or message id '{envelope.Id}' already exists.");
     }
 
-    /// <summary>
-    ///     Throws when a batch duplicate is rejected under strict conflict mode.
-    /// </summary>
-    /// <param name="envelope">The envelope attempted for insert.</param>
-    /// <param name="existing">The envelope already resolved in the batch.</param>
     private static void ThrowIfStrictConflict(OutboxEnvelope envelope, OutboxEnvelope existing)
     {
         if (envelope.IdempotencyConflictMode == IdempotencyConflictMode.Strict &&

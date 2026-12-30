@@ -5,19 +5,29 @@ using LiteBus.Transport.Abstractions;
 namespace LiteBus.Transport.Amqp;
 
 /// <summary>
-///     Module that registers AMQP transport services implementing <see cref="Abstractions.ITransportPublisher" />.
+///     Registers AMQP transport services implementing <see cref="ITransportPublisher" /> and
+///     <see cref="IMessageConsumer" />.
 /// </summary>
+/// <example>
+///     Register the AMQP transport at composition:
+///     <code>
+///         builder.AddAmqpTransport(new AmqpConnectionOptions());
+///     </code>
+/// </example>
 public sealed class AmqpTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the connection settings configured by the application.
-    /// </summary>
     private readonly AmqpConnectionOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpTransportModule" /> class.
+    ///     Creates an AMQP transport module from validated connection options.
     /// </summary>
-    /// <param name="options">The connection settings configured by the application.</param>
+    /// <param name="options">Connection settings configured by the application.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="options" /> is <see langword="null" />, its circuit breaker setting is
+    ///     <see langword="null" />, or its user name or password is <see langword="null" /> when no URI is set.
+    /// </exception>
+    /// <exception cref="ArgumentException">A required connection setting is blank or the URI is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A numeric or duration setting is outside its valid range.</exception>
     public AmqpTransportModule(AmqpConnectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -25,10 +35,6 @@ public sealed class AmqpTransportModule : IModule
         _options = options;
     }
 
-    /// <summary>
-    ///     Validates connection and recovery settings before module composition.
-    /// </summary>
-    /// <param name="options">The connection settings to validate.</param>
     private static void ValidateOptions(AmqpConnectionOptions options)
     {
         if (options.Uri is null)
@@ -109,7 +115,6 @@ public sealed class AmqpTransportModule : IModule
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(IAmqpConsumer),
             typeof(AmqpConsumer)));
-
 
         configuration.DependencyRegistry.Register(new DependencyDescriptor(
             typeof(AmqpConnectivityDiagnosticCheck),

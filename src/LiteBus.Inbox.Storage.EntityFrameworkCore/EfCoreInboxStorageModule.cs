@@ -9,19 +9,18 @@ using LiteBus.Runtime.Abstractions.Extensions;
 namespace LiteBus.Inbox.Storage.EntityFrameworkCore;
 
 /// <summary>
-///     Registers the Entity Framework Core inbox store with LiteBus dependency injection.
+///     Registers the Entity Framework Core inbox store, its context factory, and its startup check as a child of
+///     <see cref="InboxModule" />.
 /// </summary>
 public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<InboxModule>
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<EfCoreInboxStorageModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreInboxStorageModule" /> class.
+    ///     Creates the module from the action that configures the inbox database context type and store options.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Action that configures the inbox storage builder at module build time.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public EfCoreInboxStorageModule(Action<EfCoreInboxStorageModuleBuilder> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -146,12 +145,6 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
         }
     }
 
-    /// <summary>
-    ///     Creates a transactional inbox bound to the configured application database context.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The transactional inbox instance.</returns>
     private static object CreateTransactionalInbox(
         IServiceProvider serviceProvider,
         EfCoreInboxStorageModuleBuilder moduleBuilder)
@@ -166,12 +159,6 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
             serviceProvider.GetRequiredService<IInboxEnvelopeFactory>())!;
     }
 
-    /// <summary>
-    ///     Creates the inbox store from the configured database context type.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="moduleBuilder">The configured module builder.</param>
-    /// <returns>The inbox store instance.</returns>
     private static EfCoreInboxStore CreateStore(
         IServiceProvider serviceProvider,
         EfCoreInboxStorageModuleBuilder moduleBuilder)
@@ -182,12 +169,6 @@ public sealed class EfCoreInboxStorageModule : IInboxStorageModule, IRequires<In
             serviceProvider.GetService(typeof(TimeProvider)) as TimeProvider);
     }
 
-    /// <summary>
-    ///     Creates the adapter that owns EF Core contexts for inbox store operations.
-    /// </summary>
-    /// <param name="serviceProvider">The application service provider.</param>
-    /// <param name="dbContextType">The configured application database context type.</param>
-    /// <returns>The context factory adapter.</returns>
     private static object CreateDbContextFactory(IServiceProvider serviceProvider, Type? dbContextType)
     {
         var contextType = dbContextType ?? throw new DurableStorageConfigurationException(

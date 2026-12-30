@@ -1,7 +1,7 @@
 namespace LiteBus.Inbox.Abstractions;
 
 /// <summary>
-///     Represents the processing status of a persisted inbox message.
+///     Tracks the processing state of a persisted inbox message.
 /// </summary>
 public enum InboxStatus
 {
@@ -26,7 +26,7 @@ public enum InboxStatus
     Failed = 3,
 
     /// <summary>
-    ///     The message exceeded retry policy or was manually moved aside.
+    ///     The message exceeded the retry policy or was manually dead-lettered.
     /// </summary>
     DeadLettered = 4
 }

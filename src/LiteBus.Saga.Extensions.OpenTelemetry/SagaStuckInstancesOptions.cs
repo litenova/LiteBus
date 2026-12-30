@@ -7,40 +7,22 @@ namespace LiteBus.Saga.Extensions.OpenTelemetry;
 /// </summary>
 public sealed class SagaStuckInstancesOptions
 {
-    /// <summary>
-    ///     The default age after which a held saga instance is reported.
-    /// </summary>
     private static readonly TimeSpan DefaultHeldAge = TimeSpan.FromHours(1);
 
-    /// <summary>
-    ///     The default age after which a running saga instance is reported.
-    /// </summary>
     private static readonly TimeSpan DefaultRunningAge = TimeSpan.FromHours(24);
 
-    /// <summary>
-    ///     The default maximum number of held and running rows each probe query reads.
-    /// </summary>
     private const int DefaultTake = 100;
 
-    /// <summary>
-    ///     How long a held saga instance may wait for its wakeup before the probe reports it.
-    /// </summary>
     private TimeSpan _heldAge = DefaultHeldAge;
 
-    /// <summary>
-    ///     How long a running saga instance may go without progress before the probe reports it.
-    /// </summary>
     private TimeSpan _runningAge = DefaultRunningAge;
 
-    /// <summary>
-    ///     How many held and running rows each probe query reads.
-    /// </summary>
     private int _take = DefaultTake;
 
     /// <summary>
-    ///     Gets or sets how long a held saga instance may wait for its wakeup before the probe reports it.
+    ///     Maximum held age before a held saga instance is reported.
     /// </summary>
-    /// <value>The maximum held age. Defaults to one hour.</value>
+    /// <value>Default is one hour. Negative values are rejected.</value>
     public TimeSpan HeldAge
     {
         get => _heldAge;
@@ -52,9 +34,9 @@ public sealed class SagaStuckInstancesOptions
     }
 
     /// <summary>
-    ///     Gets or sets how long a running saga instance may go without progress before the probe reports it.
+    ///     Maximum running age before a running saga instance is reported.
     /// </summary>
-    /// <value>The maximum running age. Defaults to 24 hours.</value>
+    /// <value>Default is 24 hours. Negative values are rejected.</value>
     public TimeSpan RunningAge
     {
         get => _runningAge;
@@ -66,9 +48,9 @@ public sealed class SagaStuckInstancesOptions
     }
 
     /// <summary>
-    ///     Gets or sets the maximum number of held rows and running rows each probe query reads.
+    ///     Maximum held and running rows each probe query reads.
     /// </summary>
-    /// <value>The per-status row limit. Defaults to 100.</value>
+    /// <value>The per-status row limit. Default is 100 rows. Values less than or equal to zero are rejected.</value>
     public int Take
     {
         get => _take;

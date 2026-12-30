@@ -27,19 +27,10 @@ namespace LiteBus.Runtime.Extensions.Microsoft.Hosting;
 /// </remarks>
 internal static class MessageContractRoundTripCheck
 {
-    /// <summary>
-    ///     The section of a formatted value kept in a failure message.
-    /// </summary>
     private const int MaxValueLength = 200;
 
-    /// <summary>
-    ///     The comparison depth past which values fall back to <see cref="object.Equals(object?, object?)" />.
-    /// </summary>
     private const int MaxComparisonDepth = 32;
 
-    /// <summary>
-    ///     The number of enumerable items compared before the value reports as too large to compare.
-    /// </summary>
     private const int MaxEnumerableItems = 10000;
 
     /// <summary>
@@ -200,14 +191,6 @@ internal static class MessageContractRoundTripCheck
         }
     }
 
-    /// <summary>
-    ///     Formats the failure or not-run entry for a contract no sample factory can sample.
-    /// </summary>
-    /// <param name="contract">The contract registration under check.</param>
-    /// <param name="typeName">The display name of the message type.</param>
-    /// <param name="diagnosis">The sampling failure, or <see langword="null" /> when the factory carries no detail.</param>
-    /// <param name="failOnMissingSample"><see langword="true" /> for a failure entry; otherwise, a not-run entry.</param>
-    /// <returns>The formatted entry.</returns>
     private static string FormatMissingSample(
         ContractRegistration contract,
         string typeName,
@@ -238,11 +221,6 @@ internal static class MessageContractRoundTripCheck
             + LenientNote(failOnMissingSample);
     }
 
-    /// <summary>
-    ///     Formats the trailing note of a not-run entry.
-    /// </summary>
-    /// <param name="failOnMissingSample"><see langword="true" /> for a failure entry; otherwise, a not-run entry.</param>
-    /// <returns>The note, or the empty string for a failure entry.</returns>
     private static string LenientNote(bool failOnMissingSample)
     {
         return failOnMissingSample
@@ -274,14 +252,6 @@ internal static class MessageContractRoundTripCheck
         return task.GetAwaiter().GetResult();
     }
 
-    /// <summary>
-    ///     Compares every readable public instance property of a sample with its round-tripped copy.
-    /// </summary>
-    /// <param name="contract">The contract registration under check.</param>
-    /// <param name="typeName">The display name of the message type.</param>
-    /// <param name="sample">The sample before serialization.</param>
-    /// <param name="roundTripped">The sample after serialization and deserialization.</param>
-    /// <param name="failures">The failure messages collected so far.</param>
     private static void CompareProperties(
         ContractRegistration contract,
         string typeName,
@@ -474,11 +444,6 @@ internal static class MessageContractRoundTripCheck
         }
     }
 
-    /// <summary>
-    ///     Determines whether a type compares as one leaf value rather than by structure.
-    /// </summary>
-    /// <param name="type">The value type to test.</param>
-    /// <returns><see langword="true" /> when the type compares with <see cref="object.Equals(object?, object?)" />.</returns>
     private static bool IsLeafValue(Type type)
     {
         if (Nullable.GetUnderlyingType(type) is { } underlying)
@@ -503,17 +468,6 @@ internal static class MessageContractRoundTripCheck
             || type == typeof(Version);
     }
 
-    /// <summary>
-    ///     Compares two dictionaries key by key, recording one failure per difference found.
-    /// </summary>
-    /// <param name="contract">The contract registration under check.</param>
-    /// <param name="typeName">The display name of the message type.</param>
-    /// <param name="path">The property path of the dictionaries.</param>
-    /// <param name="expected">The dictionary before serialization.</param>
-    /// <param name="actual">The dictionary after serialization and deserialization.</param>
-    /// <param name="failures">The failure messages collected so far.</param>
-    /// <param name="visited">The expected-side values already compared up the call stack, which guards cycles.</param>
-    /// <param name="depth">The current comparison depth.</param>
     private static void CompareDictionaries(
         ContractRegistration contract,
         string typeName,
@@ -581,17 +535,6 @@ internal static class MessageContractRoundTripCheck
         }
     }
 
-    /// <summary>
-    ///     Compares two enumerables element by element, recording one failure per difference found.
-    /// </summary>
-    /// <param name="contract">The contract registration under check.</param>
-    /// <param name="typeName">The display name of the message type.</param>
-    /// <param name="path">The property path of the enumerables.</param>
-    /// <param name="expected">The enumerable before serialization.</param>
-    /// <param name="actual">The enumerable after serialization and deserialization.</param>
-    /// <param name="failures">The failure messages collected so far.</param>
-    /// <param name="visited">The expected-side values already compared up the call stack, which guards cycles.</param>
-    /// <param name="depth">The current comparison depth.</param>
     private static void CompareEnumerables(
         ContractRegistration contract,
         string typeName,
@@ -642,15 +585,6 @@ internal static class MessageContractRoundTripCheck
         }
     }
 
-    /// <summary>
-    ///     Reads enumerable items up to a bound, so an unbounded sequence cannot hang validation.
-    /// </summary>
-    /// <param name="items">The enumerable to read.</param>
-    /// <param name="read">When this method returns <see langword="true" />, the items read.</param>
-    /// <returns>
-    ///     <see langword="true" /> when the enumerable was read within the bound; otherwise,
-    ///     <see langword="false" />.
-    /// </returns>
     private static bool TryReadItems(IEnumerable items, out List<object?> read)
     {
         read = [];
@@ -677,18 +611,6 @@ internal static class MessageContractRoundTripCheck
         return true;
     }
 
-    /// <summary>
-    ///     Compares two objects property by property, recording one failure per difference found.
-    /// </summary>
-    /// <param name="contract">The contract registration under check.</param>
-    /// <param name="typeName">The display name of the message type.</param>
-    /// <param name="path">The property path of the objects.</param>
-    /// <param name="objectType">The shared runtime type of both values.</param>
-    /// <param name="expected">The object before serialization.</param>
-    /// <param name="actual">The object after serialization and deserialization.</param>
-    /// <param name="failures">The failure messages collected so far.</param>
-    /// <param name="visited">The expected-side values already compared up the call stack, which guards cycles.</param>
-    /// <param name="depth">The current comparison depth.</param>
     private static void CompareObjects(
         ContractRegistration contract,
         string typeName,
@@ -767,11 +689,6 @@ internal static class MessageContractRoundTripCheck
         }
     }
 
-    /// <summary>
-    ///     Reads the message of the exception a throwing property getter raised.
-    /// </summary>
-    /// <param name="exception">The exception the getter raised.</param>
-    /// <returns>The inner message when the getter threw through reflection, else the exception message.</returns>
     private static string ReadInnerMessage(Exception exception)
     {
         return exception is TargetInvocationException { InnerException: { } inner }
@@ -779,11 +696,6 @@ internal static class MessageContractRoundTripCheck
             : exception.Message;
     }
 
-    /// <summary>
-    ///     Formats one property value for a failure message.
-    /// </summary>
-    /// <param name="value">The value to format.</param>
-    /// <returns>The formatted value, truncated to a bounded length.</returns>
     private static string FormatValue(object? value)
     {
         if (value is null)

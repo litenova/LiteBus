@@ -8,14 +8,18 @@ namespace LiteBus.Transport.Amqp.Exceptions;
 public sealed class AmqpMessageReturnedException : Exception
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AmqpMessageReturnedException" /> class.
+    ///     Creates an exception for a mandatory publication returned as unroutable by the broker.
     /// </summary>
-    /// <param name="message">The error message describing the returned publication.</param>
-    /// <param name="exchange">The exchange the returned message was published to.</param>
-    /// <param name="routingKey">The routing key used when the message was published.</param>
-    /// <param name="replyCode">The AMQP reason code supplied by the broker for the return.</param>
-    /// <param name="replyText">The human-readable return reason supplied by the broker.</param>
-    /// <param name="innerException">The client exception that reported the return, when there is one.</param>
+    /// <param name="message">Description of the returned publication.</param>
+    /// <param name="exchange">Exchange the returned message was published to.</param>
+    /// <param name="routingKey">Routing key used when the message was published.</param>
+    /// <param name="replyCode">AMQP reason code supplied by the broker for the return.</param>
+    /// <param name="replyText">Return reason supplied by the broker.</param>
+    /// <param name="innerException">Client exception that reported the return, when there is one.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message" />, <paramref name="exchange" />, <paramref name="routingKey" />, or
+    ///     <paramref name="replyText" /> is <see langword="null" />.
+    /// </exception>
     public AmqpMessageReturnedException(
         string message,
         string exchange,
@@ -36,22 +40,22 @@ public sealed class AmqpMessageReturnedException : Exception
     }
 
     /// <summary>
-    ///     Gets the exchange the returned message was published to.
+    ///     Exchange the returned message was published to.
     /// </summary>
     public string Exchange { get; }
 
     /// <summary>
-    ///     Gets the routing key used when the message was published.
+    ///     Routing key used when the message was published.
     /// </summary>
     public string RoutingKey { get; }
 
     /// <summary>
-    ///     Gets the AMQP reason code supplied by the broker for the return.
+    ///     AMQP reason code supplied by the broker for the return.
     /// </summary>
     public ushort ReplyCode { get; }
 
     /// <summary>
-    ///     Gets the human-readable return reason supplied by the broker.
+    ///     Return reason supplied by the broker.
     /// </summary>
     public string ReplyText { get; }
 }

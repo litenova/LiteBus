@@ -21,13 +21,16 @@ namespace LiteBus.Messaging.Abstractions;
 public sealed class DomainEventTranslationContext
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="DomainEventTranslationContext" /> class.
+    ///     Creates a translation context for one staging pass.
     /// </summary>
     /// <param name="mediatedMessageType">The type of the message being mediated when the domain event was staged.</param>
     /// <param name="serviceProvider">The mediation's dispatch-scope provider used to resolve scoped services.</param>
     /// <param name="correlationId">The ambient correlation identifier, or <see langword="null" /> when the mediation carries none.</param>
     /// <param name="causationId">The ambient causation identifier, or <see langword="null" /> when the mediation carries none.</param>
     /// <param name="tenantId">The tenant the mediation runs in, or <see langword="null" /> when the work belongs to no tenant.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="mediatedMessageType" /> or <paramref name="serviceProvider" /> is <see langword="null" />.
+    /// </exception>
     public DomainEventTranslationContext(
         Type mediatedMessageType,
         IServiceProvider serviceProvider,
@@ -46,27 +49,27 @@ public sealed class DomainEventTranslationContext
     }
 
     /// <summary>
-    ///     Gets the type of the message being mediated when the domain event was staged.
+    ///     The type of the message being mediated when the domain event was staged.
     /// </summary>
     public Type MediatedMessageType { get; }
 
     /// <summary>
-    ///     Gets the mediation's dispatch-scope provider used to resolve scoped services.
+    ///     The mediation's dispatch-scope provider used to resolve scoped services.
     /// </summary>
     public IServiceProvider ServiceProvider { get; }
 
     /// <summary>
-    ///     Gets the ambient correlation identifier, or <see langword="null" /> when the mediation carries none.
+    ///     The ambient correlation identifier, or <see langword="null" /> when the mediation carries none.
     /// </summary>
     public string? CorrelationId { get; }
 
     /// <summary>
-    ///     Gets the ambient causation identifier, or <see langword="null" /> when the mediation carries none.
+    ///     The ambient causation identifier, or <see langword="null" /> when the mediation carries none.
     /// </summary>
     public string? CausationId { get; }
 
     /// <summary>
-    ///     Gets the tenant the mediation runs in, or <see langword="null" /> when the work belongs to no tenant.
+    ///     The tenant the mediation runs in, or <see langword="null" /> when the work belongs to no tenant.
     /// </summary>
     public string? TenantId { get; }
 }

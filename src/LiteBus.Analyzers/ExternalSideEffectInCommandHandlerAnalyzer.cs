@@ -38,18 +38,12 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
     /// </summary>
     internal const string ForbiddenTypesOption = "litebus.LB1024.forbidden_types";
 
-    /// <summary>
-    ///     The forbidden side-effect types used when the option is not configured.
-    /// </summary>
     private static readonly string[] DefaultForbiddenTypeMetadataNames =
     [
         "System.Net.Http.HttpClient",
         "System.Net.Http.IHttpClientFactory"
     ];
 
-    /// <summary>
-    ///     Messaging-level main handler interfaces, reported only for command message types.
-    /// </summary>
     private static readonly string[] MessagingHandlerInterfaceMetadataNames =
     [
         "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1",
@@ -57,9 +51,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
         "LiteBus.Messaging.Abstractions.IMessageHandler`2"
     ];
 
-    /// <summary>
-    ///     The separators accepted between type names in the configured list.
-    /// </summary>
     private static readonly char[] NameSeparators = [',', ';'];
 
     /// <inheritdoc />
@@ -113,12 +104,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
             SymbolKind.NamedType);
     }
 
-    /// <summary>
-    ///     Resolves handler interface symbols by metadata name once for one compilation.
-    /// </summary>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="metadataNames">The handler interface metadata names.</param>
-    /// <returns>The handler interfaces that resolved in the compilation.</returns>
     private static ImmutableArray<INamedTypeSymbol> ResolveHandlerInterfaces(
         LiteBusCompilationCache cache,
         string[] metadataNames)
@@ -259,15 +244,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
         return defaultForbiddenTypes.Value;
     }
 
-    /// <summary>
-    ///     Gets the resolved forbidden types for one raw configured value, resolving it once per compilation.
-    /// </summary>
-    /// <param name="value">The raw configuration value.</param>
-    /// <param name="configuredForbiddenTypes">
-    ///     Per-compilation cache from one raw configured value to its resolved forbidden types.
-    /// </param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <returns>The resolved forbidden types named by the value.</returns>
     private static ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> ResolveConfiguredForbiddenTypes(
         string value,
         ConcurrentDictionary<string, ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)>> configuredForbiddenTypes,
@@ -282,11 +258,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
         return configuredForbiddenTypes.GetOrAdd(value, resolved);
     }
 
-    /// <summary>
-    ///     Splits one configured value into metadata names.
-    /// </summary>
-    /// <param name="value">The raw configuration value.</param>
-    /// <returns>The trimmed, non-empty names in configuration order.</returns>
     private static List<string> SplitConfiguredNames(string value)
     {
         List<string> names = [];
@@ -304,13 +275,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
         return names;
     }
 
-    /// <summary>
-    ///     Reports a diagnostic when the parameter type is a forbidden side-effect type.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="handlerType">The command handler type symbol.</param>
-    /// <param name="parameter">The constructor parameter symbol.</param>
-    /// <param name="forbiddenTypes">The resolved forbidden types paired with their metadata names.</param>
     private static void ReportIfForbidden(
         SymbolAnalysisContext context,
         INamedTypeSymbol handlerType,
@@ -333,12 +297,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
             forbiddenName));
     }
 
-    /// <summary>
-    ///     Gets the forbidden metadata name matched by the parameter type, if any.
-    /// </summary>
-    /// <param name="parameterType">The parameter type symbol.</param>
-    /// <param name="forbiddenTypes">The resolved forbidden types paired with their metadata names.</param>
-    /// <returns>The matched metadata name, if the parameter type is forbidden.</returns>
     private static string? GetForbiddenMetadataName(
         ITypeSymbol parameterType,
         ImmutableArray<(string MetadataName, INamedTypeSymbol Symbol)> forbiddenTypes)
@@ -354,12 +312,6 @@ public sealed class ExternalSideEffectInCommandHandlerAnalyzer : DiagnosticAnaly
         return null;
     }
 
-    /// <summary>
-    ///     Determines whether the parameter type is the forbidden type, derives from it, or implements it.
-    /// </summary>
-    /// <param name="parameterType">The parameter type symbol.</param>
-    /// <param name="forbidden">The forbidden type symbol.</param>
-    /// <returns><see langword="true" /> when the parameter type is forbidden; otherwise, <see langword="false" />.</returns>
     private static bool IsForbiddenType(ITypeSymbol parameterType, INamedTypeSymbol forbidden)
     {
         for (var current = parameterType; current is not null; current = current.BaseType)

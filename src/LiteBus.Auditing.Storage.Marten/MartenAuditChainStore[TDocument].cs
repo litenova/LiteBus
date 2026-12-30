@@ -46,43 +46,24 @@ namespace LiteBus.Auditing.Storage.Marten;
 public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocument>, ICheckpointSource
     where TDocument : class, IAuditChainDocument
 {
-    /// <summary>
-    ///     The number of documents one segment page reads before yielding them.
-    /// </summary>
     private const int SegmentPageSize = 1000;
 
-    /// <summary>
-    ///     Gets the document store that opens the short sessions every operation except staging runs on.
-    /// </summary>
     private readonly IDocumentStore _documentStore;
 
-    /// <summary>
-    ///     Gets the clock that stamps staged entries.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the readable identity property of the stored document type.
-    /// </summary>
     private readonly PropertyInfo _identityProperty;
 
-    /// <summary>
-    ///     Gets the readable tenant property of the stored document type, or <see langword="null" /> when the
-    ///     type carries none.
-    /// </summary>
     private readonly PropertyInfo? _tenantProperty;
 
-    /// <summary>
-    ///     Gets the readable occurrence time property of the stored document type, or <see langword="null" />
-    ///     when the type carries none.
-    /// </summary>
     private readonly PropertyInfo? _occurredAtProperty;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MartenAuditChainStore{TDocument}" /> class.
+    ///     Creates a chain store that stores hash-chained audit documents as Marten documents.
     /// </summary>
     /// <param name="documentStore">The application-owned Marten document store.</param>
     /// <param name="clock">The clock that stamps staged entries, or <see langword="null" /> for <see cref="TimeProvider.System" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documentStore" /> is <see langword="null" />.</exception>
     /// <exception cref="InvalidOperationException"><typeparamref name="TDocument" /> carries no readable <c>Id</c> property.</exception>
     public MartenAuditChainStore(
         IDocumentStore documentStore,
@@ -121,6 +102,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     an expired segment accepts no further records.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment expired, or a document belongs to another segment.</exception>
+    /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the commit.</exception>
     public async ValueTask AppendAsync(
         string segment,
         AuditSegmentHead expected,
@@ -211,14 +193,18 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="session">The scoped business session the handler change is written on.</param>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is stored.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <remarks>
     ///     Staged, not saved: the unit-of-work completion handler commits the session, so the document and its
     ///     staged entry commit in the same <c>SaveChangesAsync</c> as the handler change, and the linker assigns the
     ///     document its position after commit. Staging the same document twice replaces its entry rather than
     ///     duplicating it, so a redelivered record overwrites rather than duplicates.
     /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="session" /> or <paramref name="document" /> is <see langword="null" />.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     public ValueTask StageAsync(
         IDocumentSession session,
@@ -243,14 +229,16 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// </summary>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is saved.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <remarks>
     ///     The unit of work rolls the handler session back on a denial, failure, cancellation, or invalid
     ///     message, so staging such a record on that session would lose it. This method writes the document and
     ///     its staged entry on a short session instead, so the record survives the rollback it describes and the
     ///     linker still positions it in commit order.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="document" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><paramref name="segment" /> is blank.</exception>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     public async ValueTask StageOutOfBandAsync(string segment, TDocument document, CancellationToken cancellationToken)
     {
@@ -281,8 +269,8 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     /// <param name="session">The out-of-band session from <see cref="OpenOutOfBandSession" />.</param>
     /// <param name="segment">The segment the document belongs to. The store assigns the document to it.</param>
     /// <param name="document">The document without a chain position.</param>
-    /// <param name="cancellationToken">The token used to cancel the staging.</param>
-    /// <returns>A task representing the asynchronous staging.</returns>
+    /// <param name="cancellationToken">Cancels staging before the document is saved.</param>
+    /// <returns>A task that completes when staging finishes.</returns>
     /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     internal async ValueTask StageOutOfBandAsync(
         IDocumentSession session,
@@ -299,14 +287,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Validates that a document carries no chain position, assigns its segment, and stores it with a fresh
-    ///     unlinked entry on <paramref name="session" />.
-    /// </summary>
-    /// <param name="session">The Marten session receiving the staged document.</param>
-    /// <param name="segment">The segment the document belongs to.</param>
-    /// <param name="document">The unlinked document to stage.</param>
-    /// <exception cref="InvalidOperationException">The document already carries a chain position.</exception>
     private void StageInSession(IDocumentSession session, string segment, TDocument document)
     {
         var key = DocumentKey(document);
@@ -869,6 +849,7 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
     ///     A concurrent writer that commits first fails the save, which reports a head conflict.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment has no head, holds no records, or has already expired.</exception>
+    /// <exception cref="AuditHeadConflictException">A concurrent writer moved the head between the read and the commit.</exception>
     public async ValueTask ExpireAsync(string segment, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(segment);
@@ -960,12 +941,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             stored.Signatures.SequenceEqual(checkpoint.Signatures);
     }
 
-    /// <summary>
-    ///     Decides whether a stored checkpoint document carries the single signature of a checkpoint.
-    /// </summary>
-    /// <param name="stored">The stored checkpoint document.</param>
-    /// <param name="checkpoint">The checkpoint stored again under the same identity.</param>
-    /// <returns><see langword="true" /> when both carry no signature or the same scheme and value.</returns>
     private static bool SignatureEqual(MartenAuditCheckpoint stored, AuditCheckpoint checkpoint)
     {
         if (checkpoint.Signature is null)
@@ -978,12 +953,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
             string.Equals(stored.Signature.Value, checkpoint.Signature.Value, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     Returns the text identity of a stored document.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The identity converted with the invariant culture.</returns>
-    /// <exception cref="InvalidOperationException">The document carries no identity.</exception>
     private string DocumentKey(TDocument document)
     {
         var value = _identityProperty.GetValue(document);
@@ -999,11 +968,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return key ?? string.Empty;
     }
 
-    /// <summary>
-    ///     Returns the tenant a stored document belongs to, when the document type carries one.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The tenant, or <see langword="null" /> when the type carries no tenant.</returns>
     private string? DocumentTenant(TDocument document)
     {
         if (_tenantProperty is null)
@@ -1016,11 +980,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return string.IsNullOrWhiteSpace(tenant) ? null : tenant;
     }
 
-    /// <summary>
-    ///     Returns when a stored document occurred, when the document type carries a readable occurrence time.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <returns>The occurrence time, or <see langword="null" /> when the type carries none.</returns>
     private DateTimeOffset? DocumentOccurredAt(TDocument document)
     {
         if (_occurredAtProperty is null)
@@ -1036,12 +995,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         };
     }
 
-    /// <summary>
-    ///     Fails when an append carries a document of another segment or a sequence that does not increase.
-    /// </summary>
-    /// <param name="segment">The segment the append targets.</param>
-    /// <param name="documents">The documents the append carries.</param>
-    /// <exception cref="InvalidOperationException">A document belongs to another segment or breaks the order.</exception>
     private static void ThrowIfUnexpectedDocuments(string segment, IReadOnlyList<TDocument> documents)
     {
         var previous = 0L;
@@ -1064,12 +1017,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Decides whether a stored head matches a segment filter, ignoring whether it expired.
-    /// </summary>
-    /// <param name="head">The stored head.</param>
-    /// <param name="filter">The segments to match.</param>
-    /// <returns><see langword="true" /> when the head matches every predicate the filter names.</returns>
     private static bool MatchesFilterIgnoringExpiry(MartenAuditSegmentHead head, AuditSegmentFilter filter)
     {
         if (filter.TenantId is not null &&
@@ -1086,12 +1033,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return MatchesAttributes(head, filter.Attributes);
     }
 
-    /// <summary>
-    ///     Decides whether a stored head carries every attribute a filter names.
-    /// </summary>
-    /// <param name="head">The stored head.</param>
-    /// <param name="attributes">The required attributes, or <see langword="null" /> for any attributes.</param>
-    /// <returns><see langword="true" /> when the head carries every required attribute value.</returns>
     private static bool MatchesAttributes(
         MartenAuditSegmentHead head,
         IReadOnlyDictionary<string, string>? attributes)
@@ -1113,11 +1054,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return true;
     }
 
-    /// <summary>
-    ///     Resolves the readable identity property of the stored document type.
-    /// </summary>
-    /// <returns>The <c>Id</c> property, matched case-insensitively.</returns>
-    /// <exception cref="InvalidOperationException">The stored document type carries no readable <c>Id</c>.</exception>
     private static PropertyInfo ResolveIdentityProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1134,10 +1070,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return property;
     }
 
-    /// <summary>
-    ///     Resolves the readable tenant property of the stored document type, when it has one.
-    /// </summary>
-    /// <returns>The string <c>TenantId</c> property, or <see langword="null" /> when the type carries none.</returns>
     private static PropertyInfo? ResolveTenantProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1152,13 +1084,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return property;
     }
 
-    /// <summary>
-    ///     Resolves the readable occurrence time property of the stored document type, when it has one.
-    /// </summary>
-    /// <returns>
-    ///     The <c>OccurredAt</c> property when it is a <see cref="DateTimeOffset" /> or <see cref="DateTime" />;
-    ///     otherwise, <see langword="null" />.
-    /// </returns>
     private static PropertyInfo? ResolveOccurredAtProperty()
     {
         var property = typeof(TDocument).GetProperty(
@@ -1193,11 +1118,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return Expression.Lambda<Func<TDocument, bool>>(body, document);
     }
 
-    /// <summary>
-    ///     Builds a predicate matching the documents that carry one sequence.
-    /// </summary>
-    /// <param name="sequence">The sequence to match.</param>
-    /// <returns>The predicate over the stored document type.</returns>
     private static Expression<Func<TDocument, bool>> SequenceEquals(long sequence)
     {
         var document = Expression.Parameter(typeof(TDocument), "document");
@@ -1207,11 +1127,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return Expression.Lambda<Func<TDocument, bool>>(body, document);
     }
 
-    /// <summary>
-    ///     Builds a predicate matching the documents at or after one sequence.
-    /// </summary>
-    /// <param name="sequence">The first sequence to match, inclusive.</param>
-    /// <returns>The predicate over the stored document type.</returns>
     private static Expression<Func<TDocument, bool>> SequenceAtLeast(long sequence)
     {
         var document = Expression.Parameter(typeof(TDocument), "document");
@@ -1221,11 +1136,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return Expression.Lambda<Func<TDocument, bool>>(body, document);
     }
 
-    /// <summary>
-    ///     Builds a predicate matching the documents at or before one sequence.
-    /// </summary>
-    /// <param name="sequence">The last sequence to match, inclusive.</param>
-    /// <returns>The predicate over the stored document type.</returns>
     private static Expression<Func<TDocument, bool>> SequenceAtMost(long sequence)
     {
         var document = Expression.Parameter(typeof(TDocument), "document");
@@ -1251,12 +1161,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         return Expression.Lambda<Func<TDocument, long>>(property, document);
     }
 
-    /// <summary>
-    ///     Decides whether a failure a store session raised is a lost head write race worth reporting as a
-    ///     conflict.
-    /// </summary>
-    /// <param name="exception">The failure a store session raised, whatever wrapper Marten put around it.</param>
-    /// <returns><see langword="true" /> when the store reports a Marten concurrency or head creation conflict.</returns>
     private static bool IsHeadWriteConflict(Exception exception)
     {
         foreach (var current in EnumerateExceptions(exception))
@@ -1312,14 +1216,6 @@ public sealed class MartenAuditChainStore<TDocument> : IAuditChainStore<TDocumen
         }
     }
 
-    /// <summary>
-    ///     Decides whether a PostgreSQL state reports a lost head write race.
-    /// </summary>
-    /// <param name="sqlState">The five-character state the storage error reported.</param>
-    /// <returns>
-    ///     <see langword="true" /> for a unique violation (<c>23505</c>), a serialization failure (<c>40001</c>), or a
-    ///     deadlock (<c>40P01</c>); otherwise, <see langword="false" />.
-    /// </returns>
     private static bool IsHeadWriteState(string sqlState)
     {
         return sqlState is "23505" or "40001" or "40P01";

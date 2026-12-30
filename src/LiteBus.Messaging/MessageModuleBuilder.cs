@@ -17,79 +17,47 @@ using LiteBus.Runtime.Abstractions.Exceptions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Configures handler and message type registration for the messaging module.
+///     Registers handler and message types and declares composition requirements for the messaging module.
 /// </summary>
+/// <example>
+///     <code><![CDATA[
+/// registry.AddMessaging(messaging => messaging
+///     .RegisterFromAssembly(typeof(PlaceOrderHandler).Assembly)
+///     .RequireDeclaration<TenancyDeclaration>());
+/// ]]></code>
+/// </example>
 public sealed class MessageModuleBuilder
 {
-    /// <summary>
-    ///     Gets the shared message registry used to register handlers and message types.
-    /// </summary>
     private readonly IMessageRegistry _messageRegistry;
 
-    /// <summary>
-    ///     The per-type samples host validation round trips build through the default sample factory.
-    /// </summary>
     private readonly MessageSampleRegistry _messageSamples = new();
 
-    /// <summary>
-    ///     The ordered sample value providers host validation round trips consult at every member level.
-    /// </summary>
     private readonly List<IMessageSampleValueProvider> _sampleProviders = [];
 
-    /// <summary>
-    ///     The application composition checks to run once every module has been built.
-    /// </summary>
     private readonly List<Action<ICompositionModel>> _compositionChecks = [];
 
-    /// <summary>
-    ///     The declaration requirements collected from this builder, in the order they were added.
-    /// </summary>
     private readonly List<DeclarationRequirement> _requiredDeclarations = [];
 
-    /// <summary>
-    ///     The metadata conventions collected from this builder, in the order they were added.
-    /// </summary>
     private readonly List<MessageDeclarationConvention> _conventions = [];
 
-    /// <summary>
-    ///     Whether the convention build step was registered; <see cref="DeclareConvention{TValue}" /> registers it once
-    ///     for every convention.
-    /// </summary>
     private bool _conventionsRegistered;
 
-    /// <summary>
-    ///     Whether the declaration report build step was registered; the first report-mode requirement registers it once
-    ///     for every report-mode requirement.
-    /// </summary>
     private bool _reportRegistered;
 
-    /// <summary>
-    ///     The fault refusal classifier implementation types and pre-created instances, in registration order.
-    /// </summary>
     private readonly List<object> _faultRefusalClassifiers = [];
 
-    /// <summary>
-    ///     The refusal exception translator implementation types and pre-created instances, in registration order.
-    /// </summary>
     private readonly List<object> _refusalExceptionTranslators = [];
 
-    /// <summary>
-    ///     Whether the translator build step was registered; the first translator registration registers it once
-    ///     for every translator.
-    /// </summary>
     private bool _refusalExceptionTranslatorsRegistered;
 
-    /// <summary>
-    ///     The registration steps that features in this assembly add to the module build, in the order they were added.
-    /// </summary>
     private readonly List<Action<IModuleConfiguration>> _buildSteps = [];
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="MessageModuleBuilder" /> class.
+    ///     Creates a builder over the shared message registry, contract writer, and refusal catalog.
     /// </summary>
-    /// <param name="messageRegistry">The message registry shared across LiteBus modules.</param>
-    /// <param name="contracts">The message contract registry for persisted inbox and outbox messages.</param>
-    /// <param name="refusals">The refusal catalog shared across LiteBus modules, or <see langword="null" /> for a fresh default catalog.</param>
+    /// <param name="messageRegistry">Message registry shared across LiteBus modules.</param>
+    /// <param name="contracts">Message contract registry for persisted inbox and outbox messages.</param>
+    /// <param name="refusals">Refusal catalog shared across LiteBus modules, or <see langword="null" /> for a fresh default catalog.</param>
     public MessageModuleBuilder(IMessageRegistry messageRegistry, IContractWriter contracts, IRefusalCatalog? refusals = null)
     {
         _messageRegistry = messageRegistry;
@@ -107,32 +75,32 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the message contract writer used to register stable persisted contracts.
+    ///     Contract writer used to register stable persisted contracts.
     /// </summary>
     public IContractWriter Contracts { get; }
 
     /// <summary>
-    ///     Gets the refusal writer used to register transport-neutral refusal code meanings.
+    ///     Refusal writer used to register transport-neutral refusal code meanings.
     /// </summary>
     public IRefusalWriter Refusals { get; }
 
     /// <summary>
-    ///     Gets the optional time provider registered for messaging and dependent modules.
+    ///     Optional time provider registered for messaging and dependent modules.
     /// </summary>
     internal TimeProvider? TimeProvider { get; private set; }
 
     /// <summary>
-    ///     Gets the declaration requirements the composition check enforces.
+    ///     Declaration requirements the composition check enforces.
     /// </summary>
     internal IReadOnlyList<DeclarationRequirement> RequiredDeclarations => _requiredDeclarations;
 
     /// <summary>
-    ///     Gets the application composition checks to run once every module has been built.
+    ///     Application composition checks to run once every module has been built.
     /// </summary>
     internal IReadOnlyList<Action<ICompositionModel>> CompositionChecks => _compositionChecks;
 
     /// <summary>
-    ///     Gets the registration steps that features in this assembly add to the module build.
+    ///     Registration steps that features in this assembly add to the module build.
     /// </summary>
     internal IReadOnlyList<Action<IModuleConfiguration>> BuildSteps => _buildSteps;
 
@@ -154,12 +122,12 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets a value indicating whether an open generic pipeline handler must be named rather than scanned.
+    ///     Whether an open generic pipeline handler must be named rather than scanned.
     /// </summary>
     internal bool ExplicitOpenGenericsRequired { get; private set; }
 
     /// <summary>
-    ///     Gets what mediation records, or null when the defaults stand.
+    ///     What mediation records, or <see langword="null" /> when the defaults stand.
     /// </summary>
     internal MediationTelemetryOptions? Telemetry { get; private set; }
 
@@ -176,31 +144,16 @@ public sealed class MessageModuleBuilder
     /// <returns>The current builder.</returns>
     /// <remarks>
     ///     <para>
-    ///         This is what turns a written policy into a startup failure. "Every command states the permission it
-    ///         requires" is otherwise enforced by code review, and a command that forgets is an unguarded use case
-    ///         nobody notices. Requiring the declaration makes the omission a composition error naming every offender.
+    ///         Applies to every registered message. Reach for <see cref="RequireDeclaration{TValue,TScope}" /> or the
+    ///         predicate overload when only part of the registry must state the value, and keep this overload for a
+    ///         value every message states.
     ///     </para>
     ///     <para>
-    ///         Unscoped, so it applies to commands, queries and events alike. That is usually too wide: requiring a
-    ///         permission declaration of every message also demands one from every query, and the exemptions written to
-    ///         satisfy it say nothing, which trains a team to treat a rationale as paperwork. Reach for
-    ///         <see cref="RequireDeclaration{TValue,TScope}" /> or the predicate overload instead, and keep this one
-    ///         for a value every message genuinely has to state.
-    ///     </para>
-    ///     <para>
-    ///         A message satisfies the requirement by declaring the value through an attribute or a definition, or by
-    ///         carrying a <see cref="DeclarationExemptAttribute" /> for that value type. A declaration inherited from a
-    ///         base type or marker interface counts, so a family of messages can satisfy it once.
-    ///     </para>
-    ///     <para>
-    ///         The check runs after every module has been built, because the messaging module is foundational and has
-    ///         no commands or queries to inspect while it is being built. Abstract types and interfaces are skipped:
-    ///         they are shapes rather than messages, and a declaration on one covers the messages beneath it.
-    ///     </para>
-    ///     <para>
-    ///         Analyzer <c>LB1020</c> reports the same omission at compile time, message by message, and is the better
-    ///         first line. Keep both: the analyzer catches it while writing the message, and this catches a message
-    ///         registered from an assembly the analyzer never saw.
+    ///         A message satisfies the requirement by declaring the value through an attribute or a definition, by
+    ///         inheriting a declaration from a base type or marker interface, or by carrying a
+    ///         <see cref="DeclarationExemptAttribute" /> for that value type. The check runs after every module has
+    ///         built; abstract types and interfaces are skipped. Analyzer <c>LB1020</c> reports the same omission at
+    ///         compile time.
     ///     </para>
     /// </remarks>
     public MessageModuleBuilder RequireDeclaration<TValue>(
@@ -231,21 +184,12 @@ public sealed class MessageModuleBuilder
     /// <returns>The current builder.</returns>
     /// <remarks>
     ///     <para>
-    ///         This is the form to reach for. Scoping to <c>ICommand</c> stops a permission requirement from demanding
-    ///         exemptions of every query, and scoping to an application's own marker expresses the rule that actually
-    ///         holds: "every command that names an acting account declares what that account has to be permitted to
-    ///         do" is a sentence a security review can read, and it is enforced against commands written after the
-    ///         review.
+    ///         Scoping to <c>ICommand</c> or to an application marker limits the requirement to the messages the rule
+    ///         covers. The scope is a type, so renaming a namespace cannot silently drop the requirement.
     ///     </para>
     ///     <para>
-    ///         The scope is a type rather than a namespace on purpose. A namespace is a string a refactoring tool moves
-    ///         without telling anyone, so a requirement keyed on one silently stops applying when a folder is renamed,
-    ///         and for an authorization rule that failure is an unguarded command that used to be guarded.
-    ///     </para>
-    ///     <para>
-    ///         Requirements are declared here rather than on each axis builder so that every policy the composition
-    ///         enforces reads from one place. Spreading them across the command, query, and event builders is what
-    ///         makes a half-configured policy possible.
+    ///         Requirements are declared here rather than on each axis builder, so every enforced policy reads from
+    ///         one place.
     ///     </para>
     /// </remarks>
     public MessageModuleBuilder RequireDeclaration<TValue, TScope>(
@@ -356,22 +300,8 @@ public sealed class MessageModuleBuilder
     /// <returns>The current builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="validate" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     <para>
-    ///         This is where an application's own conventions become startup failures. Unique audit action codes, a
-    ///         house naming rule for them, a family of commands that all have to declare the same value, a message
-    ///         declaring a policy name nothing registered: each is a pure function of the composition, and each is
-    ///         otherwise enforced by code review.
-    ///     </para>
-    ///     <para>
-    ///         It runs at the same point <c>RequireDeclaration</c> does, after every module has built, so the model
-    ///         holds everything the host composed rather than only what was registered before this call. Ports are
-    ///         reported as LiteBus composed them; a replacement the application registers directly with its own
-    ///         container afterwards is visible on the model resolved from the container instead.
-    ///     </para>
-    ///     <para>
-    ///         Throw from the callback to fail composition. Prefer naming every offender in one message: a check that
-    ///         reports the first problem makes a team fix a convention one restart at a time.
-    ///     </para>
+    ///     Runs after every module has built, so the model holds everything the host composed. Ports are reported as
+    ///     LiteBus composed them. Throw from the callback to fail composition, naming every offender in one message.
     /// </remarks>
     /// <example>
     ///     <code><![CDATA[
@@ -404,22 +334,11 @@ public sealed class MessageModuleBuilder
     /// </summary>
     /// <returns>The current builder.</returns>
     /// <remarks>
-    ///     <para>
-    ///         An open generic handler is closed over every registered message it fits, so adding one file to a scanned
-    ///         assembly inserts a pipeline stage into every message in the application. That is convenient and it is
-    ///         also the most powerful implicit behavior in the library: there is no registration line for a reviewer to
-    ///         read, and the diff that caused it is a new file rather than a composition change.
-    ///     </para>
-    ///     <para>
-    ///         Turning this on makes composition fail, naming each offender, until every one is registered explicitly
-    ///         with <c>Register(typeof(MyHandler&lt;&gt;))</c>. Scanning still finds everything else.
-    ///     </para>
-    ///     <para>
-    ///         It is opt-in rather than the default because picking up open generic handlers is what an assembly scan
-    ///         does by default, and changing that changes what a scan is rather than fixing a defect. The
-    ///         composition summary reports every open generic and its closure count whether this is on or not, which is
-    ///         the visibility the behavior actually lacked.
-    ///     </para>
+    ///     An open generic handler closes over every registered message it fits, so a scan inserts a pipeline stage
+    ///     with no registration line to review. Turning this on makes composition fail, naming each offender, until
+    ///     every one is registered explicitly with <c>Register(typeof(MyHandler&lt;&gt;))</c>. Scanning still finds
+    ///     everything else. The composition summary reports every open generic and its closure count whether this is on
+    ///     or not.
     /// </remarks>
     public MessageModuleBuilder RequireExplicitOpenGenerics()
     {
@@ -434,16 +353,9 @@ public sealed class MessageModuleBuilder
     /// <returns>The current builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     <para>
-    ///         Metrics and one span per mediation are on without this call. Reach for it to turn on per-stage spans
-    ///         and per-stage durations while investigating where mediation time goes, or to turn everything off in a
-    ///         host that exports the same measurements through its own instrumentation.
-    ///     </para>
-    ///     <para>
-    ///         Register the source and the meter with an exporter through
-    ///         <c>LiteBus.Messaging.Extensions.OpenTelemetry</c>. Instruments with no listener record nothing whatever
-    ///         is configured here.
-    ///     </para>
+    ///     Metrics and one span per mediation are on without this call. Use it to turn on per-stage spans and durations,
+    ///     or to turn recording off. Register the source and meter through
+    ///     <c>LiteBus.Messaging.Extensions.OpenTelemetry</c>; instruments with no listener record nothing.
     /// </remarks>
     public MessageModuleBuilder UseTelemetry(MediationTelemetryOptions options)
     {
@@ -467,22 +379,11 @@ public sealed class MessageModuleBuilder
     ///     A convention for <typeparamref name="TValue" /> is already declared. One value type has one convention.
     /// </exception>
     /// <remarks>
-    ///     <para>
-    ///         A default says what a family declares; a convention says how a value is derived. An idempotency key
-    ///         read from an interface every command implements, or an audit action derived from the type name, is
-    ///         stated once here instead of repeated on every message, and a message that states its own position keeps
-    ///         it: precedence stays definition, then attribute, then default, then convention.
-    ///     </para>
-    ///     <para>
-    ///         A message that records an exemption from <typeparamref name="TValue" /> is left alone. An exemption is
-    ///         a decision that the message deliberately states nothing, and a derived value would silently overturn it.
-    ///     </para>
-    ///     <para>
-    ///         The function observes the message type only. It runs once per registered message at composition, after
-    ///         every module has registered its messages and before the declaration requirements are checked, so a
-    ///         convention value satisfies a requirement. Keep it a pure function of the type: it cannot resolve
-    ///         services, and a function that throws fails composition.
-    ///     </para>
+    ///     A message that states its own value keeps it: precedence stays definition, then attribute, then default,
+    ///     then convention. A message recording an exemption from <typeparamref name="TValue" /> is left alone. The
+    ///     function observes the message type only; it runs once per registered message at composition, before
+    ///     declaration requirements are checked, so a convention value satisfies a requirement. Keep it a pure function
+    ///     of the type; a function that throws fails composition.
     /// </remarks>
     /// <example>
     ///     <code><![CDATA[
@@ -539,12 +440,6 @@ public sealed class MessageModuleBuilder
         configuration.RegisterCompositionValidation(() => ApplyConventions(registry, conventions));
     }
 
-    /// <summary>
-    ///     Applies every convention to every concrete message that states no value of the convention's type and
-    ///     records no exemption from it.
-    /// </summary>
-    /// <param name="reader">The registry holding every registered message descriptor.</param>
-    /// <param name="conventions">The conventions to apply, in registration order.</param>
     private static void ApplyConventions(IMessageReader reader, IReadOnlyList<MessageDeclarationConvention> conventions)
     {
         foreach (var descriptor in reader)
@@ -579,23 +474,11 @@ public sealed class MessageModuleBuilder
         }
     }
 
-    /// <summary>
-    ///     Determines whether the metadata holds a value of the convention's type.
-    /// </summary>
-    /// <param name="metadata">The metadata resolved for one message.</param>
-    /// <param name="valueType">The metadata value type the convention produces.</param>
-    /// <returns><see langword="true" /> when a value of that type is present.</returns>
     private static bool StatesValue(IMessageMetadata metadata, Type valueType)
     {
         return metadata.Values.Any(valueType.IsInstanceOfType);
     }
 
-    /// <summary>
-    ///     Determines whether the message deliberately states nothing for the convention's type.
-    /// </summary>
-    /// <param name="metadata">The metadata resolved for one message.</param>
-    /// <param name="valueType">The metadata value type the convention produces.</param>
-    /// <returns><see langword="true" /> when an exemption covers that type.</returns>
     private static bool IsExempt(IMessageMetadata metadata, Type valueType)
     {
         return metadata.TryGet<DeclarationExemptions>(out var exemptions) && exemptions.Covers(valueType);
@@ -614,29 +497,13 @@ public sealed class MessageModuleBuilder
     /// <exception cref="ArgumentNullException"><paramref name="value" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     <para>
-    ///         "Everything under organizations requires ManageOrganization unless it says otherwise" is a rule worth
-    ///         stating once. Declaring it on each of a hundred commands is the same rule stated a hundred times, and a
-    ///         hundred places for it to drift.
+    ///         A declaration resolves to the one written closest to the message, so a message carrying its own
+    ///         <typeparamref name="TValue" /> keeps it and the rest of the family inherits this value. The scope is a
+    ///         type, so renaming a namespace cannot silently drop the default.
     ///     </para>
     ///     <para>
-    ///         Nothing new decides precedence. A declaration resolves to the one written closest to the message, so a
-    ///         command carrying its own <typeparamref name="TValue" /> keeps it and everything else in the family
-    ///         inherits this. That is the same rule a definition written for a base type has always followed; this is
-    ///         a way to state it without a file.
-    ///     </para>
-    ///     <para>
-    ///         The scope is a type rather than a namespace for the reason a scoped requirement is: a namespace is a
-    ///         string a refactoring tool moves without telling anyone, so a default keyed on one silently stops
-    ///         applying when a folder is renamed. For an authorization default, that failure is a command that used to
-    ///         be guarded and now is not.
-    ///     </para>
-    ///     <para>
-    ///         A default applies only to messages assignable to its scope and never satisfies another scope's
-    ///         requirement.
-    ///     </para>
-    ///     <para>
-    ///         Two defaults for the same scope and value type are a configuration error, because one of them would
-    ///         have to be discarded and nothing says which.
+    ///         A default applies only to messages assignable to its scope and never satisfies another scope
+    ///         requirement. Two defaults for the same scope and value type fail composition.
     ///     </para>
     /// </remarks>
     /// <example>
@@ -729,6 +596,7 @@ public sealed class MessageModuleBuilder
     ///     <see cref="TimeProvider.System" /> is used.
     /// </param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="timeProvider" /> is <see langword="null" />.</exception>
     public MessageModuleBuilder UseTimeProvider(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -737,7 +605,7 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the message serializer the module registers, as an instance or an implementation type.
+    ///     Message serializer the module registers, as an instance or an implementation type.
     /// </summary>
     /// <value>
     ///     The instance passed to <see cref="UseSerializerInstance" />, the type passed to
@@ -747,7 +615,7 @@ public sealed class MessageModuleBuilder
     internal object? Serializer { get; private set; }
 
     /// <summary>
-    ///     Gets the lifetime a serializer implementation type is registered with.
+    ///     Lifetime a serializer implementation type is registered with.
     /// </summary>
     internal InstanceLifetime SerializerLifetime { get; private set; } = InstanceLifetime.Singleton;
 
@@ -797,7 +665,7 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the JSON serializer options source the module registers, as options, a provider instance, or a
+    ///     JSON serializer options source the module registers, as options, a provider instance, or a
     ///     provider implementation type.
     /// </summary>
     /// <value>
@@ -809,7 +677,7 @@ public sealed class MessageModuleBuilder
     internal object? SerializerOptionsProvider { get; private set; }
 
     /// <summary>
-    ///     Gets the message sample factory the module registers, as an instance or an implementation type.
+    ///     Message sample factory the module registers, as an instance or an implementation type.
     /// </summary>
     /// <value>
     ///     The instance passed to <see cref="UseMessageSampleFactoryInstance" />, the type passed to
@@ -908,7 +776,7 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the per-type samples host validation round trips build through the default sample factory.
+    ///     Per-type samples host validation round trips build through the default sample factory.
     /// </summary>
     internal MessageSampleRegistry MessageSamples => _messageSamples;
 
@@ -1033,7 +901,7 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the ordered sample value providers registered through <see cref="AddSampleProvider{TProvider}" />,
+    ///     Ordered sample value providers registered through <see cref="AddSampleProvider{TProvider}" />,
     ///     <see cref="AddSampleProvider(Type)" />, and <see cref="AddSampleProvider(IMessageSampleValueProvider)" />,
     ///     in registration order.
     /// </summary>
@@ -1101,6 +969,7 @@ public sealed class MessageModuleBuilder
     /// <returns>The current builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="providerType" /> is <see langword="null" />.</exception>
     /// <exception cref="ArgumentException"><paramref name="providerType" /> does not implement <see cref="IMessageSampleValueProvider" />.</exception>
+    /// <exception cref="LiteBusConfigurationException"><paramref name="providerType" /> cannot be created with its parameterless constructor.</exception>
     /// <remarks>
     ///     <para>
     ///         The generic overload is the one to reach for. This exists for composition code that registers
@@ -1143,12 +1012,6 @@ public sealed class MessageModuleBuilder
         return this;
     }
 
-    /// <summary>
-    ///     Describes the call site that registered a sample.
-    /// </summary>
-    /// <param name="callerFile">The registering file, supplied by the compiler.</param>
-    /// <param name="callerLine">The registering line, supplied by the compiler.</param>
-    /// <returns>The file name and line, so conflict messages and the snapshot stay machine-neutral.</returns>
     private static string DescribeCaller(string? callerFile, int callerLine)
     {
         if (string.IsNullOrWhiteSpace(callerFile))
@@ -1160,7 +1023,7 @@ public sealed class MessageModuleBuilder
     }
 
     /// <summary>
-    ///     Gets the fault refusal classifiers registered through <see cref="UseFaultRefusalClassifier{TClassifier}" />
+    ///     Fault refusal classifiers registered through <see cref="UseFaultRefusalClassifier{TClassifier}" />
     ///     and <see cref="UseFaultRefusalClassifierInstance" />, in registration order, as implementation types and
     ///     pre-created instances.
     /// </summary>
@@ -1298,18 +1161,12 @@ public sealed class MessageModuleBuilder
     private sealed class DelegateRefusalExceptionTranslator<TException> : IRefusalExceptionTranslator
         where TException : Exception
     {
-        /// <summary>
-        ///     The configured mapping from a recognized exception to its refusal.
-        /// </summary>
         private readonly Func<TException, IRefusalReader, Refusal?> _translate;
 
-        /// <summary>
-        ///     The transport-neutral refusal catalog the delegate reads.
-        /// </summary>
         private readonly IRefusalReader _refusals;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="DelegateRefusalExceptionTranslator{TException}" /> class.
+        ///     Creates a translator adapting a configured delegate to the translator contract.
         /// </summary>
         /// <param name="translate">The configured mapping from a recognized exception to its refusal.</param>
         /// <param name="refusals">The transport-neutral refusal catalog the delegate reads.</param>
@@ -1407,13 +1264,10 @@ public sealed class MessageModuleBuilder
     /// </remarks>
     private sealed class AttributeRefusalExceptionTranslator : IRefusalExceptionTranslator
     {
-        /// <summary>
-        ///     The declared translations, in registration order.
-        /// </summary>
         private readonly IReadOnlyList<RefusalCatalog.ExceptionTranslation> _translations;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="AttributeRefusalExceptionTranslator" /> class.
+        ///     Creates a translator reading exception translations collected from the refusal catalog.
         /// </summary>
         /// <param name="translations">The declared exception translations collected from the refusal catalog.</param>
         public AttributeRefusalExceptionTranslator(IReadOnlyList<RefusalCatalog.ExceptionTranslation> translations)
@@ -1460,12 +1314,6 @@ public sealed class MessageModuleBuilder
             return new ValueTask<Refusal?>(refusal);
         }
 
-        /// <summary>
-        ///     Counts the inheritance steps from a thrown exception type up to the type a mapping declares.
-        /// </summary>
-        /// <param name="thrownType">The type of the exception that was thrown.</param>
-        /// <param name="mappedType">The exception type a declared mapping covers.</param>
-        /// <returns>The step count, zero for an exact match.</returns>
         private static int InheritanceDistance(Type thrownType, Type mappedType)
         {
             var distance = 0;
@@ -1499,8 +1347,9 @@ public sealed class MessageModuleBuilder
     /// <summary>
     ///     Registers a message or handler type with the message registry.
     /// </summary>
-    /// <param name="type">The type to register.</param>
+    /// <param name="type">Type to register.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type" /> is <see langword="null" />.</exception>
     public MessageModuleBuilder Register(Type type)
     {
         _messageRegistry.Register(type);
@@ -1510,8 +1359,9 @@ public sealed class MessageModuleBuilder
     /// <summary>
     ///     Registers all applicable types from an assembly with the message registry.
     /// </summary>
-    /// <param name="assembly">The assembly to scan.</param>
+    /// <param name="assembly">Assembly to scan.</param>
     /// <returns>The current builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="assembly" /> is <see langword="null" />.</exception>
     public MessageModuleBuilder RegisterFromAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);

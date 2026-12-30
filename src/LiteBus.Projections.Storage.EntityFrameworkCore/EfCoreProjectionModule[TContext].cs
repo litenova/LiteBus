@@ -15,15 +15,14 @@ namespace LiteBus.Projections.Storage.EntityFrameworkCore;
 public sealed class EfCoreProjectionModule<TContext> : IProjectionStorageModule
     where TContext : DbContext, IProjectionDbContext
 {
-    /// <summary>
-    ///     The validated projection store options captured at registration time.
-    /// </summary>
     private readonly EntityFrameworkCoreProjectionStoreOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="EfCoreProjectionModule{TContext}" /> class.
+    ///     Creates the module with validated projection store options.
     /// </summary>
-    /// <param name="options">The projection store options.</param>
+    /// <param name="options">The projection store options. Validated before use.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentException"><c>TableName</c> in <paramref name="options" /> is blank.</exception>
     public EfCoreProjectionModule(EntityFrameworkCoreProjectionStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

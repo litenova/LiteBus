@@ -9,40 +9,30 @@ using Npgsql;
 namespace LiteBus.Auditing.Storage.PostgreSql;
 
 /// <summary>
-///     Module for registering the PostgreSQL audit store.
+///     Registers the PostgreSQL audit store with the auditing module.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Declared with a configuration action, following the recurring lease module: the action runs when the
-///         module builds, so the data source and the table options are read then and not at registration time.
-///         <c>AuditingModuleBuilder.UsePostgreSqlStore</c> registers this module as a child of the auditing
-///         module. The module registers the Npgsql data source, the table options, the schema bootstrap, and
-///         the schema probe. The chain store and the trail themselves are registered by
-///         <see cref="AuditingModule" />, which closes the open-generic types that
-///         <c>AuditingModuleBuilder.UsePostgreSqlStore</c> recorded over the configured document type.
+///         The configuration action runs when the module builds, so the data source and the table options are read
+///         then, not at registration time. <c>AuditingModuleBuilder.UsePostgreSqlStore</c> registers this module as a
+///         child of the auditing module. This module registers the Npgsql data source, the table options, the schema
+///         bootstrap, and the schema probe.
 ///     </para>
 ///     <para>
-///         This module registers no document canonicalizer. <see cref="AuditingModule" /> registers the
-///         default canonicalizer that <c>AuditingModuleBuilder.UsePostgreSqlStore</c> recorded for
-///         <see cref="PostgreSqlAuditRecord" />, because the chain engine resolves the canonicalizer per
-///         document type from the container. An application with its own document registers its own; the
-///         closed registration in the auditing module never collides with it because each closed generic type
-///         is a distinct service. The default mapper and segmenter are likewise not registered here: the
-///         auditing module registers them from the recorded defaults, and a second binding for the same
-///         service would fail composition.
+///         The chain store, the trail, the default canonicalizer, mapper, and segmenter are registered by
+///         <see cref="AuditingModule" />, which closes the open-generic types recorded over the configured document
+///         type. This module registers none of them, so no second binding for the same service fails composition. An
+///         application with its own document type registers its own canonicalizer for that closed type.
 ///     </para>
 /// </remarks>
 public sealed class PostgreSqlAuditModule : IModule
 {
-    /// <summary>
-    ///     The module builder action supplied at registration time.
-    /// </summary>
     private readonly Action<PostgreSqlAuditModuleBuilder> _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="PostgreSqlAuditModule" /> class.
+    ///     Creates the PostgreSQL audit module from a configuration action.
     /// </summary>
-    /// <param name="builder">The module configuration action.</param>
+    /// <param name="builder">Configuration action run at Build time to supply the data source and table options.</param>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     public PostgreSqlAuditModule(Action<PostgreSqlAuditModuleBuilder> builder)
     {
@@ -89,12 +79,6 @@ public sealed class PostgreSqlAuditModule : IModule
         });
     }
 
-    /// <summary>
-    ///     Builds the audit store from the shared PostgreSQL defaults.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL audit module builder.</param>
-    /// <param name="sharedDefaults">The shared PostgreSQL defaults.</param>
     private static void BuildWithSharedDefaults(
         IModuleConfiguration configuration,
         PostgreSqlAuditModuleBuilder moduleBuilder,
@@ -110,17 +94,6 @@ public sealed class PostgreSqlAuditModule : IModule
             sharedDefaults.ResolveSchemaInitialization(moduleBuilder.IsSchemaInitializationEnabled));
     }
 
-    /// <summary>
-    ///     Registers the PostgreSQL audit store and its hosting entries from a resolved data source.
-    /// </summary>
-    /// <param name="configuration">The module configuration receiving service registrations.</param>
-    /// <param name="moduleBuilder">The configured PostgreSQL audit module builder.</param>
-    /// <param name="dataSource">The data source the store uses.</param>
-    /// <param name="ownsDataSource">
-    ///     <see langword="true" /> when the module created <paramref name="dataSource" /> and must dispose it;
-    ///     <see langword="false" /> when the application or the shared defaults own it.
-    /// </param>
-    /// <param name="enableSchemaInitialization">Whether schema initialization startup work is registered.</param>
     private static void BuildCore(
         IModuleConfiguration configuration,
         PostgreSqlAuditModuleBuilder moduleBuilder,

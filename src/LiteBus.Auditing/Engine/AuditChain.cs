@@ -21,30 +21,27 @@ namespace LiteBus.Auditing.Engine;
 ///         One instance serves every caller: the components it delegates to hold no per-call state.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Verify an orders segment and cut a checkpoint before expiry:
+///     <code>
+///         AuditChainVerification verification = await auditChain.VerifyAsync("orders-2026");
+///         AuditCheckpoint checkpoint = await auditChain.CutCheckpointAsync("orders-2026");
+///         AuditCheckpoint finalCheckpoint = await auditChain.ExpireSegmentAsync("orders-2025");
+///     </code>
+/// </example>
 public sealed class AuditChain : IAuditChain
 {
-    /// <summary>
-    ///     Verifies one segment against its checkpoints. Held for the life of the chain.
-    /// </summary>
     private readonly IAuditVerifier _verifier;
 
-    /// <summary>
-    ///     Cuts checkpoints and publishes pending ones. Held for the life of the chain.
-    /// </summary>
     private readonly ICheckpointLifecycle _checkpoints;
 
-    /// <summary>
-    ///     Lists, expires, and erases segments. Held for the life of the chain.
-    /// </summary>
     private readonly IAuditSegmentManager _segments;
 
-    /// <summary>
-    ///     Reads stored checkpoints back by identity. Held for the life of the chain.
-    /// </summary>
     private readonly IAuditCheckpointStore _checkpointStore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditChain" /> class.
+    ///     Creates a chain that delegates to <paramref name="verifier" />, <paramref name="checkpoints" />,
+    ///     <paramref name="segments" />, and <paramref name="checkpointStore" />.
     /// </summary>
     /// <param name="verifier">The verifier one segment is verified with.</param>
     /// <param name="checkpoints">The lifecycle checkpoints are cut with.</param>
@@ -183,12 +180,6 @@ public sealed class AuditChain : IAuditChain
         return await _segments.ExpireAsync(segment, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Builds the verification result for a checkpoint that cannot anchor a segment.
-    /// </summary>
-    /// <param name="segment">The segment verification was asked for.</param>
-    /// <param name="detail">A sentence describing why the checkpoint cannot anchor it, for an operator.</param>
-    /// <returns>The verification carrying one missing-checkpoint break and no records checked.</returns>
     private static AuditChainVerification UntrustedCheckpointVerification(string segment, string detail)
     {
         return new AuditChainVerification

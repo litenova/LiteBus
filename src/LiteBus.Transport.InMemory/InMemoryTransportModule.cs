@@ -5,17 +5,15 @@ using LiteBus.Transport.Abstractions;
 namespace LiteBus.Transport.InMemory;
 
 /// <summary>
-///     Module that registers in-memory transport services implementing <see cref="Abstractions.ITransportPublisher" />.
+///     Registers in-memory transport services implementing <see cref="ITransportPublisher" /> and
+///     <see cref="IMessageConsumer" />.
 /// </summary>
 public sealed class InMemoryTransportModule : IModule
 {
-    /// <summary>
-    ///     Gets the process-local transport settings configured by the application.
-    /// </summary>
     private readonly InMemoryTransportOptions _options;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryTransportModule" /> class with default options.
+    ///     Creates an in-memory transport module with default options.
     /// </summary>
     public InMemoryTransportModule()
         : this(new InMemoryTransportOptions())
@@ -23,9 +21,11 @@ public sealed class InMemoryTransportModule : IModule
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="InMemoryTransportModule" /> class.
+    ///     Creates an in-memory transport module from process-local transport settings.
     /// </summary>
-    /// <param name="options">The process-local transport settings.</param>
+    /// <param name="options">Process-local transport settings supplying the destination capacity.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The destination capacity is less than 1.</exception>
     public InMemoryTransportModule(InMemoryTransportOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

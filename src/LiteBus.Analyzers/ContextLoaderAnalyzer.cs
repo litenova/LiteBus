@@ -30,9 +30,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     Messaging-level main handler interface metadata names covered alongside axis-specific handler contracts.
-    /// </summary>
     private static readonly string[] MessagingMainHandlerMetadataNames =
     [
         "LiteBus.Messaging.Abstractions.IAsyncMessageHandler`1",
@@ -53,10 +50,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers handler context requests and context loader implementations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var cache = LiteBusCompilationCache.Get(context.Compilation);
@@ -96,12 +89,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
             endContext => AnalyzeCompilationEnd(endContext, cache, sourceLoaders, requests));
     }
 
-    /// <summary>
-    ///     Resolves metadata names once per compilation.
-    /// </summary>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="metadataNames">The metadata names to resolve.</param>
-    /// <returns>The resolved type symbols.</returns>
     private static ImmutableArray<INamedTypeSymbol> ResolveTypes(
         LiteBusCompilationCache cache,
         string[] metadataNames)
@@ -121,18 +108,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return builder.ToImmutable();
     }
 
-    /// <summary>
-    ///     Collects context loader registrations and handler <c>IMessageContext&lt;TContext&gt;</c> constructor
-    ///     requests declared on one source type symbol.
-    /// </summary>
-    /// <param name="context">The symbol analysis context.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="messagingMainHandlers">The resolved messaging-level main handler interfaces.</param>
-    /// <param name="enrichedProjection">The resolved <c>IEnrichedProjection&lt;,,,&gt;</c> symbol, when referenced.</param>
-    /// <param name="enrichedStatefulProjection">The resolved <c>IEnrichedStatefulProjection&lt;,,,&gt;</c> symbol, when referenced.</param>
-    /// <param name="processedTypes">Tracks type symbols already inspected.</param>
-    /// <param name="sourceLoaders">Collects context loaders declared in source.</param>
-    /// <param name="requests">Collects context requests declared in source handler constructors.</param>
     private static void AnalyzeNamedType(
         SymbolAnalysisContext context,
         LiteBusKnownSymbols symbols,
@@ -202,14 +177,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Records context requests declared by enriched stateless or stateful projection contracts on one source type.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="typeSymbol">The concrete projection type symbol.</param>
-    /// <param name="enrichedProjection">The resolved <c>IEnrichedProjection&lt;,,,&gt;</c> symbol, when referenced.</param>
-    /// <param name="enrichedStatefulProjection">The resolved <c>IEnrichedStatefulProjection&lt;,,,&gt;</c> symbol, when referenced.</param>
-    /// <param name="requests">Collects context requests declared by the type.</param>
     private static void CollectEnrichedProjectionRequests(
         Compilation compilation,
         INamedTypeSymbol typeSymbol,
@@ -260,14 +227,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Records context loader interfaces implemented by a concrete source type, deduplicating base and axis
-    ///     contracts for the same <c>(TMessage, TContext)</c> pair.
-    /// </summary>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="typeSymbol">The concrete loader type symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="sourceLoaders">Collects context loaders declared in source.</param>
     private static void CollectContextLoaders(
         Compilation compilation,
         INamedTypeSymbol typeSymbol,
@@ -309,12 +268,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Determines whether an open generic interface definition is a LiteBus context loader contract.
-    /// </summary>
-    /// <param name="originalDefinition">The open generic interface definition.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <returns><see langword="true" /> when the interface is a context loader contract; otherwise, <see langword="false" />.</returns>
     private static bool IsContextLoaderContract(INamedTypeSymbol originalDefinition, LiteBusKnownSymbols symbols)
     {
         return (symbols.IMessageContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IMessageContextLoader)) ||
@@ -323,13 +276,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
                (symbols.IEventContextLoader is not null && SymbolEqualityComparer.Default.Equals(originalDefinition, symbols.IEventContextLoader));
     }
 
-    /// <summary>
-    ///     Records a <c>(messageType, contextType)</c> pair once per loader type.
-    /// </summary>
-    /// <param name="seenPairs">The pairs already recorded on the loader type.</param>
-    /// <param name="messageType">The loader message type argument.</param>
-    /// <param name="contextType">The loader context type argument.</param>
-    /// <returns><see langword="true" /> when the pair was not yet recorded; otherwise, <see langword="false" />.</returns>
     private static bool TryAddPair(
         ref List<(ITypeSymbol MessageType, ITypeSymbol ContextType)>? seenPairs,
         ITypeSymbol messageType,
@@ -350,14 +296,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    /// <summary>
-    ///     Gets the distinct target message types for which <paramref name="typeSymbol" /> implements a main, post,
-    ///     or completion handler contract.
-    /// </summary>
-    /// <param name="typeSymbol">The candidate handler type symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="messagingMainHandlers">The resolved messaging-level main handler interfaces.</param>
-    /// <returns>The distinct message type symbols in interface order.</returns>
     private static List<ITypeSymbol> GetHandledMessages(
         INamedTypeSymbol typeSymbol,
         LiteBusKnownSymbols symbols,
@@ -388,14 +326,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return messages;
     }
 
-    /// <summary>
-    ///     Determines whether an implemented interface is a main, post, or completion handler contract that may
-    ///     inject <c>IMessageContext&lt;TContext&gt;</c>.
-    /// </summary>
-    /// <param name="handlerInterface">The implemented interface symbol.</param>
-    /// <param name="symbols">The pre-resolved compilation symbol table.</param>
-    /// <param name="messagingMainHandlers">The resolved messaging-level main handler interfaces.</param>
-    /// <returns><see langword="true" /> when the interface is a main, post, or completion handler contract.</returns>
     private static bool IsContextRequestHandlerContract(
         INamedTypeSymbol handlerInterface,
         LiteBusKnownSymbols symbols,
@@ -434,12 +364,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
                (symbols.IMessageCompletionHandlerWithResult is not null && SymbolEqualityComparer.Default.Equals(original, symbols.IMessageCompletionHandlerWithResult));
     }
 
-    /// <summary>
-    ///     Determines whether a list already contains the given type symbol.
-    /// </summary>
-    /// <param name="types">The list of type symbols.</param>
-    /// <param name="candidate">The candidate type symbol.</param>
-    /// <returns><see langword="true" /> when <paramref name="candidate" /> is already present.</returns>
     private static bool ContainsType(List<ITypeSymbol> types, ITypeSymbol candidate)
     {
         foreach (var existing in types)
@@ -453,13 +377,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Evaluates collected context requests against all available context loaders at compilation end.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="cache">The shared per-compilation cache.</param>
-    /// <param name="sourceLoaders">The context loaders discovered in source.</param>
-    /// <param name="requests">The context requests discovered in handler constructors.</param>
     private static void AnalyzeCompilationEnd(
         CompilationAnalysisContext context,
         LiteBusCompilationCache cache,
@@ -515,13 +432,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>
-    ///     Builds a deterministic list of all context loaders from source and eligible referenced assemblies.
-    /// </summary>
-    /// <param name="sourceLoaders">Context loaders declared in source.</param>
-    /// <param name="referencedLoaders">Context loaders declared in referenced assemblies.</param>
-    /// <param name="order">The compilation syntax tree order.</param>
-    /// <returns>All distinct context loaders in deterministic order.</returns>
     private static List<ContextLoaderRegistration> BuildOrderedLoaders(
         ConcurrentBag<ContextLoaderRegistration> sourceLoaders,
         ImmutableArray<ContextLoaderRegistration> referencedLoaders,
@@ -561,14 +471,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return result;
     }
 
-    /// <summary>
-    ///     Finds all context loaders matching the requested <c>(TMessage, TContext)</c> pair.
-    /// </summary>
-    /// <param name="allLoaders">All discovered context loaders.</param>
-    /// <param name="requestedMessage">The handler's message type.</param>
-    /// <param name="requestedContext">The requested context type.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns>Matching context loaders in deterministic order.</returns>
     private static List<ContextLoaderRegistration> FindMatchingLoaders(
         List<ContextLoaderRegistration> allLoaders,
         ITypeSymbol requestedMessage,
@@ -588,14 +490,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return matches;
     }
 
-    /// <summary>
-    ///     Determines whether a context loader registration satisfies <c>(requestedMessage, requestedContext)</c>.
-    /// </summary>
-    /// <param name="loader">The candidate context loader.</param>
-    /// <param name="requestedMessage">The handler's message type.</param>
-    /// <param name="requestedContext">The requested context type.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when the loader covers the pair; otherwise, <see langword="false" />.</returns>
     private static bool LoaderMatches(
         ContextLoaderRegistration loader,
         ITypeSymbol requestedMessage,
@@ -634,14 +528,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="requestedMessage" /> is assignable to <paramref name="loaderMessageType" />.
-    /// </summary>
-    /// <param name="requestedMessage">The handler's message type.</param>
-    /// <param name="loaderMessageType">The loader's target message type.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <param name="visited">Tracks visited type parameters when following generic constraints.</param>
-    /// <returns><see langword="true" /> when <paramref name="loaderMessageType" /> covers <paramref name="requestedMessage" />.</returns>
     private static bool IsMessageCovered(
         ITypeSymbol requestedMessage,
         ITypeSymbol loaderMessageType,
@@ -676,17 +562,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return compilation.ClassifyCommonConversion(requestedMessage, loaderMessageType).IsImplicit;
     }
 
-    /// <summary>
-    ///     Determines whether <paramref name="candidateType" /> satisfies the constraints of
-    ///     <paramref name="typeParameter" /> after substituting <paramref name="parameters" /> with
-    ///     <paramref name="arguments" />.
-    /// </summary>
-    /// <param name="typeParameter">The generic type parameter symbol.</param>
-    /// <param name="candidateType">The candidate type bound to <paramref name="typeParameter" />.</param>
-    /// <param name="parameters">The loader's generic type parameters.</param>
-    /// <param name="arguments">The bound arguments corresponding to <paramref name="parameters" />.</param>
-    /// <param name="compilation">The compilation being analyzed.</param>
-    /// <returns><see langword="true" /> when all constraints are satisfied; otherwise, <see langword="false" />.</returns>
     private static bool SatisfiesConstraints(
         ITypeParameterSymbol typeParameter,
         ITypeSymbol candidateType,
@@ -729,13 +604,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    /// <summary>
-    ///     Substitutes bound type arguments into a constraint type.
-    /// </summary>
-    /// <param name="type">The constraint type.</param>
-    /// <param name="parameters">The generic type parameters being closed.</param>
-    /// <param name="arguments">The bound type arguments.</param>
-    /// <returns>The substituted type symbol.</returns>
     private static ITypeSymbol SubstituteArguments(
         ITypeSymbol type,
         ImmutableArray<ITypeParameterSymbol> parameters,
@@ -769,11 +637,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
         return type;
     }
 
-    /// <summary>
-    ///     Determines whether a candidate type is known to be a reference type.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <returns><see langword="true" /> when the type is a reference type; otherwise, <see langword="false" />.</returns>
     private static bool IsReferenceType(ITypeSymbol type)
     {
         return type is ITypeParameterSymbol typeParameter
@@ -781,11 +644,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
             : type.IsReferenceType;
     }
 
-    /// <summary>
-    ///     Determines whether a candidate type has a public parameterless instance constructor.
-    /// </summary>
-    /// <param name="candidateType">The candidate type symbol.</param>
-    /// <returns><see langword="true" /> when a public parameterless constructor exists; otherwise, <see langword="false" />.</returns>
     private static bool HasPublicParameterlessConstructor(ITypeSymbol candidateType)
     {
         if (candidateType is ITypeParameterSymbol typeParameter)
@@ -799,11 +657,6 @@ public sealed class ContextLoaderAnalyzer : DiagnosticAnalyzer
                    constructor.DeclaredAccessibility == Accessibility.Public);
     }
 
-    /// <summary>
-    ///     Determines whether a type contains any unresolved type parameter.
-    /// </summary>
-    /// <param name="type">The candidate type symbol.</param>
-    /// <returns><see langword="true" /> when the type is or contains a type parameter; otherwise, <see langword="false" />.</returns>
     private static bool ContainsTypeParameter(ITypeSymbol type)
     {
         if (type is ITypeParameterSymbol)

@@ -111,15 +111,13 @@ public static class RecurringSchedules
     /// </summary>
     private sealed class ScheduleAdapter : IRecurringSchedule
     {
-        /// <summary>
-        ///     The shared schedule occurrence computation delegates to.
-        /// </summary>
         private readonly ISchedule _schedule;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="ScheduleAdapter" /> class.
+        ///     Delegates occurrence computation to the shared schedule.
         /// </summary>
         /// <param name="schedule">The shared schedule occurrence computation delegates to.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="schedule" /> is <see langword="null" />.</exception>
         public ScheduleAdapter(ISchedule schedule)
         {
             ArgumentNullException.ThrowIfNull(schedule);

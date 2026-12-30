@@ -21,9 +21,6 @@ namespace LiteBus.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
 {
-    /// <summary>
-    ///     The contract version used when <c>[MessageContract]</c> or <c>Register</c> omits the version argument.
-    /// </summary>
     private const int DefaultVersion = 1;
 
     /// <inheritdoc />
@@ -38,11 +35,6 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(RegisterContractAnalysis);
     }
 
-    /// <summary>
-    ///     Registers the per-invocation analysis when the compilation references a contract writer surface and the
-    ///     <c>[MessageContract]</c> attribute.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void RegisterContractAnalysis(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -179,14 +171,6 @@ public sealed class ContractRegistrationMismatchAnalyzer : DiagnosticAnalyzer
         return hasName;
     }
 
-    /// <summary>
-    ///     Reads the name and version declared by the message type's <c>[MessageContract]</c> attribute.
-    /// </summary>
-    /// <param name="messageType">The registered message type symbol.</param>
-    /// <param name="messageContractAttribute">The cached <c>[MessageContract]</c> attribute symbol.</param>
-    /// <param name="name">The declared contract name when the method returns <see langword="true" />.</param>
-    /// <param name="version">The declared contract version when the method returns <see langword="true" />.</param>
-    /// <returns><see langword="true" /> when the type carries the attribute.</returns>
     private static bool TryReadDeclaredContract(
         INamedTypeSymbol messageType,
         INamedTypeSymbol? messageContractAttribute,

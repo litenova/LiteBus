@@ -85,13 +85,6 @@ public static class IRefusalWriterExtensions
         return writer;
     }
 
-    /// <summary>
-    ///     Resolves a refusal kind name from <see cref="RefusalMappingAttribute.Kind" /> to its kind.
-    /// </summary>
-    /// <param name="kindName">The kind name the attribute carries.</param>
-    /// <param name="exceptionType">The attributed exception type, named when the name is unknown.</param>
-    /// <returns>The refusal kind the name denotes.</returns>
-    /// <exception cref="LiteBusConfigurationException">The name denotes no refusal kind.</exception>
     private static RefusalKind ResolveKind(string kindName, Type exceptionType)
     {
         if (string.Equals(kindName, nameof(RefusalKind.Denied), StringComparison.Ordinal))

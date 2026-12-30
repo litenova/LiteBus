@@ -10,28 +10,18 @@ namespace LiteBus.Messaging.Holds;
 /// </summary>
 /// <typeparam name="TMessage">The type of message this completion handler releases holds for.</typeparam>
 /// <remarks>
-///     <para>
-///         Runs at <see cref="HandlerPriorities.HoldRelease" />, strictly after
-///         <see cref="HandlerPriorities.UnitOfWork" />, so an exclusive hold still blocks a competing mediation
-///         until the commit or rollback it guarded finished. Releasing only after the commit prevents any visibility
-///         race between unlock and commit.
-///     </para>
-///     <para>
-///         Runs on every mediation path, including denial, failure, and cancellation. A mediation whose pre-handler
-///         acquired nothing stored no lease, so the handler observes nothing to release and returns.
-///     </para>
+///     Runs at <see cref="HandlerPriorities.HoldRelease" />, strictly after <see cref="HandlerPriorities.UnitOfWork" />,
+///     so a hold stays in place until the commit or rollback it guarded finished. Runs on every mediation path,
+///     including denial, failure, and cancellation. A mediation whose pre-handler acquired nothing stored no lease,
+///     so the handler returns without releasing anything.
 /// </remarks>
 [HandlerPriority(HandlerPriorities.HoldRelease)]
 public sealed class HoldReleaseCompletionHandler<TMessage> : IMessageCompletionHandler<TMessage>
     where TMessage : notnull
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HoldReleaseCompletionHandler{TMessage}" /> class.
+    ///     Creates a completion handler that releases holds stored in the ambient execution context.
     /// </summary>
-    /// <remarks>
-    ///     The lease comes from the ambient execution context the pre-handler stored it in, so the constructor
-    ///     takes no services.
-    /// </remarks>
     public HoldReleaseCompletionHandler()
     {
     }

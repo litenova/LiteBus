@@ -8,14 +8,14 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class AboutBlankProblemTypeFormatter : IProblemTypeFormatter
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AboutBlankProblemTypeFormatter" /> class.
+    ///     Creates a formatter that always returns <c>about:blank</c>.
     /// </summary>
     public AboutBlankProblemTypeFormatter()
     {
     }
 
     /// <summary>
-    ///     Gets the shared formatter used when the application configures the blank problem type.
+    ///     Shared formatter used when the application configures the blank problem type.
     /// </summary>
     public static AboutBlankProblemTypeFormatter Default { get; } = new();
 

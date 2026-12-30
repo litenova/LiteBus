@@ -22,38 +22,21 @@ namespace LiteBus.Testing;
 /// </remarks>
 public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
 {
-    /// <summary>
-    ///     Gets the inner dispatcher that receives dispatches the scripts do not fail, or <see langword="null" /> when dispatches succeed without delegation.
-    /// </summary>
     private readonly IOutboxDispatcher? _inner;
 
-    /// <summary>
-    ///     Gets the envelopes observed by <see cref="DispatchAsync" /> in call order.
-    /// </summary>
     private readonly List<OutboxEnvelope> _attempted = [];
 
-    /// <summary>
-    ///     Gets the envelopes that passed the scripts and completed dispatch in call order.
-    /// </summary>
     private readonly List<OutboxEnvelope> _dispatched = [];
 
-    /// <summary>
-    ///     Gets the dispatch counts keyed by contract name using ordinal comparison.
-    /// </summary>
     private readonly Dictionary<string, int> _attemptCounts = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the failure scripts keyed by contract name using ordinal comparison.
-    /// </summary>
     private readonly Dictionary<string, DispatchScript> _scripts = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Gets the lock that serializes script and recording mutations.
-    /// </summary>
     private readonly object _sync = new();
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="ScriptedOutboxDispatcher" /> class.
+    ///     Creates a dispatcher that delegates to <paramref name="inner" /> when supplied and records successes
+    ///     without delegation otherwise.
     /// </summary>
     /// <param name="inner">The dispatcher that receives dispatches the scripts do not fail, or <see langword="null" /> to record successes without delegation.</param>
     public ScriptedOutboxDispatcher(IOutboxDispatcher? inner = null)
@@ -128,6 +111,9 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
     /// <param name="contractName">The envelope contract name the script applies to.</param>
     /// <param name="error">The exception instance thrown on each scripted failure.</param>
     /// <param name="times">The number of dispatches to fail before the script expires.</param>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" /> or blank.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="error" /> is <see langword="null" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="times" /> is less than 1.</exception>
     /// <remarks>
     ///     A new script for the same contract name replaces the previous one, including an always-fail script.
     /// </remarks>
@@ -148,6 +134,8 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
     /// </summary>
     /// <param name="contractName">The envelope contract name the script applies to.</param>
     /// <param name="error">The exception instance thrown on each scripted failure.</param>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" /> or blank.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="error" /> is <see langword="null" />.</exception>
     public void FailAlways(string contractName, Exception error)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -164,6 +152,7 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
     /// </summary>
     /// <param name="contractName">The envelope contract name to count.</param>
     /// <returns>The observed dispatch count, or zero when the contract was never dispatched.</returns>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" /> or blank.</exception>
     public int GetAttemptCount(string contractName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -179,6 +168,7 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
     /// </summary>
     /// <param name="contractName">The envelope contract name whose script is removed.</param>
     /// <returns><see langword="true" /> when a script was removed; otherwise <see langword="false" />.</returns>
+    /// <exception cref="ArgumentException"><paramref name="contractName" /> is <see langword="null" /> or blank.</exception>
     public bool ClearContract(string contractName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contractName);
@@ -237,12 +227,6 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
     /// </summary>
     private sealed class DispatchScript
     {
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="DispatchScript" /> class.
-        /// </summary>
-        /// <param name="error">The exception instance thrown on each scripted failure.</param>
-        /// <param name="remainingFailures">The number of failures left before the script expires.</param>
-        /// <param name="alwaysFail">Whether the script fails every dispatch without expiring.</param>
         private DispatchScript(Exception error, int remainingFailures, bool alwaysFail)
         {
             Error = error;
@@ -251,7 +235,7 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
         }
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="DispatchScript" /> class that expires after a fixed number of failures.
+        ///     Creates a script that expires after <paramref name="remainingFailures" /> failures.
         /// </summary>
         /// <param name="error">The exception instance thrown on each scripted failure.</param>
         /// <param name="remainingFailures">The number of failures left before the script expires.</param>
@@ -266,12 +250,12 @@ public sealed class ScriptedOutboxDispatcher : IOutboxDispatcher
         public Exception Error { get; }
 
         /// <summary>
-        ///     Gets or sets the number of failures left before the script expires.
+        ///     Number of failures left before the script expires.
         /// </summary>
         public int RemainingFailures { get; set; }
 
         /// <summary>
-        ///     Gets a value indicating whether the script fails every dispatch without expiring.
+        ///     Gets whether the script fails every dispatch without expiring.
         /// </summary>
         public bool AlwaysFail { get; }
 

@@ -9,13 +9,13 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class IdempotencyKeyFilterOptions
 {
     /// <summary>
-    ///     Gets or sets the request header the filter reads the idempotency key from.
+    ///     Request header the filter reads the idempotency key from.
     /// </summary>
     /// <value>The header name. The default is <c>Idempotency-Key</c>.</value>
     public string HeaderName { get; set; } = "Idempotency-Key";
 
     /// <summary>
-    ///     Gets or sets a value indicating whether a request without the header is rejected.
+    ///     Whether a request without the header is rejected.
     /// </summary>
     /// <value>
     ///     The default is <see langword="true" />: a missing header short-circuits the endpoint with a
@@ -25,7 +25,7 @@ public sealed class IdempotencyKeyFilterOptions
     public bool RequireHeader { get; set; } = true;
 
     /// <summary>
-    ///     Gets or sets the maximum accepted key length in characters.
+    ///     Maximum accepted key length in characters.
     /// </summary>
     /// <value>
     ///     The default is 255. A longer key short-circuits the endpoint with a <c>400 Bad Request</c> problem
@@ -34,7 +34,7 @@ public sealed class IdempotencyKeyFilterOptions
     public int MaxKeyLength { get; set; } = 255;
 
     /// <summary>
-    ///     Gets or sets the resolver that supplies the tenant the idempotency key is scoped to.
+    ///     Resolver that supplies the tenant the idempotency key is scoped to.
     /// </summary>
     /// <value>
     ///     A function reading the tenant from the current request, or <see langword="null" /> (the default) when keys

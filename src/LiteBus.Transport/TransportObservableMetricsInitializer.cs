@@ -10,15 +10,13 @@ namespace LiteBus.Transport;
 /// </summary>
 public sealed class TransportObservableMetricsInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The service provider used to resolve transport metrics.
-    /// </summary>
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="TransportObservableMetricsInitializer" /> class.
+    ///     Creates a startup task that resolves transport observable metrics.
     /// </summary>
-    /// <param name="serviceProvider">The service provider used to resolve transport metrics.</param>
+    /// <param name="serviceProvider">Service provider used to resolve <see cref="TransportObservableMetrics" />.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="serviceProvider" /> is <see langword="null" />.</exception>
     public TransportObservableMetricsInitializer(IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(serviceProvider);

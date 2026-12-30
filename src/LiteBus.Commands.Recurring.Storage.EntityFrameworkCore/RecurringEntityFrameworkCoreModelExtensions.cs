@@ -125,14 +125,6 @@ public static class RecurringEntityFrameworkCoreModelExtensions
         });
     }
 
-    /// <summary>
-    ///     Maps an entity to its configured table and optional schema.
-    /// </summary>
-    /// <typeparam name="TEntity">The entity type.</typeparam>
-    /// <param name="entity">The entity type builder.</param>
-    /// <param name="tableName">The table name.</param>
-    /// <param name="schemaName">The optional schema name.</param>
-    /// <param name="provider">The optional target provider.</param>
     private static void ConfigureTable<TEntity>(
         EntityTypeBuilder<TEntity> entity,
         string tableName,

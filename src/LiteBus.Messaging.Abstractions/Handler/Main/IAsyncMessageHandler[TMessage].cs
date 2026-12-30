@@ -4,26 +4,34 @@ using System.Threading.Tasks;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents an interface for handling messages asynchronously without producing a specific result.
+///     Handles <typeparamref name="TMessage" /> asynchronously without producing a result.
 /// </summary>
-/// <typeparam name="TMessage">Specifies the type of messages that this handler is capable of handling.</typeparam>
+/// <typeparam name="TMessage">The message type this handler runs for.</typeparam>
 /// <remarks>
-///     Implementations of this interface should aim to process messages in an asynchronous manner, performing necessary
-///     operations and actions on the received messages without a requirement to return a specific result aside from
-///     signaling the completion of the handling process.
+///     Implementations signal completion by completing the returned task.
 /// </remarks>
+/// <example>
+///     Record a captured payment without returning a result:
+///     <code><![CDATA[
+/// public sealed class PaymentCapturedHandler : IAsyncMessageHandler<PaymentCaptured>
+/// {
+///     public Task HandleAsync(PaymentCaptured message, CancellationToken cancellationToken)
+///     {
+///         // Record the captured payment.
+///         return Task.CompletedTask;
+///     }
+/// }
+///     ]]></code>
+/// </example>
 public interface IAsyncMessageHandler<in TMessage> : IMessageHandler<TMessage, Task> where TMessage : notnull
 {
     /// <summary>
-    ///     Implements the synchronous handling method defined in the <see cref="IMessageHandler{TMessage, Task}" /> interface
-    ///     by invoking the asynchronous handling method with the current ambient execution context's cancellation token.
+    ///     Delegates the synchronous Handle call to HandleAsync with the ambient cancellation token.
     /// </summary>
-    /// <param name="message">The message to be handled.</param>
-    /// <returns>A task representing the asynchronous handling operation.</returns>
+    /// <param name="message">The message to handle.</param>
+    /// <returns>The task from HandleAsync, completing when handling finishes.</returns>
     /// <remarks>
-    ///     This method facilitates the seamless integration of synchronous and asynchronous message handling by internally
-    ///     invoking the asynchronous handler within the synchronous handling method, thus providing a unified approach to
-    ///     message handling.
+    ///     The token comes from the current ambient execution context, or <c>CancellationToken.None</c> when no ambient context exists.
     /// </remarks>
     Task IMessageHandler<TMessage, Task>.Handle(TMessage message)
     {
@@ -31,17 +39,10 @@ public interface IAsyncMessageHandler<in TMessage> : IMessageHandler<TMessage, T
     }
 
     /// <summary>
-    ///     Defines a method to handle messages asynchronously.
+    ///     Handles the message asynchronously.
     /// </summary>
-    /// <param name="message">The message to be handled.</param>
-    /// <param name="cancellationToken">A cancellation token that can be used to cancel the handling operation if necessary.</param>
-    /// <returns>
-    ///     A task representing the asynchronous handling operation, which upon completion indicates that the message has
-    ///     been handled.
-    /// </returns>
-    /// <remarks>
-    ///     Implementers should provide the actual handling logic within this method, implementing the necessary asynchronous
-    ///     operations to process the message appropriately.
-    /// </remarks>
+    /// <param name="message">The message to handle.</param>
+    /// <param name="cancellationToken">Cancels handling before the handler completes.</param>
+    /// <returns>A task that completes when handling finishes.</returns>
     Task HandleAsync(TMessage message, CancellationToken cancellationToken = default);
 }

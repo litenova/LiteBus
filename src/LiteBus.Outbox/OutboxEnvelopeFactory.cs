@@ -19,81 +19,45 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace LiteBus.Outbox;
 
 /// <summary>
-///     Default implementation of <see cref="IOutboxEnvelopeFactory" />.
+///     Creates outbox envelopes from enqueue items, applying contract lookup, serialization, payload protection,
+///     and immediate-dispatch marking.
 /// </summary>
 public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
 {
-    /// <summary>
-    ///     The handler label recorded in logs when an envelope targets every subscribed handler.
-    /// </summary>
     private const string BroadcastHandlerLabel = "(all)";
 
-    /// <summary>
-    ///     Gets the time provider used to stamp storage time and resolve relative visibility.
-    /// </summary>
     private readonly TimeProvider _clock;
 
-    /// <summary>
-    ///     Gets the registry used to map the runtime event type to a stable contract.
-    /// </summary>
     private readonly IContractReader _contractRegistry;
 
-    /// <summary>
-    ///     Gets the optional resolver that selects the CLR type used for contract lookup.
-    /// </summary>
     private readonly IMessageContractResolver? _contractTypeResolver;
 
-    /// <summary>
-    ///     Gets the enqueue options that enable ambient trace stamping and per-handler delivery.
-    /// </summary>
     private readonly OutboxEnqueueOptions? _enqueueOptions;
 
-    /// <summary>
-    ///     Gets the immediate dispatch options that set the fallback delay for immediate envelopes.
-    /// </summary>
     private readonly OutboxImmediateDispatchOptions? _immediateDispatchOptions;
 
-    /// <summary>
-    ///     Guards <see cref="_immediateEnvelopeIds" />.
-    /// </summary>
     private readonly object _immediateGate = new();
 
-    /// <summary>
-    ///     The identifiers of the envelopes this instance marked for immediate dispatch.
-    /// </summary>
     private readonly HashSet<Guid> _immediateEnvelopeIds = [];
 
-    /// <summary>
-    ///     Gets the logger used for scheduled immediate dispatch skip diagnostics.
-    /// </summary>
     private readonly ILogger<OutboxEnvelopeFactory> _logger;
 
-    /// <summary>
-    ///     Gets the optional registry used to resolve subscribed main handlers for per-handler delivery.
-    /// </summary>
     private readonly IMessageReader? _messageReader;
 
-    /// <summary>
-    ///     Gets the serializer used to create the serialized payload.
-    /// </summary>
     private readonly IMessageSerializer _messageSerializer;
 
-    /// <summary>
-    ///     Gets the optional outbox protector applied before payloads are written to storage.
-    /// </summary>
     private readonly IOutboxPayloadProtector? _payloadProtector;
 
-    /// <summary>
-    ///     Gets the optional service provider used to resolve the scoped immediate dispatch tracker.
-    /// </summary>
     private readonly IServiceProvider? _serviceProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OutboxEnvelopeFactory" /> class.
+    ///     Creates an <see cref="OutboxEnvelopeFactory" /> from the supplied contract registry, serializer, and
+    ///     <paramref name="clock" />, with the supplied optional protections, resolvers, options, services, and
+    ///     logger.
     /// </summary>
-    /// <param name="contractRegistry">The registry used to map event types to stable contracts.</param>
-    /// <param name="messageSerializer">The serializer used to create the serialized payload.</param>
-    /// <param name="clock">The time provider used to stamp storage time.</param>
+    /// <param name="contractRegistry">Registry used to map event types to stable contracts.</param>
+    /// <param name="messageSerializer">Serializer used to create the serialized payload.</param>
+    /// <param name="clock">Time provider used to stamp storage time.</param>
     /// <param name="payloadProtector">The optional outbox protector applied before payloads are written to storage.</param>
     /// <param name="contractTypeResolver">
     ///     The optional resolver that overrides contract lookup type selection. When omitted, the runtime event type is
@@ -112,6 +76,10 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
     ///     envelopes are not reported for dispatch after the commit.
     /// </param>
     /// <param name="logger">The logger used for scheduled immediate dispatch skip diagnostics, or <see langword="null" /> to discard it.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contractRegistry" />, <paramref name="messageSerializer" />, or
+    ///     <paramref name="clock" /> is <see langword="null" />.
+    /// </exception>
     public OutboxEnvelopeFactory(
         IContractReader contractRegistry,
         IMessageSerializer messageSerializer,
@@ -311,17 +279,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         return envelopes;
     }
 
-    /// <summary>
-    ///     Creates one outbox envelope from an event instance and enqueue metadata.
-    /// </summary>
-    /// <param name="eventInstance">The event instance to serialize.</param>
-    /// <param name="eventType">The runtime event type used for contract lookup.</param>
-    /// <param name="metadata">The enqueue metadata applied outside the payload.</param>
-    /// <param name="immediateCandidate">The type checked for <see cref="DispatchImmediatelyAttribute" />.</param>
-    /// <param name="handler">The subscriber name the envelope is addressed to, or <see langword="null" /> for a broadcast envelope.</param>
-    /// <param name="cancellationToken">A token used to cancel serialization.</param>
-    /// <returns>The outbox envelope ready for store persistence or staging.</returns>
-    /// <exception cref="ArgumentException">The distributed trace context is not valid JSON text.</exception>
     private async Task<OutboxEnvelope> CreateCoreAsync(
         object eventInstance,
         Type eventType,
@@ -386,16 +343,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         return MarkImmediateWhenEligible(envelope, immediateCandidate, metadata, handler);
     }
 
-    /// <summary>
-    ///     Creates one envelope per subscribed main handler when per-handler delivery is enabled, or a single broadcast envelope otherwise.
-    /// </summary>
-    /// <param name="eventInstance">The event instance to serialize.</param>
-    /// <param name="eventType">The runtime event type used for contract lookup and handler resolution.</param>
-    /// <param name="metadata">The enqueue metadata applied outside the payload.</param>
-    /// <param name="cancellationToken">A token used to cancel serialization.</param>
-    /// <returns>The envelopes ready for store persistence or staging, ordered by subscriber name.</returns>
-    /// <exception cref="InvalidOperationException">Per-handler delivery is enabled but no message reader was supplied.</exception>
-    /// <exception cref="NoHandlerFoundException">Per-handler delivery is enabled but no main handler subscribes to the event.</exception>
     private async Task<IReadOnlyList<OutboxEnvelope>> CreateManyCoreAsync(
         object eventInstance,
         Type eventType,
@@ -529,11 +476,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         return marked;
     }
 
-    /// <summary>
-    ///     Reports an immediate-addressed envelope staged with scheduled visibility, which the immediate path never dispatches.
-    /// </summary>
-    /// <param name="envelope">The envelope created for the current enqueue attempt.</param>
-    /// <param name="handler">The subscriber name the envelope is addressed to, or <see langword="null" /> for a broadcast envelope.</param>
     private void ReportScheduledImmediateSkip(OutboxEnvelope envelope, string? handler)
     {
         OutboxImmediateDispatchLogMessages.ImmediateDispatchScheduledSkipped(
@@ -583,12 +525,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         };
     }
 
-    /// <summary>
-    ///     Derives a deterministic message identifier for one per-handler envelope from the caller-supplied identifier.
-    /// </summary>
-    /// <param name="messageId">The message identifier supplied by the caller.</param>
-    /// <param name="handler">The subscriber name the envelope is addressed to.</param>
-    /// <returns>A stable identifier unique to the supplied value and handler pair.</returns>
     private static Guid DerivePerHandlerId(Guid messageId, string handler)
     {
         var input = Encoding.UTF8.GetBytes($"{messageId:N}:{handler}");
@@ -597,11 +533,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         return new Guid(new ReadOnlySpan<byte>(hash, 0, 16));
     }
 
-    /// <summary>
-    ///     Resolves the trace metadata stored with an envelope, stamping ambient trace when the item carries none and the option is on.
-    /// </summary>
-    /// <param name="trace">The trace metadata supplied by the caller.</param>
-    /// <returns>The ambient trace when opted in and the item trace is none; otherwise the supplied trace.</returns>
     private MessageTrace ResolveTrace(MessageTrace trace)
     {
         if (trace is MessageTrace.None && _enqueueOptions?.UseAmbientTrace == true)
@@ -612,11 +543,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         return trace;
     }
 
-    /// <summary>
-    ///     Resolves the tenant identifier stored with an envelope, stamping the ambient identity tenant when the item carries none and the option is on.
-    /// </summary>
-    /// <param name="tenant">The tenant metadata supplied by the caller.</param>
-    /// <returns>The ambient tenant when opted in and the item tenant is unscoped; otherwise the supplied tenant.</returns>
     private string? ResolveTenantId(TenantScope tenant)
     {
         if (tenant is TenantScope.Unscoped && _enqueueOptions?.UseAmbientTenant == true)
@@ -629,11 +555,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         return DurableEnvelopeMetadataMapper.ResolveTenantId(tenant);
     }
 
-    /// <summary>
-    ///     Resolves the publication topic column value from publication target metadata.
-    /// </summary>
-    /// <param name="target">The publication target metadata supplied by the caller.</param>
-    /// <returns>The topic to persist, or <see langword="null" /> when dispatchers should use contract defaults.</returns>
     private static string? ResolveTopic(PublicationTarget target)
     {
         return target switch
@@ -645,12 +566,6 @@ public sealed class OutboxEnvelopeFactory : IOutboxEnvelopeFactory
         };
     }
 
-    /// <summary>
-    ///     Resolves the CLR type passed to <see cref="IContractReader.GetContract" /> for one enqueue call.
-    /// </summary>
-    /// <param name="declaredType">The declared event type supplied by the caller.</param>
-    /// <param name="eventInstance">The event instance being enqueued.</param>
-    /// <returns>The CLR type used for contract lookup.</returns>
     private Type ResolveContractType(Type declaredType, object eventInstance)
     {
         return _contractTypeResolver?.ResolveContractType(declaredType, eventInstance) ?? eventInstance.GetType();

@@ -13,19 +13,17 @@ namespace LiteBus.Saga.Storage.Sqlite;
 public sealed class SqliteSagaSchemaDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     Gets the stable probe name registered with the host diagnostic manifest.
+    ///     Probe name registered with the host diagnostic manifest. Always <c>saga.sqlite.schema</c>.
     /// </summary>
     public const string CheckName = "saga.sqlite.schema";
 
-    /// <summary>
-    ///     The registered saga store configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteSagaStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteSagaSchemaDiagnosticCheck" /> class.
+    ///     Creates a diagnostic check that validates the saga table against the current schema version.
     /// </summary>
-    /// <param name="registration">The registered SQLite saga store configuration.</param>
+    /// <param name="registration">The registered saga connection factory and store options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteSagaSchemaDiagnosticCheck(SqliteSagaStoreRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);

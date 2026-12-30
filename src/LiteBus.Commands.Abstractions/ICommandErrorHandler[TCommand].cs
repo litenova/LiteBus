@@ -3,14 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during the processing of a specific
-///     command type <typeparamref name="TCommand" />.
+///     Runs when mediation of <typeparamref name="TCommand" /> faults.
 /// </summary>
-/// <typeparam name="TCommand">The specific command type this error handler targets.</typeparam>
+/// <typeparam name="TCommand">The command type this error handler observes.</typeparam>
 /// <remarks>
-///     Command type-specific error handlers provide targeted exception handling for particular command types.
-///     They execute when an exception occurs during the processing of the specified command type.
-///     This allows for implementing specialized error handling strategies for different command types,
-///     such as custom recovery logic or specific error reporting for critical commands.
+///     Runs when mediation of the command faults. Use it for recovery or reporting scoped to this command type.
+///     Use the result-typed error handler when recovery returns a fallback value.
 /// </remarks>
 public interface ICommandErrorHandler<TCommand> : IMessageErrorHandler<TCommand, object> where TCommand : ICommand;

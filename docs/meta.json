@@ -1,0 +1,19 @@
+{
+    "title": "Documentation",
+    "pages": [
+        "index",
+        "---Learn---",
+        "getting-started",
+        "mediation",
+        "policies",
+        "durable-messaging",
+        "integrations",
+        "---Build and Operate---",
+        "operations",
+        "testing",
+        "extending",
+        "reference",
+        "migration",
+        "changelog"
+    ]
+}

@@ -7,18 +7,12 @@ using LiteBus.Runtime.Abstractions;
 namespace LiteBus.Messaging;
 
 /// <summary>
-///     Provides tenancy registration for <see cref="MessageModuleBuilder" />.
+///     Registers tenancy validation and the tenancy guard on a <see cref="MessageModuleBuilder" />.
 /// </summary>
 public static class MessageModuleBuilderTenancyExtensions
 {
-    /// <summary>
-    ///     The tenancy options collected for each messaging module builder, so repeated calls configure one set.
-    /// </summary>
-    /// <remarks>
-    ///     The collected validation cannot live on <see cref="MessageModuleBuilder" /> itself without editing that
-    ///     type for every feature, so the table holds it beside the builder instead. One messaging module builder
-    ///     serves one composition, so one entry covers every call, and the entry is dropped with the builder.
-    /// </remarks>
+    // Tenancy options collected per messaging module builder, so repeated calls configure one set. One entry covers
+    // every call for a builder and is dropped with the builder.
     private static readonly ConditionalWeakTable<MessageModuleBuilder, TenancyOptions> TenancyOptionsByBuilder = new();
 
     /// <summary>
@@ -32,29 +26,13 @@ public static class MessageModuleBuilderTenancyExtensions
     /// <returns>The current builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="builder" /> is <see langword="null" />.</exception>
     /// <remarks>
-    ///     <para>
-    ///         The guard runs as an open generic, so one call covers every message: a message declaring a required
-    ///         tenant is denied without one, and a message declaring a cross-tenant or tenantless position is allowed.
-    ///         A message declaring no position is allowed, so an application adopts tenancy declaration by
-    ///         declaration.
-    ///     </para>
-    ///     <para>
-    ///         Pair this with <c>RequireDeclaration&lt;TenancyDeclaration&gt;()</c> so composition fails for a message
-    ///         that states no position, rather than the omission passing the guard as an allowed message nobody
-    ///         considered.
-    ///     </para>
-    ///     <para>
-    ///         The call also registers the tenant identifier validator the guard, tenant policies, and tenant sources
-    ///         read: the validation <paramref name="configure" /> collects, or the accepting LiteBus default when it
-    ///         collects none. Tenant metadata resolves through the default provider, which answers every tenant with
-    ///         unknown metadata, and the <c>litebus.tenancy.metadata</c> probe reports which provider answers.
-    ///     </para>
-    ///     <para>
-    ///         The call is additive: a repeated call configures the same <see cref="TenancyOptions" />, so each
-    ///         composition helper contributes validation from its own call. The guard, the registrations, and the
-    ///         probe are registered once, on the first call. Repeating the same validator is a no-op, and a
-    ///         different one fails composition naming both.
-    ///     </para>
+    ///     The guard runs as an open generic: a message declaring a required tenant is denied without one, a message
+    ///     declaring a cross-tenant or tenantless position is allowed, and a message declaring no position is allowed.
+    ///     Pair this with <c>RequireDeclaration&lt;TenancyDeclaration&gt;()</c> so composition fails for a message that
+    ///     states no position. The call also registers the tenant identifier validator and the default tenant metadata
+    ///     provider; the <c>litebus.tenancy.metadata</c> probe reports which provider answers. The call is additive:
+    ///     a repeated call configures the same <see cref="TenancyOptions" />, registered once on the first call.
+    ///     Repeating the same validator is a no-op; a different one fails composition naming both.
     /// </remarks>
     /// <example>
     ///     <code><![CDATA[

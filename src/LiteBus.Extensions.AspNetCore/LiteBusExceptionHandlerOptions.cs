@@ -12,19 +12,19 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class LiteBusExceptionHandlerOptions
 {
     /// <summary>
-    ///     Gets or sets how a refusal code with no catalog mapping is answered.
+    ///     How a refusal code with no catalog mapping is answered.
     /// </summary>
     /// <value>The default is <see cref="UnmappedRefusalCode.UseFallback" />.</value>
     public UnmappedRefusalCode UnmappedRefusalCode { get; set; } = UnmappedRefusalCode.UseFallback;
 
     /// <summary>
-    ///     Gets or sets how an invalid result's validation code with no catalog mapping is answered.
+    ///     How an invalid result validation code with no catalog mapping is answered.
     /// </summary>
     /// <value>The default is <see cref="UnmappedValidationCode.UseFallback" />.</value>
     public UnmappedValidationCode UnmappedValidationCode { get; set; } = UnmappedValidationCode.UseFallback;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether request binding failures are answered as invalid refusals.
+    ///     Whether request binding failures are answered as invalid refusals.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> answers a <see cref="Microsoft.AspNetCore.Http.BadHttpRequestException" /> or a
@@ -36,13 +36,13 @@ public sealed class LiteBusExceptionHandlerOptions
     public bool HandleRequestBindingFailures { get; set; }
 
     /// <summary>
-    ///     Gets or sets the refusal code answered for a request binding failure.
+    ///     Refusal code answered for a request binding failure.
     /// </summary>
     /// <value>The default is <c>validation.invalid-input</c>.</value>
     public string RequestBindingFailureCode { get; set; } = "validation.invalid-input";
 
     /// <summary>
-    ///     Gets or sets a value indicating whether unhandled exceptions are answered as server errors.
+    ///     Whether unhandled exceptions are answered as server errors.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> answers any other exception as a <c>500 Internal Server Error</c> problem with
@@ -52,13 +52,13 @@ public sealed class LiteBusExceptionHandlerOptions
     public bool HandleUnhandledExceptions { get; set; }
 
     /// <summary>
-    ///     Gets or sets the fault code answered for an unhandled exception.
+    ///     Fault code answered for an unhandled exception.
     /// </summary>
     /// <value>The default is <c>internal-error</c>.</value>
     public string UnhandledExceptionCode { get; set; } = "internal-error";
 
     /// <summary>
-    ///     Gets or sets a value indicating whether an unhandled exception problem carries the exception message.
+    ///     Whether an unhandled exception problem carries the exception message.
     /// </summary>
     /// <value>
     ///     <see langword="true" /> writes the exception message as the problem detail; <see langword="false" />

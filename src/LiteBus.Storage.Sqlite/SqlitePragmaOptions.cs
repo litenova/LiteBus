@@ -8,43 +8,67 @@ namespace LiteBus.Storage.Sqlite;
 public sealed record SqlitePragmaOptions
 {
     /// <summary>
-    ///     Gets the journal mode applied when initializing a connection.
+    ///     Journal mode applied when a connection opens.
     /// </summary>
+    /// <value>
+    ///     <see cref="SqliteJournalMode.Wal" /> by default.
+    /// </value>
     public SqliteJournalMode JournalMode { get; init; } = SqliteJournalMode.Wal;
 
     /// <summary>
-    ///     Gets the synchronous durability level applied to opened connections.
+    ///     Synchronous durability level applied to opened connections.
     /// </summary>
+    /// <value>
+    ///     <see cref="SqliteSynchronousMode.Normal" /> by default.
+    /// </value>
     public SqliteSynchronousMode SynchronousMode { get; init; } = SqliteSynchronousMode.Normal;
 
     /// <summary>
-    ///     Gets the SQLite <c>busy_timeout</c> in milliseconds.
+    ///     SQLite <c>busy_timeout</c> applied to opened connections.
     /// </summary>
+    /// <value>
+    ///     Default is <c>15000</c> milliseconds.
+    /// </value>
     public int BusyTimeoutMs { get; init; } = 15000;
 
     /// <summary>
-    ///     Gets a value indicating whether <c>PRAGMA foreign_keys = ON;</c> is applied to opened connections.
+    ///     Whether <c>PRAGMA foreign_keys = ON;</c> applies to opened connections.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool ForeignKeys { get; init; } = true;
 
     /// <summary>
-    ///     Gets a value indicating whether writes within the current process serialize through a per-database
+    ///     Whether writes in this process serialize through a per-database
     ///     <see cref="System.Threading.SemaphoreSlim" /> before opening <c>BEGIN IMMEDIATE</c>.
     /// </summary>
+    /// <value>
+    ///     <see langword="true" /> by default.
+    /// </value>
     public bool EnableInProcessWriteGate { get; init; } = true;
 
     /// <summary>
-    ///     Gets the maximum number of retry attempts when SQLite returns <c>SQLITE_BUSY</c> or <c>SQLITE_LOCKED</c>.
+    ///     Maximum retry attempts when SQLite returns <c>SQLITE_BUSY</c> or <c>SQLITE_LOCKED</c>.
     /// </summary>
+    /// <value>
+    ///     Default is <c>6</c> attempts.
+    /// </value>
     public int MaxRetryAttempts { get; init; } = 6;
 
     /// <summary>
-    ///     Gets the initial delay before retrying a busy SQLite operation.
+    ///     Delay before the first retry of a busy SQLite operation.
     /// </summary>
+    /// <value>
+    ///     Default is 15 milliseconds.
+    /// </value>
     public TimeSpan InitialRetryDelay { get; init; } = TimeSpan.FromMilliseconds(15);
 
     /// <summary>
-    ///     Gets the maximum delay between retries on transient busy faults.
+    ///     Maximum delay between retries on transient busy faults.
     /// </summary>
+    /// <value>
+    ///     Default is 250 milliseconds.
+    /// </value>
     public TimeSpan MaxRetryDelay { get; init; } = TimeSpan.FromMilliseconds(250);
 }

@@ -26,34 +26,16 @@ namespace LiteBus.Auditing.Hashing;
 /// </remarks>
 internal sealed class AuditHashSchemeStartupCheck : IStartupTask
 {
-    /// <summary>
-    ///     The registry method that builds a scheme for one document type, closed per check.
-    /// </summary>
     private static readonly MethodInfo ResolveMethod =
         typeof(IAuditHashSchemeRegistry).GetMethod(nameof(IAuditHashSchemeRegistry.Resolve))
         ?? throw new InvalidOperationException("IAuditHashSchemeRegistry.Resolve was not found.");
 
-    /// <summary>
-    ///     Gets the root service provider the check opens its scope from.
-    /// </summary>
     private readonly IServiceProvider _services;
 
-    /// <summary>
-    ///     Gets the document type the chain stores.
-    /// </summary>
     private readonly Type _documentType;
 
-    /// <summary>
-    ///     Gets the name of the scheme new records are written with.
-    /// </summary>
     private readonly string _schemeName;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditHashSchemeStartupCheck" /> class.
-    /// </summary>
-    /// <param name="services">The root service provider.</param>
-    /// <param name="documentType">The document type the chain stores.</param>
-    /// <param name="schemeName">The name of the scheme new records are written with.</param>
     public AuditHashSchemeStartupCheck(IServiceProvider services, Type documentType, string schemeName)
     {
         ArgumentNullException.ThrowIfNull(services);

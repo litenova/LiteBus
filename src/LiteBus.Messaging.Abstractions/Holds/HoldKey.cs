@@ -5,14 +5,18 @@ namespace LiteBus.Messaging.Abstractions;
 /// <summary>
 ///     Identifies one lock key and acquisition mode requested by a pipeline hold declaration.
 /// </summary>
+/// <remarks>
+///     Equality compares <c>Key</c> and <c>Mode</c>, so two hold keys with the same key string and mode are
+///     interchangeable.
+/// </remarks>
 public sealed record HoldKey
 {
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HoldKey" /> class.
+    ///     Creates a hold key from a stable logical lock key and its acquisition mode.
     /// </summary>
     /// <param name="key">The stable logical lock key.</param>
     /// <param name="mode">The acquisition mode for the key.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="key" /> is null, empty, or whitespace.</exception>
+    /// <exception cref="ArgumentException"><paramref name="key" /> is null, empty, or whitespace.</exception>
     public HoldKey(string key, HoldMode mode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

@@ -14,32 +14,28 @@ namespace LiteBus.Outbox.Storage.Sqlite;
 /// </remarks>
 public sealed class SqliteOutboxStoreRegistration
 {
-    /// <summary>
-    ///     The optional in-process work signal associated with the outbox store.
-    /// </summary>
     private readonly SqliteOutboxWorkSignal? _workSignal;
 
-    /// <summary>
-    ///     The optional clock carried into transactional stores created from this registration.
-    /// </summary>
     private readonly TimeProvider? _timeProvider;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxStoreRegistration" /> class.
+    ///     Creates a registration with no work signal and the system clock.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The outbox store options.</param>
+    /// <param name="connectionFactory">Factory that opens the connections the outbox store uses.</param>
+    /// <param name="options">Outbox table and schema startup options.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteOutboxStoreRegistration(SqliteConnectionFactory connectionFactory, SqliteOutboxStoreOptions options)
         : this(connectionFactory, options, null)
     {
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxStoreRegistration" /> class.
+    ///     Creates a registration with a work signal and the system clock.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The outbox store options.</param>
-    /// <param name="workSignal">The optional in-process work signal associated with the store.</param>
+    /// <param name="connectionFactory">Factory that opens the connections the outbox store uses.</param>
+    /// <param name="options">Outbox table and schema startup options.</param>
+    /// <param name="workSignal">Signal raised after a committed insert. <see langword="null" /> disables wake-up signalling.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteOutboxStoreRegistration(
         SqliteConnectionFactory connectionFactory,
         SqliteOutboxStoreOptions options,
@@ -49,15 +45,16 @@ public sealed class SqliteOutboxStoreRegistration
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteOutboxStoreRegistration" /> class.
+    ///     Creates a registration that carries a work signal and clock into transactional stores.
     /// </summary>
-    /// <param name="connectionFactory">The SQLite connection factory.</param>
-    /// <param name="options">The outbox store options.</param>
-    /// <param name="workSignal">The optional in-process work signal associated with the store.</param>
+    /// <param name="connectionFactory">Factory that opens the connections the outbox store uses.</param>
+    /// <param name="options">Outbox table and schema startup options.</param>
+    /// <param name="workSignal">Signal raised after a committed insert. <see langword="null" /> disables wake-up signalling.</param>
     /// <param name="timeProvider">
-    ///     The optional clock carried into transactional stores created from this registration. When
-    ///     <see langword="null" /> or <see cref="TimeProvider.System" />, those stores read the system clock.
+    ///     Clock carried into transactional stores created from this registration.
+    ///     <see langword="null" /> or <see cref="TimeProvider.System" /> reads the system clock.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="connectionFactory" /> or <paramref name="options" /> is <see langword="null" />.</exception>
     public SqliteOutboxStoreRegistration(
         SqliteConnectionFactory connectionFactory,
         SqliteOutboxStoreOptions options,
@@ -74,21 +71,22 @@ public sealed class SqliteOutboxStoreRegistration
     }
 
     /// <summary>
-    ///     Gets the SQLite connection factory used by the outbox store.
+    ///     Connection factory the outbox store uses to open connections.
     /// </summary>
     public SqliteConnectionFactory ConnectionFactory { get; }
 
     /// <summary>
-    ///     Gets the outbox store options.
+    ///     Outbox table and schema startup options.
     /// </summary>
     public SqliteOutboxStoreOptions Options { get; }
 
     /// <summary>
     ///     Creates an outbox writer bound to an existing SQLite connection and transaction.
     /// </summary>
-    /// <param name="connection">The existing open connection owned by the caller.</param>
-    /// <param name="transaction">The transaction that should contain outbox writes.</param>
-    /// <returns>A transactional outbox store participating in the supplied transaction.</returns>
+    /// <param name="connection">The open connection that owns the command lifetime. The caller keeps ownership.</param>
+    /// <param name="transaction">The transaction that contains every write from the returned store.</param>
+    /// <returns>A transactional outbox store bound to the supplied transaction.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="connection" /> or <paramref name="transaction" /> is <see langword="null" />.</exception>
     public ITransactionalOutboxStore CreateTransactionalStore(SqliteConnection connection, SqliteTransaction transaction)
     {
         var store = new SqliteOutboxStore(ConnectionFactory, Options, _workSignal, _timeProvider);

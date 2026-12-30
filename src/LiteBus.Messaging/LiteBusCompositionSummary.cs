@@ -30,35 +30,16 @@ namespace LiteBus.Messaging;
 /// </remarks>
 public sealed class LiteBusCompositionSummary
 {
-    /// <summary>
-    ///     Message counts by axis name, in the order the axis modules recorded them.
-    /// </summary>
     private readonly Dictionary<string, int> _messageCountsByAxis = new(StringComparer.Ordinal);
 
-    /// <summary>
-    ///     Each open generic handler and the number of message types it was closed over.
-    /// </summary>
     private readonly List<OpenGenericClosure> _openGenericHandlers = [];
 
-    /// <summary>
-    ///     The declaration policies the composition enforces, rendered for a reader.
-    /// </summary>
     private readonly List<string> _requiredDeclarations = [];
 
-    /// <summary>
-    ///     The safeguards the application turned off on purpose, each with the reason it gave, in recording order.
-    /// </summary>
     private readonly List<string> _relaxedSafeguards = [];
 
-    /// <summary>
-    ///     Each handler type covering one message's stage twice, once directly and once through a base type.
-    /// </summary>
     private readonly List<DuplicateStageCoverage> _duplicateStageCoverages = [];
 
-    /// <summary>
-    ///     Main handlers across distinct assemblies sharing a simple type name for one message without explicit
-    ///     subscriber names.
-    /// </summary>
     private readonly List<string> _crossAssemblyHandlerNameCollisions = [];
 
     /// <summary>

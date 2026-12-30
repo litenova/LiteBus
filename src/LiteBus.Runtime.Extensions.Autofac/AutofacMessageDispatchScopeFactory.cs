@@ -10,15 +10,8 @@ namespace LiteBus.Runtime.Extensions.Autofac;
 /// </summary>
 internal sealed class AutofacMessageDispatchScopeFactory : IMessageDispatchScopeFactory
 {
-    /// <summary>
-    ///     The root Autofac lifetime scope used to begin dispatch scopes.
-    /// </summary>
     private readonly ILifetimeScope _rootScope;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AutofacMessageDispatchScopeFactory" /> class.
-    /// </summary>
-    /// <param name="rootScope">The root Autofac lifetime scope.</param>
     public AutofacMessageDispatchScopeFactory(ILifetimeScope rootScope)
     {
         ArgumentNullException.ThrowIfNull(rootScope);
@@ -31,25 +24,12 @@ internal sealed class AutofacMessageDispatchScopeFactory : IMessageDispatchScope
         return new AutofacMessageDispatchScope(_rootScope.BeginLifetimeScope());
     }
 
-    /// <summary>
-    ///     Adapts an Autofac lifetime scope to the LiteBus contract.
-    /// </summary>
     private sealed class AutofacMessageDispatchScope : IMessageDispatchScope
     {
-        /// <summary>
-        ///     The Autofac lifetime scope owned by this adapter.
-        /// </summary>
         private readonly ILifetimeScope _scope;
 
-        /// <summary>
-        ///     The service provider view over the owned Autofac scope.
-        /// </summary>
         private readonly IServiceProvider _serviceProvider;
 
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="AutofacMessageDispatchScope" /> class.
-        /// </summary>
-        /// <param name="scope">The lifetime scope created for one dispatch.</param>
         public AutofacMessageDispatchScope(ILifetimeScope scope)
         {
             ArgumentNullException.ThrowIfNull(scope);

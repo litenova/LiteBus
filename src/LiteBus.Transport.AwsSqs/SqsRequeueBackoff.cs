@@ -50,11 +50,6 @@ internal static class SqsRequeueBackoff
         return TimeSpan.FromMilliseconds(cappedMilliseconds);
     }
 
-    /// <summary>
-    ///     Reads the approximate receive count attribute when present on the SQS message.
-    /// </summary>
-    /// <param name="message">The received SQS message.</param>
-    /// <returns>The receive count, defaulting to one when the attribute or the attribute dictionary is absent.</returns>
     private static int GetApproximateReceiveCount(Message message)
     {
         if (message.Attributes?.TryGetValue("ApproximateReceiveCount", out var count) != true ||

@@ -12,6 +12,11 @@ namespace LiteBus.Messaging.Registry.Builders;
 /// <summary>
 ///     Discovers <see cref="ICompletionHandlerDescriptor" /> instances from completion handler types.
 /// </summary>
+/// <example>
+///     <code><![CDATA[
+/// var descriptors = new CompletionHandlerDescriptorBuilder().Build(typeof(RecordOrderOutcomeHandler));
+/// ]]></code>
+/// </example>
 public sealed class CompletionHandlerDescriptorBuilder : IHandlerDescriptorBuilder
 {
     /// <inheritdoc />

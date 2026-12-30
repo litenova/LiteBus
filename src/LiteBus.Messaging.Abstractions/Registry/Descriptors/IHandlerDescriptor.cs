@@ -4,42 +4,40 @@ using System.Collections.Generic;
 namespace LiteBus.Messaging.Abstractions;
 
 /// <summary>
-///     Represents a descriptor for a handler, providing metadata about the handler such as the message type it handles,
-///     its execution order, and any associated tags.
+///     Registration metadata for one handler: message type, priority, sequence, tags, and contract.
 /// </summary>
 public interface IHandlerDescriptor
 {
     /// <summary>
-    ///     Gets the type of the message that the handler is associated with. If the message type is generic,
-    ///     this property returns the generic type definition.
+    ///     Message type the handler is registered for. A generic message type is its type definition.
     /// </summary>
     Type MessageType { get; }
 
     /// <summary>
-    ///     Gets the order/priority in which the handler should be executed. Handlers with lower order values are executed
-    ///     first.
+    ///     Execution priority within its stage. Lower values run first.
     /// </summary>
     int Priority { get; }
 
     /// <summary>
-    ///     Gets the registration sequence assigned when the handler descriptor was committed to the message registry.
-    ///     Lower values indicate earlier module registration and act as a stable tiebreaker after <see cref="Priority" />.
+    ///     Registration sequence assigned when the descriptor entered the registry. Lower values registered earlier.
     /// </summary>
+    /// <remarks>
+    ///     Breaks <see cref="Priority" /> ties in registration order, so handler order is stable.
+    /// </remarks>
     int RegistrationSequence { get; }
 
     /// <summary>
-    ///     Gets a collection of tags associated with the handler. Tags can be used to categorize or identify handlers in a
-    ///     flexible way.
+    ///     Tags assigned to the handler at registration, used to filter handlers for one mediation.
     /// </summary>
     IReadOnlyCollection<string> Tags { get; }
 
     /// <summary>
-    ///     Gets the type of the handler. This represents the actual implementation type of the handler.
+    ///     Concrete handler implementation type resolved from the dispatch scope.
     /// </summary>
     Type HandlerType { get; }
 
     /// <summary>
-    ///     Gets the stable subscriber name the registration gives this handler.
+    ///     Stable subscriber name given to this handler at registration.
     /// </summary>
     /// <value>
     ///     The <see cref="SubscriberNameAttribute" /> name declared on the handler type, or the explicit name passed
@@ -48,21 +46,18 @@ public interface IHandlerDescriptor
     ///     delivery records the handler's full type name.
     /// </value>
     /// <remarks>
-    ///     The default implementation returns <see langword="null" />, so a reader that builds its own
-    ///     descriptors compiles unchanged and simply reports handlers without a subscriber name.
+    ///     The default implementation returns <see langword="null" />. A custom descriptor reports no
+    ///     subscriber name unless it overrides this property.
     /// </remarks>
     string? SubscriberName => null;
 
     /// <summary>
-    ///     Gets the closed handler contract this descriptor was discovered from, such as
+    ///     Handler contract this descriptor was discovered from, such as
     ///     <c>IMessagePostHandler&lt;PlaceOrderCommand, OrderId&gt;</c>.
     /// </summary>
     /// <remarks>
-    ///     A handler class may implement contracts for several message types, and may implement more than one contract
-    ///     for the same message type. Recording the exact contract is what lets the pipeline invoke the handler through
-    ///     the one it was registered under rather than guessing, and it names the registration in diagnostics. The
-    ///     contract is open when the handler is registered for a generic message, because the message type is a generic
-    ///     type definition until a concrete message arrives.
+    ///     The pipeline invokes the handler through this contract. It is open, with generic parameters, when
+    ///     the handler is registered for a generic message type definition.
     /// </remarks>
     Type ContractType { get; }
 }

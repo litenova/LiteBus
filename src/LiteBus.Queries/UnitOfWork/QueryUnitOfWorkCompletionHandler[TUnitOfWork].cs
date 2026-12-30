@@ -53,28 +53,12 @@ namespace LiteBus.Queries.UnitOfWork;
 internal sealed class QueryUnitOfWorkCompletionHandler<TUnitOfWork> : IQueryCompletionHandler
     where TUnitOfWork : class, IUnitOfWork
 {
-    /// <summary>
-    ///     The commit listeners notified after the unit of work commits, in registration order.
-    /// </summary>
     private readonly IEnumerable<IUnitOfWorkCommitListener> _commitListeners;
 
-    /// <summary>
-    ///     Records a commit listener fault, a rollback that threw without an original failure to attach it to, and
-    ///     a rollback that threw after a failed commit.
-    /// </summary>
     private readonly ILogger<QueryUnitOfWorkCompletionHandler<TUnitOfWork>> _logger;
 
-    /// <summary>
-    ///     The unit of work committed at the end of mediation.
-    /// </summary>
     private readonly TUnitOfWork _unitOfWork;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="QueryUnitOfWorkCompletionHandler{TUnitOfWork}" /> class.
-    /// </summary>
-    /// <param name="unitOfWork">The unit of work committed at the end of mediation.</param>
-    /// <param name="commitListeners">The commit listeners notified after the unit of work commits, or <see langword="null" /> for none.</param>
-    /// <param name="logger">Records a commit listener fault, a rollback without an original failure, and a rollback after a failed commit, or <see langword="null" /> to discard it.</param>
     public QueryUnitOfWorkCompletionHandler(
         TUnitOfWork unitOfWork,
         IEnumerable<IUnitOfWorkCommitListener>? commitListeners = null,

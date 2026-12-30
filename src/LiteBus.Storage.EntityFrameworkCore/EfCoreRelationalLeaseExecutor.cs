@@ -10,31 +10,8 @@ namespace LiteBus.Storage.EntityFrameworkCore;
 /// </summary>
 internal static class EfCoreRelationalLeaseExecutor
 {
-    /// <summary>
-    ///     The raw SQL parameter index of the first candidate identifier in the MySQL lease update.
-    /// </summary>
     private const int UpdateInClauseStartIndex = 7;
 
-    /// <summary>
-    ///     Leases rows using PostgreSQL skip-locked semantics.
-    /// </summary>
-    /// <typeparam name="TRow">The mapped lease row type.</typeparam>
-    /// <param name="dbContext">The database context.</param>
-    /// <param name="component">The lease component.</param>
-    /// <param name="provider">The storage provider.</param>
-    /// <param name="schemaName">The schema name.</param>
-    /// <param name="tableName">The table name.</param>
-    /// <param name="pendingStatus">The pending status value.</param>
-    /// <param name="failedStatus">The failed status value.</param>
-    /// <param name="now">The current timestamp.</param>
-    /// <param name="processingStatus">The processing status value.</param>
-    /// <param name="batchSize">The lease batch size.</param>
-    /// <param name="leaseOwner">The lease owner.</param>
-    /// <param name="leaseExpiresAt">The lease expiration timestamp.</param>
-    /// <param name="tenantId">The optional tenant filter applied to candidate rows.</param>
-    /// <param name="staleCutoff">The earliest created timestamp eligible for stale in-flight reclaim.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased rows.</returns>
     internal static Task<List<TRow>> LeasePostgreSqlAsync<TRow>(
         DbContext dbContext,
         EfCoreLeaseComponent component,
@@ -71,26 +48,6 @@ internal static class EfCoreRelationalLeaseExecutor
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>
-    ///     Leases rows using SQL Server read-past update semantics.
-    /// </summary>
-    /// <typeparam name="TRow">The mapped lease row type.</typeparam>
-    /// <param name="dbContext">The database context.</param>
-    /// <param name="component">The lease component.</param>
-    /// <param name="provider">The storage provider.</param>
-    /// <param name="schemaName">The schema name.</param>
-    /// <param name="tableName">The table name.</param>
-    /// <param name="pendingStatus">The pending status value.</param>
-    /// <param name="failedStatus">The failed status value.</param>
-    /// <param name="now">The current timestamp.</param>
-    /// <param name="processingStatus">The processing status value.</param>
-    /// <param name="batchSize">The lease batch size.</param>
-    /// <param name="leaseOwner">The lease owner.</param>
-    /// <param name="leaseExpiresAt">The lease expiration timestamp.</param>
-    /// <param name="tenantId">The optional tenant filter applied to candidate rows.</param>
-    /// <param name="staleCutoff">The earliest created timestamp eligible for stale in-flight reclaim.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased rows.</returns>
     internal static Task<List<TRow>> LeaseSqlServerAsync<TRow>(
         DbContext dbContext,
         EfCoreLeaseComponent component,
@@ -127,26 +84,6 @@ internal static class EfCoreRelationalLeaseExecutor
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>
-    ///     Leases rows using MySQL skip-locked semantics inside one database transaction.
-    /// </summary>
-    /// <typeparam name="TRow">The mapped lease row type.</typeparam>
-    /// <param name="dbContext">The database context.</param>
-    /// <param name="component">The lease component.</param>
-    /// <param name="provider">The storage provider.</param>
-    /// <param name="schemaName">The schema name.</param>
-    /// <param name="tableName">The table name.</param>
-    /// <param name="pendingStatus">The pending status value.</param>
-    /// <param name="failedStatus">The failed status value.</param>
-    /// <param name="now">The current timestamp.</param>
-    /// <param name="processingStatus">The processing status value.</param>
-    /// <param name="batchSize">The lease batch size.</param>
-    /// <param name="leaseOwner">The lease owner.</param>
-    /// <param name="leaseExpiresAt">The lease expiration timestamp.</param>
-    /// <param name="tenantId">The optional tenant filter applied to candidate rows.</param>
-    /// <param name="staleCutoff">The earliest created timestamp eligible for stale in-flight reclaim.</param>
-    /// <param name="cancellationToken">A token that cancels the operation.</param>
-    /// <returns>The leased rows.</returns>
     internal static async Task<List<TRow>> LeaseMySqlAsync<TRow>(
         DbContext dbContext,
         EfCoreLeaseComponent component,
@@ -232,12 +169,6 @@ internal static class EfCoreRelationalLeaseExecutor
         }
     }
 
-    /// <summary>
-    ///     Builds a parameterized IN clause placeholder list.
-    /// </summary>
-    /// <param name="count">The number of placeholders.</param>
-    /// <param name="startingIndex">The first parameter index.</param>
-    /// <returns>The IN clause body.</returns>
     private static string BuildInClause(int count, int startingIndex)
     {
         var placeholders = new string[count];
@@ -250,19 +181,6 @@ internal static class EfCoreRelationalLeaseExecutor
         return string.Join(", ", placeholders);
     }
 
-    /// <summary>
-    ///     Builds the parameters of the MySQL lease update: the values its SQL reads at <c>{0}</c> through <c>{6}</c>,
-    ///     then the candidate identifiers from <see cref="UpdateInClauseStartIndex" />.
-    /// </summary>
-    /// <param name="pendingStatus">The pending status value.</param>
-    /// <param name="failedStatus">The failed status value.</param>
-    /// <param name="now">The current timestamp.</param>
-    /// <param name="processingStatus">The processing status value.</param>
-    /// <param name="batchSize">The lease batch size.</param>
-    /// <param name="leaseOwner">The lease owner.</param>
-    /// <param name="leaseExpiresAt">The lease expiration timestamp.</param>
-    /// <param name="candidateIds">The candidate identifiers.</param>
-    /// <returns>The parameter array.</returns>
     private static object[] BuildLeaseParameters(
         int pendingStatus,
         int failedStatus,
@@ -290,11 +208,6 @@ internal static class EfCoreRelationalLeaseExecutor
         return parameters;
     }
 
-    /// <summary>
-    ///     Builds a parameter array containing only identifier values.
-    /// </summary>
-    /// <param name="candidateIds">The candidate identifiers.</param>
-    /// <returns>The parameter array.</returns>
     private static object[] BuildInParameters(List<Guid> candidateIds)
     {
         var parameters = new object[candidateIds.Count];
@@ -307,14 +220,8 @@ internal static class EfCoreRelationalLeaseExecutor
         return parameters;
     }
 
-    /// <summary>
-    ///     Represents one candidate identifier selected during a MySQL lease operation.
-    /// </summary>
     private sealed class MySqlLeaseCandidateRow
     {
-        /// <summary>
-        ///     Gets or sets the candidate identifier value.
-        /// </summary>
         [Column("Value")]
         public Guid Value { get; set; }
     }

@@ -14,40 +14,31 @@ namespace LiteBus.Auditing.Anchors.AzureBlob;
 public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
 {
     /// <summary>
-    ///     Gets the stable probe name reported to operators and health hosts.
+    ///     Stable probe name reported to operators and health hosts.
     /// </summary>
     public const string ProbeName = "auditing.anchor.azure_blob.connectivity";
 
-    /// <summary>
-    ///     The delegate that writes an unavailable checkpoint container failure, naming the container.
-    /// </summary>
     private static readonly Action<ILogger, string, Exception?> ContainerUnavailableMessage =
         LoggerMessage.Define<string>(
             LogLevel.Warning,
             new EventId(2801, "ContainerUnavailable"),
             "The Azure Blob checkpoint container '{ContainerName}' is unavailable.");
 
-    /// <summary>
-    ///     Gets the shared blob service client used to read the checkpoint container.
-    /// </summary>
     private readonly BlobServiceClient _client;
 
-    /// <summary>
-    ///     Gets the anchor settings naming the checkpoint container.
-    /// </summary>
     private readonly AzureBlobCheckpointAnchorOptions _options;
 
-    /// <summary>
-    ///     Gets the logger SDK failures are written to, or <see langword="null" /> for none.
-    /// </summary>
     private readonly ILogger<AzureBlobCheckpointAnchorDiagnosticCheck>? _logger;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AzureBlobCheckpointAnchorDiagnosticCheck" /> class.
+    ///     Creates a diagnostic check that verifies Azure Blob Storage anchor reachability by reading the checkpoint container.
     /// </summary>
     /// <param name="client">The shared blob service client used to read the checkpoint container.</param>
     /// <param name="options">The anchor settings naming the checkpoint container.</param>
     /// <param name="logger">The logger SDK failures are written to, or <see langword="null" /> for none.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="client" /> or <paramref name="options" /> is <see langword="null" />.
+    /// </exception>
     public AzureBlobCheckpointAnchorDiagnosticCheck(
         BlobServiceClient client,
         AzureBlobCheckpointAnchorOptions options,
@@ -110,10 +101,6 @@ public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Writes an unavailable container failure to the logger, when one is configured.
-    /// </summary>
-    /// <param name="exception">The SDK exception the container read failed with.</param>
     private void LogUnavailable(Exception exception)
     {
         if (_logger is not null)
@@ -122,10 +109,6 @@ public sealed class AzureBlobCheckpointAnchorDiagnosticCheck : IDiagnosticCheck
         }
     }
 
-    /// <summary>
-    ///     Creates an unhealthy result without exposing SDK exception text.
-    /// </summary>
-    /// <returns>The unhealthy diagnostic result.</returns>
     private static DiagnosticResult CreateUnhealthyResult()
     {
         return new DiagnosticResult(

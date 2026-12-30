@@ -8,28 +8,29 @@ namespace LiteBus.Outbox.Abstractions;
 /// <summary>
 ///     Enqueues events through a bound <see cref="ITransactionalOutboxStore" /> without committing the caller transaction.
 /// </summary>
+/// <example>
+///     Enqueue an event inside the caller transaction:
+///     <code>
+///         await transactionalOutbox.EnqueueAsync(new PaymentCaptured(paymentId, amount));
+///     </code>
+/// </example>
 public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
 {
-    /// <summary>
-    ///     Gets the factory used to create envelopes before store writes.
-    /// </summary>
     private readonly IOutboxEnvelopeFactory _envelopeFactory;
 
-    /// <summary>
-    ///     Gets the bound outbox store participating in the caller transaction.
-    /// </summary>
     private readonly ITransactionalOutboxStore _store;
 
-    /// <summary>
-    ///     Gets the shared enqueue pipeline used to create envelopes and map receipts.
-    /// </summary>
     private readonly OutboxWriterCore _writerCore;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="StoreBoundTransactionalOutbox" /> class.
+    ///     Creates a <see cref="StoreBoundTransactionalOutbox" /> bound to the supplied <paramref name="store" />
+    ///     and <paramref name="envelopeFactory" />.
     /// </summary>
-    /// <param name="store">The bound outbox store participating in the caller transaction.</param>
-    /// <param name="envelopeFactory">The factory used to create envelopes before store writes.</param>
+    /// <param name="store">Bound outbox store participating in the caller transaction.</param>
+    /// <param name="envelopeFactory">Factory used to create envelopes before store writes.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="store" /> or <paramref name="envelopeFactory" /> is <see langword="null" />.
+    /// </exception>
     public StoreBoundTransactionalOutbox(
         ITransactionalOutboxStore store,
         IOutboxEnvelopeFactory envelopeFactory)
@@ -99,11 +100,6 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Reports newly enqueued envelopes to the factory so it records the immediate ones for dispatch after the commit.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
-    /// <param name="results">The append results returned by the bound store, in input order.</param>
     private void RecordStagedImmediateEnvelopes(
         IReadOnlyList<OutboxEnvelope> envelopes,
         IReadOnlyList<OutboxAppendResult> results)
@@ -128,10 +124,6 @@ public sealed class StoreBoundTransactionalOutbox : ITransactionalOutbox
         }
     }
 
-    /// <summary>
-    ///     Discards the immediate dispatch mark of every newly created envelope in one enqueue attempt.
-    /// </summary>
-    /// <param name="envelopes">The envelopes created for the current enqueue attempt.</param>
     private void DiscardImmediateEnvelopeMarks(IReadOnlyList<OutboxEnvelope> envelopes)
     {
         if (_envelopeFactory is OutboxEnvelopeFactory factory)

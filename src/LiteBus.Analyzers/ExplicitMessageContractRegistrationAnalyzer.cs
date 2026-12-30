@@ -28,10 +28,6 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
         context.RegisterCompilationStartAction(AnalyzeCompilationStart);
     }
 
-    /// <summary>
-    ///     Gathers declared message types and contract registrations for one compilation.
-    /// </summary>
-    /// <param name="context">The compilation start analysis context.</param>
     private static void AnalyzeCompilationStart(CompilationStartAnalysisContext context)
     {
         var symbols = LiteBusCompilationCache.Get(context.Compilation).Symbols;
@@ -59,11 +55,6 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
             endContext => AnalyzeCompilationEnd(endContext, contracts, candidates, symbols));
     }
 
-    /// <summary>
-    ///     Adds the contract registration performed by one invocation node.
-    /// </summary>
-    /// <param name="context">The syntax node analysis context.</param>
-    /// <param name="contracts">The contract registration collector.</param>
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, ContractRegistrationCollector contracts)
     {
         contracts.AddInvocation(
@@ -165,12 +156,6 @@ public sealed class ExplicitMessageContractRegistrationAnalyzer : DiagnosticAnal
         ReportUnregisteredReferencedContracts(context, registeredTypes, registeredAssemblies);
     }
 
-    /// <summary>
-    ///     Reports referenced contract types that name the analyzed compilation but lack registration.
-    /// </summary>
-    /// <param name="context">The compilation analysis context.</param>
-    /// <param name="registeredTypes">Types registered through <c>Register</c>.</param>
-    /// <param name="registeredAssemblies">Assemblies registered through <c>RegisterFromAssembly</c>.</param>
     private static void ReportUnregisteredReferencedContracts(
         CompilationAnalysisContext context,
         ImmutableHashSet<ITypeSymbol> registeredTypes,

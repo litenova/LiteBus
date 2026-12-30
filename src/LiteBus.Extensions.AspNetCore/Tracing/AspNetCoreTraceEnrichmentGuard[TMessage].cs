@@ -7,18 +7,16 @@ using Microsoft.AspNetCore.Http;
 namespace LiteBus.Extensions.AspNetCore;
 
 /// <summary>
-///     Copies the current request's correlation identifier and the mediation tenant onto the execution context of every
-///     mediation, so the audit trail and staged outbox envelopes carry them without an application guard.
+///     Copies the request correlation identifier and the mediation tenant onto every mediation execution context,
+///     for audit records and staged outbox envelopes.
 /// </summary>
-/// <typeparam name="TMessage">The type of message this guard runs for.</typeparam>
+/// <typeparam name="TMessage">The message type this guard runs for.</typeparam>
 /// <remarks>
 ///     <para>
-///         Audit capture and the audit record writer read <see cref="MessageTraceContextKeys.CorrelationId" /> and
-///         <see cref="MessageTraceContextKeys.TenantId" /> from the execution-context items, the idempotency key
-///         resolver scopes a stored key by the tenant item, and outbox staging reads the correlation item from the
-///         ambient execution context. This guard writes those items once for every mediation, so an application no
-///         longer registers an <see cref="IMessageGuard{TMessage}" /> of its own that reads
-///         <see cref="AmbientExecutionContext.Current" />.
+///         Writes the <see cref="MessageTraceContextKeys.CorrelationId" /> and
+///         <see cref="MessageTraceContextKeys.TenantId" /> execution-context items that audit capture, the audit
+///         record writer, the idempotency key resolver, and outbox staging read, so an application registers no
+///         <see cref="IMessageGuard{TMessage}" /> of its own for this.
 ///     </para>
 ///     <para>
 ///         The correlation identifier is the request's <see cref="HttpContext.TraceIdentifier" />, which ASP.NET Core
@@ -27,11 +25,9 @@ namespace LiteBus.Extensions.AspNetCore;
 ///         identifier instead, so every mediation still has one to record.
 ///     </para>
 ///     <para>
-///         The tenant is the tenant of the mediation's <see cref="IExecutionContext.Identity" />, not a claim read
-///         again here. That keeps one home for tenant resolution: register
+///         The tenant is the tenant of the mediation's <see cref="IExecutionContext.Identity" />; register
 ///         <see cref="ExecutionIdentityServiceCollectionExtensions.AddLiteBusExecutionIdentity" /> so the identity
-///         provider reads the request claims. A mediation outside a tenant records no tenant rather than a guessed one,
-///         and the outbox reads the tenant from the same identity when it stages an envelope.
+///         provider reads the request claims. A mediation outside a tenant records no tenant.
 ///     </para>
 ///     <para>
 ///         The guard always allows, and it never overwrites a value another stage supplied. A durable dispatcher that
@@ -46,18 +42,12 @@ namespace LiteBus.Extensions.AspNetCore;
 public sealed class AspNetCoreTraceEnrichmentGuard<TMessage> : IMessageGuard<TMessage>
     where TMessage : notnull
 {
-    /// <summary>
-    ///     The execution context of the mediation in flight, which receives the trace items.
-    /// </summary>
     private readonly IExecutionContext _executionContext;
 
-    /// <summary>
-    ///     Provides the current HTTP request, or <see langword="null" /> when the mediation runs outside one.
-    /// </summary>
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="AspNetCoreTraceEnrichmentGuard{TMessage}" /> class.
+    ///     Creates a guard that copies request correlation and mediation tenant onto the execution context.
     /// </summary>
     /// <param name="executionContext">The execution context of the mediation in flight, which receives the trace items.</param>
     /// <param name="httpContextAccessor">
@@ -82,8 +72,9 @@ public sealed class AspNetCoreTraceEnrichmentGuard<TMessage> : IMessageGuard<TMe
     ///     the message.
     /// </summary>
     /// <param name="message">The message being mediated.</param>
-    /// <param name="cancellationToken">The cancellation token supplied to the mediation operation.</param>
+    /// <param name="cancellationToken">Cancels the operation before completion.</param>
     /// <returns>The verdict that allows the message.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message" /> is <see langword="null" />.</exception>
     /// <remarks>
     ///     The trace metadata is an observation, so the verdict is always <see cref="Verdict.Allow" />. Each item is
     ///     written only when the context carries no usable value for it, which leaves an identifier a durable
@@ -99,13 +90,6 @@ public sealed class AspNetCoreTraceEnrichmentGuard<TMessage> : IMessageGuard<TMe
         return Task.FromResult(Verdict.Allow);
     }
 
-    /// <summary>
-    ///     Resolves the correlation identifier for the mediation.
-    /// </summary>
-    /// <returns>
-    ///     The current request's trace identifier, or a version 7 identifier when no request or no trace identifier is
-    ///     available.
-    /// </returns>
     private string ResolveCorrelationId()
     {
         var traceIdentifier = _httpContextAccessor.HttpContext?.TraceIdentifier;

@@ -11,25 +11,21 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 /// </summary>
 public sealed class SqliteAuditSchemaInitializer : IStartupTask
 {
-    /// <summary>
-    ///     The database owner resolved so the container creates and later disposes a module-owned connection factory.
-    /// </summary>
     private readonly SqliteDatabaseOwner<SqliteAuditModule> _databaseOwner;
 
-    /// <summary>
-    ///     The registered audit store configuration consumed during host startup.
-    /// </summary>
     private readonly SqliteAuditStoreRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteAuditSchemaInitializer" /> class.
+    ///     Creates the schema initializer that runs at host startup when startup schema options enable it.
     /// </summary>
     /// <param name="databaseOwner">
-    ///     The module's database owner. Depending on it makes the container create the owner when this initializer
-    ///     runs, so container disposal disposes a module-owned connection factory even when no audit record is ever
-    ///     written.
+    ///     Module database owner. Depending on it makes the container create the owner when this initializer runs, so
+    ///     container disposal disposes a module-owned connection factory even when no audit record is written.
     /// </param>
-    /// <param name="registration">The registered SQLite audit store configuration.</param>
+    /// <param name="registration">Registered SQLite audit store configuration with its options.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="databaseOwner" /> or <paramref name="registration" /> is <see langword="null" />.
+    /// </exception>
     public SqliteAuditSchemaInitializer(
         SqliteDatabaseOwner<SqliteAuditModule> databaseOwner,
         SqliteAuditStoreRegistration registration)

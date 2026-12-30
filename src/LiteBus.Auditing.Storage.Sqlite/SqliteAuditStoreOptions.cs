@@ -4,7 +4,7 @@ using LiteBus.Storage.Sqlite;
 namespace LiteBus.Auditing.Storage.Sqlite;
 
 /// <summary>
-///     Defines SQLite audit store and schema bootstrap options.
+///     SQLite audit store options: table names, plus startup schema behavior.
 /// </summary>
 /// <remarks>
 ///     The audit store keeps three tables in one SQLite database: the records table holds staged and linked documents,
@@ -15,36 +15,39 @@ namespace LiteBus.Auditing.Storage.Sqlite;
 public sealed record SqliteAuditStoreOptions : SqliteSchemaStoreOptions, ISqliteStoreTableOptions
 {
     /// <summary>
-    ///     Gets the SQLite table name that stores staged and linked audit documents.
+    ///     SQLite table that stores staged and linked audit documents.
     /// </summary>
+    /// <value>Default is <c>litebus_audit_records</c>.</value>
     public string TableName { get; init; } = "litebus_audit_records";
 
     /// <summary>
-    ///     Gets the SQLite table name that stores one head row per chain segment.
+    ///     SQLite table that stores one head row per chain segment.
     /// </summary>
+    /// <value>Default is <c>litebus_audit_heads</c>.</value>
     public string HeadsTableName { get; init; } = "litebus_audit_heads";
 
     /// <summary>
-    ///     Gets the SQLite table name that stores checkpoints with their publish state.
+    ///     SQLite table that stores checkpoints with their publish state.
     /// </summary>
+    /// <value>Default is <c>litebus_audit_checkpoints</c>.</value>
     public string CheckpointsTableName { get; init; } = "litebus_audit_checkpoints";
 
     /// <summary>
-    ///     Gets a value indicating whether the application host should create the audit schema on startup.
+    ///     Whether the host creates the audit schema on startup.
     /// </summary>
+    /// <value>Default is <see langword="true" />.</value>
     /// <remarks>
     ///     When <see langword="true" />, <see cref="SqliteAuditSchemaInitializer" /> creates the schema on host startup,
-    ///     so schema creation runs before auditing starts. Production systems that use external migrations should set
-    ///     this to <see langword="false" /> and apply the canonical SQL files from
-    ///     <see cref="SqliteAuditSchema.SqlFiles" /> or the script from
+    ///     before auditing starts. Set <see langword="false" /> when migrations are managed externally, and apply the
+    ///     canonical SQL files from <see cref="SqliteAuditSchema.SqlFiles" /> or the script from
     ///     <see cref="SqliteAuditSchema.GetCreateScript(SqliteAuditStoreOptions?)" />.
     /// </remarks>
     public bool EnsureSchemaCreationOnStartup { get; init; } = true;
 
     /// <summary>
-    ///     Gets a value indicating whether startup should fail when the audit tables do not match
-    ///     <see cref="SqliteAuditSchema.CurrentSchemaVersion" />.
+    ///     Whether startup fails when the audit tables do not match <see cref="SqliteAuditSchema.CurrentSchemaVersion" />.
     /// </summary>
+    /// <value>Default is <see langword="true" />.</value>
     /// <remarks>
     ///     When <see langword="true" />, <see cref="SqliteAuditSchemaInitializer" /> validates the schema during host
     ///     startup even if <see cref="EnsureSchemaCreationOnStartup" /> is <see langword="false" />. Validation runs
@@ -53,9 +56,10 @@ public sealed record SqliteAuditStoreOptions : SqliteSchemaStoreOptions, ISqlite
     public bool ValidateSchemaCreationOnStartup { get; init; } = true;
 
     /// <summary>
-    ///     Gets a value indicating whether schema creation installs SQLite append-only <c>BEFORE UPDATE</c> and
-    ///     <c>BEFORE DELETE</c> triggers on the audit records table.
+    ///     Whether schema creation installs SQLite append-only <c>BEFORE UPDATE</c> and <c>BEFORE DELETE</c> triggers
+    ///     on the audit records table.
     /// </summary>
+    /// <value>Default is <see langword="false" />.</value>
     /// <remarks>
     ///     When <see langword="true" />, updates to linked rows (<c>OLD.sequence &gt; 0</c>) and deletes on the
     ///     records table are aborted at the SQLite engine level. Leave <see langword="false" /> when retention expiry

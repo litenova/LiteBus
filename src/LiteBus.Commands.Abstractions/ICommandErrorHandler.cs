@@ -3,12 +3,11 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Commands.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when an exception occurs during any command processing.
+///     Runs when command mediation faults and observes the failure.
 /// </summary>
 /// <remarks>
-///     Command error handlers provide centralized exception handling for the command pipeline.
-///     They execute when any exception occurs during command processing (in pre-handlers, handlers, or post-handlers).
-///     Multiple error handlers can be registered to implement different error handling strategies such as
-///     logging, notifications, or custom recovery logic for all commands.
+///     Runs when a pre-handler, the handler, or a post-handler faults. Register several handlers to log,
+///     notify, or recover from faults across all commands. Use the typed error handlers to recover one command
+///     with a fallback result.
 /// </remarks>
 public interface ICommandErrorHandler : IMessageErrorHandler<ICommand, object>;

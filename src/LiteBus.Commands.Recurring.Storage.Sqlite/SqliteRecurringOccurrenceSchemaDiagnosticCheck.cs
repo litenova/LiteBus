@@ -17,15 +17,14 @@ public sealed class SqliteRecurringOccurrenceSchemaDiagnosticCheck : IDiagnostic
     /// </summary>
     public const string CheckName = "commands.recurring.sqlite.occurrences";
 
-    /// <summary>
-    ///     The registered recurring lease configuration consumed by the probe.
-    /// </summary>
     private readonly SqliteRecurringLeaseRegistration _registration;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="SqliteRecurringOccurrenceSchemaDiagnosticCheck" /> class.
+    ///     Creates a diagnostic probe that validates the registered recurring occurrence schema against the current
+    ///     schema version.
     /// </summary>
-    /// <param name="registration">The registered SQLite recurring lease configuration.</param>
+    /// <param name="registration">The registration that supplies the connection factory and occurrence options to validate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="registration" /> is <see langword="null" />.</exception>
     public SqliteRecurringOccurrenceSchemaDiagnosticCheck(SqliteRecurringLeaseRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
@@ -33,7 +32,7 @@ public sealed class SqliteRecurringOccurrenceSchemaDiagnosticCheck : IDiagnostic
     }
 
     /// <summary>
-    ///     Gets the stable probe name reported to operators.
+    ///     Gets the probe name registered with the host diagnostic manifest.
     /// </summary>
     public string Name => CheckName;
 

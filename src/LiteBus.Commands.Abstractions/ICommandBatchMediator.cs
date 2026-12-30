@@ -22,6 +22,14 @@ namespace LiteBus.Commands.Abstractions;
 ///         atomicity then depends entirely on the application.
 ///     </para>
 /// </remarks>
+/// <example>
+///     Place an order and charge payment in one transaction:
+///     <code>
+///         await batchMediator.SendManyAsync(
+///             [new PlaceOrder(42), new ChargePayment(42)],
+///             cancellationToken: cancellationToken);
+///     </code>
+/// </example>
 public interface ICommandBatchMediator
 {
     /// <summary>
@@ -31,6 +39,12 @@ public interface ICommandBatchMediator
     /// <param name="commandBatchSettings">The settings applied to every command, or <see langword="null" />.</param>
     /// <param name="cancellationToken">The token checked before each command.</param>
     /// <returns>A task that completes when the batch has committed.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="commands" /> is <see langword="null" />.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.NoHandlerFoundException">No registered handler matches a command in the batch.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.MultipleHandlerFoundException">More than one main handler matches a command in the batch.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.LiteBusMessageDeniedException">A guard or shortcut denied a command in the batch.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.LiteBusMessageInvalidException">A validator reported failures for a command in the batch.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     /// <remarks>
     ///     A refusal rethrows the exception <c>SendAsync</c> would raise for the failing command; a fault or a failed
     ///     commit rethrows that exception. The rollback steps run before the exception propagates.
@@ -47,6 +61,10 @@ public interface ICommandBatchMediator
     /// <param name="commandBatchSettings">The settings applied to every command, or <see langword="null" />.</param>
     /// <param name="cancellationToken">The token checked before each command.</param>
     /// <returns>The outcome of the batch and of each command.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="commands" /> is <see langword="null" />.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.NoHandlerFoundException">No registered handler matches a command in the batch.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.MultipleHandlerFoundException">More than one main handler matches a command in the batch.</exception>
+    /// <exception cref="LiteBus.Messaging.Abstractions.MessageFaultException">A required port or configuration dependency was missing during mediation.</exception>
     /// <remarks>
     ///     A denial or validation failure returns <see cref="CommandBatchOutcome.RolledBack" /> with
     ///     <see cref="CommandBatchResult.FailedIndex" /> set. A fault, a cancellation or a failed commit propagates as an

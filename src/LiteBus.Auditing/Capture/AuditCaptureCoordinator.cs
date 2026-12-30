@@ -30,27 +30,10 @@ namespace LiteBus.Auditing.Capture;
 /// </remarks>
 internal sealed class AuditCaptureCoordinator : IAuditCaptureCoordinator, IDeliveredAuditRecordWriter
 {
-    /// <summary>
-    ///     Receives captured records: staged in the business transaction for successes, immediately otherwise.
-    /// </summary>
     private readonly IAuditTrail _trail;
 
-    /// <summary>
-    ///     Enqueues success records for delivery after commit, or <see langword="null" /> when the composition
-    ///     registered no transactional outbox.
-    /// </summary>
     private readonly ITransactionalOutbox? _outbox;
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="AuditCaptureCoordinator" /> class.
-    /// </summary>
-    /// <param name="trail">The audit trail that receives captured records.</param>
-    /// <param name="outbox">
-    ///     The transactional outbox success records travel through under
-    ///     <see cref="AuditCapture.AfterCommitThroughOutbox" />, or <see langword="null" /> when the composition
-    ///     registered none. Capturing with that mode and no outbox fails the mediation with an
-    ///     <see cref="AuditConfigurationException" />.
-    /// </param>
     public AuditCaptureCoordinator(IAuditTrail trail, ITransactionalOutbox? outbox = null)
     {
         ArgumentNullException.ThrowIfNull(trail);
@@ -100,13 +83,6 @@ internal sealed class AuditCaptureCoordinator : IAuditCaptureCoordinator, IDeliv
         await _trail.WriteAsync(record, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    ///     Enqueues one success record through the transactional outbox for delivery after commit.
-    /// </summary>
-    /// <param name="record">The success record to deliver.</param>
-    /// <param name="cancellationToken">The token used to cancel the enqueue.</param>
-    /// <returns>A task representing the asynchronous enqueue.</returns>
-    /// <exception cref="AuditConfigurationException">No transactional outbox is registered.</exception>
     private async ValueTask EnqueueForDeliveryAsync(AuditRecord record, CancellationToken cancellationToken)
     {
         if (_outbox is null)

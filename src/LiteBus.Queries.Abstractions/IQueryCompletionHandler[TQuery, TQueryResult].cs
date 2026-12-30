@@ -3,14 +3,14 @@ using LiteBus.Messaging.Abstractions;
 namespace LiteBus.Queries.Abstractions;
 
 /// <summary>
-///     Represents a handler that executes when mediation of <typeparamref name="TQuery" /> ends and receives the query
-///     result typed.
+///     Runs when mediation of <typeparamref name="TQuery" /> ends and receives the typed result when one was produced.
 /// </summary>
-/// <typeparam name="TQuery">The specific query type this completion handler observes.</typeparam>
-/// <typeparam name="TQueryResult">The result type of the query.</typeparam>
+/// <typeparam name="TQuery">The query type this completion handler observes.</typeparam>
+/// <typeparam name="TQueryResult">The result type produced by <typeparamref name="TQuery" />.</typeparam>
 /// <remarks>
-///     The result is present only on the paths where the pipeline produced one, which the context reports through
-///     <see cref="MessageCompletionContext{TMessage,TMessageResult}.HasResult" />.
+///     Runs exactly once on every path and cannot change the outcome. The result is present only on paths that
+///     produced one; <see cref="MessageCompletionContext{TQuery,TQueryResult}.HasResult" /> reports whether it
+///     is available.
 /// </remarks>
 public interface IQueryCompletionHandler<TQuery, TQueryResult> : IMessageCompletionHandler<TQuery, TQueryResult>
     where TQuery : IQuery<TQueryResult>;

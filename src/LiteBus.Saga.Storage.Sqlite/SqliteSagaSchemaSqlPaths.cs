@@ -10,9 +10,6 @@ namespace LiteBus.Saga.Storage.Sqlite;
 /// </remarks>
 public static class SqliteSagaSchemaSqlPaths
 {
-    /// <summary>
-    ///     The repository-relative root folder for canonical SQL files in this package.
-    /// </summary>
     private const string Root = "src/LiteBus.Saga.Storage.Sqlite/Sql/";
 
     /// <summary>

@@ -140,11 +140,6 @@ internal static class AuditRecordingRegistration
         }
     }
 
-    /// <summary>
-    ///     Registers the record writer: the application's replacement, or the built-in writer as the port default.
-    /// </summary>
-    /// <param name="registry">The dependency registry.</param>
-    /// <param name="recording">The record-production settings.</param>
     private static void RegisterRecordWriter(IDependencyRegistry registry, AuditRecordingOptions recording)
     {
         switch (recording.RecordWriter)
@@ -167,12 +162,6 @@ internal static class AuditRecordingRegistration
         }
     }
 
-    /// <summary>
-    ///     Creates the built-in record writer from the scope's services.
-    /// </summary>
-    /// <param name="serviceProvider">The scope's service provider.</param>
-    /// <returns>The record writer.</returns>
-    /// <exception cref="AuditConfigurationException">No <see cref="IAuditTrail" /> is registered.</exception>
     private static AuditRecordWriter CreateRecordWriter(IServiceProvider serviceProvider)
     {
         var trail = (IAuditTrail?) serviceProvider.GetService(typeof(IAuditTrail))
